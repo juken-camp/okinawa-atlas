@@ -20,7 +20,7 @@ npm run build
 npm run preview
 ```
 
-別の端末で CHROME にChromium実行ファイルのパスを指定して npm run browser を実行します。既定は /usr/bin/chromium と http://localhost:4173 です。スクリーンショットは shots に保存します。PlaywrightでPCとタッチ画面の4地域の投影位置、切替、検索と詳細を確認します。テストはモーション軽減を有効にしています。
+別の端末で CHROME にChromium実行ファイルのパスを指定して npm run browser を実行します。既定は /usr/bin/chromium と http://localhost:4173 です。スクリーンショットは shots に保存します。PlaywrightでPCとタッチ画面の4地域と那覇周辺の投影位置、2D・3D、切替、検索と詳細を確認します。テストはモーション軽減を有効にしています。
 
 ## 公開
 
@@ -32,5 +32,6 @@ npm run preview
 - schools.json の courses[].v は順に2026年度の偏差値、内申点、一般選抜志願倍率、2027年度の募集定員、特色選抜割合上限です。special は2026年度の特色選抜志願倍率です。17課程の欠測は null とし、校内最大値から除外します。定員は校内合計です。年度で学科名称や編成が変わるため、2026年度の数値は参考情報です。
 - [沖縄県の令和9年度資料](https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/041/122/09hijyu4.pdf)から学校別に定員と割合の組み合わせを照合しました。更新時は学校・学科ID、年度、募集上限、欠測、定員合計、凡例範囲、テストを一緒に見直してください。
 - [国土数値情報 学校データ 令和5年度 沖縄県](https://nlftp.mlit.go.jp/ksj/gml/data/P29/P29-23/P29-23_47_GML.zip) を加工。校名末尾で一意照合し59地点が陸上にあることを確認。代表点は校門や現時点の移転を現地確認したものではありません。
-- [国土地理院 標高タイル](https://maps.gsi.go.jp/development/ichiran.html) dem_png ズーム11を加工。tiles.json は左上タイル座標と原画像の幅・高さです。0〜3は本島、久米島、宮古島、石垣島周辺です。WebPは標高から作った陰影と海岸からの距離による装飾、PNGは3画素ごとに標高の平方根を11倍して格納した高さデータです。地図はメルカトル投影で垂直方向を強調しています。航法には利用できません。
-- 3DはWebGL 2対応が必要です。非対応時は一覧・検索が利用でき、JavaScriptが無効な場合は静的HTMLの詳細一覧を表示します。
+- [国土地理院 標高タイル](https://maps.gsi.go.jp/development/ichiran.html) dem_png ズーム11を加工。tiles.json は左上タイル座標と原画像の幅・高さです。0〜3は本島、久米島、宮古島、石垣島周辺です。PNGは平滑化した標高の平方根を11倍し、3画素ごとに格納した高さデータです。メルカトル投影で、3Dの高さ係数は0.019です。航法には利用できません。
+- WebPは標高・海岸からの距離に基づく彩色と、[OpenFreeMap](https://openfreemap.org/) の [© OpenMapTiles](https://openmaptiles.org/) 形式のベクトルタイル（ズーム12、© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)、ODbL）から作成した道路・市街地・水域の画像です。地名は代表位置に配置し、校名との重なりに応じて表示を間引きます。拡大時の表示精度には限界があり、車道の幅や海岸線は概略です。
+- 2D・3DはWebGL 2対応が必要です。非対応時は一覧・検索が利用でき、JavaScriptが無効な場合は静的HTMLの詳細一覧を表示します。

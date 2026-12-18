@@ -3,16 +3,16 @@
 }
 body {
   margin: 0;
-  background: #061323;
-  color: #f3f9ff;
+  background: #f3fbff;
+  color: #133657;
   font:
     14px Arial,
     "Hiragino Sans",
     "Noto Sans CJK JP",
     sans-serif;
-  --a: #51f4dd;
-  --line: 1px solid #9adfff30;
-  --glass: #091c30e8;
+  --a: #0069ce;
+  --line: 1px solid #1c6c9a22;
+  --glass: #fffffffa;
 }
 main {
   height: 100dvh;
@@ -20,9 +20,9 @@ main {
   overflow: hidden;
   background: radial-gradient(
     ellipse at 55% 52%,
-    #0c3552,
-    #06172b 65%,
-    #040e1d
+    #b8f5f3,
+    #9de2fb 65%,
+    #9bd6fa
   );
 }
 #world,
@@ -36,7 +36,7 @@ main:before {
 }
 main:before {
   content: "";
-  background: radial-gradient(#7acff336 0.85px, transparent 1px) 0 0/24px 24px;
+  background: radial-gradient(#ffffff50 1.1px, transparent 1.4px) 0 0/24px 24px;
   mask-image: linear-gradient(transparent, #000 25%, #000 75%, transparent);
 }
 #lines,
@@ -64,7 +64,7 @@ button {
 }
 button:hover {
   color: var(--a);
-  background: #19516a77;
+  background: #e1f6ff;
 }
 svg.icon {
   width: 19px;
@@ -91,7 +91,7 @@ footer {
   gap: 12px;
 }
 header {
-  top: 30px;
+  top: max(18px, env(safe-area-inset-top));
 }
 h1 {
   margin: 0 auto 0 0;
@@ -103,7 +103,7 @@ small,
   display: block;
   font-size: 10px;
   letter-spacing: 1.85px;
-  color: #8eadc7;
+  color: #3f637b;
   margin-top: 4px;
 }
 header button,
@@ -114,7 +114,7 @@ dialog {
   background: var(--glass);
   border: var(--line);
   border-radius: 16px;
-  box-shadow: 0 8px 32px #0002;
+  box-shadow: 0 8px 32px #0e658c20;
   backdrop-filter: blur(16px);
 }
 header button {
@@ -127,7 +127,7 @@ header button {
   justify-content: start;
   font-size: 13px;
   font-weight: 400;
-  color: #a9bfd2;
+  color: #4a6985;
 }
 #help {
   width: 43px;
@@ -155,13 +155,13 @@ aside {
   padding: 0 14px;
   border-radius: 10px;
   justify-content: start;
-  color: #bed2e4;
+  color: #34536f;
   gap: 13px;
 }
 #metrics button[aria-pressed="true"] {
   color: var(--a);
-  background: #0c403f;
-  box-shadow: inset 0 0 0 1px #39fcd754;
+  background: #dfedff;
+  box-shadow: inset 0 0 0 1px #017df13d;
 }
 #metrics button[aria-pressed="true"]:after {
   content: "";
@@ -170,14 +170,14 @@ aside {
   border-radius: 50%;
   width: 6px;
   height: 6px;
-  box-shadow: 0 0 9px var(--a);
+  box-shadow: 0 0 0 4px #0077ff16;
 }
 #legend {
   margin: 14px 9px 0;
   padding-top: 16px;
   border-top: var(--line);
   font-size: 11px;
-  color: #acc3d5;
+  color: #42607b;
 }
 #legend div {
   height: 6px;
@@ -188,7 +188,7 @@ aside {
   display: flex;
   justify-content: space-between;
   font-size: 12px;
-  color: white;
+  color: #123657;
 }
 nav {
   bottom: 52px;
@@ -204,11 +204,11 @@ nav button {
   padding: 0 19px;
   height: 39px;
   font-size: 13px;
-  color: #cfe0ef;
+  color: #315577;
 }
 nav button[aria-pressed="true"] {
   background: var(--a);
-  color: #052530;
+  color: white;
 }
 #tools {
   right: 3%;
@@ -230,20 +230,20 @@ nav button[aria-pressed="true"] {
   flex-direction: column;
   font-size: 10px;
   gap: 2px;
-  background: #06182bbf;
+  background: #fff;
 }
 i {
   height: 21px;
   width: 11px;
   clip-path: polygon(50% 0, 100% 100%, 50% 77%, 0 100%);
-  background: linear-gradient(90deg, #fff 50%, #53e8d6 50%);
+  background: linear-gradient(90deg, #ff795e 50%, #ec434b 50%);
 }
 footer {
   bottom: 21px;
   justify-content: space-between;
   font-size: 11px;
   letter-spacing: 1px;
-  color: #8ba8bd;
+  color: #254961;
   pointer-events: none;
 }
 footer > * {
@@ -257,22 +257,22 @@ footer a {
   color: inherit;
 }
 footer b {
-  color: #ccdae7;
+  color: #0e4264;
 }
 #loading {
   position: absolute;
   top: 46%;
   left: 50%;
   transform: translateX(-50%);
-  background: #06182b;
+  background: #fff;
   padding: 16px;
   border-radius: 14px;
 }
 .tag {
   position: absolute;
   pointer-events: auto;
-  background: #07182bf2;
-  box-shadow: 0 3px 14px #0005;
+  background: #fff;
+  box-shadow: 0 3px 14px #0c527937;
   border: var(--line);
   border-radius: 8px;
   height: 32px;
@@ -285,7 +285,7 @@ footer b {
   font: 700 15px Arial;
 }
 .tag:hover {
-  background: #123447;
+  background: #e9faff;
 }
 dialog {
   color: inherit;
@@ -295,13 +295,13 @@ dialog {
   overscroll-behavior: contain;
 }
 dialog::backdrop {
-  background: #020c1866;
+  background: #22597b38;
 }
 #close {
   position: sticky;
   float: right;
   top: 12px;
-  background: #18344d;
+  background: #eaf3fa;
   border-radius: 50%;
   width: 35px;
   height: 35px;
@@ -309,13 +309,13 @@ dialog::backdrop {
 }
 p,
 #guide {
-  color: #bbcedd;
+  color: #375770;
   line-height: 1.9;
   font-size: 13px;
 }
 h2,
 h3 {
-  color: white;
+  color: #123657;
 }
 #directory {
   max-width: 850px;
@@ -335,7 +335,7 @@ dl {
   margin-bottom: 0;
 }
 dt {
-  color: #98b4c9;
+  color: #45617b;
   font-size: 11px;
 }
 dd {
@@ -357,7 +357,7 @@ input {
   color: var(--a);
 }
 .row span {
-  color: #9eb4cb;
+  color: #45617b;
   font-size: 12px;
   margin-right: auto;
 }
@@ -420,7 +420,10 @@ input {
     width: 154px;
     border: 0;
     font-size: 10px;
-    text-shadow: 0 1px 3px #001;
+    background: #fffffff0;
+    padding: 7px 10px;
+    border-radius: 12px;
+    box-shadow: 0 3px 10px #246b9215;
   }
   #legend div {
     margin: 6px 0 3px;
@@ -483,7 +486,7 @@ input {
 .back {
   margin-top: 20px;
   padding: 12px;
-  background: #163349;
+  background: #e7f5ff;
   width: 100%;
   border-radius: 10px;
 }
@@ -509,7 +512,7 @@ dialog:has(article) {
 }
 #totals {
   font-size: 12px;
-  color: #a9c2d6;
+  color: #375977;
   margin-right: auto;
   border-left: var(--line);
   padding: 7px 0 7px 24px;
@@ -517,7 +520,7 @@ dialog:has(article) {
 }
 #totals b {
   font-size: 15px;
-  color: white;
+  color: #123657;
 }
 #totals span {
   color: #487089;
@@ -545,5 +548,154 @@ h1 {
   }
   #metrics button {
     font-size: 11px;
+  }
+}
+
+header:before {
+  content: "";
+  position: absolute;
+  inset: -100px -4vw -18px;
+  background: #fffffffa;
+  z-index: -1;
+  box-shadow: 0 2px 16px #045b8012;
+}
+header {
+  z-index: 4;
+}
+#search {
+  background: #eff7fc;
+}
+#list {
+  background: #076ddd;
+  color: #fff;
+}
+#list:hover,
+nav button[aria-pressed="true"]:hover {
+  background: #0658b1;
+}
+#metrics button[aria-pressed="true"] {
+  background: #076ddd;
+  color: white;
+}
+#metrics button[aria-pressed="true"]:after {
+  background: white;
+}
+.tag {
+  border-radius: 22px;
+  border: 2px solid #fff;
+  color: #143653;
+  box-shadow: 0 3px 8px #135e8040;
+}
+.tag b {
+  color: #fff;
+  border-radius: 14px;
+  padding: 3px 6px;
+  min-width: 27px;
+  line-height: 1.1;
+}
+#tools #mode {
+  font-size: 14px;
+  color: #0069ce;
+  font-weight: 800;
+}
+#tools #mode[aria-pressed="true"] {
+  background: #076ddd;
+  color: white;
+}
+#source {
+  font-weight: bold;
+  letter-spacing: 0;
+}
+footer > * {
+  background: #ffffffd9;
+  padding: 6px 10px;
+  border-radius: 12px;
+}
+#credit {
+  margin-left: auto;
+}
+#lines text {
+  fill: #395e61;
+  font:
+    700 14px Arial,
+    sans-serif;
+  stroke: #ffffffef;
+  stroke-width: 4;
+  paint-order: stroke;
+  letter-spacing: 1px;
+}
+@media (max-width: 850px), (max-height: 620px) {
+  header:before {
+    bottom: -11px;
+  }
+  footer {
+    gap: 3px;
+    letter-spacing: 0;
+  }
+  footer > * {
+    padding: 5px 4px;
+  }
+  #lines text {
+    font-size: 11px;
+  }
+  .tag b {
+    padding: 2px 4px;
+    min-width: 23px;
+  }
+  #tools #mode {
+    font-size: 13px;
+  }
+}
+@media (max-height: 500px) {
+  #tools {
+    display: flex;
+    align-items: end;
+    right: 1%;
+    bottom: 64px;
+  }
+  #tools > div {
+    display: flex;
+  }
+  #tools #minus {
+    border: none;
+  }
+}
+nav button:first-child {
+  order: -2;
+}
+nav button:last-child {
+  order: -1;
+}
+@media (max-width: 420px) {
+  nav button {
+    padding: 0 10px;
+  }
+}
+@media (max-width: 360px) {
+  nav button {
+    padding: 0 7px;
+  }
+  footer > * {
+    font-size: 8px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+}
+@media (max-height: 500px) {
+  footer {
+    display: flex;
+    left: 8px;
+    right: auto;
+    bottom: 8px;
+  }
+  footer a:first-child,
+  footer #credit {
+    display: none;
+  }
+  #source {
+    font-size: 8px;
   }
 }

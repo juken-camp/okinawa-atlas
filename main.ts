@@ -20,7 +20,7 @@ el("reset").innerHTML = path(
   "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 1v5m0 12v5M1 12h5m12 0h5M12 11v2",
 );
 const metrics = ["偏差値", "内申点", "志願倍率", "募集定員", "特色選抜"];
-const regions = ["沖縄本島", "久米島", "宮古島", "石垣島"];
+const regions = ["沖縄本島", "久米島", "宮古島", "石垣島", "那覇周辺"];
 const limits = [
   [35, 67],
   [60, 150],
@@ -29,11 +29,12 @@ const limits = [
   [20, 50],
 ];
 const units = ["", "点", "倍", "人", "%"];
-const colors = ["#4da4ff", "#27f1e2", "#a4ff85", "#ffda56", "#ff7063"];
+const colors = ["#3061df", "#0096bc", "#029974", "#f28a16", "#ed395f"];
 const nav = document.querySelector("nav")!,
   dialog = document.querySelector("dialog")!;
 const articles = [...document.querySelectorAll("article")];
 const mobile = () => matchMedia("(max-width:850px),(max-height:620px)").matches;
+let flatView = false;
 let metric = 0,
   region = 0,
   selected = -1,
@@ -241,7 +242,7 @@ async function init() {
       const g = new T.PlaneGeometry(w, h, a - 1, b - 1);
       g.rotateX(-Math.PI / 2);
       for (let n = 0; n < a * b; n++)
-        g.attributes.position.setY(n, (data[4 * n] / 11) ** 2 * 0.116);
+        g.attributes.position.setY(n, (data[4 * n] / 11) ** 2 * 0.019);
       // Merge contiguous sea cells into two triangles per run.
       const indices: number[] = [];
       for (let row = 0; row < b - 1; row++) {
@@ -277,8 +278,8 @@ async function init() {
       return m;
     }),
   );
-  scene.add(new T.AmbientLight(0xeafaff, 1.7));
-  const sun = new T.DirectionalLight(0xffffff, 2.5);
+  scene.add(new T.AmbientLight(0xffffff, 2.5));
+  const sun = new T.DirectionalLight(0xffffff, 0.86);
   sun.position.set(-5, 7, -4);
   scene.add(sun);
   const halo = document.createElement("canvas");
@@ -286,16 +287,16 @@ async function init() {
   const ctx = halo.getContext("2d")!,
     gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
   gradient.addColorStop(0, "white");
-  gradient.addColorStop(0.19, "#fffa");
-  gradient.addColorStop(1, "#fff0");
+  gradient.addColorStop(0.68, "#fff");
+  gradient.addColorStop(0.74, "#fff0");
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 64, 64);
   const glow = new T.CanvasTexture(halo);
   const bars = schools.map((s) => {
     const pos = project(s.lon, s.lat);
     const bar = new T.Mesh(
-      new T.CylinderGeometry(0.8, 1, 1, 12),
-      new T.MeshBasicMaterial({ transparent: true, opacity: 0.9 }),
+      new T.CylinderGeometry(1, 1, 1, 12),
+      new T.MeshBasicMaterial({ transparent: true, opacity: 0.97 }),
     );
     const dot = new T.Mesh(
       new T.SphereGeometry(1, 12, 8),
@@ -304,7 +305,7 @@ async function init() {
     const light = new T.Sprite(
       new T.SpriteMaterial({
         map: glow,
-        blending: T.AdditiveBlending,
+        blending: T.NormalBlending,
         depthWrite: false,
       }),
     );
@@ -319,25 +320,31 @@ async function init() {
     [126.755, 26.34, 370],
     [125.295, 24.797, 605],
     [124.19, 24.423, 560],
+    [127.706, 26.212, 202],
   ];
   function preset(i: number) {
     const [lon, lat, size] = views[region],
       portrait = W / H < 1;
     const center = i < 0 ? project(lon, lat) : bars[i].pos.clone();
-    const yaw = region === 0 && i < 0 ? (portrait ? -0.52 : 0.33) : 0;
+    const yaw =
+      !flatView && region === 0 && i < 0 ? (portrait ? -0.52 : 0.33) : 0;
     const extent =
       i >= 0
         ? Math.max(125, (145 * H) / W)
         : region === 0
           ? portrait
-            ? Math.max(2010, (800 * H) / W)
-            : Math.max(size, (1810 * H) / W)
+            ? flatView
+              ? Math.max(2150, (1240 * H) / W)
+              : Math.max(2090, (800 * H) / W)
+            : flatView
+              ? Math.max(1670, (1620 * H) / W)
+              : Math.max(size, (1860 * H) / W)
           : Math.max(size, (size * 1.28 * H) / W);
     return {
       x: center.x,
       z: center.z,
       yaw,
-      pitch: portrait ? 0.98 : 0.72,
+      pitch: flatView ? Math.PI / 2 : portrait ? 1.04 : 0.86,
       extent,
     };
   }
@@ -366,6 +373,36 @@ async function init() {
   }
   window.addEventListener("resize", resize);
   resize();
+  const places: [string, number, number][] = [
+    ["那覇市", 127.68, 26.212],
+    ["名護市", 127.978, 26.592],
+    ["沖縄市", 127.805, 26.335],
+    ["うるま市", 127.86, 26.38],
+    ["糸満市", 127.674, 26.125],
+    ["国頭村", 128.226, 26.75],
+    ["東村", 128.16, 26.636],
+    ["恩納村", 127.876, 26.497],
+    ["本部町", 127.9, 26.66],
+    ["宜野湾市", 127.757, 26.274],
+    ["浦添市", 127.722, 26.246],
+    ["南城市", 127.79, 26.146],
+    ["金武町", 127.927, 26.456],
+    ["読谷村", 127.74, 26.402],
+    ["南風原町", 127.728, 26.192],
+    ["豊見城市", 127.67, 26.17],
+    ["首里", 127.717, 26.218],
+    ["那覇空港", 127.646, 26.205],
+    ["久米島町", 126.77, 26.355],
+    ["宮古島市", 125.32, 24.775],
+    ["石垣市", 124.205, 24.388],
+    ["伊良部島", 125.18, 24.825],
+    ["竹富島", 124.087, 24.326],
+    ["伊江島", 127.8, 26.72],
+    ["古宇利島", 128.015, 26.705],
+    ["伊平屋島", 127.97, 27.04],
+    ["伊是名島", 127.936, 26.93],
+    ["西表島", 123.82, 24.33],
+  ];
   const priority = [
     "開邦",
     "名護",
@@ -408,8 +445,8 @@ async function init() {
       light.material.color.set(col);
       tags[i].innerHTML =
         schools[i].name +
-        '高校<b style="color:' +
-        col +
+        '高校<b style="background:' +
+        new T.Color(col).multiplyScalar(0.52).getStyle() +
         '">' +
         format(v) +
         "</b>";
@@ -461,18 +498,24 @@ async function init() {
         Math.abs(m.position.x - x) < tiles[i][2] * 0.6 + W * px &&
         Math.abs(m.position.z - z) < tiles[i][3] * 0.6 + extent * 2;
     });
+    const towardsCamera = cam.position
+      .clone()
+      .sub(new T.Vector3(x, 0, z))
+      .normalize();
     const points: { i: number; x: number; y: number }[] = [];
     bars.forEach((o, i) => {
       const { pos, bar, dot, light } = o;
-      const size = mobile() ? 2.25 : 3.4,
+      const size = mobile() ? 2.8 : 3.9,
         h = (35 + fraction(value(i)) * 99) * (mobile() ? 0.68 : 1) * px;
-      const y = schools[i].height * 0.116 + 3 + h;
+      const y = schools[i].height * 0.019 + 3 + h;
       bar.position.set(pos.x, y / 2, pos.z);
       bar.scale.set(size * px, y, size * px);
       dot.position.set(pos.x, y, pos.z);
-      dot.scale.setScalar(size * px * 1.15);
-      light.position.copy(dot.position);
-      light.scale.setScalar(size * px * 7);
+      dot.scale.setScalar(size * px * (flatView ? 2.5 : 1.7));
+      light.position
+        .copy(dot.position)
+        .addScaledVector(towardsCamera, size * px * 2.6);
+      light.scale.setScalar(size * px * (flatView ? 5 : 3));
       const p = dot.position.clone().project(cam);
       o.x = ((p.x + 1) * W) / 2;
       o.y = ((1 - p.y) * H) / 2;
@@ -491,7 +534,7 @@ async function init() {
       const w =
           (schools[i].name.length + 2) * (small ? 11 : 13) +
           format(value(i)).length * 9 +
-          (small ? 25 : 34),
+          (small ? 34 : 45),
         h = small ? 28 : 32;
       const sign = p.x > W * 0.57 ? 1 : -1;
       for (const [dx, dy] of [
@@ -508,11 +551,11 @@ async function init() {
           Y = Math.round(p.y + dy - h / 2);
         if (
           X < 8 ||
-          Y < (small ? (H < 500 ? 66 : 163) : 92) ||
+          Y < (small ? (H < 500 ? 66 : 188) : 94) ||
           X + w > W - 8 ||
           Y + h > H - 103 ||
           (!small && X < 265 && Y < H * 0.48 + 206 && Y + h > H * 0.48 - 206) ||
-          (X + w > W - 80 && Y > H - 345)
+          (X + w > W - 80 && Y > H - 370)
         )
           continue;
         if (
@@ -533,7 +576,7 @@ async function init() {
         tag.style.top = Y + "px";
         tag.style.width = w + "px";
         lines +=
-          '<path stroke="#c3f7ff99" fill="none" d="M' +
+          '<path stroke="#265376b3" fill="none" d="M' +
           p.x +
           " " +
           p.y +
@@ -545,6 +588,46 @@ async function init() {
         break;
       }
     }
+    for (const [name, lon, lat] of places) {
+      const screen = project(lon, lat).project(cam);
+      const cx = ((screen.x + 1) * W) / 2,
+        cy = ((1 - screen.y) * H) / 2;
+      const half = name.length * (small ? 6 : 8);
+      if (
+        cx < half + 10 ||
+        cx > W - half - 10 ||
+        cy < (small ? 188 : 110) ||
+        cy > H - 110 ||
+        (!small && cx < 265 && cy > H * 0.48 - 220 && cy < H * 0.48 + 220) ||
+        (cx > W - 85 && cy > H - 370)
+      )
+        continue;
+      if (
+        rects.some(
+          ([l, t, r, b]) =>
+            cx + half + 6 > l &&
+            cx - half - 6 < r &&
+            cy + 14 > t &&
+            cy - 14 < b,
+        ) ||
+        points.some(
+          (q) =>
+            Math.abs(cx - q.x) < half + 5 &&
+            cy > q.y - 12 &&
+            cy < q.y + (flatView ? 13 : 54),
+        )
+      )
+        continue;
+      rects.push([cx - half, cy - 10, cx + half, cy + 10]);
+      lines +=
+        '<text text-anchor="middle" x="' +
+        cx +
+        '" y="' +
+        (cy + 5) +
+        '">' +
+        name +
+        "</text>";
+    }
     el("lines").innerHTML = lines;
     canvas.dataset.visible = points.map((p) => p.i).join(",");
     canvas.dataset.moving = String(!!motion);
@@ -552,7 +635,7 @@ async function init() {
   function zoom(f: number) {
     animate({
       ...state,
-      extent: T.MathUtils.clamp(state.extent * f, 65, 2600),
+      extent: T.MathUtils.clamp(state.extent * f, 65, 3600),
     });
   }
   el("plus").onclick = () => zoom(0.65);
@@ -561,6 +644,22 @@ async function init() {
     selected = -1;
     fly(-1);
   };
+  el("mode").onclick = () => {
+    flatView = !flatView;
+    el("mode").textContent = flatView ? "3D" : "2D";
+    el("mode").setAttribute("aria-pressed", String(flatView));
+    el("mode").setAttribute(
+      "aria-label",
+      flatView ? "立体で見る" : "真上から見る",
+    );
+    const to = preset(selected);
+    if (state.extent < 600 || selected >= 0) {
+      to.x = state.x;
+      to.z = state.z;
+      to.extent = state.extent;
+    }
+    animate(to);
+  };
   el("north").onclick = () => animate({ ...state, yaw: 0 });
   canvas.onwheel = (e) => {
     e.preventDefault();
@@ -568,7 +667,7 @@ async function init() {
     state.extent = T.MathUtils.clamp(
       state.extent * Math.exp(e.deltaY * 0.0013),
       65,
-      2600,
+      3600,
     );
     schedule();
   };
@@ -576,6 +675,10 @@ async function init() {
   const pointers = new Map<number, PointerEvent>();
   let moved = 0;
   canvas.onpointerdown = (e) => {
+    if (flatView) {
+      state.pitch = Math.PI / 2;
+      state.yaw = 0;
+    }
     motion = null;
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
@@ -590,7 +693,7 @@ async function init() {
     const other = [...pointers.values()].find(
       (p) => p.pointerId !== e.pointerId,
     );
-    if (other || e.buttons === 2 || e.shiftKey) {
+    if (flatView || other || e.buttons === 2 || e.shiftKey) {
       if (other) {
         const dist = (p: PointerEvent) =>
           Math.max(
@@ -600,7 +703,7 @@ async function init() {
         state.extent = T.MathUtils.clamp(
           (state.extent * dist(old)) / dist(e),
           65,
-          2600,
+          3600,
         );
       }
       const f = state.extent / H / (other ? 2 : 1),

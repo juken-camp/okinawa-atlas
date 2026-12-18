@@ -54,6 +54,16 @@ try {
         .map(Number);
     const seen = new Set(await visible());
     console.log(width, "main", seen.size);
+    await act("#mode");
+    assert.equal(await p.locator("#mode").textContent(), "3D");
+    assert.equal((await visible()).length, 52);
+    await snapshot("-map");
+    await act("nav button:nth-child(5)");
+    assert.ok((await visible()).includes(2));
+    await snapshot("-naha");
+    await act("#mode");
+    await act("nav button:first-child");
+    assert.equal(await p.locator("#mode").textContent(), "2D");
     const orientation = () => p.locator("#north").getAttribute("style");
     const before = await orientation();
     if (mobile) {
