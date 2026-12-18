@@ -48,3 +48,40 @@ test("静的HTMLと検索メタデータ", () => {
   assert.ok(readFileSync("public/sitemap.xml", "utf8").includes(schema.url));
   assert.ok(html.includes("og:image"));
 });
+
+import { gunzipSync } from "node:zlib";
+import index from "./map-index.json" with { type: "json" };
+import marks from "./landmarks.json" with { type: "json" };
+test("詳細地図の全ファイル、学校の収録範囲、周辺の目印", () => {
+  let shapes = 0;
+  for (const key of index) {
+    const { data, build } = JSON.parse(
+      gunzipSync(readFileSync("public/map/" + key + ".bin")),
+    );
+    for (const rings of Object.values(data))
+      for (const ring of rings)
+        assert.ok(ring.length % 2 === 0 && ring.every(Number.isFinite));
+    for (const building of build)
+      assert.ok(
+        building.length % 2 === 1 &&
+          building.length >= 7 &&
+          building.every(Number.isFinite),
+      );
+    shapes += build.length;
+  }
+  assert.ok(shapes > 40000);
+  for (const school of schools) {
+    const x = Math.floor(((school.lon + 180) / 360) * 4096),
+      y = Math.floor(
+        (1 - Math.asinh(Math.tan((school.lat * Math.PI) / 180)) / Math.PI) *
+          2048,
+      );
+    assert.ok(index.includes(x + "-" + y), school.name);
+  }
+  assert.ok(marks.some(([n]) => n === "普天間飛行場"));
+  assert.ok(
+    marks.every(
+      ([n, lon, lat]) => n && lon > 123 && lon < 129 && lat > 24 && lat < 28,
+    ),
+  );
+});

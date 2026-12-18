@@ -64,10 +64,10 @@ ${Object.entries({
 <div id="loading">地形を読み込み中…</div>
 </main><dialog><button id="close" aria-label="閉じる">×</button><div id="content"></div></dialog>
 <div id="directory"><h2>沖縄県立高校 59校・164学科／課程</h2><p>${description}</p>
-<div id="guide"><h2>地図の使い方</h2><p>「2D」で北を上にした平面地図、「3D」で立体表示に切り替えます。平面ではドラッグで移動できます。立体ではドラッグで回転、右ドラッグで移動、ホイールで拡大縮小。スマートフォンでは1本指で回転し、2本指で移動・拡大縮小できます。柱・丸いピン・校名を選ぶと学科別の情報を表示します。</p>
+<div id="guide"><h2>地図の使い方</h2><p>「中部」で宜野湾・普天間周辺へ移動できます。「2D」で北を上にした平面地図、「3D」で立体表示に切り替えます。平面ではドラッグで移動できます。立体ではドラッグで回転、右ドラッグで移動、ホイールで拡大縮小。スマートフォンでは1本指で回転し、2本指で移動・拡大縮小できます。柱・丸いピン・校名を選ぶと学科別の情報を表示します。</p>
 <h3>データの読み方</h3><p>柱の高さと色は指標ごとの凡例に対応します。学校内の学科の最大値を表示し、募集定員は合計します。欠測は集計から除きます。偏差値・内申点はJUKEN CAMP独自の目安です。合格を保証するものではありません。</p>
 <p>偏差値・内申点・志願倍率は2026年度。募集定員と特色選抜の募集割合の上限（特別枠を含む）は<a href="https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/041/122/09hijyu4.pdf">沖縄県の2027年度資料</a>より。内部進学者がいる学校では外部募集人数と定員が異なります。出願前に学校の最新要項をご確認ください。</p>
-<h3>地図の出典</h3><p><a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院・標高タイル</a>を加工。道路・市街地・水域などは <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors（ODbL）</a>、<a href="https://openfreemap.org/">OpenFreeMap</a>、<a href="https://openmaptiles.org/">© OpenMapTiles</a> のデータを加工しています。海岸付近の色は装飾です。細い道は省略しています。主な島の周辺のみ収録。学校位置・住所は国土交通省「<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P29-2023.html">国土数値情報（学校データ）</a>」令和5年度版を加工した代表地点です。</p>
+<h3>地図の出典</h3><p><a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院・標高タイル</a>を加工。道路・市街地・水域などは <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors（ODbL）</a>、<a href="https://openfreemap.org/">OpenFreeMap</a>、<a href="https://openmaptiles.org/">© OpenMapTiles</a> のデータを加工しています。<a href="https://github.com/juken-camp/okinawa-atlas">詳細地図データ（ODbL 1.0）</a>。海岸付近の色は装飾です。拡大時は道路を描き直し、3Dでは主な建物を立体表示します。高さには推定値が含まれ、見やすさのために誇張しています。建物・地物・道路の一部は省略しています。地図データの整備時期によって実際と異なる場合があります。縮尺は地図の中心付近での横方向の目安です。主な島の周辺のみ収録。学校位置・住所は国土交通省「<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P29-2023.html">国土数値情報（学校データ）</a>」令和5年度版を加工した代表地点です。</p>
 <h3>JUKEN CAMP の関連サイト</h3>${links}<p><a href="https://www.juken-camp.online/">Designed by JUKEN CAMP</a></p></div>${directory}</div>
 <script type="module" src="./main.ts"></script></body></html>`,
 );

@@ -1,3 +1,5 @@
+import { streets } from "./streets";
+import { nearby, prepare } from "./marks";
 import * as T from "three";
 import schools from "./schools.json";
 import tiles from "./tiles.json";
@@ -20,7 +22,7 @@ el("reset").innerHTML = path(
   "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 1v5m0 12v5M1 12h5m12 0h5M12 11v2",
 );
 const metrics = ["偏差値", "内申点", "志願倍率", "募集定員", "特色選抜"];
-const regions = ["沖縄本島", "久米島", "宮古島", "石垣島", "那覇周辺"];
+const regions = ["沖縄本島", "久米島", "宮古島", "石垣島", "那覇周辺", "中部"];
 const limits = [
   [35, 67],
   [60, 150],
@@ -138,6 +140,9 @@ function detail(i: number) {
   );
   fly(i);
   show(articles[i].outerHTML + '<button class="back">高校一覧に戻る</button>');
+  dialog
+    .querySelector("article p")
+    ?.insertAdjacentHTML("afterend", nearby(schools[i].lon, schools[i].lat));
   dialog.querySelector<HTMLButtonElement>(".back")!.onclick = () => list(false);
 }
 function list(focus = true) {
@@ -208,8 +213,18 @@ const project = (lon: number, lat: number) =>
       256,
   );
 async function init() {
-  const scene = new T.Scene(),
-    cam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 20000);
+  const scene = new T.Scene();
+  const ortho = new T.OrthographicCamera(-1, 1, 1, -1, 1, 20000),
+    perspective = new T.PerspectiveCamera();
+  let cam: T.PerspectiveCamera | T.OrthographicCamera = ortho;
+  const samples: ((x: number, z: number) => number | undefined)[] = [];
+  function height(x: number, z: number) {
+    for (const sample of samples) {
+      const result = sample(x, z);
+      if (result !== undefined) return result;
+    }
+    return 0;
+  }
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
   const canvas = renderer.domElement;
   canvas.addEventListener("webglcontextlost", () => {
@@ -274,12 +289,29 @@ async function init() {
         }),
       );
       m.position.set((x - 1752) * 256 + w / 2, 0, (y - 868) * 256 + h / 2);
+      m.renderOrder = -5;
+      m.material.depthWrite = false;
+      samples.push((wx, wz) => {
+        const u = ((wx - m.position.x) / w + 0.5) * (a - 1),
+          v = ((wz - m.position.z) / h + 0.5) * (b - 1);
+        if (u < 0 || v < 0 || u >= a - 1 || v >= b - 1) return;
+        const ix = Math.floor(u),
+          iy = Math.floor(v),
+          index = iy * a + ix;
+        const row = (k: number) =>
+          T.MathUtils.lerp(
+            g.attributes.position.getY(k),
+            g.attributes.position.getY(k + 1),
+            u - ix,
+          );
+        return T.MathUtils.lerp(row(index), row(index + a), v - iy);
+      });
       scene.add(m);
       return m;
     }),
   );
-  scene.add(new T.AmbientLight(0xffffff, 2.5));
-  const sun = new T.DirectionalLight(0xffffff, 0.86);
+  scene.add(new T.AmbientLight(0xffffff, 2.15));
+  const sun = new T.DirectionalLight(0xffffff, 1.3);
   sun.position.set(-5, 7, -4);
   scene.add(sun);
   const halo = document.createElement("canvas");
@@ -292,11 +324,16 @@ async function init() {
   ctx.fillStyle = gradient;
   ctx.fillRect(0, 0, 64, 64);
   const glow = new T.CanvasTexture(halo);
+  const scale = document.createElement("div");
+  scale.id = "scale";
+  el("world").append(scale);
+  const drawStreets = streets(scene, height, schedule);
+  const drawMarks = prepare(project, height);
   const bars = schools.map((s) => {
     const pos = project(s.lon, s.lat);
     const bar = new T.Mesh(
-      new T.CylinderGeometry(1, 1, 1, 12),
-      new T.MeshBasicMaterial({ transparent: true, opacity: 0.97 }),
+      new T.BoxGeometry(1.8, 1, 1.8),
+      new T.MeshLambertMaterial({ transparent: true }),
     );
     const dot = new T.Mesh(
       new T.SphereGeometry(1, 12, 8),
@@ -309,6 +346,11 @@ async function init() {
         depthWrite: false,
       }),
     );
+    bar.rotation.y = 0.55;
+    bar.renderOrder = 2;
+    light.renderOrder = 4;
+    dot.renderOrder = 3;
+    dot.material.transparent = true;
     scene.add(bar, dot, light);
     return { bar, dot, light, pos, x: 0, y: 0 };
   });
@@ -321,16 +363,22 @@ async function init() {
     [125.295, 24.797, 605],
     [124.19, 24.423, 560],
     [127.706, 26.212, 202],
+    [127.768, 26.286, 125],
   ];
   function preset(i: number) {
     const [lon, lat, size] = views[region],
       portrait = W / H < 1;
     const center = i < 0 ? project(lon, lat) : bars[i].pos.clone();
-    const yaw =
-      !flatView && region === 0 && i < 0 ? (portrait ? -0.52 : 0.33) : 0;
+    const yaw = flatView
+      ? 0
+      : region === 0 && i < 0
+        ? portrait
+          ? -0.52
+          : 0.3
+        : -0.3;
     const extent =
       i >= 0
-        ? Math.max(125, (145 * H) / W)
+        ? Math.max(86, (96 * H) / W)
         : region === 0
           ? portrait
             ? flatView
@@ -339,12 +387,20 @@ async function init() {
             : flatView
               ? Math.max(1670, (1620 * H) / W)
               : Math.max(size, (1860 * H) / W)
-          : Math.max(size, (size * 1.28 * H) / W);
+          : region >= 4
+            ? Math.max(size, ((region === 5 ? 91 : 146) * H) / W)
+            : Math.max(size, (size * 1.25 * H) / W);
     return {
       x: center.x,
       z: center.z,
       yaw,
-      pitch: flatView ? Math.PI / 2 : portrait ? 1.04 : 0.86,
+      pitch: flatView
+        ? Math.PI / 2
+        : region === 0 && i < 0
+          ? portrait
+            ? 0.89
+            : 0.68
+          : 0.6,
       extent,
     };
   }
@@ -365,7 +421,9 @@ async function init() {
   function resize() {
     W = el("world").clientWidth;
     H = el("world").clientHeight;
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
+    renderer.setPixelRatio(
+      Math.min(devicePixelRatio, 2, Math.sqrt(3400000 / (W * H))),
+    );
     renderer.setSize(W, H);
     state = preset(selected);
     motion = null;
@@ -479,21 +537,54 @@ async function init() {
       s = Math.sin(yaw),
       cp = Math.cos(pitch);
     const off = mobile() ? 0 : 90;
-    cam.left = (-W / 2 - off) * px;
-    cam.right = (W / 2 - off) * px;
-    cam.top =
-      extent * (mobile() && H > W ? (selected >= 0 ? 0.42 : 0.55) : 0.5);
-    cam.bottom = cam.top - extent;
+    const centerY = mobile() && H > W ? (selected >= 0 ? 0.42 : 0.55) : 0.5;
+    const distance =
+      (extent * (1.86 + 1.54 * T.MathUtils.smoothstep(px, 0.42, 1.2))) /
+      Math.max(cp, 0.001);
+    if (cp < 0.01) {
+      cam = ortho;
+      cam.left = (-W / 2 - off) * px;
+      cam.right = (W / 2 - off) * px;
+      cam.top =
+        extent * (mobile() && H > W ? (selected >= 0 ? 0.42 : 0.55) : 0.5);
+      cam.bottom = cam.top - extent;
+    } else {
+      cam = perspective;
+      cam.fov = (2 * Math.atan(extent / (2 * distance)) * 180) / Math.PI;
+      cam.aspect = W / H;
+      cam.near = distance * 0.08;
+      cam.far = distance * 6 + 200;
+    }
+    const range = cam === ortho ? 9000 : distance;
     cam.position.set(
-      x + 9000 * s * cp,
-      9000 * Math.sin(pitch),
-      z + 9000 * c * cp,
+      x + range * s * cp,
+      range * Math.sin(pitch),
+      z + range * c * cp,
     );
+
     cam.lookAt(x, 0, z);
     cam.updateProjectionMatrix();
+    if (cam === perspective) {
+      cam.projectionMatrix.elements[8] = (-2 * off) / W;
+      cam.projectionMatrix.elements[9] = 2 * centerY - 1;
+      cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    }
     cam.updateMatrixWorld();
+    drawStreets(cam, px, flatView, !!motion, canvas);
+    const meters =
+      (40075017 / 524288 / Math.cosh((1 - (868 + z / 256) / 1024) * Math.PI)) *
+      px;
+    const len =
+      [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000]
+        .filter((m) => m / meters < 96)
+        .pop() || 10;
+    scale.style.width = len / meters + "px";
+    scale.textContent = len >= 1000 ? len / 1000 + " km" : len + " m";
     el("north").style.transform = "rotate(" + yaw + "rad)";
+    if (canvas.parentElement!.hasAttribute("data-detail") !== px < 0.79)
+      canvas.parentElement!.toggleAttribute("data-detail", px < 0.79);
     terrain.forEach((m, i) => {
+      m.material.alphaTest = px < 0.79 ? 0.975 : 0.02;
       m.visible =
         Math.abs(m.position.x - x) < tiles[i][2] * 0.6 + W * px &&
         Math.abs(m.position.z - z) < tiles[i][3] * 0.6 + extent * 2;
@@ -505,9 +596,12 @@ async function init() {
     const points: { i: number; x: number; y: number }[] = [];
     bars.forEach((o, i) => {
       const { pos, bar, dot, light } = o;
-      const size = mobile() ? 2.8 : 3.9,
+      const size =
+          (mobile() ? 3.1 : 4.4) *
+          (flatView ? 1 : 1.48 - 0.42 * T.MathUtils.smoothstep(px, 0.42, 1.2)),
         h = (35 + fraction(value(i)) * 99) * (mobile() ? 0.68 : 1) * px;
-      const y = schools[i].height * 0.019 + 3 + h;
+      const y = height(pos.x, pos.z) + h + Math.min(2, px * 8);
+      bar.visible = !flatView;
       bar.position.set(pos.x, y / 2, pos.z);
       bar.scale.set(size * px, y, size * px);
       dot.position.set(pos.x, y, pos.z);
@@ -517,6 +611,11 @@ async function init() {
         .addScaledVector(towardsCamera, size * px * 2.6);
       light.scale.setScalar(size * px * (flatView ? 5 : 3));
       const p = dot.position.clone().project(cam);
+      if (Math.abs(p.z) > 1) {
+        o.x = -1e6;
+        o.y = -1e6;
+        return;
+      }
       o.x = ((p.x + 1) * W) / 2;
       o.y = ((1 - p.y) * H) / 2;
       if (o.x > 0 && o.x < W && o.y > 0 && o.y < H)
@@ -588,8 +687,17 @@ async function init() {
         break;
       }
     }
+    if (H > 500)
+      rects.push([
+        0,
+        H - (small ? 128 : 90),
+        W * 0.03 + len / meters + 4,
+        H - (small ? 103 : 66),
+      ]);
+    lines += drawMarks(cam, px, W, H, small, rects, points, flatView);
     for (const [name, lon, lat] of places) {
       const screen = project(lon, lat).project(cam);
+      if (Math.abs(screen.z) > 1 || name === "那覇空港") continue;
       const cx = ((screen.x + 1) * W) / 2,
         cy = ((1 - screen.y) * H) / 2;
       const half = name.length * (small ? 6 : 8);
@@ -635,7 +743,7 @@ async function init() {
   function zoom(f: number) {
     animate({
       ...state,
-      extent: T.MathUtils.clamp(state.extent * f, 65, 3600),
+      extent: T.MathUtils.clamp(state.extent * f, 40, 3600),
     });
   }
   el("plus").onclick = () => zoom(0.65);
@@ -653,7 +761,12 @@ async function init() {
       flatView ? "立体で見る" : "真上から見る",
     );
     const to = preset(selected);
-    if (state.extent < 600 || selected >= 0) {
+    if (
+      state.extent < 600 ||
+      selected >= 0 ||
+      region > 0 ||
+      Math.hypot(to.x - state.x, to.z - state.z) > 1
+    ) {
       to.x = state.x;
       to.z = state.z;
       to.extent = state.extent;
@@ -666,7 +779,7 @@ async function init() {
     motion = null;
     state.extent = T.MathUtils.clamp(
       state.extent * Math.exp(e.deltaY * 0.0013),
-      65,
+      40,
       3600,
     );
     schedule();
@@ -702,7 +815,7 @@ async function init() {
           );
         state.extent = T.MathUtils.clamp(
           (state.extent * dist(old)) / dist(e),
-          65,
+          40,
           3600,
         );
       }

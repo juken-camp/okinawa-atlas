@@ -35,3 +35,11 @@ npm run preview
 - [国土地理院 標高タイル](https://maps.gsi.go.jp/development/ichiran.html) dem_png ズーム11を加工。tiles.json は左上タイル座標と原画像の幅・高さです。0〜3は本島、久米島、宮古島、石垣島周辺です。PNGは平滑化した標高の平方根を11倍し、3画素ごとに格納した高さデータです。メルカトル投影で、3Dの高さ係数は0.019です。航法には利用できません。
 - WebPは標高・海岸からの距離に基づく彩色と、[OpenFreeMap](https://openfreemap.org/) の [© OpenMapTiles](https://openmaptiles.org/) 形式のベクトルタイル（ズーム12、© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)、ODbL）から作成した道路・市街地・水域の画像です。地名は代表位置に配置し、校名との重なりに応じて表示を間引きます。拡大時の表示精度には限界があり、車道の幅や海岸線は概略です。
 - 2D・3DはWebGL 2対応が必要です。非対応時は一覧・検索が利用でき、JavaScriptが無効な場合は静的HTMLの詳細一覧を表示します。
+
+## 詳細地図
+
+「中部」は宜野湾・普天間周辺を開きます。近づくと現在の画面に必要な地図データを読み込み、道路や街区を縮尺に応じて再描画します。2Dは北を上にした正射投影、3Dは透視投影です。3Dでは主要な建物の外周を立ち上げ、屋根と外壁を描きます。建物の高さはデータに含まれる推定値を含み、見やすさのため強調しています。再現対象は主な建物です。全棟の形状や現況を保証するものではありません。学校の詳細には種類が異なる周辺の目印を最大3件、学校代表点からの直線距離と一緒に表示します。
+
+- 詳細地図は [OpenFreeMap](https://openfreemap.org/) の [© OpenMapTiles](https://openmaptiles.org/) 形式のデータを編集したものです。© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。地図の派生データベース（public/map、map-index.json、landmarks.json）は [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) のもとで提供します。元の道路・市街地・施設名などを取捨選択し、一部の名称を短縮しています。
+- map-index.json はズーム12のタイル座標 x-y の一覧です。public/map の各 .bin は gzip 圧縮したUTF-8のJSONです。data は地物別の座標列です。左上を原点とし、1辺4096単位（local、lane、mono は16384単位）の x,y の繰り返しです。build はズーム14から抽出した主要な建物の輪郭で、先頭に高さの参考値、その後に16384単位の座標列を格納しています。landmarks.json の各行は名称、経度、緯度、種類、表示する縮尺の閾値です。
+- 詳細描画に DecompressionStream が必要です。利用できない場合も広域地図と目印を表示します。学校と施設の距離は球面上の概算で、経路や所要時間は示していません。

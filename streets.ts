@@ -1,0 +1,295 @@
+import * as T from "three";
+import index from "./map-index.json";
+type Features = { data: Record<string, number[][]>; build: number[][] };
+type Height = (x: number, z: number) => number;
+const areas: Record<string, string> = {
+  wood: "#aedfa7",
+  grass: "#c5eaae",
+  farmland: "#e4efc1",
+  residential: "#f5f2eb",
+  military: "#e0e9d1",
+  industrial: "#eae9ef",
+  commercial: "#ffebcd",
+  retail: "#ffe2cd",
+  school: "#ffe8bc",
+  university: "#fde6bc",
+  pitch: "#aaddb2",
+  hospital: "#f9dcdf",
+  sand: "#fff0c6",
+  water: "#99e3f6",
+};
+const roads: [string, string, number, string?][] = [
+  ["river", "#83d5ee", 2],
+  ["runway", "#acbbc2", 6],
+  ["lane", "#ffffff", 1.1],
+  ["local", "#ffffff", 2.1, "#dedbd3"],
+  ["minor", "#ffffff", 2.3, "#dedbd3"],
+  ["tertiary", "#ffffff", 3.4, "#dbd4c2"],
+  ["secondary", "#fff3b8", 4, "#e3c281"],
+  ["primary", "#ffcb74", 5, "#e6ad58"],
+  ["trunk", "#ffbb70", 5.4, "#ea9952"],
+  ["motorway", "#ff976f", 5.8, "#ed8265"],
+  ["rail", "#7f879f", 2.4],
+  ["mono", "#736d9c", 2.8],
+];
+function raster({ data, build }: Features, size: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const c = canvas.getContext("2d")!;
+  c.fillStyle = "#fffbed";
+  c.fillRect(0, 0, size, size);
+  const scale = size / 4096;
+  function trace(lines: number[][], factor = 1, offset = 0) {
+    c.beginPath();
+    for (const line of lines) {
+      c.moveTo(line[offset] * factor, line[offset + 1] * factor);
+      for (let i = offset + 2; i < line.length; i += 2)
+        c.lineTo(line[i] * factor, line[i + 1] * factor);
+    }
+  }
+  c.scale(scale, scale);
+  for (const [k, col] of Object.entries(areas)) {
+    if (!data[k]) continue;
+    c.fillStyle = col;
+    trace(data[k]);
+    c.fill();
+  }
+  if (size >= 768) {
+    trace(build, 0.25, 1);
+    c.fillStyle = "#dadcda";
+    c.fill();
+  }
+  c.lineJoin = c.lineCap = "round";
+  for (const [k, col, width, edge] of roads) {
+    if (
+      !data[k] ||
+      (k === "lane" && size < 1024) ||
+      (k === "local" && size < 768)
+    )
+      continue;
+    const w = width * (1.55 / scale ** 0.68);
+    trace(data[k], ["local", "lane", "mono"].includes(k) ? 0.25 : 1);
+    if (edge) {
+      c.lineWidth = w + 1.8 / scale;
+      c.strokeStyle = edge;
+      c.stroke();
+    }
+    c.lineWidth = w;
+    c.strokeStyle = col;
+    c.stroke();
+    if (k === "mono" || k === "rail") {
+      c.setLineDash([5 / scale, 4 / scale]);
+      c.strokeStyle = "white";
+      c.lineWidth = w * 0.52;
+      c.stroke();
+      c.setLineDash([]);
+    }
+  }
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+// Batched walls and triangulated roofs. Heights in the vector source include estimates.
+function city(build: number[][], left: number, top: number, height: Height) {
+  const vertices: number[] = [],
+    colors: number[] = [];
+  const roof = new T.Color("#fffdf7"),
+    shade = new T.Color("#92aabe"),
+    light = new T.Color("#ccdce5");
+  function push(x: number, y: number, z: number, col: T.Color) {
+    vertices.push(x, y, z);
+    colors.push(col.r, col.g, col.b);
+  }
+  for (const b of build) {
+    const shape: T.Vector2[] = [];
+    for (let i = 1; i < b.length; i += 2)
+      shape.push(new T.Vector2(b[i] / 128, b[i + 1] / 128));
+    const anchor = shape[0],
+      ground = height(left + anchor.x, top + anchor.y);
+    const high = ground + 0.18 + Math.min(80, b[0]) * 0.06;
+    for (const tri of T.ShapeUtils.triangulateShape(shape, [])) {
+      for (const n of tri) push(shape[n].x, high, shape[n].y, roof);
+    }
+    for (let j = 0; j < shape.length; j++) {
+      const a = shape[j],
+        d = shape[(j + 1) % shape.length];
+      const col = d.y - a.y > (d.x - a.x) * 0.4 ? light : shade;
+      push(a.x, ground - 0.38, a.y, col);
+      push(a.x, high, a.y, col);
+      push(d.x, high, d.y, col);
+      push(a.x, ground - 0.38, a.y, col);
+      push(d.x, high, d.y, col);
+      push(d.x, ground - 0.38, d.y, col);
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+  g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
+  return new T.Mesh(
+    g,
+    new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
+  );
+}
+function block(
+  features: Features,
+  left: number,
+  top: number,
+  size: number,
+  height: Height,
+) {
+  const g = new T.PlaneGeometry(128, 128, 64, 64);
+  g.rotateX(-Math.PI / 2);
+  g.translate(64, 0, 64);
+  const v = g.attributes.position;
+  for (let i = 0; i < v.count; i++)
+    v.setY(i, height(left + v.getX(i), top + v.getZ(i)));
+  g.computeVertexNormals();
+  const material = new T.MeshLambertMaterial({
+    map: raster(features, size),
+    transparent: true,
+  });
+  const surface = new T.Mesh(g, material);
+  surface.renderOrder = -3;
+  surface.position.set(left, 0, top);
+  const buildings =
+    features.build.length && size >= 768
+      ? city(features.build, left, top, height)
+      : null;
+  if (buildings) surface.add(buildings);
+  return {
+    surface,
+    size,
+    buildings,
+    dispose() {
+      surface.removeFromParent();
+      g.dispose();
+      material.map?.dispose();
+      material.dispose();
+      buildings?.geometry.dispose();
+      buildings?.material.dispose();
+    },
+  };
+}
+export function streets(scene: T.Scene, height: Height, redraw: () => void) {
+  const loaded = new Map<string, ReturnType<typeof block>>();
+  const source = new Map<string, Features>();
+  const waiting = new Map<string, Promise<void>>();
+  const failed = new Set<string>();
+  const cells = index.map((key) => {
+    const [a, b] = key.split("-").map(Number);
+    return { key, left: (a - 3504) * 128, top: (b - 1736) * 128 };
+  });
+  let timer = 0,
+    task = 0;
+  async function load(key: string) {
+    try {
+      const res = await fetch("./map/" + key + ".bin");
+      if (!res.ok || !res.body) throw Error("map " + key);
+      const stream = res.body.pipeThrough(new DecompressionStream("gzip"));
+      source.set(key, await new Response(stream).json());
+      if (source.size > 36) source.delete(source.keys().next().value!);
+    } catch {
+      failed.add(key);
+    } finally {
+      waiting.delete(key);
+    }
+  }
+  return (
+    cam: T.Camera,
+    px: number,
+    flat: boolean,
+    moving: boolean,
+    canvas: HTMLCanvasElement,
+  ) => {
+    clearTimeout(timer);
+    const ticket = ++task;
+    for (const b of loaded.values())
+      if (b.buildings) b.buildings.visible = !flat;
+    const frustum = new T.Frustum().setFromProjectionMatrix(
+      new T.Matrix4().multiplyMatrices(
+        cam.projectionMatrix,
+        cam.matrixWorldInverse,
+      ),
+    );
+    const near = cells.filter(
+      ({ left, top }) =>
+        px < 0.79 &&
+        frustum.intersectsBox(
+          new T.Box3(
+            new T.Vector3(left, 0, top),
+            new T.Vector3(left + 128, 12, top + 128),
+          ),
+        ),
+    );
+    const needed = new Set(near.map((t) => t.key));
+    for (const [k, b] of loaded)
+      if (!needed.has(k)) {
+        b.dispose();
+        loaded.delete(k);
+      }
+    const zoom =
+      px < 0.119
+        ? 2048
+        : px < 0.21
+          ? 1536
+          : px < 0.36
+            ? 1024
+            : px < 0.55
+              ? 768
+              : 512;
+    const cap =
+      near.length > 24
+        ? 512
+        : near.length > 14
+          ? 768
+          : near.length > 8
+            ? 1024
+            : near.length > 4
+              ? 1536
+              : 2048;
+    const size = Math.min(zoom, cap);
+    const mid = cam.getWorldDirection(new T.Vector3());
+    mid.multiplyScalar(-cam.position.y / mid.y).add(cam.position);
+    near.sort(
+      (a, b) =>
+        Math.hypot(a.left + 64 - mid.x, a.top + 64 - mid.z) -
+        Math.hypot(b.left + 64 - mid.x, b.top + 64 - mid.z),
+    );
+    const updates = near.filter(
+      (t) => loaded.get(t.key)?.size !== size && !failed.has(t.key),
+    );
+    canvas.dataset.mapErrors = String(failed.size);
+    canvas.dataset.tiles = String(loaded.size);
+    canvas.dataset.mapReady = String(!moving && !updates.length);
+    canvas.dataset.buildings = String(
+      !flat && Array.from(loaded.values()).some((b) => b.buildings),
+    );
+    if (!updates.length || moving) return;
+    timer = window.setTimeout(async () => {
+      for (let start = 0; start < updates.length; start += 5) {
+        const batch = updates.slice(start, start + 5);
+        await Promise.all(
+          batch.map(({ key }) => {
+            if (source.has(key)) return;
+            if (!waiting.has(key)) waiting.set(key, load(key));
+            return waiting.get(key);
+          }),
+        );
+        if (task !== ticket) return;
+        for (const { key, left, top } of batch) {
+          const features = source.get(key);
+          if (!features) continue;
+          loaded.get(key)?.dispose();
+          const b = block(features, left, top, size, height);
+          if (b.buildings) b.buildings.visible = !flat;
+          loaded.set(key, b);
+          scene.add(b.surface);
+          await new Promise((resolve) => window.setTimeout(resolve, 0));
+          if (task !== ticket) return;
+        }
+      }
+      redraw();
+    }, 65);
+  };
+}

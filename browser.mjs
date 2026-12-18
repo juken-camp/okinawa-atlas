@@ -22,11 +22,15 @@ try {
       reducedMotion: "reduce",
     });
     p.on("pageerror", (e) => errors.push(e.message));
+    p.setDefaultTimeout(90000);
     await p.goto(process.env.BASE || "http://localhost:4173");
     const canvas = p.locator("canvas");
     await p.waitForSelector("canvas[data-moving=false]");
-    const snapshot = (name) =>
-      p.screenshot({ path: dir + "/" + width + name + ".png" });
+    const snapshot = async (name) => {
+      await p.waitForSelector("canvas[data-map-ready=true][data-moving=false]");
+      assert.equal(await canvas.getAttribute("data-map-errors"), "0");
+      await p.screenshot({ path: dir + "/" + width + name + ".png" });
+    };
     await snapshot("");
     assert.equal(await p.locator("article").count(), 59);
     assert.equal(await p.locator("section").count(), 164);
@@ -61,7 +65,14 @@ try {
     await act("nav button:nth-child(5)");
     assert.ok((await visible()).includes(2));
     await snapshot("-naha");
+    await act("nav button:nth-child(6)");
+    await snapshot("-chubu-map");
+    assert.equal(await canvas.getAttribute("data-buildings"), "false");
+    assert.ok((await p.locator(".poi").count()) >= 3);
     await act("#mode");
+    await snapshot("-chubu-3d");
+    assert.equal(await canvas.getAttribute("data-buildings"), "true");
+    assert.ok((await p.locator(".poi").count()) >= 3);
     await act("nav button:first-child");
     assert.equal(await p.locator("#mode").textContent(), "2D");
     const orientation = () => p.locator("#north").getAttribute("style");
@@ -121,6 +132,7 @@ try {
     assert.equal(await p.locator(".row").count(), 1);
     await act(".row");
     assert.match(await p.locator("dialog").innerText(), /開邦高校/);
+    assert.match(await p.locator("dialog .near").innerText(), /直線距離/);
     await snapshot("-detail");
     await act("#close");
     await act("#list");
