@@ -3,9 +3,9 @@ import schools from "./schools.json" with { type: "json" };
 import { writeFileSync as write } from "node:fs";
 const url =
   process.env.SITE_URL || "https://juken-camp.github.io/okinawa-atlas/";
-const title = "沖縄高校アトラス｜沖縄の県立高校59校を3D地図で比較";
+const title = "沖縄高校アトラス｜県立59校・私立11校を3D地図で比較";
 const description =
-  "沖縄本島・久米島・宮古島・石垣島の県立高校を地形と一緒に探索。全59校・164学科／課程の偏差値、内申点、志願倍率、募集定員、特色選抜の割合を地域別に比較できます。";
+  "沖縄本島・久米島・宮古島・石垣島の高校を探索。私立11校の課程と入学案内、県立59校・164学科／課程の偏差値、内申点、志願倍率、募集定員、特色選抜の割合を地域別に比較できます。";
 const schema = {
   "@context": "https://schema.org",
   "@type": "WebApplication",
@@ -32,10 +32,16 @@ const links = ["koukou", "nyushi", "zukan", "goukaku", "shikumi"]
       " ↗</a>",
   )
   .join(" ");
+function privateArticle(s) {
+  const info = s.private;
+  const name = s.name.endsWith("学院") ? s.name : s.name + "高校";
+  return `<details><summary>${name}　私立・${info.track}</summary><article><h2>${name}</h2><p>${s.address}</p><div class="admission"><strong>私立　${info.track} ／ 普通科</strong><p>${info.note}</p>${info.track.includes("通信") ? "<p>地図は本校の位置です。通信制のスクーリング会場や学習センターは別の場所の場合があります。</p>" : ""}<a href="${info.url}" target="_blank" rel="noopener">${info.label} ↗</a>${info.track.includes("狭域") ? '<a href="https://www.oshiro.ed.jp/hs/" target="_blank" rel="noopener">通信制の案内 ↗</a>' : ""}<a href="tel:${info.phone}">電話　${info.phone}</a></div></article></details>`;
+}
 const directory = schools
-  .map(
-    (s, i) =>
-      `<details><summary>${s.name}高校　${s.courses.length}課程</summary><article><h2>${s.name}高校</h2><p>${s.address}</p>${s.courses.map((c) => `<section><strong>${c.dept}</strong><dl>${[...c.v, c.special].map((v, k) => `<div><dt>${["偏差値", "内申点", "一般倍率", "募集定員", "特色上限", "特色倍率"][k]}</dt><dd>${v == null ? "—" : (k === 2 || k === 5 ? v.toFixed(2) : v) + ["", "点", "倍", "人", "%", "倍"][k]}</dd></div>`).join("")}</dl></section>`).join("")}<p>2026年度の参考値・志願倍率／定員と特色上限は2027年度。— はデータなし。</p><a href="https://okinawa-nyushi.jp/">入試情報を詳しく見る ↗</a></article></details>`,
+  .map((s, i) =>
+    s.private
+      ? privateArticle(s)
+      : `<details><summary>${s.name}高校　${s.courses.length}課程</summary><article><h2>${s.name}高校</h2><p>${s.address}</p>${s.courses.map((c) => `<section><strong>${c.dept}</strong><dl>${[...c.v, c.special].map((v, k) => `<div><dt>${["偏差値", "内申点", "一般倍率", "募集定員", "特色上限", "特色倍率"][k]}</dt><dd>${v == null ? "—" : (k === 2 || k === 5 ? v.toFixed(2) : v) + ["", "点", "倍", "人", "%", "倍"][k]}</dd></div>`).join("")}</dl></section>`).join("")}<p>2026年度の参考値・志願倍率／定員と特色上限は2027年度。— はデータなし。</p><a href="https://okinawa-nyushi.jp/">入試情報を詳しく見る ↗</a></article></details>`,
   )
   .join("");
 write(
@@ -56,14 +62,14 @@ ${Object.entries({
 <meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">${JSON.stringify(schema)}</script>
 <link rel="preload" as="font" href="./display.ttf" crossorigin><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./journey.css"></head><body class="welcome">
 ${topbar}${landing}<noscript><style>main,#landing,header{display:none}</style></noscript><main><div id="world"></div><svg id="lines"></svg><div id="labels"></div>
-<aside><button aria-label="島選択へ戻る" id="islandStamp" class="area0"><span class="painting"></span><strong>沖縄本島</strong></button><div class="cap">表示データ</div><div id="metrics"></div><div id="legend"></div><div id="display" role="group" aria-label="3Dの表示方法"><button aria-pressed="true"><svg class="icon" viewBox="0 0 24 24"><path d="M2 21h20M4 21V9l8-6 8 6v12M10 21v-6h4v6M11 10h2"/></svg>校舎</button><button aria-pressed="false"><svg class="icon" viewBox="0 0 24 24"><path d="M4 20v-7m7 7V4m7 16V9"/></svg>グラフ</button></div></aside>
-<nav aria-label="地域"></nav><div id="tools"><button id="north" aria-label="北を上に">N<i></i></button><div><button id="plus" aria-label="拡大">＋</button><button id="minus" aria-label="縮小">−</button></div><button id="reset" aria-label="視点をリセット"></button></div>
+<aside><button aria-label="島選択へ戻る" id="islandStamp" class="area0"><span class="painting"></span><strong>沖縄本島</strong></button><button id="privateInfo"></button><div class="cap">県立の表示データ</div><div id="metrics"></div><div id="legend"></div><div id="display" role="group" aria-label="3Dの表示方法"><button aria-pressed="true"><svg class="icon" viewBox="0 0 24 24"><path d="M2 21h20M4 21V9l8-6 8 6v12M10 21v-6h4v6M11 10h2"/></svg>校舎</button><button aria-pressed="false"><svg class="icon" viewBox="0 0 24 24"><path d="M4 20v-7m7 7V4m7 16V9"/></svg>グラフ</button></div></aside>
+<nav aria-label="地域"></nav><div id="tools"><select id="scope" aria-label="地図の学校区分"><option value="all">全校</option><option value="public">県立</option><option value="private">私立</option><option value="remote">私立通信</option></select><button id="north" aria-label="北を上に">N<i></i></button><div><button id="plus" aria-label="拡大">＋</button><button id="minus" aria-label="縮小">−</button></div><button id="reset" aria-label="視点をリセット"></button></div>
 <footer><a href="https://www.juken-camp.online/">Designed by <b>JUKEN CAMP</b></a><a id="source" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a><button id="credit">出典・使い方</button></footer>
 <div id="loading">地形を読み込み中…</div>
 </main><dialog><div class="dismiss"><button id="close" aria-label="閉じる">×</button></div><div id="content"></div></dialog>
-<div id="directory"><h2>沖縄県立高校 59校・164学科／課程</h2><p>${description}</p>
+<div id="directory"><h2>沖縄の高校一覧　県立59校・私立11校</h2><p>${description}</p>
 <div id="guide"><h2>地図の使い方</h2><p>左上のロゴでトップへ戻れます。学校詳細のハートを押すと、このブラウザの「気になる高校」に保存されます。風景イラストは各地域のイメージです。</p><p>「中部」で宜野湾・普天間周辺へ移動できます。上下のドラッグで地図の傾きを連続して変えられます。下に引ききると真上から見渡せます。左右で回転、右ドラッグで移動、ホイールで拡大縮小。スマートフォンでは1本指で傾きと回転を調整し、2本指で移動・拡大縮小できます。校舎・ピン・グラフ・校名を選ぶと学科別の情報を表示します。</p>
-<h3>データの読み方</h3><p>校舎は学科や地域から着想を得た創作模型です。実際の建物や設備とは異なります。地図では台座の色で指標を示します。一覧の模型の色は装飾です。近くの学校が重なる場所では色付きのピンに切り替わります。拡大すると校舎が見えます。「グラフ」では色と高さで比較できます。学校内の学科の最大値を表示し、募集定員は合計します。欠測は集計から除きます。偏差値・内申点はJUKEN CAMP独自の目安です。合格を保証するものではありません。</p>
+<h3>私立高校の掲載範囲</h3><p><a href="https://www.pref.okinawa.lg.jp/kyoiku/gakko/1009425/1018925.html">沖縄県の私立学校一覧</a>（2024年9月19日更新）に基づき、全日制6校と通信制6校を掲載。両方を設置するエナジックスポーツ高等学院は1校と数えます。県外本校の学習センターやサポート校は対象外です。紫は私立を示し、県立の入試数値とは比較しません。募集状況・連絡先は出願前に各校でご確認ください。</p><h3>データの読み方</h3><p>校舎は学科や地域から着想を得た創作模型です。実際の敷地面積・建物や設備とは異なります。地図では台座の色で指標を示します。一覧の模型の色は装飾です。近くの学校が重なる場所では色付きのピンに切り替わります。拡大すると校舎が見えます。「グラフ」では色と高さで比較できます。学校内の学科の最大値を表示し、募集定員は合計します。欠測は集計から除きます。偏差値・内申点はJUKEN CAMP独自の目安です。合格を保証するものではありません。</p>
 <p>偏差値・内申点・志願倍率は2026年度。募集定員と特色選抜の募集割合の上限（特別枠を含む）は<a href="https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/041/122/09hijyu4.pdf">沖縄県の2027年度資料</a>より。内部進学者がいる学校では外部募集人数と定員が異なります。出願前に学校の最新要項をご確認ください。</p>
 <h3>地図の出典</h3><p><a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院・標高タイル</a>を加工。道路・市街地・水域などは <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors（ODbL）</a>、<a href="https://openfreemap.org/">OpenFreeMap</a>、<a href="https://openmaptiles.org/">© OpenMapTiles</a> のデータを加工しています。<a href="https://github.com/juken-camp/okinawa-atlas">詳細地図データ（ODbL 1.0）</a>。海岸付近の色は装飾です。拡大時は道路を描き直し、3Dでは主な建物を立体表示します。高さには推定値が含まれ、見やすさのために誇張しています。建物・地物・道路の一部は省略しています。地図データの整備時期によって実際と異なる場合があります。縮尺は地図の中心付近での横方向の目安です。主な島の周辺のみ収録。学校位置・住所は国土交通省「<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P29-2023.html">国土数値情報（学校データ）</a>」令和5年度版を加工した代表地点です。</p>
 <h3>JUKEN CAMP の関連サイト</h3>${links}<p><a href="https://www.juken-camp.online/">Designed by JUKEN CAMP</a></p></div>${directory}</div>

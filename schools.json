@@ -2497,5 +2497,170 @@
         "special": 0.33
       }
     ]
+  },
+  {
+    "name": "沖縄尚学",
+    "address": "沖縄県那覇市字国場747",
+    "lon": 127.69940662531704,
+    "lat": 26.20012364708767,
+    "height": 39.73,
+    "courses": [],
+    "private": {
+      "track": "全日制",
+      "phone": "098-832-1767",
+      "url": "https://www.okisho.ed.jp/exam/description/",
+      "label": "高校入試情報",
+      "note": "推薦と一般の方式があります。一般A方式は専願・併願の条件を確認しましょう。"
+    }
+  },
+  {
+    "name": "興南",
+    "address": "沖縄県那覇市古島1-7-1",
+    "lon": 127.70360631322627,
+    "lat": 26.228475750721543,
+    "height": 25.52,
+    "courses": [],
+    "private": {
+      "track": "全日制",
+      "phone": "098-884-3292",
+      "url": "https://konan-h.ed.jp/admissions-information/high-school/",
+      "label": "高校募集要項",
+      "note": "高校から入学する場合は、3か年コースの募集要項を確認しましょう。"
+    }
+  },
+  {
+    "name": "昭和薬科大学附属",
+    "address": "沖縄県浦添市字沢岻450",
+    "lon": 127.71311000198381,
+    "lat": 26.23833499929458,
+    "height": 70.8,
+    "courses": [],
+    "private": {
+      "track": "全日制",
+      "phone": "098-870-1852",
+      "url": "https://www.showayakka-jh.ed.jp/faq/",
+      "label": "学校公式FAQ",
+      "note": "高校入試なし。定員に空きがある場合のみ転入学試験が行われます。"
+    }
+  },
+  {
+    "name": "沖縄カトリック",
+    "address": "沖縄県宜野湾市真栄原3-16-1",
+    "lon": 127.74488299709925,
+    "lat": 26.261257941013238,
+    "height": 59.89,
+    "courses": [],
+    "private": {
+      "track": "全日制",
+      "phone": "098-897-3300",
+      "url": "https://www.okinawa-shigaku.jp/greeting.php",
+      "label": "私学協会の学校紹介",
+      "note": "高校からの募集の有無や出願条件は学校へ直接お問い合わせください。"
+    }
+  },
+  {
+    "name": "仙台育英学園沖縄",
+    "address": "沖縄県沖縄市胡屋2-6-17",
+    "lon": 127.80054453263259,
+    "lat": 26.334209888415465,
+    "height": 100.3,
+    "courses": [],
+    "private": {
+      "track": "全日制",
+      "phone": "098-930-4111",
+      "url": "https://www.sendaiikuei.ed.jp/okinawa/admission/summary/",
+      "label": "入試要項",
+      "note": "沖縄校の入試日程や出願方法を確認できます。"
+    }
+  },
+  {
+    "name": "エナジックスポーツ高等学院",
+    "address": "沖縄県名護市字瀬嵩296",
+    "lon": 128.0497036,
+    "lat": 26.5513633,
+    "height": 8.55,
+    "courses": [],
+    "private": {
+      "track": "全日制・狭域通信制",
+      "phone": "0980-45-9022",
+      "url": "https://www.oshiro.ed.jp/enagicsports-hs/admission/10284/",
+      "label": "全日制の募集要項",
+      "note": "全日制と通信制で募集窓口が異なります。希望する課程を選んでください。"
+    }
+  },
+  {
+    "name": "八洲学園大学国際",
+    "address": "沖縄県国頭郡本部町備瀬1249",
+    "lon": 127.88347107548023,
+    "lat": 26.69535331771398,
+    "height": 53.48,
+    "courses": [],
+    "private": {
+      "track": "広域通信制",
+      "phone": "0980-51-7711",
+      "url": "https://www.yashima.ac.jp/okinawa/outline/prospectus.html",
+      "label": "募集要項",
+      "note": "新入学・転入学・編入学で必要な書類を確認しましょう。"
+    }
+  },
+  {
+    "name": "ヒューマンキャンパス",
+    "address": "沖縄県名護市三原263",
+    "lon": 128.07655400483517,
+    "lat": 26.55803800182731,
+    "height": 9.21,
+    "courses": [],
+    "private": {
+      "track": "広域通信制",
+      "phone": "0980-45-9113",
+      "url": "https://www.hchs.ed.jp/guide/",
+      "label": "入学案内",
+      "note": "希望の学習センターで選べるコースと登校日数を確認しましょう。"
+    }
+  },
+  {
+    "name": "N",
+    "address": "沖縄県うるま市与那城伊計224",
+    "lon": 127.99435399816728,
+    "lat": 26.386263000964608,
+    "height": 16.7,
+    "courses": [],
+    "private": {
+      "track": "広域通信制",
+      "phone": "098-983-1677",
+      "url": "https://nnn.ed.jp/admission/",
+      "label": "入学案内",
+      "note": "N高・S高・R高の共通案内です。希望するコースと通学先を確認しましょう。"
+    }
+  },
+  {
+    "name": "つくば開成国際",
+    "address": "沖縄県那覇市樋川2-5-1",
+    "lon": 127.69096400426804,
+    "lat": 26.2112160015062,
+    "height": 4.46,
+    "courses": [],
+    "private": {
+      "track": "広域通信制",
+      "phone": "098-835-0298",
+      "url": "https://www.pref.okinawa.lg.jp/kyoiku/gakko/1009425/1018925.html",
+      "label": "県の学校一覧",
+      "note": "最新の募集状況や出願方法は学校へ直接お問い合わせください。"
+    }
+  },
+  {
+    "name": "瑞穂MSC",
+    "address": "沖縄県石垣市新栄町6-18",
+    "lon": 124.15242155969347,
+    "lat": 24.342025508911945,
+    "height": 1.89,
+    "courses": [],
+    "private": {
+      "track": "広域通信制",
+      "phone": "0980-87-6678",
+      "url": "https://mizuho-msc.com/admission/",
+      "label": "入学案内",
+      "note": "新入学・転入学・編入学の出願方法を確認しましょう。"
+    }
   }
 ]

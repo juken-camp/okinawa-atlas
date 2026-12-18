@@ -1087,7 +1087,7 @@ body:has(dialog[open] article) footer {
   width: 54px;
   height: 54px;
   background-image: url("/campuses.webp");
-  background-size: 800% 800%;
+  background-size: 900% 900%;
   margin: 0 5px 0 0;
 }
 #content .row {
@@ -1233,4 +1233,120 @@ body:has(dialog[open] article) footer {
   #rows.gallery {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+#tools {
+  justify-items: end;
+}
+#scope {
+  font:
+    700 12px system-ui,
+    sans-serif;
+  color: #103c52;
+  background: #fff;
+  border: 1px solid #d9eaef;
+  border-radius: 15px;
+  padding: 0 4px;
+  height: 40px;
+  width: 63px;
+  cursor: pointer;
+  text-align: center;
+}
+#scope:has(option:checked:is([value="remote"], [value="private"])) {
+  background: #65379d;
+  color: white;
+  width: 82px;
+}
+#filters {
+  display: flex;
+  background: #ecf5f7;
+  border-radius: 14px;
+  padding: 4px;
+  margin-top: 10px;
+}
+#filters button {
+  flex: 1;
+  padding: 9px 1px;
+  font-size: 13px;
+  white-space: nowrap;
+  border-radius: 11px;
+}
+#filters button[aria-pressed="true"] {
+  background: #087d80;
+  color: white;
+}
+#filters button:nth-child(n + 3)[aria-pressed="true"] {
+  background: #65379d;
+}
+#privateInfo,
+.privateOnly aside :is(#display:not([hidden]), #metrics, #legend, .cap) {
+  display: none;
+}
+.privateOnly #privateInfo {
+  display: flex;
+  background: #f5efff;
+  color: #572a88;
+  font-size: 13px;
+  border-radius: 12px;
+  width: 100%;
+  padding: 12px 5px;
+}
+#rows .row .privateBadge {
+  font-size: 11px;
+  border-radius: 9px;
+  background: #f4ecff;
+  color: #693698;
+  padding: 5px;
+  white-space: nowrap;
+}
+.admission {
+  padding: 16px;
+  border-radius: 18px;
+  background: linear-gradient(130deg, #f4f0ff, #f8f9ff);
+  color: #43256b;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.admission a,
+article .route {
+  display: block;
+  text-align: center;
+  padding: 11px 6px;
+  border-radius: 12px;
+  font-weight: bold;
+  text-decoration: none;
+  margin: 7px 0;
+  font-size: 13px;
+  background: #e1f6f2;
+  color: #046363;
+}
+.admission a {
+  background: white;
+  color: #56278c;
+}
+.admission a:first-of-type {
+  background: #673ca1;
+  color: white;
+}
+.row strong {
+  text-wrap: balance;
+}
+.row strong .noExam {
+  color: #a03147;
+  font-weight: 700;
+}
+#content .admission a,
+#content article .route {
+  display: block;
+  margin-right: 0;
+}
+#content .admission p {
+  color: #453e58;
+  margin: 7px 0;
+  font-size: 13px;
+}
+#content .admission {
+  margin-top: 0;
+}
+#content .row strong:has(.noExam) {
+  font-size: 14px;
 }

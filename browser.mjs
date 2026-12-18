@@ -39,7 +39,7 @@ try {
       await p.screenshot({ path: dir + "/" + width + name + ".png" });
     };
     await snapshot("");
-    assert.equal(await p.locator("article").count(), 59);
+    assert.equal(await p.locator("article").count(), schools.length);
     assert.equal(await p.locator("section").count(), 164);
     assert.equal(
       await p.evaluate(() => document.documentElement.scrollWidth),
@@ -153,7 +153,7 @@ try {
       console.log(width, n, await visible());
       if (n === 3) await snapshot("-miyako");
     }
-    assert.equal(seen.size, 59);
+    assert.equal(seen.size, schools.length);
     await act(".tag:visible");
     assert.ok(await p.locator("dialog article").isVisible());
     await act("#close");
@@ -168,10 +168,10 @@ try {
     await act("#list");
     await snapshot("-list");
     await act("#gallery");
-    assert.equal(await p.locator(".gallery .row").count(), 59);
+    assert.equal(await p.locator(".gallery .row").count(), schools.length);
     await snapshot("-models");
     await p.fill("input", "灯台");
-    assert.equal(await p.locator(".gallery .row").count(), 2);
+    assert.equal(await p.locator(".gallery .row").count(), 4);
     await p.fill("input", "");
     await act("#gallery");
     assert.equal(await p.locator(".row").count(), schools.length);

@@ -39,6 +39,38 @@ let metric = 0,
   selected = -1,
   fly = (idx: number) => {},
   redraw = () => {};
+const scope = el("scope") as HTMLSelectElement;
+const schoolName = (i: number) =>
+  schools[i].name + (schools[i].name.endsWith("学院") ? "" : "高校");
+function matches(i: number, group = scope.value) {
+  const info = schools[i].private;
+  return (
+    group === "all" ||
+    (group === "public"
+      ? !info
+      : group === "private"
+        ? !!info
+        : !!info?.track.includes("通信"))
+  );
+}
+const privateOnly = () => scope.value === "private" || scope.value === "remote";
+function setScope(group: string) {
+  scope.value = group;
+  if (selected >= 0 && !matches(selected)) selected = -1;
+  const priv = privateOnly();
+  document.body.classList.toggle("privateOnly", priv);
+  if (priv) el("display").querySelector("button")!.click();
+  el("privateInfo").textContent =
+    group === "remote"
+      ? "私立通信制 6校　｜　本校の一覧を見る ›"
+      : "私立 11校　｜　課程・入学案内を見る ›";
+  redraw();
+}
+scope.onchange = () => {
+  setScope(scope.value);
+  if ((region === 1 || region === 2) && privateOnly()) enterMap(0);
+};
+el("privateInfo").onclick = () => list(false);
 function value(i: number) {
   const vals = schools[i].courses
     .map((c) => c.v[metric])
@@ -78,7 +110,7 @@ function buttons(
   node.replaceChildren(
     ...names.map((name, i) => {
       const b = document.createElement("button");
-      b.innerHTML = (node === nav ? "" : path(icons[i])) + name;
+      b.innerHTML = (node.id === "metrics" ? path(icons[i]) : "") + name;
       b.setAttribute("aria-pressed", String(i === active));
       b.onclick = () => {
         [...node.children].forEach((c) =>
@@ -112,6 +144,7 @@ function change(n: number) {
 buttons(el("metrics"), metrics, 0, change);
 change(0);
 buttons(nav, regions, 0, (n) => {
+  if ((n === 1 || n === 2) && privateOnly()) setScope("all");
   region = n;
   selected = -1;
   stamp();
@@ -157,6 +190,7 @@ function enterMap(n: number, i = -1) {
   if (location.hash !== "#map") history.pushState(null, "", "#map");
   document.body.classList.remove("welcome");
   window.scrollTo(0, 0);
+  if ((n === 1 || n === 2) && privateOnly()) setScope("all");
   region = n;
   selected = i;
   stamp();
@@ -188,9 +222,10 @@ window.addEventListener("hashchange", () => {
   }
 });
 function thumbnail(i: number) {
-  return `<span class="model" aria-hidden="true" style="background-position:${((i % 8) * 100) / 7}% ${(Math.floor(i / 8) * 100) / 7}%"></span>`;
+  return `<span class="model" aria-hidden="true" style="background-position:${((i % 9) * 100) / 8}% ${(Math.floor(i / 9) * 100) / 8}%"></span>`;
 }
 function detail(i: number, fromSaved = false, back?: () => void) {
+  if (!matches(i)) setScope("all");
   enterMap(area(i), i);
   const article = articles[i].cloneNode(true) as HTMLElement;
   const h = article.querySelector("h2")!,
@@ -198,12 +233,19 @@ function detail(i: number, fromSaved = false, back?: () => void) {
   const theme = ["#006865", "#173f81", "#88401f", "#08567b", "#80325b"][
     motifs[i].variant % 5
   ];
-  h.outerHTML = `<div class="spot" style="--theme:${theme}"><small>${regions[region]}　/　${schools[i].courses.length}課程</small>${h.outerHTML}<span class="motif">${motifs[i].kind}の模型</span>${thumbnail(i)}</div>`;
+  if (h.textContent?.endsWith("高等学院")) {
+    h.textContent = h.textContent.slice(0, -4);
+    h.append(document.createElement("wbr"), "高等学院");
+  }
+  h.outerHTML = `<div class="spot" style="--theme:${theme}"><small>${regions[region]}　/　${schools[i].private ? "私立" : schools[i].courses.length + "課程"}</small>${h.outerHTML}<span class="motif">${motifs[i].kind}の模型</span>${thumbnail(i)}</div>`;
   p.outerHTML =
     '<div class="placeLine">' +
     p.outerHTML +
     '<button id="star"></button></div>' +
+    `<a class="route" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination=${schools[i].lat},${schools[i].lon}&amp;travelmode=transit">Google マップで${schools[i].private?.track.includes("通信") ? "本校までの" : ""}通学経路を調べる ↗</a>` +
     nearby(schools[i].lon, schools[i].lat);
+  const admission = article.querySelector(".admission");
+  if (admission) article.querySelector(".placeLine")!.after(admission);
   show(
     article.outerHTML +
       '<button class="back">' +
@@ -259,14 +301,27 @@ function list(
   query = "",
   gallery = false,
   scroll = 0,
+  group = onlySaved ? "all" : scope.value,
 ) {
   show(
     "<h2>" +
       (onlySaved ? "気になる高校" : "高校一覧") +
-      '</h2><input type="search" aria-label="高校名・学科・住所・模型" placeholder="高校名・学科・住所・模型を検索"><div class="listbar"><p id="count" aria-live="polite"></p><button id="gallery"></button></div><div id="rows"></div>',
+      '</h2><input type="search" aria-label="高校名・学科・住所・模型" placeholder="高校名・学科・住所・模型を検索"><div id="filters"></div><div class="listbar"><p id="count" aria-live="polite"></p><button id="gallery"></button></div><div id="rows"></div>',
   );
   const q = dialog.querySelector("input")!;
   q.value = query;
+  const options = Array.from(scope.options);
+  buttons(
+    el("filters"),
+    options.map((o) => o.text),
+    options.findIndex((o) => o.value === group),
+    (n) => {
+      group = options[n].value;
+      filter();
+    },
+  );
+  const normalize = (s: string) =>
+    s.normalize("NFKC").toLowerCase().replaceAll("高等学校", "高校");
   function layout() {
     el("rows").classList.toggle("gallery", gallery);
     el("gallery").innerHTML = gallery
@@ -284,19 +339,20 @@ function list(
     let count = 0;
     el("rows").replaceChildren();
     schools.forEach((s, i) => {
-      if (onlySaved && !saved.has(s.name)) return;
+      if (!matches(i, group) || (onlySaved && !saved.has(s.name))) return;
       if (
-        !(
-          s.name +
-          "高校 " +
-          s.address +
-          " " +
-          motifs[i].kind +
-          " " +
-          regions[area(i)] +
-          " " +
-          s.courses.map((c) => c.dept).join(" ")
-        ).includes(q.value.trim())
+        !normalize(
+          schoolName(i) +
+            " " +
+            (s.private ? "私立 普通科 " + s.private.track + " " : "県立 ") +
+            s.address +
+            " " +
+            motifs[i].kind +
+            " " +
+            regions[area(i)] +
+            " " +
+            s.courses.map((c) => c.dept).join(" "),
+        ).includes(normalize(q.value.trim()))
       )
         return;
       const b = document.createElement("button");
@@ -305,11 +361,11 @@ function list(
         s.address.replace(/^沖縄県(?:.*?郡)?/, "").match(/^.+?[市町村]/)?.[0] ??
         regions[area(i)];
       const v = value(i);
-      b.innerHTML = `${thumbnail(i)}<strong>${s.name}高校<span>${city}　·　${s.courses.length}課程</span><em>${motifs[i].kind}</em></strong><b>${format(v)}<i style="--level:${fraction(v) * 100}%;--tone:${color(v)}"></i></b>`;
+      b.innerHTML = `${thumbnail(i)}<strong>${schoolName(i)}${s.private?.note.startsWith("高校入試なし") ? '<span class="noExam">高校入試なし</span>' : ""}<span>${city}　·　${s.private ? s.private.track : s.courses.length + "課程"}</span><em>${motifs[i].kind}</em></strong>${s.private ? `<b class="privateBadge">私立</b>` : `<b>${format(v)}<i style="--level:${fraction(v) * 100}%;--tone:${color(v)}"></i></b>`}`;
       b.onclick = () => {
         const top = dialog.scrollTop;
         detail(i, onlySaved, () =>
-          list(false, onlySaved, q.value, gallery, top),
+          list(false, onlySaved, q.value, gallery, top, group),
         );
       };
       el("rows").append(b);
@@ -320,13 +376,16 @@ function list(
         onlySaved && !saved.size
           ? ""
           : "<p>該当する高校がありません。別の言葉で検索してください。</p>";
-    el("count").textContent = gallery
-      ? count + " 校　／　創作模型"
-      : count +
-        " 校　／　" +
-        metrics[metric] +
-        " ・ " +
-        (metric === 3 ? "合計" : "校内最高値");
+    el("count").textContent =
+      group === "private" || group === "remote"
+        ? count + " 校"
+        : gallery
+          ? count + " 校　／　創作模型"
+          : count +
+            " 校　／　県立の" +
+            metrics[metric] +
+            " ・ " +
+            (metric === 3 ? "合計" : "校内最高値");
   }
   if (onlySaved) {
     q.insertAdjacentHTML(
@@ -661,15 +720,15 @@ async function init() {
   function update() {
     bars.forEach(({ tint, pin }, i) => {
       const v = value(i),
-        col = color(v);
+        col = schools[i].private ? "#8852c2" : color(v);
       tint.color.set(col);
       pin.material.color.set(col);
       tags[i].innerHTML =
-        schools[i].name +
-        '高校<b style="background:' +
+        schoolName(i) +
+        '<b style="background:' +
         new T.Color(col).multiplyScalar(0.52).getStyle() +
         '">' +
-        format(v) +
+        (schools[i].private ? "私立" : format(v)) +
         "</b>";
     });
     schedule();
@@ -761,13 +820,15 @@ async function init() {
     const points: { i: number; x: number; y: number }[] = [];
     const graph = chart && !reading;
     focusRing.visible = false;
+    canvas.dataset.selectedWidth = "0";
     const eye = new T.Vector3();
     bars.forEach((o, i) => {
       const { pos, column, model, pin } = o;
       const ground = height(pos.x, pos.z);
-      const h = graph
-        ? (21 + fraction(value(i)) * 86) * (small ? 0.72 : 1) * px
-        : 0;
+      const h =
+        graph && value(i) != null
+          ? (21 + fraction(value(i)) * 86) * (small ? 0.72 : 1) * px
+          : 0;
       column.visible = model.visible = pin.visible = false;
       column.position.set(pos.x, ground + h / 2, pos.z);
       column.scale.set(12 * px, h, 12 * px);
@@ -776,7 +837,7 @@ async function init() {
       const p = eye.set(pos.x, ground + h, pos.z).project(cam);
       o.x = o.y = -1e6;
       o.r = 0;
-      if (Math.abs(p.z) > 1) return;
+      if (!matches(i) || Math.abs(p.z) > 1) return;
       o.x = ((p.x + 1) * W) / 2;
       o.y = ((1 - p.y) * H) / 2;
       if (o.x > 0 && o.x < W && o.y > 0 && o.y < H)
@@ -788,15 +849,16 @@ async function init() {
       for (const q of points)
         if (i !== q.i) gap = Math.min(gap, Math.hypot(sx - q.x, sy - q.y));
       const focus = i === selected;
-      const width = focus
-        ? small
-          ? 99
-          : 119
-        : Math.min(
-            (small ? 61 : 72) - 23 * T.MathUtils.smoothstep(px, 0.14, 1.36),
-            gap * 0.89,
-          );
-      o.column.visible = graph;
+      const base =
+        (small ? 58 : 71) -
+        (small ? 27 : 32) * T.MathUtils.smoothstep(px, 0.14, 1.36);
+      const width =
+        focus && reading
+          ? small
+            ? Math.min(78, W * 0.2, H * 0.118)
+            : 96
+          : Math.min(base * (focus ? 1.14 : 1), gap * (focus ? 0.74 : 0.87));
+      o.column.visible = graph && value(i) != null;
       o.model.visible =
         !graph &&
         width >= (px > 1 ? 25 : 30) &&
@@ -804,14 +866,10 @@ async function init() {
           (sy > (small ? 211 : 120) &&
             sy < H - (small ? 120 : 100) &&
             !(sx > W - 69 && sy > H - 370)));
-      o.pin.visible = !graph && !o.model.visible;
-      const diameter = overhead
-        ? focus
-          ? 29
-          : small
-            ? 19
-            : 24
-        : T.MathUtils.clamp(gap * 0.6, 10, 18);
+      o.pin.visible = !o.column.visible && !o.model.visible;
+      const diameter = focus
+        ? T.MathUtils.clamp(gap * 0.72, 13, 22)
+        : T.MathUtils.clamp(gap * 0.6, 10, overhead ? (small ? 19 : 24) : 18);
       o.pin.scale.setScalar(diameter * px);
       const depth = -eye
         .copy(o.model.position)
@@ -825,7 +883,15 @@ async function init() {
         focusRing.scale.copy(o.model.scale);
         focusWash.material.color.copy(o.tint.color);
       }
-      o.r = graph ? 9 : o.model.visible ? width * 0.51 : diameter * 0.5;
+      if (focus)
+        canvas.dataset.selectedWidth = String(
+          Math.round(o.model.visible ? width : diameter),
+        );
+      o.r = o.column.visible
+        ? 9
+        : o.model.visible
+          ? width * 0.51
+          : diameter * 0.5;
     }
     canvas.dataset.campuses = String(
       bars.filter((o) => o.model.visible).length,
@@ -843,6 +909,9 @@ async function init() {
     for (const i of [
       ...new Set([
         selected,
+        ...order
+          .filter((i) => schools[i].private && bars[i].model.visible)
+          .slice(0, 1),
         ...order.filter((i) => px < 1 && bars[i].model.visible),
         ...order,
       ]),
@@ -853,13 +922,16 @@ async function init() {
       if (rects.length >= (small ? 6 : 11) && points.length > 12) break;
       const w =
           (schools[i].name.length + 2) * (small ? 11 : 13) +
-          format(value(i)).length * 9 +
+          (schools[i].private ? 26 : format(value(i)).length * 9) +
           (small ? 34 : 45),
         h = small ? 28 : 32;
       const sign = p.x > W * 0.57 ? 1 : -1;
       const radius = bars[i].r;
+      if (i === selected && bars[i].pin.visible) {
+        lines += `<circle cx="${p.x}" cy="${p.y}" r="${radius + 2}" fill="none" stroke="white" stroke-width="5"/><circle cx="${p.x}" cy="${p.y}" r="${radius + 2}" fill="none" stroke="#093c54" stroke-width="2.5"/>`;
+      }
       const above = radius * (bars[i].model.visible ? 1.62 : 1) + h / 2 + 6;
-      for (const [dx, dy] of [
+      for (const [dx, dy, extra = 0] of [
         [0, -above],
         [0, radius + h / 2 + 6],
         [sign, -34],
@@ -870,9 +942,22 @@ async function init() {
         [-sign, -86],
         [sign, 74],
         [-sign, 80],
+        ...(i === selected
+          ? [54, -54, 102, -102, 134, -134, 165, -165].flatMap((d) => [
+              [sign, d, 24],
+              [-sign, d, 24],
+              [sign, d],
+              [-sign, d],
+            ])
+          : []),
       ]) {
         const X = Math.round(
-            p.x + (dx === 0 ? -w / 2 : dx > 0 ? radius + 9 : -radius - 9 - w),
+            p.x +
+              (dx === 0
+                ? -w / 2
+                : dx > 0
+                  ? radius + 9 + extra
+                  : -radius - 9 - w - extra),
           ),
           Y = Math.round(p.y + dy - h / 2);
         if (

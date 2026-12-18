@@ -6,8 +6,8 @@ import { readFileSync } from "node:fs";
 import "./generate.mjs";
 const courses = schools.flatMap((s) => s.courses);
 test("学校・学科の一意性と年度別の件数", () => {
-  assert.equal(schools.length, 59);
-  assert.equal(new Set(schools.map((s) => s.name)).size, 59);
+  assert.equal(schools.length, 70);
+  assert.equal(new Set(schools.map((s) => s.name)).size, 70);
   assert.equal(courses.length, 164);
   assert.equal(new Set(courses.map((c) => c.id)).size, 164);
   assert.equal(courses.filter((c) => c.v[0] == null).length, 17);
@@ -32,16 +32,23 @@ test("全校の座標が地形内にあり各校に表示値がある", () => {
     );
     assert.ok(i >= 0 && s.height >= 0 && s.height < 530);
     counts[i]++;
+    if (s.private) {
+      assert.match(s.private.phone, /^0980?-\d{2,3}-\d{4}$/);
+      assert.equal(new URL(s.private.url).protocol, "https:");
+      assert.equal(s.courses.length, 0);
+      continue;
+    }
     for (let k = 0; k < 5; k++)
       assert.ok(s.courses.some((c) => c.v[k] != null));
   }
-  assert.deepEqual(counts, [52, 1, 3, 3]);
+  assert.deepEqual(counts, [62, 1, 3, 4]);
 });
 test("静的HTMLと検索メタデータ", () => {
   const html = readFileSync("index.html", "utf8");
-  assert.equal(html.match(/<article>/g).length, 59);
+  assert.equal(html.match(/<article>/g).length, 70);
   assert.equal(html.match(/<section>/g).length, 164);
-  for (const s of schools) assert.ok(html.includes(s.name + "高校"));
+  for (const s of schools)
+    assert.ok(html.includes(s.name + (s.name.endsWith("学院") ? "" : "高校")));
   const schema = JSON.parse(
     html.split('application/ld+json">')[1].split("</script>")[0],
   );
@@ -86,7 +93,7 @@ test("詳細地図の全ファイル、学校の収録範囲、周辺の目印",
   );
 });
 
-test("59校の校舎の形状が異なり、一覧の模型画像がある", async () => {
+test("70校の校舎の形状が異なり、一覧の模型画像がある", async () => {
   const { motifs } = await import("./motifs.ts");
   const { school } = await import("./campus.ts");
   const { createHash } = await import("node:crypto");
@@ -107,4 +114,11 @@ test("59校の校舎の形状が異なり、一覧の模型画像がある", asy
     readFileSync("public/campuses.webp").toString("ascii", 8, 12),
     "WEBP",
   );
+});
+test("私立11校の課程区分と連絡先", () => {
+  const info = schools.flatMap((s) => (s.private ? [s.private] : []));
+  assert.equal(info.length, 11);
+  for (const track of ["全日制", "通信制"])
+    assert.equal(info.filter((s) => s.track.includes(track)).length, 6);
+  assert.equal(new Set(info.map((s) => s.phone)).size, 11);
 });

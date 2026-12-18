@@ -28,7 +28,7 @@ try {
     const tile = 160;
     renderer.setSize(tile, tile);
     const sheet = document.createElement("canvas");
-    sheet.width = sheet.height = 8 * tile;
+    sheet.width = sheet.height = 9 * tile;
     const ctx = sheet.getContext("2d");
     motifs.forEach((style, i) => {
       const { model, tint } = kit(style);
@@ -41,8 +41,8 @@ try {
       renderer.render(scene, cam);
       ctx.drawImage(
         renderer.domElement,
-        (i % 8) * tile,
-        Math.floor(i / 8) * tile,
+        (i % 9) * tile,
+        Math.floor(i / 9) * tile,
       );
       scene.remove(model);
     });

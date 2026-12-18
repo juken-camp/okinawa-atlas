@@ -13,10 +13,10 @@ const icon = (k) =>
 const wave =
   '<svg viewBox="0 0 60 16" fill="none" width="54" aria-hidden="true"><path d="M1 5Q7-1 14 5T27 5 40 5 53 5M1 12Q7 6 14 12T27 12 40 12 53 12" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/></svg>';
 const cards = [
-  ["沖縄本島", "OKINAWA", 52],
+  ["沖縄本島", "OKINAWA", 62],
   ["久米島", "KUME", 1],
   ["宮古島", "MIYAKO", 3],
-  ["石垣島", "ISHIGAKI", 3],
+  ["石垣島", "ISHIGAKI", 4],
 ];
 export const topbar = `<header>
 <a href="#home" id="brand" aria-label="沖縄高校アトラス トップ"><img src="./logo.svg" width="49" height="46" alt=""><h1>沖縄高校アトラス<small>OKINAWA HIGH SCHOOL ATLAS</small></h1></a>
@@ -31,7 +31,7 @@ export const landing = `<div id="landing">
 <div class="copy">
 <div class="eyebrow">${wave} OKINAWA HIGH SCHOOL ATLAS</div>
 <h2>この島で、<br><em>未来<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path fill="#ffaf47" d="M1 15Q86 -3 193 6L199 9 175 10 196 13Q128 8 4 19L23 14Z"/></svg></em>を見つける。</h2>
-<p>沖縄の県立高校 <b>59</b> 校・<b>164</b> 学科／課程を、<br>島を旅するように、3Dマップで探そう。</p>
+<p>沖縄の県立 <b>59</b> 校と私立 <b>11</b> 校を、<br>島を旅するように、3Dマップで探そう。</p>
 <button id="begin">${icon("map")}3Dマップで探す${icon("arrow")}</button>
 </div>
 <svg class="tide" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true"><path fill="#fffdf7" d="M0 34 Q275 -6 560 28T1100 27 T1500 34V60H0Z"/></svg>
