@@ -24,6 +24,12 @@ try {
     p.on("pageerror", (e) => errors.push(e.message));
     p.setDefaultTimeout(90000);
     await p.goto(process.env.BASE || "http://localhost:4173");
+    await p.evaluate(() => document.fonts.ready);
+    await p.screenshot({
+      path: dir + "/" + width + "-landing.png",
+      fullPage: true,
+    });
+    await p.click("#begin");
     const canvas = p.locator("canvas");
     await p.waitForSelector("canvas[data-moving=false]");
     const snapshot = async (name) => {
@@ -138,8 +144,21 @@ try {
     await act("#list");
     assert.equal(await p.locator(".row").count(), schools.length);
     await act("#close");
-    await act("#help");
+    await act(mobile ? "#credit" : "#help");
     assert.ok(await p.locator("dialog h2").isVisible());
+    await act("#close");
+    await p.click("#brand");
+    await p.waitForSelector("#landing");
+    await p.click("#list");
+    await p.click(".row");
+    await p.click("#star");
+    await p.click("#close");
+    await p.click("#saved");
+    assert.equal(await p.locator(".row").count(), 1);
+    await p.click("#close");
+    await p.click("#brand");
+    await p.click('[data-island="2"]');
+    await p.waitForSelector("nav button:nth-child(3)[aria-pressed=true]");
     assert.deepEqual(errors, []);
     console.log("PASS", width);
     await p.close();

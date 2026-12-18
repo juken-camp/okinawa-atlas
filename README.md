@@ -43,3 +43,9 @@ npm run preview
 - 詳細地図は [OpenFreeMap](https://openfreemap.org/) の [© OpenMapTiles](https://openmaptiles.org/) 形式のデータを編集したものです。© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。地図の派生データベース（public/map、map-index.json、landmarks.json）は [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) のもとで提供します。元の道路・市街地・施設名などを取捨選択し、一部の名称を短縮しています。
 - map-index.json はズーム12のタイル座標 x-y の一覧です。public/map の各 .bin は gzip 圧縮したUTF-8のJSONです。data は地物別の座標列です。左上を原点とし、1辺4096単位（local、lane、mono は16384単位）の x,y の繰り返しです。build はズーム14から抽出した主要な建物の輪郭で、先頭に高さの参考値、その後に16384単位の座標列を格納しています。landmarks.json の各行は名称、経度、緯度、種類、表示する縮尺の閾値です。
 - 詳細描画に DecompressionStream が必要です。利用できない場合も広域地図と目印を表示します。学校と施設の距離は球面上の概算で、経路や所要時間は示していません。
+
+## 島から探す
+
+トップでは島のカードから地域へ、高校一覧と検索から学校詳細へ進めます。地図への直リンクは `#map` です。地形や地図の描画は地図を開いた時に開始します。「気になる高校」は閲覧ブラウザの localStorage に校名だけを保存します。学校の詳細から再度押すと解除できます。
+
+トップと島の風景はこのサイト用の生成イラストです。実際の学校や通学路を示す資料ではありません。見出しのフォントは Shippori Mincho ExtraBold のサブセットです。ライセンスは public/ShipporiMincho-LICENSE.txt を参照してください。見出しを変更する際は収録文字を更新してください。

@@ -232,7 +232,7 @@ nav button[aria-pressed="true"] {
   gap: 2px;
   background: #fff;
 }
-i {
+#north i {
   height: 21px;
   width: 11px;
   clip-path: polygon(50% 0, 100% 100%, 50% 77%, 0 100%);
@@ -493,7 +493,8 @@ input {
 dialog:has(article) {
   margin: auto 3% auto auto;
 }
-#guide a {
+#guide a,
+#content a {
   display: inline-block;
   margin-right: 10px;
 }

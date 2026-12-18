@@ -13,11 +13,6 @@ const icons = [
   "M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21a7 7 0 0 1 14 0m0-17q7 4 0 8m1 3q5 1 5 6",
   "M12 2l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z",
 ];
-el("search").innerHTML =
-  path("M17 10a7 7 0 1 0-14 0 7 7 0 0 0 14 0m-2 5 6 6") +
-  el("search").innerHTML;
-el("list").innerHTML =
-  path("M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13") + el("list").innerHTML;
 el("reset").innerHTML = path(
   "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 1v5m0 12v5M1 12h5m12 0h5M12 11v2",
 );
@@ -117,6 +112,7 @@ change(0);
 buttons(nav, regions, 0, (n) => {
   region = n;
   selected = -1;
+  stamp();
   fly(-1);
 });
 const area = (i: number) =>
@@ -132,28 +128,123 @@ function show(html: string) {
   dialog.showModal();
   dialog.scrollTop = 0;
 }
-function detail(i: number) {
+const key = "atlas.saved.v1";
+let saved = new Set<string>();
+try {
+  const data = JSON.parse(localStorage.getItem(key) || "[]");
+  saved = new Set(
+    schools
+      .map((s) => s.name)
+      .filter((n) => Array.isArray(data) && data.includes(n)),
+  );
+} catch {}
+function counter() {
+  const b = el("saved").querySelector("b")!;
+  b.hidden = !saved.size;
+  b.textContent = String(saved.size);
+}
+counter();
+function stamp() {
+  el("islandStamp").className = "area" + (region < 4 ? region : 0);
+  el("islandStamp").querySelector("strong")!.textContent = regions[region];
+}
+let started = false;
+function enterMap(n: number, i = -1) {
+  const opening = document.body.classList.contains("welcome");
+  if (location.hash !== "#map") history.pushState(null, "", "#map");
+  document.body.classList.remove("welcome");
+  window.scrollTo(0, 0);
+  region = n;
   selected = i;
-  region = area(i);
+  stamp();
   [...nav.children].forEach((c, j) =>
     c.setAttribute("aria-pressed", String(region === j)),
   );
-  fly(i);
-  show(articles[i].outerHTML + '<button class="back">高校一覧に戻る</button>');
-  dialog
-    .querySelector("article p")
-    ?.insertAdjacentHTML("afterend", nearby(schools[i].lon, schools[i].lat));
-  dialog.querySelector<HTMLButtonElement>(".back")!.onclick = () => list(false);
+  if (!started) {
+    started = true;
+    init().catch((e) => {
+      console.error(e);
+      el("loading").textContent =
+        "3Dを表示できません。高校一覧から検索できます。";
+    });
+  } else if (opening) {
+    if (flatView) el("mode").click();
+    window.dispatchEvent(new Event("resize"));
+  } else fly(i);
 }
-function list(focus = true) {
+el("explore").onclick = el("begin").onclick = () => enterMap(0);
+el("islandStamp").onclick = () => (location.hash = "home");
+document
+  .querySelectorAll<HTMLButtonElement>("[data-island]")
+  .forEach((b) => (b.onclick = () => enterMap(Number(b.dataset.island))));
+window.addEventListener("hashchange", () => {
+  dialog.close();
+  if (location.hash === "#map") enterMap(region, selected);
+  else {
+    document.body.classList.add("welcome");
+    window.scrollTo(0, 0);
+  }
+});
+function detail(i: number, fromSaved = false) {
+  enterMap(area(i), i);
+  const article = articles[i].cloneNode(true) as HTMLElement;
+  const h = article.querySelector("h2")!,
+    p = article.querySelector("p")!;
+  h.outerHTML =
+    '<div class="spot area' +
+    region +
+    '"><span class="painting"></span><small>' +
+    regions[region] +
+    "</small>" +
+    h.outerHTML +
+    "</div>";
+  p.outerHTML =
+    '<div class="placeLine">' +
+    p.outerHTML +
+    '<button id="star"></button></div>' +
+    nearby(schools[i].lon, schools[i].lat);
   show(
-    '<h2>高校一覧</h2><input type="search" aria-label="高校名・学科・住所" placeholder="高校名・学科・住所を入力"><p id="count"></p><div id="rows"></div>',
+    article.outerHTML +
+      '<button class="back">' +
+      (fromSaved ? "気になる高校" : "高校一覧") +
+      "に戻る</button>",
+  );
+  const star = el("star"),
+    name = schools[i].name;
+  function refresh() {
+    const active = saved.has(name);
+    star.setAttribute("aria-pressed", String(active));
+    star.innerHTML =
+      el("saved").querySelector("svg")!.outerHTML +
+      (active ? "保存済み" : "保存");
+    counter();
+  }
+  refresh();
+  star.onclick = () => {
+    if (saved.has(name)) saved.delete(name);
+    else saved.add(name);
+    refresh();
+    try {
+      localStorage.setItem(key, JSON.stringify([...saved]));
+    } catch {
+      star.insertAdjacentText("beforeend", "（今回のみ）");
+    }
+  };
+  dialog.querySelector<HTMLButtonElement>(".back")!.onclick = () =>
+    list(false, fromSaved);
+}
+function list(focus = true, onlySaved = false) {
+  show(
+    "<h2>" +
+      (onlySaved ? "気になる高校" : "高校一覧") +
+      '</h2><input type="search" aria-label="高校名・学科・住所" placeholder="高校名・学科・住所を入力"><p id="count"></p><div id="rows"></div>',
   );
   const q = dialog.querySelector("input")!;
   function filter() {
     let count = 0;
     el("rows").replaceChildren();
     schools.forEach((s, i) => {
+      if (onlySaved && !saved.has(s.name)) return;
       if (
         !(
           s.name +
@@ -166,14 +257,12 @@ function list(focus = true) {
         return;
       const b = document.createElement("button");
       b.className = "row";
-      b.innerHTML =
-        s.name +
-        "高校<span>" +
-        s.courses.length +
-        "課程</span><b>" +
-        format(value(i)) +
-        "</b> ›";
-      b.onclick = () => detail(i);
+      const city =
+        s.address.replace(/^沖縄県(?:.*?郡)?/, "").match(/^.+?[市町村]/)?.[0] ??
+        regions[area(i)];
+      const v = value(i);
+      b.innerHTML = `<strong>${s.name}高校<span>${city}　·　${s.courses.length}課程</span></strong><b>${format(v)}<i style="--level:${fraction(v) * 100}%;--tone:${color(v)}"></i></b> ›`;
+      b.onclick = () => detail(i, onlySaved);
       el("rows").append(b);
       count++;
     });
@@ -184,13 +273,24 @@ function list(focus = true) {
       " ・ " +
       (metric === 3 ? "合計" : "校内最高値");
   }
+  if (onlySaved) {
+    q.insertAdjacentHTML(
+      "beforebegin",
+      "<p>学校の詳細で♡を押すと、このブラウザに保存できます。</p>",
+    );
+    q.hidden = !saved.size;
+  }
   q.oninput = filter;
   filter();
   if (focus) q.focus();
 }
 el("list").onclick = () => list(false);
 el("search").onclick = () => list();
-el("help").onclick = el("credit").onclick = () => show(el("guide").outerHTML);
+el("saved").onclick = () => list(false, true);
+el("about").onclick =
+  el("help").onclick =
+  el("credit").onclick =
+    () => show(el("guide").innerHTML);
 el("close").onclick = () => dialog.close();
 dialog.onclick = (e) => {
   if (
@@ -419,6 +519,7 @@ async function init() {
   }
   fly = (i) => animate(preset(i));
   function resize() {
+    if (document.body.classList.contains("welcome")) return;
     W = el("world").clientWidth;
     H = el("world").clientHeight;
     renderer.setPixelRatio(
@@ -622,6 +723,7 @@ async function init() {
         points.push({ i, x: o.x, y: o.y });
     });
     renderer.render(scene, cam);
+    const panel = document.querySelector("aside")!.getBoundingClientRect();
     const small = mobile(),
       rects: number[][] = [];
     let lines = "";
@@ -653,7 +755,10 @@ async function init() {
           Y < (small ? (H < 500 ? 66 : 188) : 94) ||
           X + w > W - 8 ||
           Y + h > H - 103 ||
-          (!small && X < 265 && Y < H * 0.48 + 206 && Y + h > H * 0.48 - 206) ||
+          (!small &&
+            X < panel.right + 10 &&
+            Y < panel.bottom + 10 &&
+            Y + h > panel.top - 10) ||
           (X + w > W - 80 && Y > H - 370)
         )
           continue;
@@ -706,7 +811,10 @@ async function init() {
         cx > W - half - 10 ||
         cy < (small ? 188 : 110) ||
         cy > H - 110 ||
-        (!small && cx < 265 && cy > H * 0.48 - 220 && cy < H * 0.48 + 220) ||
+        (!small &&
+          cx < panel.right + 45 &&
+          cy > panel.top - 20 &&
+          cy < panel.bottom + 20) ||
         (cx > W - 85 && cy > H - 370)
       )
         continue;
@@ -852,7 +960,4 @@ async function init() {
   };
   el("loading").hidden = true;
 }
-init().catch((e) => {
-  console.error(e);
-  el("loading").textContent = "3Dを表示できません。高校一覧から検索できます。";
-});
+if (location.hash === "#map") enterMap(0);

@@ -1,0 +1,846 @@
+@font-face {
+  font-family: Island;
+  src: url("/display.ttf") format("truetype");
+  font-weight: 800;
+  font-display: swap;
+}
+body {
+  --ink: #083250;
+  --a: #007f84;
+  --cream: #fffdf7;
+  --edge: max(5.4vw, calc((100vw - 1510px) / 2));
+  --bar: 80px;
+  color: var(--ink);
+}
+body.welcome {
+  background: var(--cream);
+}
+body:not(.welcome) #landing,
+.welcome main,
+.welcome #help,
+body:not(.welcome) #explore {
+  display: none;
+}
+header {
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--bar);
+  background: white;
+  padding: 0 3.6%;
+  gap: clamp(4px, 1vw, 24px);
+  box-shadow: 0 2px 18px #08436a0c;
+}
+header:before {
+  display: none;
+}
+#brand {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  color: var(--ink);
+  margin-right: auto;
+  white-space: nowrap;
+}
+#brand h1 {
+  font-weight: 900;
+  line-height: 1.25;
+  letter-spacing: 0.035em;
+  margin: 0;
+}
+#brand small {
+  color: #087f8c;
+  font: 800 9px Arial;
+  letter-spacing: 0.198em;
+  margin-top: 6px;
+}
+header button,
+header #list,
+header #search {
+  background: none;
+  color: var(--ink);
+  width: auto;
+  height: 44px;
+  border: 0;
+  box-shadow: none;
+  padding: 0 13px;
+  backdrop-filter: none;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+  position: relative;
+}
+header button svg.icon {
+  color: #00858e;
+  stroke-width: 2;
+  width: 20px;
+  height: 20px;
+}
+header #saved svg {
+  color: #e45c59;
+}
+header button:hover,
+header #list:hover {
+  background: #e8f7f5;
+  color: #03747c;
+}
+header #search {
+  background: #073d5a;
+  color: white;
+  border-radius: 28px;
+  padding: 0 23px;
+}
+header #search:hover {
+  background: #006c79;
+}
+header #search svg {
+  color: white;
+}
+header #help {
+  border: 1px solid #afcbd3;
+  width: 38px;
+  height: 38px;
+}
+#saved b {
+  font: 700 11px Arial;
+  color: white;
+  background: #e45c59;
+  border-radius: 30px;
+  padding: 3px 6px;
+}
+#landing {
+  padding-top: var(--bar);
+  overflow: hidden;
+}
+.seascape {
+  min-height: clamp(514px, 42.5vw, 810px);
+  position: relative;
+  display: flex;
+  align-items: center;
+  isolation: isolate;
+  background: #fafafa;
+}
+.seascape:before,
+.seascape:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.seascape:before {
+  background: url("/coast.webp") 65% 52% / cover no-repeat;
+}
+.seascape:after {
+  background: linear-gradient(
+    90deg,
+    #fffef7e8 0,
+    #fffef7a6 20%,
+    #fffff440 39%,
+    transparent 56%
+  );
+}
+.copy {
+  padding: 38px 0 62px;
+  margin-left: calc(var(--edge) + 1.8vw);
+  position: relative;
+}
+.eyebrow,
+.areaTitle span {
+  font: 700 clamp(10px, 0.83vw, 15px) Arial;
+  color: #007b83;
+  letter-spacing: 0.2em;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.eyebrow svg {
+  color: #02a9ac;
+}
+.copy h2 {
+  color: var(--ink);
+  font:
+    800 clamp(54px, 4.98vw, 94px)/1.36 Island,
+    "Yu Mincho",
+    serif;
+  letter-spacing: 0.005em;
+  margin: 0.28em 0 0.34em -0.06em;
+  white-space: nowrap;
+}
+.copy em {
+  position: relative;
+  color: #008a8d;
+  font-style: normal;
+}
+.copy em svg {
+  position: absolute;
+  bottom: 0.015em;
+  left: -2%;
+  width: 104%;
+  height: 0.21em;
+  z-index: -1;
+  transform: rotate(-2deg);
+}
+.copy p {
+  color: #1b4455;
+  font-size: clamp(15px, 1.13vw, 22px);
+  line-height: 2;
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  margin: 0;
+}
+.copy p b {
+  font: bold 1.34em Georgia;
+  color: #006f79;
+}
+#begin {
+  position: relative;
+  background: linear-gradient(108deg, #008c87, #007784);
+  color: white;
+  border-radius: 100px;
+  padding: 0 22px 0 28px;
+  gap: 13px;
+  height: clamp(57px, 4.3vw, 76px);
+  font-size: clamp(16px, 1.17vw, 22px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin-top: clamp(23px, 2.1vw, 38px);
+  box-shadow:
+    0 8px 22px #006a7638,
+    inset 0 1px 1px #ffffff60;
+  transition:
+    transform 0.28s,
+    box-shadow 0.28s;
+}
+#begin svg {
+  width: 23px;
+  height: 23px;
+}
+#begin svg:last-child {
+  margin-left: 27px;
+  border: 1px solid #ffffff70;
+  border-radius: 50%;
+  width: 29px;
+  height: 29px;
+  padding: 5px;
+}
+#begin:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 26px #006a764d;
+}
+.tide {
+  position: absolute;
+  bottom: -1px;
+  width: 100%;
+  height: clamp(34px, 3.5vw, 70px);
+  pointer-events: none;
+}
+.isles,
+.endnote {
+  margin: 0 var(--edge);
+}
+.areaTitle {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  margin: clamp(12px, 1.2vw, 23px) 0 20px;
+}
+.areaTitle h2 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: clamp(19px, 1.55vw, 28px);
+  letter-spacing: 0.07em;
+  margin: 0;
+  font-weight: 800;
+}
+.areaTitle h2 svg {
+  stroke: #009b97;
+  stroke-width: 2.2;
+  width: 26px;
+  height: 26px;
+}
+.areaTitle span {
+  font-size: 11px;
+}
+.areaTitle div {
+  background: #b7d9d8;
+  height: 1px;
+  flex: 1;
+}
+.areaTitle > svg {
+  color: #6abeb9;
+}
+.postcards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: clamp(14px, 1.45vw, 26px);
+}
+.postcard,
+#islandStamp,
+.spot {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.postcard {
+  border-radius: 20px;
+  aspect-ratio: 1.95;
+  justify-content: space-between;
+  align-items: end;
+  text-align: left;
+  padding: clamp(15px, 1.5vw, 30px);
+  color: white;
+  box-shadow: 0 6px 16px #07436b14;
+  gap: 0;
+}
+.painting {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background-image: url("/islands.webp");
+  background-size: 201% 202%;
+  background-position: var(--ix) var(--iy);
+  transition: transform 0.55s ease;
+}
+.area0 {
+  --ix: 0%;
+  --iy: 0%;
+}
+.area1 {
+  --ix: 100%;
+  --iy: 0%;
+}
+.area2 {
+  --ix: 0%;
+  --iy: 100%;
+}
+.area3 {
+  --ix: 100%;
+  --iy: 100%;
+}
+.postcard:before,
+#islandStamp:before,
+.spot:before {
+  content: "";
+  inset: 0;
+  position: absolute;
+  z-index: -1;
+  background:
+    linear-gradient(0deg, #05283fe0, transparent 67%),
+    linear-gradient(45deg, #032c4a55, transparent 60%);
+}
+.postcard:hover .painting,
+#islandStamp:hover .painting {
+  transform: scale(1.065);
+}
+.caption {
+  font-size: clamp(19px, 1.7vw, 31px);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1.2;
+}
+.caption small,
+.spot small {
+  color: white;
+  font: 700 10px Arial;
+  letter-spacing: 0.23em;
+  margin: 0 0 7px;
+}
+.caption b {
+  display: inline-block;
+  margin-left: 10px;
+  vertical-align: middle;
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  padding: 3px 8px;
+  border-radius: 20px;
+  background: #fff3;
+  border: 1px solid #ffffff9c;
+}
+.postcard > svg.icon {
+  border: 1px solid #fffc;
+  border-radius: 50%;
+  width: 31px;
+  height: 31px;
+  padding: 6px;
+}
+.endnote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: #496277;
+  padding: 31px 0;
+}
+.endnote a {
+  color: inherit;
+}
+#about {
+  padding: 10px;
+  border-radius: 15px;
+}
+#islandStamp {
+  width: 100%;
+  aspect-ratio: 2.2;
+  border-radius: 12px;
+  align-items: end;
+  justify-content: start;
+  color: white;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 17px;
+}
+#islandStamp:after {
+  content: "⌂";
+  font-size: 19px;
+  margin-left: auto;
+}
+aside {
+  padding: 12px;
+  top: 49%;
+}
+#metrics button {
+  height: 39px;
+}
+#metrics button[aria-pressed="true"],
+#tools #mode[aria-pressed="true"],
+nav button[aria-pressed="true"] {
+  background: #007e82;
+}
+#metrics button[aria-pressed="true"]:after {
+  background: #ffcf77;
+}
+nav button[aria-pressed="true"]:hover {
+  background: #006b72;
+}
+dialog {
+  border-radius: 24px;
+  background: #fffefa;
+  box-shadow: 0 24px 90px #00324844;
+}
+dialog::backdrop {
+  backdrop-filter: blur(3px);
+  background: #06354b42;
+}
+#close {
+  z-index: 3;
+  background: white;
+  box-shadow: 0 3px 12px #06354b22;
+}
+.spot {
+  height: 124px;
+  margin: 0 -22px 17px;
+  padding: 0 22px 15px;
+  display: flex;
+  justify-content: end;
+  flex-direction: column;
+}
+.spot h2 {
+  margin: 0;
+  color: white;
+  font-size: 24px;
+}
+.spot .painting {
+  background-size: 201% 302%;
+}
+.spot.area0,
+.spot.area1 {
+  --iy: 19%;
+}
+.spot.area2,
+.spot.area3 {
+  --iy: 82%;
+}
+#star {
+  border-radius: 40px;
+  color: #a03442;
+  white-space: nowrap;
+  border: 1px solid #f1c8cb;
+  font-size: 13px;
+  padding: 10px 14px;
+}
+#star[aria-pressed="true"] {
+  background: #fff0f0;
+}
+#star[aria-pressed="true"] svg,
+#saved:has(b:not([hidden])) svg {
+  fill: #e55e63;
+  stroke: #e55e63;
+}
+.placeLine {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.placeLine p {
+  margin: 0;
+  line-height: 1.6;
+}
+.near,
+.back {
+  background: #e5f6f4;
+}
+dl dd {
+  color: #007574;
+  font-weight: bold;
+}
+#content input {
+  background: white;
+}
+#content .row {
+  gap: 7px;
+}
+.row strong {
+  text-align: left;
+  font-size: 15px;
+  margin-right: auto;
+}
+.row strong span {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.row b {
+  color: var(--ink);
+  font-size: 16px;
+  text-align: right;
+  margin-right: 7px;
+}
+.row i {
+  display: block;
+  width: 65px;
+  height: 5px;
+  background: linear-gradient(
+    to right,
+    var(--tone) var(--level),
+    #e8eff2 var(--level)
+  );
+  margin-top: 7px;
+  border-radius: 6px;
+}
+.row:hover {
+  background: #edfafa;
+}
+@media (min-width: 851px) and (max-height: 740px) {
+  #islandStamp {
+    display: none;
+  }
+}
+@media (max-width: 1080px) {
+  header button,
+  header #list {
+    padding: 0 7px;
+  }
+  #brand h1 {
+    font-size: 21px;
+  }
+  .copy {
+    margin-left: 5%;
+  }
+  .seascape:before {
+    background-position: 60% center;
+  }
+  .copy h2 {
+    font-size: 5.4vw;
+  }
+  .postcard {
+    padding: 14px;
+    aspect-ratio: 1.65;
+  }
+  .caption b {
+    margin-left: 6px;
+  }
+  .seascape:after {
+    background: linear-gradient(
+      90deg,
+      #fffef7f5,
+      #fffef7a8 35%,
+      transparent 65%
+    );
+  }
+}
+@media (max-width: 850px), (max-height: 620px) {
+  body {
+    --bar: 64px;
+  }
+  #brand {
+    gap: 7px;
+  }
+  #brand img {
+    width: 36px;
+    height: 35px;
+  }
+  #brand h1 {
+    font-size: 17px;
+  }
+  #brand small {
+    font-size: 7px;
+    margin-top: 4px;
+    letter-spacing: 0.135em;
+  }
+  #islandStamp {
+    display: none;
+  }
+  header button,
+  header #list,
+  header #search,
+  header #help {
+    width: 35px;
+    height: 35px;
+    padding: 0;
+    border-radius: 50%;
+  }
+  header #help {
+    display: none;
+  }
+  header button span {
+    display: none;
+  }
+  #saved b {
+    position: absolute;
+    top: -3px;
+    right: -1px;
+    font-size: 9px;
+    padding: 1px 4px;
+  }
+  aside {
+    top: max(72px, calc(env(safe-area-inset-top) + 54px));
+    padding: 4px;
+  }
+  #metrics button {
+    height: 36px;
+  }
+  .seascape {
+    min-height: 455px;
+  }
+  .copy h2 {
+    font-size: 5.8vw;
+  }
+  .copy p {
+    font-size: 14px;
+    letter-spacing: 0;
+  }
+  .postcards {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .postcard {
+    aspect-ratio: 2;
+  }
+  .caption {
+    font-size: 21px;
+  }
+  .areaTitle {
+    margin-top: 10px;
+  }
+}
+@media (max-width: 680px) {
+  body {
+    --edge: 5%;
+  }
+  header {
+    padding: 0 4%;
+    gap: 3px;
+  }
+  #brand h1 {
+    font-size: 16px;
+  }
+  #brand small {
+    font-size: 6.8px;
+  }
+  #explore {
+    display: none;
+  }
+  .seascape {
+    background: linear-gradient(#fffdf6, #f2fbff);
+    align-items: start;
+    min-height: clamp(585px, 128vw, 730px);
+  }
+  .seascape:before {
+    background-position: 83% center;
+    top: auto;
+    height: 70%;
+    mask-image: linear-gradient(transparent, #000 35%);
+  }
+  .seascape:after {
+    background: linear-gradient(120deg, #fffdf8b8, transparent 65%);
+  }
+  .copy {
+    padding: 32px 0 0;
+    margin-left: 7%;
+  }
+  .copy h2 {
+    font-size: clamp(34px, 10vw, 53px);
+    line-height: 1.29;
+    margin: 0.35em 0 0.27em;
+  }
+  .copy p {
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.8;
+    letter-spacing: 0.03em;
+  }
+  .eyebrow {
+    font-size: 9px;
+    gap: 9px;
+  }
+  .eyebrow svg {
+    width: 38px;
+  }
+  #begin {
+    height: 46px;
+    margin-top: 18px;
+    gap: 9px;
+    font-size: 14px;
+    padding: 0 13px 0 18px;
+  }
+  #begin svg {
+    width: 19px;
+    height: 19px;
+  }
+  #begin svg:last-child {
+    width: 24px;
+    height: 24px;
+    padding: 4px;
+    margin-left: 8px;
+  }
+  .areaTitle {
+    margin: 9px 0 15px;
+    gap: 12px;
+  }
+  .areaTitle span {
+    font-size: 9px;
+  }
+  .areaTitle h2 {
+    gap: 5px;
+    font-size: 18px;
+  }
+  .areaTitle h2 svg {
+    width: 22px;
+  }
+  .areaTitle > svg {
+    width: 38px;
+  }
+  .postcard {
+    aspect-ratio: 1.66;
+    padding: 11px;
+    border-radius: 13px;
+  }
+  .postcards {
+    gap: 11px;
+  }
+  .caption {
+    font-size: 18px;
+  }
+  .caption b {
+    font-size: 10px;
+    padding: 2px 5px;
+  }
+  .caption small {
+    font-size: 8px;
+    margin-bottom: 5px;
+  }
+  .postcard > svg.icon {
+    width: 22px;
+    height: 22px;
+    padding: 3px;
+  }
+  .endnote {
+    font-size: 10px;
+    padding: 17px 0;
+  }
+}
+@media (max-width: 365px) {
+  #brand img {
+    width: 31px;
+  }
+  #brand h1 {
+    font-size: 14px;
+  }
+  #brand small {
+    font-size: 6px;
+  }
+  .postcard {
+    padding: 9px;
+  }
+  .caption {
+    font-size: 16px;
+  }
+  .caption b {
+    margin-left: 4px;
+  }
+  .placeLine {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .copy > * {
+    animation: appear 0.72s cubic-bezier(0.2, 0.65, 0.3, 1) backwards;
+  }
+  .copy h2 {
+    animation-delay: 0.08s;
+  }
+  .copy p {
+    animation-delay: 0.15s;
+  }
+  #begin {
+    animation-delay: 0.22s;
+  }
+  body:not(.welcome) main {
+    animation: appear 0.35s ease;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+header #search {
+  justify-content: center;
+}
+header #search svg.icon {
+  margin: 0;
+}
+.dismiss {
+  height: 0;
+  position: sticky;
+  top: 12px;
+  z-index: 4;
+  display: flex;
+  justify-content: end;
+}
+.dismiss #close {
+  position: static;
+  flex-shrink: 0;
+}
+#content > h2 {
+  padding-right: 36px;
+}
+@media (max-width: 365px) {
+  .postcard > svg.icon {
+    display: none;
+  }
+  .caption {
+    white-space: nowrap;
+  }
+}
+@media (max-width: 680px) {
+  header button,
+  header #list {
+    height: 42px;
+    width: 40px;
+  }
+}
+@media (max-width: 350px) {
+  header button,
+  header #list {
+    width: 35px;
+  }
+}
