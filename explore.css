@@ -1,4 +1,4 @@
-#streetOpen {
+#locate {
   position: absolute;
   left: 122px;
   bottom: 90px;
@@ -10,7 +10,7 @@
   font-size: 13px;
 }
 @media (max-width: 850px), (max-height: 620px) {
-  #streetOpen {
+  #locate {
     bottom: 114px;
     left: 116px;
     padding: 8px 12px;
@@ -18,12 +18,12 @@
   }
 }
 @media (max-height: 500px) {
-  #streetOpen {
+  #locate {
     bottom: 68px;
     left: 10px;
   }
 }
-body:has(dialog[open] article) #streetOpen {
+body:has(dialog[open] article) #locate {
   visibility: hidden;
 }
 #lines .poi {
@@ -92,26 +92,136 @@ body:has(dialog[open] article) #streetOpen {
   letter-spacing: 0;
   font-weight: 400;
 }
-#found .external {
-  margin: 18px 0;
-  font-size: 13px;
+.hasPoint main nav,
+.hasPoint #locate {
+  display: none;
 }
-body.walking main,
-body.walking #landing {
-  visibility: hidden;
-}
-body.walking {
-  overflow: hidden;
-}
-#street {
-  position: fixed;
-  inset: var(--bar) 0 0;
-  z-index: 3;
-  background: #def3f8;
-}
-#street > button:only-child {
-  margin: 30px auto;
-  padding: 15px;
+#locationStatus:not(:empty),
+#placeCard {
+  position: absolute;
+  bottom: max(37px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
   background: white;
-  border-radius: 18px;
+  border-radius: 20px;
+  box-shadow: 0 5px 24px #13587530;
+  width: min(390px, 94%);
+  padding: 8px 14px 10px;
+}
+#locationStatus:not(:empty) {
+  bottom: 154px;
+  text-align: center;
+  font-size: 13px;
+  z-index: 2;
+}
+#placeCard > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+#returnPoint {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 4px 0;
+}
+#returnPoint strong {
+  font-size: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#returnPoint small {
+  margin: 0;
+  font-size: 11px;
+  letter-spacing: 0;
+  background: #e3f6f4;
+  color: #006d71;
+  padding: 4px 8px;
+  border-radius: 9px;
+  flex-shrink: 0;
+}
+#clearPoint {
+  width: 36px;
+  height: 36px;
+  background: #f0f5f8;
+  border-radius: 50%;
+  font-size: 22px;
+}
+#origin {
+  min-width: 0;
+  flex: 1;
+  color: #164054;
+  background: #f0f6f9;
+  border: 0;
+  font-size: 16px;
+  border-radius: 11px;
+  padding: 7px;
+}
+#range {
+  font-size: 13px;
+  font-weight: 700;
+  color: #006e70;
+  text-align: right;
+  min-width: 98px;
+}
+#targetPin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+  --pin: #df4652;
+  z-index: 1;
+}
+#targetPin.gps {
+  --pin: #116cd6;
+}
+#targetPin i {
+  position: absolute;
+  width: 21px;
+  height: 21px;
+  left: -10.5px;
+  top: -10.5px;
+  background: var(--pin);
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 7px color-mix(in srgb, var(--pin) 25%, transparent),
+    0 2px 7px #13365755;
+}
+#targetPin span {
+  position: absolute;
+  bottom: 23px;
+  left: 0;
+  transform: translateX(-50%);
+  max-width: min(200px, 60vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--pin);
+  color: white;
+  font-size: 14px;
+  font-weight: bold;
+  padding: 7px 14px;
+  border-radius: 13px;
+  box-shadow: 0 4px 14px #14365744;
+}
+.hasPoint #scale {
+  bottom: 134px;
+}
+.hasPoint #tools {
+  bottom: 135px;
+}
+@media (max-height: 500px) {
+  .hasPoint #tools {
+    bottom: 70px;
+  }
+  .hasPoint #placeCard {
+    left: 10px;
+    transform: none;
+    width: 48%;
+    bottom: 30px;
+  }
 }

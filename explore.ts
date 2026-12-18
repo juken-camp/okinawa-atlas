@@ -34,7 +34,7 @@ export function schoolPoint(i: number): Point {
     school: i,
   };
 }
-const landmarkPoints: Point[] = landmarks.map(([name, x, y, type]) => ({
+export const landmarkPoints: Point[] = landmarks.map(([name, x, y, type]) => ({
   name: String(name),
   lon: Number(x),
   lat: Number(y),
@@ -77,57 +77,9 @@ export function loadPlaces() {
       throw e;
     }));
 }
-const root = document.getElementById("street")!;
-const dialog = document.querySelector("dialog")!;
-let center = { lon: 127.683, lat: 26.214 },
-  zoom = 15;
-export function setCenter(lon: number, lat: number, px: number) {
+let center = { lon: 127.683, lat: 26.214 };
+export function setCenter(lon: number, lat: number) {
   center = { lon, lat };
-  zoom = Math.max(11, Math.min(18, Math.round(11 - Math.log2(px)) + 1));
-}
-export const streetActive = () => !root.hidden;
-let session = 0,
-  dispose = () => {};
-export let chooseOnMap: ((p: Point) => void) | undefined;
-export function closeStreet() {
-  session++;
-  chooseOnMap = undefined;
-  dispose();
-  dispose = () => {};
-  root.hidden = true;
-  root.replaceChildren();
-  document.body.classList.remove("walking");
-}
-export function showLandmark(id: number, origin = -1) {
-  openStreet(landmarkPoints[id], origin);
-}
-export async function openStreet(point?: Point, origin = -1, level?: number) {
-  dialog.close();
-  closeStreet();
-  const ticket = session;
-  document.body.classList.add("walking");
-  root.hidden = false;
-  root.innerHTML =
-    '<button id="escapeStreet">地図を読み込み中…　閉じる</button>';
-  root.querySelector("button")!.onclick = closeStreet;
-  try {
-    const { mount } = await import("./walk");
-    if (ticket !== session) return;
-    const street = mount(
-      root,
-      point ?? { ...center, name: "地図の中心", kind: "指定地点" },
-      level ?? (point ? 16 : zoom),
-      origin,
-    );
-    dispose = street.dispose;
-    chooseOnMap = street.choose;
-  } catch {
-    if (ticket === session) {
-      root.innerHTML =
-        "<button>地図を読み込めません。閉じて再試行してください</button>";
-      root.querySelector("button")!.onclick = closeStreet;
-    }
-  }
 }
 const normalize = (s: string) =>
   s
@@ -178,6 +130,7 @@ let keys: string[] = [];
 export function explore(
   show: (html: string) => void,
   detail: (i: number) => void,
+  locate: (point: Point) => void,
 ) {
   show(
     `<h2>高校・場所を探す</h2><input type="search" id="find" aria-label="高校・場所を検索" placeholder="高校、駅、バス停、お店、地名…"><div class="chips">${["駅", "バス停", "コンビニ", "カフェ", "公園", "病院"].map((k) => "<button>" + k + "</button>").join("")}</div><div id="found"></div>`,
@@ -219,11 +172,8 @@ export function explore(
       b.className = p.school != null ? "row searchSchool" : "result";
       b.innerHTML = `<b>${safe(p.kind)}</b><strong>${safe(p.name)}<small>${safe(caption)}</small></strong>›`;
       b.onclick = () => {
-        if (chooseOnMap) {
-          dialog.close();
-          chooseOnMap(p);
-        } else if (p.school != null) detail(p.school);
-        else openStreet(p);
+        if (p.school != null) detail(p.school);
+        else locate(p);
       };
       out.append(b);
     }
@@ -272,10 +222,10 @@ export function explore(
         "beforeend",
         "<p>一部の施設を読み込めませんでした。</p>",
       );
-    if (q)
+    if (q && !nearby.length && !hits.length)
       out.insertAdjacentHTML(
         "beforeend",
-        `<a class="external" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent("沖縄 " + input.value.trim())}">見つからない場所を Google マップで検索 ↗</a>`,
+        "<p>収録範囲に見つかりません。施設名の一部や別の表記をお試しください。</p>",
       );
   }
   input.oninput = () => {
@@ -283,7 +233,7 @@ export function explore(
     limit = 24;
     render();
   };
-  dialog.querySelectorAll<HTMLButtonElement>(".chips button").forEach(
+  document.querySelectorAll<HTMLButtonElement>(".chips button").forEach(
     (b) =>
       (b.onclick = () => {
         category = input.value = b.textContent!;

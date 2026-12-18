@@ -1,12 +1,12 @@
 import { places } from "./towns";
 import {
   explore,
-  openStreet,
+  landmarkPoints,
   schoolPoint,
-  closeStreet,
-  showLandmark,
   setCenter,
-  streetActive,
+  distance,
+  meters,
+  type Point,
 } from "./explore";
 import { motifs } from "./motifs";
 import { campusKit } from "./campus";
@@ -155,6 +155,7 @@ buttons(el("metrics"), metrics, 0, change);
 change(0);
 buttons(nav, regions, 0, (n) => {
   if ((n === 1 || n === 2) && privateOnly()) setScope("all");
+  clearPoint();
   region = n;
   selected = -1;
   stamp();
@@ -194,6 +195,108 @@ function stamp() {
   el("islandStamp").className = "area" + (region < 4 ? region : 0);
   el("islandStamp").querySelector("strong")!.textContent = regions[region];
 }
+let target: Point | undefined,
+  locationRequest = 0;
+const pin = el("targetPin"),
+  card = el("placeCard"),
+  origin = el("origin") as HTMLSelectElement;
+const originOptions = schools
+  .map((_, i) => new Option(schoolPoint(i).name, String(i)))
+  .sort((a, b) => a.text.localeCompare(b.text, "ja"));
+function clearPoint() {
+  locationRequest++;
+  el("locationStatus").textContent = "";
+  target = undefined;
+  pin.hidden = card.hidden = true;
+  document.body.classList.remove("hasPoint");
+  redraw();
+}
+function locate(p: Point, from = -1) {
+  dialog.close();
+  clearPoint();
+  el("gesture")?.remove();
+  target = p;
+  card.hidden = false;
+  document.body.classList.add("hasPoint");
+  pin.classList.toggle("gps", p.kind === "現在地");
+  pin.querySelector("span")!.textContent = p.name;
+  card.querySelector("strong")!.textContent = p.name;
+  card.querySelector("small")!.textContent =
+    p.kind === "現在地" ? "GPS" : p.kind;
+  origin.replaceChildren(
+    new Option(p.kind === "現在地" ? "高校を選択" : "現在地・高校を選択", ""),
+    ...(p.kind === "現在地" ? [] : [new Option("現在地から", "gps")]),
+    ...originOptions.filter((o) => Number(o.value) !== p.school),
+  );
+  origin.value = from >= 0 && from !== p.school ? String(from) : "";
+  updateRange();
+  enterMap(p.lon > 127 ? 0 : p.lon > 126 ? 1 : p.lon > 125 ? 2 : 3);
+}
+function updateRange() {
+  if (!target) return;
+  el("range").textContent = origin.value
+    ? "直線 " + meters(distance(target, schools[Number(origin.value)]))
+    : "直線距離";
+}
+function gps(asOrigin: boolean) {
+  const ticket = ++locationRequest,
+    status = el("locationStatus");
+  const fail = (message: string) => {
+    if (ticket !== locationRequest) return;
+    status.textContent = message;
+    if (asOrigin) {
+      origin.value = "";
+      updateRange();
+    }
+    window.setTimeout(() => {
+      if (ticket === locationRequest) status.textContent = "";
+    }, 4500);
+  };
+  if (!navigator.geolocation) return fail("現在地を利用できません");
+  status.textContent = "現在地を確認中…";
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => {
+      if (ticket !== locationRequest) return;
+      status.textContent = "";
+      const p = {
+        name: "現在地",
+        kind: "現在地",
+        lon: coords.longitude,
+        lat: coords.latitude,
+      };
+      if (asOrigin && target) {
+        el("range").textContent = "直線 " + meters(distance(target, p));
+        return;
+      }
+      const { x, z } = project(p.lon, p.lat);
+      if (
+        !tiles.some(
+          ([a, b, w, h]) =>
+            x >= (a - 1752) * 256 &&
+            x < (a - 1752) * 256 + w &&
+            z >= (b - 868) * 256 &&
+            z < (b - 868) * 256 + h,
+        )
+      )
+        return fail("現在地は地図の収録範囲外です");
+      locate(p, selected);
+    },
+    () => fail("現在地を取得できません。位置情報の許可をご確認ください。"),
+    { timeout: 10000, maximumAge: 30000 },
+  );
+}
+origin.onchange = () => {
+  locationRequest++;
+  el("locationStatus").textContent = "";
+  if (origin.value === "gps") {
+    el("range").textContent = "確認中…";
+    gps(true);
+  } else updateRange();
+};
+el("locate").onclick = () => gps(false);
+el("clearPoint").onclick = clearPoint;
+el("returnPoint").onclick = () => fly(-1);
+
 let started = false;
 function enterMap(n: number, i = -1) {
   const opening = document.body.classList.contains("welcome");
@@ -225,7 +328,7 @@ document
   .forEach((b) => (b.onclick = () => enterMap(Number(b.dataset.island))));
 window.addEventListener("hashchange", () => {
   dialog.close();
-  closeStreet();
+  clearPoint();
   if (location.hash === "#map") enterMap(region, selected);
   else {
     document.body.classList.add("welcome");
@@ -236,7 +339,7 @@ function thumbnail(i: number) {
   return `<span class="model" aria-hidden="true" style="background-position:${((i % 9) * 100) / 8}% ${(Math.floor(i / 9) * 100) / 8}%"></span>`;
 }
 function detail(i: number, fromSaved = false, back?: () => void) {
-  closeStreet();
+  clearPoint();
   if (!matches(i)) setScope("all");
   enterMap(area(i), i);
   const article = articles[i].cloneNode(true) as HTMLElement;
@@ -254,7 +357,7 @@ function detail(i: number, fromSaved = false, back?: () => void) {
     '<div class="placeLine">' +
     p.outerHTML +
     '<button id="star"></button></div>' +
-    '<button class="route" id="schoolStreet">周辺地図・ここへの行き方　›</button>' +
+    '<button class="route" id="schoolPoint">周辺を拡大・距離を調べる　›</button>' +
     nearby(schools[i].lon, schools[i].lat);
   const admission = article.querySelector(".admission");
   if (admission) article.querySelector(".placeLine")!.after(admission);
@@ -264,11 +367,12 @@ function detail(i: number, fromSaved = false, back?: () => void) {
       (fromSaved ? "気になる高校" : "高校一覧") +
       "に戻る</button>",
   );
-  el("schoolStreet").onclick = () => openStreet(schoolPoint(i));
+  el("schoolPoint").onclick = () => locate(schoolPoint(i));
   dialog
     .querySelectorAll<HTMLElement>("[data-near]")
     .forEach(
-      (b) => (b.onclick = () => showLandmark(Number(b.dataset.near), i)),
+      (b) =>
+        (b.onclick = () => locate(landmarkPoints[Number(b.dataset.near)], i)),
     );
   const cover = dialog.querySelector<HTMLElement>(".spot")!;
   cover.onpointerdown = (event) => {
@@ -419,15 +523,13 @@ function list(
   else dialog.scrollTop = scroll;
 }
 el("list").onclick = () => list(false);
-el("brand").addEventListener("click", closeStreet);
-el("explore").addEventListener("click", closeStreet);
-el("search").onclick = () => explore(show, detail);
-el("streetOpen").onclick = () =>
-  openStreet(selected >= 0 ? schoolPoint(selected) : undefined);
+el("search").onclick = () =>
+  explore(show, detail, (p) => locate(p, target?.school ?? selected));
 el("lines").onclick = (e) => {
   const id = (e.target as Element).closest<SVGElement>("[data-poi]")?.dataset
     .poi;
-  if (id != null) showLandmark(Number(id), selected);
+  if (id != null)
+    locate(landmarkPoints[Number(id)], target?.school ?? selected);
 };
 el("saved").onclick = () => list(false, true);
 el("about").onclick =
@@ -628,6 +730,16 @@ async function init() {
     [127.768, 26.286, 125],
   ];
   function preset(i: number) {
+    if (target) {
+      const { x, z } = project(target.lon, target.lat);
+      return {
+        x,
+        z,
+        extent: target.kind === "地名" ? 150 : Math.max(24, (16 * H) / W),
+        pitch: 0.79,
+        yaw: -0.32,
+      };
+    }
     const [lon, lat, size] = views[region],
       portrait = W / H < 1;
     const center = i < 0 ? project(lon, lat) : bars[i].pos.clone();
@@ -755,13 +867,11 @@ async function init() {
       c = Math.cos(yaw),
       s = Math.sin(yaw),
       cp = Math.cos(pitch);
-    if (!streetActive())
-      setCenter(
-        ((1752 + x / 256) / 2048) * 360 - 180,
-        (Math.atan(Math.sinh((1 - (868 + z / 256) / 1024) * Math.PI)) * 180) /
-          Math.PI,
-        px,
-      );
+    setCenter(
+      ((1752 + x / 256) / 2048) * 360 - 180,
+      (Math.atan(Math.sinh((1 - (868 + z / 256) / 1024) * Math.PI)) * 180) /
+        Math.PI,
+    );
     const overhead = cp < 0.01;
     canvas.dataset.tilt = String(Math.round(90 - (pitch * 180) / Math.PI));
     const reading = dialog.open && !!dialog.querySelector("article");
@@ -911,8 +1021,18 @@ async function init() {
     const panel = document.querySelector("aside")!.getBoundingClientRect();
     const rects: number[][] = [];
     if (!reading) {
-      const r = el("streetOpen").getBoundingClientRect();
-      rects.push([r.left, r.top, r.right, r.bottom]);
+      const r = el("locate").getBoundingClientRect();
+      if (r.width) rects.push([r.left, r.top, r.right, r.bottom]);
+    }
+    if (target) {
+      const pos = project(target.lon, target.lat);
+      pos.y = height(pos.x, pos.z);
+      pos.project(cam);
+      const x = ((pos.x + 1) * W) / 2,
+        y = ((1 - pos.y) * H) / 2;
+      pin.hidden = Math.abs(pos.z) > 1 || x < 0 || x > W || y < 0 || y > H;
+      pin.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+      rects.push([x - 90, y - 72, x + 90, y + 15]);
     }
     let lines = "";
     tags.forEach((t) => (t.hidden = true));
@@ -1084,20 +1204,6 @@ async function init() {
     canvas.dataset.moving = String(!!motion);
   }
   function zoom(f: number) {
-    if (f < 1 && state.extent <= 12.01) {
-      openStreet(
-        selected >= 0 &&
-          Math.hypot(
-            bars[selected].pos.x - state.x,
-            bars[selected].pos.z - state.z,
-          ) < 1
-          ? schoolPoint(selected)
-          : undefined,
-        -1,
-        18,
-      );
-      return;
-    }
     animate({
       ...state,
       extent: T.MathUtils.clamp(state.extent * f, 12, 3600),
@@ -1106,6 +1212,7 @@ async function init() {
   el("plus").onclick = () => zoom(0.65);
   el("minus").onclick = () => zoom(1.5);
   el("reset").onclick = () => {
+    clearPoint();
     selected = -1;
     fly(-1);
   };
@@ -1219,7 +1326,7 @@ async function init() {
     }
   };
   el("loading").hidden = true;
-  if (!dialog.open) {
+  if (!dialog.open && !target) {
     const tip = document.createElement("div");
     tip.id = "gesture";
     tip.textContent = mobile()

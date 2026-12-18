@@ -123,7 +123,7 @@ test("私立11校の課程区分と連絡先", () => {
   assert.equal(new Set(info.map((s) => s.phone)).size, 11);
 });
 
-test("街歩き地図の検索データと出典", async () => {
+test("3D地図の検索データと地図の一元化", async () => {
   const { gunzipSync } = await import("node:zlib");
   const items = JSON.parse(gunzipSync(readFileSync("public/places.bin")));
   assert.ok(items.length >= 16000);
@@ -135,7 +135,7 @@ test("街歩き地図の検索データと出典", async () => {
   for (const kind of ["コンビニ", "カフェ", "バス停", "公園", "道路"]) {
     assert.ok(items.some((row) => row[3] === kind));
   }
-  assert.ok(
-    readFileSync("index.html", "utf8").includes("国土地理院の標準地図"),
-  );
+  const html = readFileSync("index.html", "utf8");
+  assert.match(html, /id="targetPin"/);
+  assert.doesNotMatch(html, /街歩き地図|id="street"|Google マップ/);
 });

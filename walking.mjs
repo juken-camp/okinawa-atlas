@@ -1,21 +1,24 @@
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
-const b = await chromium.launch({
-  executablePath: process.env.CHROME || "/usr/bin/chromium",
-  args: ["--enable-unsafe-swiftshader"],
-});
+const apple = process.env.WEBKIT === "1";
+const b = apple
+  ? await webkit.launch()
+  : await chromium.launch({
+      executablePath: process.env.CHROME || "/usr/bin/chromium",
+      args: ["--enable-unsafe-swiftshader"],
+    });
 const dir = process.env.SHOTS || "shots";
 mkdirSync(dir, { recursive: true });
 try {
-  for (const width of [393, 1440]) {
+  for (const width of apple ? [393] : [393, 1440]) {
     const mobile = width === 393;
     const p = await b.newPage({
       viewport: { width, height: mobile ? 648 : 900 },
       isMobile: mobile,
       hasTouch: mobile,
       reducedMotion: "reduce",
-      geolocation: { latitude: 26.218, longitude: 127.717 },
+      geolocation: { latitude: 26.302, longitude: 127.76 },
       permissions: mobile ? ["geolocation"] : [],
     });
     const errors = [];
@@ -23,76 +26,73 @@ try {
       errors.push(e.message);
       console.log(e.message);
     });
-    p.on("requestfailed", (r) => {
-      if (!r.url().includes("gsi.go.jp")) console.log(r.url(), r.failure());
+    p.on("request", (r) => {
+      if (/google\.com\/maps|cyberjapandata|leaflet/.test(r.url()))
+        errors.push(r.url());
     });
-    if (!mobile) await p.route("**/xyz/std/**", (r) => r.abort());
-    const shot = async (n) =>
-      p.screenshot({ path: dir + "/" + width + "-" + n + ".png" });
+    p.setDefaultTimeout(100000);
+    const hit = async (s) =>
+      mobile ? p.locator(s).first().tap() : p.locator(s).first().click();
+    const ready = async () =>
+      p.waitForSelector(
+        "#world canvas[data-moving=false][data-map-ready=true]",
+      );
+    const shot = async (n) => {
+      await ready();
+      await p.screenshot({
+        path: dir + "/" + (apple ? "webkit-" : "") + width + "-" + n + ".png",
+      });
+      console.log(width, n, await p.innerText("#scale"));
+    };
     await p.goto(process.env.BASE || "http://localhost:4173");
-    await p.click("#search");
-    await p.fill("input", "首里城");
-    await p.waitForSelector(".result");
-    await p.waitForTimeout(450);
-    await shot("search");
-    await p.locator(".result").first().click();
-    await p.waitForSelector("#plan");
-    await p.waitForTimeout(2300);
-    await shot("walk");
-    console.log(
-      width,
-      await p.innerText(".destHead"),
-      await p.innerText("#mapStatus"),
-      await p.locator(".leaflet-tile-loaded").count(),
-    );
-    await p.click("#plan");
+    await hit("#begin");
+    await ready();
+    const canvas = await p.locator("#world canvas").elementHandle();
+    await hit("#search");
+    await p.fill("#find", "すき家");
+    const shop = p.locator(".result").filter({ hasText: "26.3024" }).first();
+    await shop.waitFor();
+    if (mobile) await shop.tap();
+    else await shop.click();
+    await p.waitForSelector("#targetPin span");
+    await shot("sukiya");
+    assert.equal(await p.innerText("#targetPin span"), "すき家");
     await p.selectOption("#origin", "0");
-    await p.click('[data-travel="walking"]');
-    const link = async () =>
-      new URL(await p.getAttribute("#directions", "href")).searchParams;
-    assert.equal((await link()).get("origin"), "26.2173717,127.732331");
-    assert.equal((await link()).get("destination"), "26.217,127.71937");
-    assert.equal((await link()).get("travelmode"), "walking");
-    await shot("route");
-    await p.click("#summary button");
-    assert.equal(await p.locator(".originPin").count(), 1);
-    await p.click('[data-travel="driving"]');
-    assert.equal((await link()).get("travelmode"), "driving");
-    await p.selectOption("#origin", "-1");
-    assert.equal((await link()).has("origin"), false);
-    await p.click("#locate");
-    await p.waitForFunction(
-      () =>
-        !document.querySelector("#mapStatus").textContent.includes("確認中"),
-    );
-    console.log(await p.innerText("#mapStatus"));
-    if (mobile) assert.equal((await link()).get("origin"), "26.218,127.717");
-    await p.click("#plan");
-    for (let i = 0; i < 10; i++) {
-      if (
-        (await p
-          .locator(".leaflet-control-zoom-in")
-          .getAttribute("aria-disabled")) === "true"
-      )
-        break;
-      await p.click(".leaflet-control-zoom-in");
-      await p.waitForTimeout(350);
+    assert.match(await p.innerText("#range"), /直線/);
+    if (mobile) {
+      await p.selectOption("#origin", "gps");
+      await p.waitForFunction(() =>
+        document.querySelector("#range").textContent.includes("直線"),
+      );
     }
-    await p.waitForTimeout(1200);
-    assert.equal(
-      await p.locator(".leaflet-control-zoom-in").getAttribute("aria-disabled"),
-      "true",
-    );
+    await hit("#plus");
+    await hit("#plus");
+    await hit("#plus");
     await shot("max");
-    await p.click("#findWalk");
-    await p.fill("#find", "コンビニ");
-    await p.waitForSelector(".result");
-    console.log(await p.innerText("#found p"));
-    await p.click("#close");
-    await p.click("#leaveWalk");
-    await p.waitForSelector("#landing");
+    assert.ok(
+      await canvas.evaluate(
+        (c) => c === document.querySelector("#world canvas") && c.isConnected,
+      ),
+    );
+    assert.equal(await p.locator("#street,.leaflet-container").count(), 0);
+    await hit("#clearPoint");
+    await p.waitForSelector("nav");
+    await hit("#search");
+    await p.fill("#find", "開邦高校");
+    await hit(".row");
+    await p.waitForSelector("dialog .near");
+    await hit("[data-near]");
+    await shot("near");
+    assert.equal(await p.inputValue("#origin"), "0");
+    if (mobile) {
+      await hit("#clearPoint");
+      await hit("#locate");
+      await p.waitForSelector("#targetPin.gps span");
+      await shot("gps");
+    }
     assert.deepEqual(errors, []);
     await p.close();
+    console.log("PASS", width);
   }
 } finally {
   await b.close();
