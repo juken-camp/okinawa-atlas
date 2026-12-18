@@ -225,3 +225,86 @@ body:has(dialog[open] article) #locate {
     bottom: 30px;
   }
 }
+#locality {
+  position: absolute;
+  top: calc(var(--bar) + 14px);
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 24px;
+  background: #fff;
+  color: #113d54;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 8px 14px;
+  box-shadow: 0 3px 16px #003d5f23;
+  pointer-events: none;
+}
+#locality:before {
+  content: "◎";
+  color: #00868a;
+  margin-right: 6px;
+}
+#stops,
+#fitRoute {
+  color: #006b72;
+  background: #e5f6f6;
+  font-size: 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+#stops:disabled {
+  color: #577383;
+  background: #eff4f6;
+}
+#fitRoute {
+  background: #155bc2;
+  color: white;
+}
+#footnote {
+  font-size: 11px;
+  letter-spacing: 0;
+  color: #415d74;
+  margin: 0;
+  font-weight: 500;
+}
+#placeCard > div + div {
+  margin-top: 5px;
+}
+#stopList button {
+  display: flex;
+  justify-content: flex-start;
+  width: 100%;
+  padding: 13px 4px;
+  border-top: 1px solid #e2edf3;
+  color: #006b72;
+}
+.hasPoint #scale,
+.hasPoint #tools {
+  bottom: 182px;
+}
+@media (max-width: 850px), (max-height: 620px) {
+  .hasPoint main aside {
+    display: none;
+  }
+  #locality {
+    left: 3%;
+    transform: none;
+    top: calc(var(--bar) + 125px);
+    font-size: 13px;
+  }
+  .hasPoint #locality {
+    top: calc(var(--bar) + 12px);
+  }
+  #placeCard {
+    padding: 8px 11px;
+  }
+}
+@media (max-height: 500px) {
+  .hasPoint #tools {
+    bottom: 50px;
+  }
+  .hasPoint #scale {
+    display: none;
+  }
+}

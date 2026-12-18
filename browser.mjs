@@ -162,7 +162,7 @@ try {
     assert.equal(await p.locator(".row").count(), 1);
     await act(".row");
     assert.match(await p.locator("dialog").innerText(), /開邦高校/);
-    assert.match(await p.locator("dialog .near").innerText(), /直線距離/);
+    assert.match(await p.locator("dialog .near").innerText(), /徒歩ルート/);
     await snapshot("-detail");
     await act("#close");
     await act("#list");

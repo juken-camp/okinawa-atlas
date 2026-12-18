@@ -139,3 +139,36 @@ test("3D地図の検索データと地図の一元化", async () => {
   assert.match(html, /id="targetPin"/);
   assert.doesNotMatch(html, /街歩き地図|id="street"|Google マップ/);
 });
+
+import { Network } from "./foot.ts";
+test("徒歩道路網の整合性・北谷高校から国道58号沿いへの徒歩経路", () => {
+  for (let i = 0; i < 4; i++) {
+    const n = new Network(
+      Uint8Array.from(gunzipSync(readFileSync("public/foot-" + i + ".bin")))
+        .buffer,
+    );
+    assert.ok(n.n > 10000);
+    assert.equal(n.offsets[n.n], n.edges.length);
+    assert.ok(n.edges.every((id) => id < n.n));
+    if (i !== 0) continue;
+    const from = schools.find((s) => s.name === "北谷"),
+      to = { lon: 127.76139, lat: 26.30241 };
+    const r = n.route(from, to);
+    assert.ok(r && r.length > 3100 && r.length < 3500 && r.path.length > 100);
+    assert.ok(r.gaps.every((d) => d > 0 && d < 200));
+    assert.equal(n.route(from, { lon: 124.15, lat: 24.34 }), null);
+  }
+});
+
+test("孤立した校内通路に架空の接続を足さず、近接道路で止める", () => {
+  const n = new Network(
+    Uint8Array.from(gunzipSync(readFileSync("public/foot-0.bin"))).buffer,
+  );
+  const stop = { lon: 127.7848, lat: 26.32022 },
+    school = schools.find((s) => s.name === "球陽");
+  assert.equal(n.route(stop, school), null);
+  const r = n.route(stop, { ...school, campus: true });
+  assert.ok(r && r.gaps[1] > 60 && r.gaps[1] < 100 && r.length > 0);
+  const reverse = n.route({ ...school, campus: true }, stop);
+  assert.ok(reverse && reverse.gaps[0] > 60);
+});

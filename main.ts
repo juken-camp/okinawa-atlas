@@ -1,7 +1,11 @@
+import type { Route, Coord } from "./foot";
+import { district } from "./locality";
 import { places } from "./towns";
 import {
   explore,
-  landmarkPoints,
+  points as allPoints,
+  loadPlaces,
+  safe,
   schoolPoint,
   setCenter,
   distance,
@@ -11,7 +15,7 @@ import {
 import { motifs } from "./motifs";
 import { campusKit } from "./campus";
 import { streets } from "./streets";
-import { nearby, prepare } from "./marks";
+import { nearby, prepare, roadPoints } from "./marks";
 import * as T from "three";
 import schools from "./schools.json" with { type: "json" };
 import tiles from "./tiles.json";
@@ -207,6 +211,7 @@ function clearPoint() {
   locationRequest++;
   el("locationStatus").textContent = "";
   target = undefined;
+  resetRoute();
   pin.hidden = card.hidden = true;
   document.body.classList.remove("hasPoint");
   redraw();
@@ -223,20 +228,157 @@ function locate(p: Point, from = -1) {
   card.querySelector("strong")!.textContent = p.name;
   card.querySelector("small")!.textContent =
     p.kind === "現在地" ? "GPS" : p.kind;
+  const group = document.createElement("optgroup");
+  group.label = "高校から";
+  group.append(...originOptions.filter((o) => Number(o.value) !== p.school));
   origin.replaceChildren(
-    new Option(p.kind === "現在地" ? "高校を選択" : "現在地・高校を選択", ""),
+    new Option("出発地を選択", ""),
     ...(p.kind === "現在地" ? [] : [new Option("現在地から", "gps")]),
-    ...originOptions.filter((o) => Number(o.value) !== p.school),
+    group,
   );
+  el("stops").textContent = "駅・バス停";
+  (el("stops") as HTMLButtonElement).disabled = true;
+  loadPlaces()
+    .then(() => {
+      if (target === p) addStops(p);
+    })
+    .catch(() => {});
   origin.value = from >= 0 && from !== p.school ? String(from) : "";
   updateRange();
   enterMap(p.lon > 127 ? 0 : p.lon > 126 ? 1 : p.lon > 125 ? 2 : 3);
 }
-function updateRange() {
+let route: Route | null = null,
+  worker: Worker | undefined,
+  requestNumber = 0;
+let frameRoute = () => {};
+const summary = el("range"),
+  footnote = el("footnote"),
+  fit = el("fitRoute");
+function resetRoute() {
+  requestNumber++;
+  route = null;
+  fit.hidden = true;
+  summary.textContent = "徒歩ルート";
+  footnote.textContent = "出発地を選ぶと道路に沿った目安を表示します";
+  redraw();
+}
+function areaOf(p: Coord) {
+  const { x, z } = project(p.lon, p.lat);
+  return tiles.findIndex(
+    ([a, b, w, h]) =>
+      x >= (a - 1752) * 256 &&
+      x < (a - 1752) * 256 + w &&
+      z >= (b - 868) * 256 &&
+      z < (b - 868) * 256 + h,
+  );
+}
+function unavailable(reason: string) {
+  summary.textContent = "経路なし";
+  footnote.textContent = reason;
+}
+function calculate(from: Coord) {
   if (!target) return;
-  el("range").textContent = origin.value
-    ? "直線 " + meters(distance(target, schools[Number(origin.value)]))
-    : "直線距離";
+  const to = target,
+    area = areaOf(to);
+  if (area < 0 || areaOf(from) !== area) {
+    unavailable("別の島や収録範囲外の徒歩経路には対応していません");
+    return;
+  }
+  summary.textContent = "計算中…";
+  footnote.textContent = "周辺の道路を調べています";
+  if (!worker) {
+    worker = new Worker(new URL("./foot.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    worker.onerror = () => {
+      worker?.terminate();
+      worker = undefined;
+      if (target) unavailable("道路を読み込めませんでした");
+    };
+    worker.onmessage = ({ data }) => {
+      if (data.ticket !== requestNumber || !target) return;
+      route = data.route;
+      if (!route) {
+        unavailable(
+          data.error
+            ? "道路データを読み込めませんでした"
+            : "付近の道路がつながらないため計算できません",
+        );
+        return;
+      }
+      const minutes = Math.max(1, Math.ceil(route.length / 80));
+      summary.textContent = "徒歩 約" + minutes + "分";
+      const gap = Math.round(route.gaps[0] + route.gaps[1]);
+      footnote.textContent =
+        "道路上 " +
+        meters(route.length) +
+        " ・ " +
+        (gap > 5 ? "道路まで計" + gap + " mを除く" : "分速80 mの目安");
+      fit.hidden = false;
+      redraw();
+    };
+  }
+  worker.postMessage({
+    from: { lon: from.lon, lat: from.lat, campus: from.campus },
+    to: { lon: to.lon, lat: to.lat, campus: to.school != null },
+    area,
+    ticket: requestNumber,
+  });
+}
+fit.onclick = () => frameRoute();
+function updateRange() {
+  resetRoute();
+  if (!target || !origin.value) return;
+  if (origin.value === "gps") gps(true);
+  else if (origin.value.startsWith("stop-"))
+    calculate(allPoints[Number(origin.value.slice(5))]);
+  else calculate({ ...schools[Number(origin.value)], campus: true });
+}
+function addStops(p: Point) {
+  const group = document.createElement("optgroup");
+  group.label = "近くの駅・バス停から";
+  const stops = allPoints
+    .map((point, i) => ({ point, i }))
+    .filter(
+      ({ point }) =>
+        ["駅", "バス停"].includes(point.kind) && point.name !== p.name,
+    )
+    .map((v) => ({ ...v, d: distance(p, v.point) }))
+    .filter((v) => v.d < 3500)
+    .sort((a, b) => a.d - b.d);
+  const seen = new Set<string>();
+  for (const { point, i } of stops) {
+    if (seen.has(point.name)) continue;
+    group.append(
+      new Option(point.name + "（" + point.kind + "）", "stop-" + i),
+    );
+    seen.add(point.name);
+    if (seen.size >= 8) break;
+  }
+  if (group.childElementCount)
+    origin.insertBefore(group, origin.querySelector("optgroup"));
+  const button = el("stops") as HTMLButtonElement;
+  button.disabled = !group.childElementCount;
+  button.textContent = button.disabled
+    ? "駅・バス停なし"
+    : "駅・バス停 " + seen.size + " ›";
+  button.onclick = () => {
+    show(
+      "<h2>近くの駅・バス停</h2><p>「" +
+        safe(p.name) +
+        '」周辺の候補です。選ぶと、その駅・バス停からの徒歩ルートを調べます。</p><div id="stopList"></div><p>停留所の方向・運行状況は現地でご確認ください。</p>',
+    );
+    for (const option of group.querySelectorAll("option")) {
+      const b = document.createElement("button");
+      b.textContent = option.text + "　›";
+      b.onclick = () => {
+        dialog.close();
+        origin.value = option.value;
+        origin.dispatchEvent(new Event("change"));
+      };
+      el("stopList").append(b);
+    }
+  };
 }
 function gps(asOrigin: boolean) {
   const ticket = ++locationRequest,
@@ -265,7 +407,7 @@ function gps(asOrigin: boolean) {
         lat: coords.latitude,
       };
       if (asOrigin && target) {
-        el("range").textContent = "直線 " + meters(distance(target, p));
+        calculate(p);
         return;
       }
       const { x, z } = project(p.lon, p.lat);
@@ -288,10 +430,7 @@ function gps(asOrigin: boolean) {
 origin.onchange = () => {
   locationRequest++;
   el("locationStatus").textContent = "";
-  if (origin.value === "gps") {
-    el("range").textContent = "確認中…";
-    gps(true);
-  } else updateRange();
+  updateRange();
 };
 el("locate").onclick = () => gps(false);
 el("clearPoint").onclick = clearPoint;
@@ -357,7 +496,7 @@ function detail(i: number, fromSaved = false, back?: () => void) {
     '<div class="placeLine">' +
     p.outerHTML +
     '<button id="star"></button></div>' +
-    '<button class="route" id="schoolPoint">周辺を拡大・距離を調べる　›</button>' +
+    '<button class="route" id="schoolPoint">周辺と徒歩ルートを見る　›</button>' +
     nearby(schools[i].lon, schools[i].lat);
   const admission = article.querySelector(".admission");
   if (admission) article.querySelector(".placeLine")!.after(admission);
@@ -371,8 +510,7 @@ function detail(i: number, fromSaved = false, back?: () => void) {
   dialog
     .querySelectorAll<HTMLElement>("[data-near]")
     .forEach(
-      (b) =>
-        (b.onclick = () => locate(landmarkPoints[Number(b.dataset.near)], i)),
+      (b) => (b.onclick = () => locate(allPoints[Number(b.dataset.near)], i)),
     );
   const cover = dialog.querySelector<HTMLElement>(".spot")!;
   cover.onpointerdown = (event) => {
@@ -529,7 +667,10 @@ el("lines").onclick = (e) => {
   const id = (e.target as Element).closest<SVGElement>("[data-poi]")?.dataset
     .poi;
   if (id != null)
-    locate(landmarkPoints[Number(id)], target?.school ?? selected);
+    locate(
+      Number(id) < 0 ? roadPoints[-Number(id) - 1] : allPoints[Number(id)],
+      target?.school ?? selected,
+    );
 };
 el("saved").onclick = () => list(false, true);
 el("about").onclick =
@@ -711,7 +852,7 @@ async function init() {
   scale.id = "scale";
   el("world").append(scale);
   const drawStreets = streets(scene, height, schedule);
-  const drawMarks = prepare(project, height);
+  const drawMarks = prepare(project, height, schedule);
   const bars = schools.map((s, i) => {
     const pos = project(s.lon, s.lat);
     const kit = makeSchool(motifs[i]);
@@ -778,6 +919,25 @@ async function init() {
     schedule();
   }
   fly = (i) => animate(preset(i));
+  frameRoute = () => {
+    if (!route || !target) return;
+    const box = new T.Box3();
+    for (const p of [...route.path, target])
+      box.expandByPoint(project(p.lon, p.lat));
+    const size = box.getSize(new T.Vector3()),
+      middle = box.getCenter(new T.Vector3());
+    animate({
+      x: middle.x,
+      z: middle.z,
+      yaw: 0,
+      pitch: Math.PI / 2,
+      extent: Math.max(
+        12,
+        (1.45 * size.x * H) / Math.max(100, W - 100),
+        (1.28 * size.z * H) / Math.max(100, H - 340),
+      ),
+    });
+  };
   function resize() {
     if (document.body.classList.contains("welcome")) return;
     W = el("world").clientWidth;
@@ -867,18 +1027,28 @@ async function init() {
       c = Math.cos(yaw),
       s = Math.sin(yaw),
       cp = Math.cos(pitch);
-    setCenter(
-      ((1752 + x / 256) / 2048) * 360 - 180,
-      (Math.atan(Math.sinh((1 - (868 + z / 256) / 1024) * Math.PI)) * 180) /
-        Math.PI,
-    );
+    const lon = ((1752 + x / 256) / 2048) * 360 - 180,
+      lat =
+        (Math.atan(Math.sinh((1 - (868 + z / 256) / 1024) * Math.PI)) * 180) /
+        Math.PI;
+    setCenter(lon, lat);
+    const place = el("locality"),
+      area = district({ lon, lat });
+    place.hidden = !area || (!target && px > 0.19);
+    place.textContent = area || "地図の中心";
     const overhead = cp < 0.01;
     canvas.dataset.tilt = String(Math.round(90 - (pitch * 180) / Math.PI));
     const reading = dialog.open && !!dialog.querySelector("article");
     const off =
       reading && W > 850 ? -Math.min(124, W * 0.095) : mobile() ? 0 : 90;
     const centerY =
-      reading && W <= 850 ? 0.325 : mobile() && H > W ? 0.535 : 0.5;
+      reading && W <= 850
+        ? 0.325
+        : mobile() && H > W
+          ? target
+            ? 0.46
+            : 0.535
+          : 0.5;
     const distance =
       (extent * (1.86 + 1.54 * T.MathUtils.smoothstep(px, 0.42, 1.2))) /
       Math.max(cp, 0.001);
@@ -1035,6 +1205,29 @@ async function init() {
       rects.push([x - 90, y - 72, x + 90, y + 15]);
     }
     let lines = "";
+    if (route) {
+      const projected = new T.Vector3();
+      let shape = "",
+        connected = false;
+      for (const point of route.path) {
+        projected.copy(project(point.lon, point.lat));
+        projected.y = height(projected.x, projected.z);
+        projected.project(cam);
+        if (Math.abs(projected.z) > 1) {
+          connected = false;
+          continue;
+        }
+        const x = Math.round(((1 + projected.x) * W) / 2),
+          y = Math.round(((1 - projected.y) * H) / 2);
+        if (point === route.path[0])
+          lines += `<circle cx="${x}" cy="${y}" r="8" fill="#135ddd" stroke="white" stroke-width="3"/>`;
+        shape += (connected ? "L" : "M") + x + " " + y;
+        connected = true;
+      }
+      lines =
+        `<g id="footpath" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${shape}" stroke="white" stroke-width="9"/><path d="${shape}" stroke="#1563db" stroke-width="5"/></g>` +
+        lines;
+    }
     tags.forEach((t) => (t.hidden = true));
     for (const i of [
       ...new Set([
@@ -1145,6 +1338,10 @@ async function init() {
       const r = bars[p.i].r;
       rects.push([p.x - r, p.y - r * 1.38, p.x + r, p.y + r]);
     }
+    for (const control of [scale, place, card, el("tools")]) {
+      const r = control.getBoundingClientRect();
+      if (r.width) rects.push([r.left, r.top, r.right, r.bottom]);
+    }
     lines += drawMarks(
       cam,
       px,
@@ -1154,6 +1351,9 @@ async function init() {
       rects,
       graph ? points : [],
       overhead,
+      x,
+      z,
+      target,
     );
     for (const [name, lon, lat] of places) {
       const screen = project(lon, lat).project(cam);

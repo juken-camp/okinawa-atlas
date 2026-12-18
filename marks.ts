@@ -1,6 +1,17 @@
+import { points, loadPlaces, type Point } from "./explore";
+import { packed } from "./locality";
 import landmarks from "./landmarks.json";
 import * as T from "three";
 const symbols: Record<string, [string, string]> = {
+  cafe: [
+    "#96592b",
+    "M3 6h14v7a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6zM17 7h2a3 3 0 0 1 0 6h-2M4 22h14",
+  ],
+  food: ["#b85921", "M6 3v18m-3-18v6h6V3m8 0v18m0-18q-6 6 0 10"],
+  place: [
+    "#315f77",
+    "M5 9a7 7 0 1 1 14 0q0 5-7 12Q5 14 5 9zm5 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
+  ],
   air: [
     "#2561af",
     "M3 12l7-4V3q2-3 4 0v5l7 4v3l-7-2v5l3 2v2l-5-1-5 1v-2l3-2v-5l-7 2z",
@@ -57,7 +68,7 @@ export function nearby(lon: number, lat: number) {
     .slice(0, 3);
   if (!hits.length) return "";
   return (
-    '<div class="near"><strong>周辺の目印</strong>　直線距離の目安' +
+    '<div class="near"><strong>周辺の目印</strong>　徒歩ルートを調べる' +
     hits
       .map(
         (p) =>
@@ -65,19 +76,17 @@ export function nearby(lon: number, lat: number) {
           p.id +
           '"><span>' +
           escapeText(p.name) +
-          "</span>約" +
-          (p.km < 0.1
-            ? Math.max(10, Math.round(p.km * 100) * 10) + " m"
-            : p.km.toFixed(1) + " km") +
-          "　›</button>",
+          "</span>徒歩で見る　›</button>",
       )
       .join("") +
     "</div>"
   );
 }
+export const roadPoints: Point[] = [];
 export function prepare(
   project: (x: number, y: number) => T.Vector3,
   height: (x: number, z: number) => number,
+  redraw: () => void,
 ) {
   const marks = items
     .map(([name, x, y, type, zoom], id) => {
@@ -86,6 +95,55 @@ export function prepare(
       return { pos, name, type, zoom, id };
     })
     .sort((a, b) => b.zoom - a.zoom);
+  const local: typeof marks = [];
+  const styles: Record<string, string> = {
+    道路: "road",
+    駅: "rail",
+    バス停: "bus",
+    公園: "park",
+    公共施設: "city",
+    観光: "sight",
+    コンビニ: "shop",
+    スーパー: "shop",
+    学校: "school",
+    カフェ: "cafe",
+    飲食店: "food",
+    病院: "health",
+    薬局: "health",
+    郵便局: "city",
+    商店: "shop",
+  };
+  function index(p: Point, id: number) {
+    const pos = project(p.lon, p.lat);
+    pos.y = height(pos.x, pos.z);
+    const type = styles[p.kind] ?? "place";
+    const zoom =
+      type === "road"
+        ? 0.18
+        : type === "bus" || type === "rail"
+          ? 0.14
+          : type === "place"
+            ? 0.048
+            : 0.078;
+    local.push({ name: p.name, pos, id, type, zoom });
+  }
+  loadPlaces()
+    .then(() => {
+      points.forEach((p, i) => {
+        if (i >= items.length) index(p, i);
+      });
+      redraw();
+      return packed<[string, number, number, string][]>("road-labels");
+    })
+    .then((roads) => {
+      for (const [name, lon, lat, kind] of roads) {
+        const p = { name, lon, lat, kind };
+        const id = roadPoints.push(p) - 1;
+        index(p, -id - 1);
+      }
+      redraw();
+    })
+    .catch(() => {});
   return (
     camera: T.Camera,
     px: number,
@@ -95,11 +153,28 @@ export function prepare(
     rects: number[][],
     pins: { x: number; y: number }[],
     flat: boolean,
+    centerX: number,
+    centerZ: number,
+    target?: Point,
   ) => {
     let html = "",
       num = 0;
     const used = new Set<string>();
-    for (const { pos, name, type, zoom, id } of marks) {
+    if (target) used.add(target.name);
+    const radius = px * (W + H) * 1.8;
+    const near =
+      px > 0.18
+        ? []
+        : local.filter(
+            (m) =>
+              m.zoom >= px &&
+              Math.abs(m.pos.x - centerX) < radius &&
+              Math.abs(m.pos.z - centerZ) < radius,
+          );
+    const rank = (m: (typeof marks)[number]) =>
+      Math.hypot(m.pos.x - centerX, m.pos.z - centerZ) / m.zoom;
+    near.sort((a, b) => rank(a) - rank(b));
+    for (const { pos, name, type, zoom, id } of [...marks, ...near]) {
       if (num >= (small ? 12 : 26)) break;
       if (px > zoom || used.has(name)) continue;
       const p = pos.clone().project(camera);
@@ -107,9 +182,11 @@ export function prepare(
       const px0 = Math.round(((p.x + 1) * W) / 2),
         py0 = Math.round(((1 - p.y) * H) / 2);
       if (px0 < 5 || px0 > W - 5 || py0 < 104 || py0 > H - 82) continue;
+      const label = name.length > 13 ? name.slice(0, 12) + "…" : name;
       const [color, path] = symbols[type],
-        w = name.length * (small ? 11.5 : 13.3) + 5;
-      const priority = zoom >= 1.4 || (type === "rail" && px < 0.27);
+        w = label.length * (small ? 11.5 : 13.3) + 5;
+      const priority =
+        px < 0.075 || zoom >= 1.4 || (type === "rail" && px < 0.27);
       for (const [dx, dy] of priority
         ? [
             [0, 0],
@@ -127,7 +204,7 @@ export function prepare(
           y = py0 + dy;
         if (
           y < (small ? (H < 500 ? 130 : 135) : 104) ||
-          y > H - 126 ||
+          y > H - (target ? 158 : 126) ||
           x < 14 ||
           x > W - 14
         )
@@ -139,7 +216,7 @@ export function prepare(
             left < 4 ||
             right > W - 4 ||
             (!small && left < 264 && Math.abs(y - H * 0.48) < 222) ||
-            (small && H > 500 && y < 190) ||
+            (small && H > 500 && y < (target ? 136 : 190)) ||
             (right > W - 80 && y > H - 368)
           )
             continue;
@@ -195,7 +272,7 @@ export function prepare(
             '" style="fill:' +
             color +
             '">' +
-            escapeText(name) +
+            escapeText(label) +
             "</text></g>";
           used.add(name);
           num++;

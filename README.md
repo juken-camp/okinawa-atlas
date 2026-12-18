@@ -41,11 +41,11 @@ npm run preview
 
 ## 詳細地図
 
-「中部」は宜野湾・普天間周辺を開きます。近づくと現在の画面に必要な地図データを読み込み、道路や街区を縮尺に応じて再描画します。上下のドラッグで真上まで傾けられます。真上は正射投影、そのほかは透視投影です。コンパスで北を上に戻せます。斜めの視点では主要な建物の外周を立ち上げ、屋根と外壁を描きます。建物の高さはデータに含まれる推定値を含み、見やすさのため強調しています。再現対象は主な建物です。全棟の形状や現況を保証するものではありません。学校の詳細には種類が異なる周辺の目印を最大3件、学校代表点からの直線距離と一緒に表示します。
+「中部」は宜野湾・普天間周辺を開きます。近づくと現在の画面に必要な地図データを読み込み、道路や街区を縮尺に応じて再描画します。上下のドラッグで真上まで傾けられます。真上は正射投影、そのほかは透視投影です。コンパスで北を上に戻せます。斜めの視点では主要な建物の外周を立ち上げ、屋根と外壁を描きます。建物の高さはデータに含まれる推定値を含み、見やすさのため強調しています。再現対象は主な建物です。全棟の形状や現況を保証するものではありません。学校の詳細には種類が異なる周辺の目印を最大3件表示し、選ぶと徒歩経路を調べられます。
 
 - 詳細地図は [OpenFreeMap](https://openfreemap.org/) の [© OpenMapTiles](https://openmaptiles.org/) 形式のデータを編集したものです。© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。地図の派生データベース（public/map、map-index.json、landmarks.json）は [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) のもとで提供します。元の道路・市街地・施設名などを取捨選択し、一部の名称を短縮しています。
 - map-index.json はズーム12のタイル座標 x-y の一覧です。public/map の各 .bin は gzip 圧縮したUTF-8のJSONです。data は地物別の座標列です。左上を原点とし、1辺4096単位（local、lane、mono は16384単位）の x,y の繰り返しです。build はズーム14から抽出した主要な建物の輪郭で、先頭に高さの参考値、その後に16384単位の座標列を格納しています。landmarks.json の各行は名称、経度、緯度、種類、表示する縮尺の閾値です。
-- 詳細描画に DecompressionStream が必要です。利用できない場合も広域地図と目印を表示します。学校と施設の距離は球面上の概算で、経路や所要時間は示していません。
+- 詳細描画に DecompressionStream が必要です。利用できない場合も広域地図と目印を表示します。徒歩経路にも同じ解凍機能が必要です。
 
 ## 島から探す
 
@@ -65,6 +65,12 @@ npm run preview
 
 ## 3D地図での場所検索
 
-- 施設・地名・道路の検索と現在地の表示には既存の Three.js シーンを使用します。場所の名前を押すと選択した地点に再度移動します。高校・現在地からの距離は代表点までの直線距離です。経路案内・外部地図への切り替えはありません。
+- 施設・地名・道路の検索と現在地の表示には既存の Three.js シーンを使用します。場所の名前を押すと選択した地点に再度移動します。高校・現在地・駅・バス停から目的地付近への徒歩経路を同じ地図で表示します。
 - public/places.bin は OpenFreeMap の OpenMapTiles 形式のズーム14から抽出した施設名・地名・道路名等の派生データベースです。© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。gzip 圧縮の JSON で各行は名前、経度、緯度、分類です。検索時に landmarks.json と towns.ts の表示名称も加え、近接する同名スポットをまとめます。全住所・全店舗の検索や営業状況の保証はありません。
-- 現在地は明示操作時のみ取得し、永続化しません。HTTPS とブラウザの許可が必要です。npm run preview の起動中に node walking.mjs で同じキャンバスでの検索・拡大・距離・模擬現在地を検証できます。
+- 現在地は明示操作時のみ取得し、永続化しません。HTTPS とブラウザの許可が必要です。npm run preview の起動中に node walking.mjs で同じキャンバスでの検索・拡大・徒歩経路・模擬現在地を検証できます。
+
+## 徒歩経路と周辺表示
+
+- [Geofabrik 九州版](https://download.geofabrik.de/asia/japan/kyushu.html) の kyushu-261217.osm.pbf を加工。public/foot-*.bin と public/road-labels.bin は [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) の派生データベースで、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) で提供します。再生成は Python の osmium を導入して `python scripts/paths.py kyushu-261217.osm.pbf` を実行します。
+- [国土数値情報 行政区域](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2025.html)（国土交通省、2025年）の沖縄県データを簡略化。Shapely を導入し `python scripts/districts.py N03-20250101_47_GML.zip` で再生成できます。境界や海岸の近くでは市町村判定に誤差があります。
+- Web Worker 内で該当地域の道路網を読み、各地点から200 m以内の最寄りの道路上で A* 探索します。学校代表点が小さな孤立道路網に近い場合に限り、相手側とつながる100 m以内の道路を再検索します。徒歩禁止等のタグを考慮しますが、通行可否や安全性を保証できません。分速80 mで計算し、両端から道路までの区間・勾配・信号待ちは含めません。学校や施設の代表点は入口と異なります。道路がつながらない場合は推定しません。近隣3.5 km以内の駅・バス停は同名をまとめ最大8件で、時刻表や乗換案内は含みません。

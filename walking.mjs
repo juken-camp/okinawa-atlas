@@ -1,4 +1,5 @@
 import { chromium, webkit } from "playwright";
+import schools from "./schools.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 const apple = process.env.WEBKIT === "1";
@@ -57,13 +58,39 @@ try {
     await p.waitForSelector("#targetPin span");
     await shot("sukiya");
     assert.equal(await p.innerText("#targetPin span"), "すき家");
-    await p.selectOption("#origin", "0");
-    assert.match(await p.innerText("#range"), /直線/);
+    assert.equal(await p.innerText("#locality"), "北谷町");
+    assert.ok((await p.locator("#lines .poi").count()) >= 4);
+    console.log(
+      "labels",
+      await p.locator("#lines .poi").count(),
+      await p.innerText("#locality"),
+    );
+    await p.selectOption(
+      "#origin",
+      String(schools.findIndex((s) => s.name === "北谷")),
+    );
+    const routed = async () => {
+      await p
+        .waitForSelector("#fitRoute", { state: "visible", timeout: 20000 })
+        .catch(async (e) => {
+          console.log(await p.innerText("#placeCard"));
+          throw e;
+        });
+      console.log(await p.innerText("#range"));
+      assert.match(await p.innerText("#range"), /徒歩 約/);
+      await p.waitForSelector("#footpath", { state: "attached" });
+    };
+    await routed();
+    await hit("#fitRoute");
+    await shot("route");
+    await hit("#returnPoint");
+    await ready();
+    await hit("#stops");
+    await hit("#stopList button");
+    await routed();
     if (mobile) {
       await p.selectOption("#origin", "gps");
-      await p.waitForFunction(() =>
-        document.querySelector("#range").textContent.includes("直線"),
-      );
+      await routed();
     }
     await hit("#plus");
     await hit("#plus");

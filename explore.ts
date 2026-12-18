@@ -1,3 +1,4 @@
+import { district, loadDistricts } from "./locality";
 import { schools } from "./motifs";
 import landmarks from "./landmarks.json";
 import { places } from "./towns";
@@ -44,9 +45,11 @@ export const points: Point[] = [
   ...landmarkPoints,
   ...places.map(([name, lon, lat]) => ({ name, lon, lat, kind: "地名" })),
 ];
+const townsReady = loadDistricts().catch(() => {});
 let loading: Promise<void> | undefined;
 export function loadPlaces() {
-  return (loading ??= fetch("./places.bin")
+  return (loading ??= Promise.all([fetch("./places.bin"), townsReady])
+    .then(([r]) => r)
     .then(async (r) => {
       if (!r.ok || !r.body) throw Error("施設データ");
       const items: [string, number, number, string][] = await new Response(
@@ -150,7 +153,11 @@ export function explore(
         category
           ? p.kind === category
           : q
-            ? match((keys[i] ??= normalize(p.name + " " + p.kind)))
+            ? match(
+                (keys[i] ??= normalize(
+                  p.name + " " + p.kind + " " + district(p),
+                )),
+              )
             : i < 8,
       )
       .map((p) => ({
@@ -181,7 +188,7 @@ export function explore(
       for (const { p } of hits) row(p, schools[p.school!].address);
     const heading = document.createElement("p");
     heading.textContent = q
-      ? "地図のスポット　" + nearby.length + " 件　·　地図中心からの直線距離"
+      ? "地図のスポット　" + nearby.length + " 件　·　市町村・方角"
       : "沖縄のスポット";
     out.append(heading);
     for (const { p, d } of nearby.slice(0, limit)) {
@@ -201,11 +208,13 @@ export function explore(
       ][(Math.round((bearing * 4) / Math.PI) + 8) % 8];
       row(
         p,
-        (d < 1 ? "地図の中心" : direction + "へ " + meters(d)) +
-          "　" +
-          p.lat.toFixed(4) +
-          ", " +
-          p.lon.toFixed(4),
+        [
+          district(p),
+          d < 1 ? "地図の中心" : "地図中心の" + direction,
+          p.lat.toFixed(4) + ", " + p.lon.toFixed(4),
+        ]
+          .filter(Boolean)
+          .join("　"),
       );
     }
     if (nearby.length > limit) {
@@ -244,6 +253,9 @@ export function explore(
   render();
   input.focus();
   loadPlaces()
+    .then(() => {
+      keys = [];
+    })
     .catch(() => (failed = true))
     .finally(() => {
       if (input.isConnected) render();
