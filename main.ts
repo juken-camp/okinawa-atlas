@@ -1,3 +1,4 @@
+import { regions, navigation, labelOrder, mainlandArea } from "./regions";
 import type { Route, Coord } from "./foot";
 import { district } from "./locality";
 import { places } from "./towns";
@@ -33,7 +34,7 @@ el("reset").innerHTML = path(
   "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 1v5m0 12v5M1 12h5m12 0h5M12 11v2",
 );
 const metrics = ["偏差値", "内申点", "志願倍率", "募集定員", "特色選抜"];
-const regions = ["沖縄本島", "久米島", "宮古島", "石垣島", "那覇周辺", "中部"];
+
 const limits = [
   [35, 67],
   [60, 150],
@@ -82,7 +83,8 @@ function setScope(group: string) {
 }
 scope.onchange = () => {
   setScope(scope.value);
-  if ((region === 1 || region === 2) && privateOnly()) enterMap(0);
+  if ((region === 1 || region === 2 || region === 7) && privateOnly())
+    enterMap(0);
 };
 el("privateInfo").onclick = () => list(false);
 function value(i: number) {
@@ -157,13 +159,27 @@ function change(n: number) {
 }
 buttons(el("metrics"), metrics, 0, change);
 change(0);
-buttons(nav, regions, 0, (n) => {
-  if ((n === 1 || n === 2) && privateOnly()) setScope("all");
-  clearPoint();
-  region = n;
-  selected = -1;
-  stamp();
-  fly(-1);
+buttons(
+  nav,
+  navigation.map((i) => regions[i]),
+  0,
+  (index) => {
+    const n = navigation[index];
+    if ((n === 1 || n === 2 || n === 7) && privateOnly()) setScope("all");
+    clearPoint();
+    region = n;
+    selected = -1;
+    stamp();
+    fly(-1);
+  },
+);
+Array.from(nav.children).forEach((b, index) => {
+  const n = navigation[index];
+  b.setAttribute("data-region", String(n));
+  if (n === 0) {
+    b.innerHTML = "<span>沖縄</span>本島";
+    b.setAttribute("aria-label", "沖縄本島");
+  }
 });
 const area = (i: number) =>
   schools[i].lon > 127
@@ -173,6 +189,7 @@ const area = (i: number) =>
       : schools[i].lon > 125
         ? 2
         : 3;
+const districts = schools.map((s, i) => area(i) || mainlandArea(s.address));
 function show(html: string) {
   el("content").innerHTML = html;
   dialog.showModal();
@@ -442,12 +459,12 @@ function enterMap(n: number, i = -1) {
   if (location.hash !== "#map") history.pushState(null, "", "#map");
   document.body.classList.remove("welcome");
   window.scrollTo(0, 0);
-  if ((n === 1 || n === 2) && privateOnly()) setScope("all");
+  if ((n === 1 || n === 2 || n === 7) && privateOnly()) setScope("all");
   region = n;
   selected = i;
   stamp();
   [...nav.children].forEach((c, j) =>
-    c.setAttribute("aria-pressed", String(region === j)),
+    c.setAttribute("aria-pressed", String(region === navigation[j])),
   );
   if (!started) {
     started = true;
@@ -491,7 +508,7 @@ function detail(i: number, fromSaved = false, back?: () => void) {
     h.textContent = h.textContent.slice(0, -4);
     h.append(document.createElement("wbr"), "高等学院");
   }
-  h.outerHTML = `<div class="spot" style="--theme:${theme}"><small>${regions[region]}　/　${schools[i].private ? "私立" : schools[i].courses.length + "課程"}</small>${h.outerHTML}<span class="motif">${motifs[i].kind}の模型</span>${thumbnail(i)}</div>`;
+  h.outerHTML = `<div class="spot" style="--theme:${theme}"><small>${regions[districts[i]]}　/　${schools[i].private ? "私立" : schools[i].courses.length + "課程"}</small>${h.outerHTML}<span class="motif">${motifs[i].kind}の模型</span>${thumbnail(i)}</div>`;
   p.outerHTML =
     '<div class="placeLine">' +
     p.outerHTML +
@@ -611,17 +628,26 @@ function list(
             " " +
             regions[area(i)] +
             " " +
+            regions[districts[i]] +
+            " " +
             s.courses.map((c) => c.dept).join(" "),
         ).includes(normalize(q.value.trim()))
       )
         return;
       const b = document.createElement("button");
       b.className = "row";
+      const name = schoolName(i)
+        .replace(
+          "エナジックスポーツ高等学院",
+          "エナジック<wbr>スポーツ<wbr>高等学院",
+        )
+        .replace("ヒューマンキャンパス高校", "ヒューマン<wbr>キャンパス高校")
+        .replace("八洲学園大学国際高校", "八洲学園大学<wbr>国際高校");
       const city =
         s.address.replace(/^沖縄県(?:.*?郡)?/, "").match(/^.+?[市町村]/)?.[0] ??
         regions[area(i)];
       const v = value(i);
-      b.innerHTML = `${thumbnail(i)}<strong>${schoolName(i)}${s.private?.note.startsWith("高校入試なし") ? '<span class="noExam">高校入試なし</span>' : ""}<span>${city}　·　${s.private ? s.private.track : s.courses.length + "課程"}</span><em>${motifs[i].kind}</em></strong>${s.private ? `<b class="privateBadge">私立</b>` : `<b>${format(v)}<i style="--level:${fraction(v) * 100}%;--tone:${color(v)}"></i></b>`}`;
+      b.innerHTML = `${thumbnail(i)}<strong>${name}${s.private?.note.startsWith("高校入試なし") ? '<span class="noExam">高校入試なし</span>' : ""}<span>${city}　<span class="track">${s.private ? s.private.track : s.courses.length + "課程"}</span></span><em>${motifs[i].kind}</em></strong>${s.private ? `<b class="privateBadge">私立</b>` : `<b>${format(v)}<i style="--level:${fraction(v) * 100}%;--tone:${color(v)}"></i></b>`}`;
       b.onclick = () => {
         const top = dialog.scrollTop;
         detail(i, onlySaved, () =>
@@ -868,7 +894,9 @@ async function init() {
     [125.295, 24.797, 605],
     [124.19, 24.423, 560],
     [127.706, 26.212, 202],
-    [127.768, 26.286, 125],
+    [127.81, 26.338, 365],
+    [128.004, 26.603, 640],
+    [127.708, 26.151, 335],
   ];
   function preset(i: number) {
     if (target) {
@@ -885,7 +913,13 @@ async function init() {
       portrait = W / H < 1;
     const center = i < 0 ? project(lon, lat) : bars[i].pos.clone();
     const overview = region === 0 && i < 0;
-    const yaw = overview ? (portrait ? -0.52 : 0.3) : -0.42;
+    const yaw = overview
+      ? portrait
+        ? -0.52
+        : 0.3
+      : region === 6 && i < 0
+        ? -0.08
+        : -0.42;
     const extent =
       i >= 0
         ? Math.max(71, (64 * H) / W)
@@ -894,7 +928,7 @@ async function init() {
             ? Math.max(2090, (800 * H) / W)
             : Math.max(size, (1860 * H) / W)
           : region >= 4
-            ? Math.max(size, ((region === 5 ? 91 : 146) * H) / W)
+            ? Math.max(size, ((region === 4 ? 146 : size * 0.84) * H) / W)
             : Math.max(size, (size * 1.25 * H) / W);
     return {
       x: center.x,
@@ -952,32 +986,7 @@ async function init() {
   }
   window.addEventListener("resize", resize);
   resize();
-  const priority = [
-    "開邦",
-    "名護",
-    "球陽",
-    "辺土名",
-    "向陽",
-    "北山",
-    "読谷",
-    "那覇国際",
-    "宜野座",
-    "具志川",
-    "本部",
-    "糸満",
-    "前原",
-    "普天間",
-    "与勝",
-    "コザ",
-    "那覇",
-  ];
-  const order = bars
-    .map((_, i) => i)
-    .sort(
-      (a, b) =>
-        (priority.indexOf(schools[a].name) + 1 || 100) -
-        (priority.indexOf(schools[b].name) + 1 || 100),
-    );
+  const order = labelOrder(districts);
   const tags = bars.map((_, i) => {
     const b = document.createElement("button");
     b.className = "tag";
@@ -1232,10 +1241,9 @@ async function init() {
     for (const i of [
       ...new Set([
         selected,
-        ...order
-          .filter((i) => schools[i].private && bars[i].model.visible)
-          .slice(0, 1),
-        ...order.filter((i) => px < 1 && bars[i].model.visible),
+
+        ...order.filter((i) => region >= 4 && districts[i] === region),
+        ...order.filter((i) => region !== 0 && px < 1 && bars[i].model.visible),
         ...order,
       ]),
     ]) {

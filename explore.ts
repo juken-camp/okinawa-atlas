@@ -1,3 +1,4 @@
+import { regions, mainlandArea } from "./regions";
 import { district, loadDistricts } from "./locality";
 import { schools } from "./motifs";
 import landmarks from "./landmarks.json";
@@ -122,6 +123,9 @@ const schoolIndex = schools.map((s, i) => ({
       schoolPoint(i).name,
       schoolPoint(i).kind,
       s.address,
+      s.lon > 127
+        ? "沖縄本島 " + regions[mainlandArea(s.address)]
+        : regions[s.lon > 126 ? 1 : s.lon > 125 ? 2 : 3],
       motifs[i].kind,
       s.private?.track,
       s.private ? "普通科" : "",

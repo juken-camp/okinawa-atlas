@@ -649,12 +649,6 @@ footer > * {
     border: none;
   }
 }
-nav button:first-child {
-  order: -2;
-}
-nav button:last-child {
-  order: -1;
-}
 @media (max-width: 420px) {
   nav button {
     padding: 0 10px;
@@ -714,12 +708,6 @@ nav button:last-child {
 .near span {
   font-weight: 600;
   color: #264e72;
-}
-nav button:first-child {
-  order: -3;
-}
-nav button:nth-child(5) {
-  order: -2;
 }
 @media (max-width: 850px), (max-height: 620px) {
   #lines .poi text {

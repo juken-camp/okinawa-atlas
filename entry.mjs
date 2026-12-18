@@ -19,7 +19,7 @@ const cards = [
   ["石垣島", "ISHIGAKI", 4],
 ];
 export const topbar = `<header>
-<a href="#home" id="brand" aria-label="沖縄高校アトラス トップ"><img src="./logo.svg" width="49" height="46" alt=""><h1>沖縄高校アトラス<small>OKINAWA HIGH SCHOOL ATLAS</small></h1></a>
+<a href="#home" id="brand" aria-label="沖縄の高校3Dマップ トップ"><img src="./logo.svg" width="49" height="46" alt=""><h1>沖縄の高校3Dマップ<small>OKINAWA HIGH SCHOOL 3D MAP</small></h1></a>
 <button id="explore" aria-label="3Dマップ">${icon("map")}<span>3Dマップ</span></button>
 <button id="list" aria-label="高校一覧">${icon("school")}<span>高校一覧</span></button>
 <button id="saved" aria-label="気になる高校">${icon("heart")}<span>気になる高校</span><b hidden></b></button>
@@ -29,7 +29,7 @@ export const topbar = `<header>
 export const landing = `<div id="landing">
 <div class="seascape">
 <div class="copy">
-<div class="eyebrow">${wave} OKINAWA HIGH SCHOOL ATLAS</div>
+<div class="eyebrow">${wave} OKINAWA HIGH SCHOOL 3D MAP</div>
 <h2>この島で、<br><em>未来<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path fill="#ffaf47" d="M1 15Q86 -3 193 6L199 9 175 10 196 13Q128 8 4 19L23 14Z"/></svg></em>を見つける。</h2>
 <p>沖縄の県立 <b>59</b> 校と私立 <b>11</b> 校を、<br>島を旅するように、3Dマップで探そう。</p>
 <button id="begin">${icon("map")}3Dマップで探す${icon("arrow")}</button>

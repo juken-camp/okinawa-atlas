@@ -992,22 +992,22 @@ header #search svg.icon {
     background-position: 16% 0;
     box-shadow: inset 0 0 0 1px #fff8;
   }
-  nav button:nth-child(2):before {
+  nav button[data-region="1"]:before {
     background-position: 90% 0;
   }
-  nav button:nth-child(3):before {
+  nav button[data-region="2"]:before {
     background-position: 16% 100%;
   }
-  nav button:nth-child(4):before {
+  nav button[data-region="3"]:before {
     background-position: 86% 100%;
   }
-  nav button:nth-child(5):before,
-  nav button:nth-child(6):before {
+  nav button[data-region="4"]:before,
+  nav button[data-region="5"]:before {
     background-image: url("/coast.webp");
     background-size: 300%;
     background-position: 60% 90%;
   }
-  nav button:nth-child(6):before {
+  nav button[data-region="5"]:before {
     background-position: 30% 58%;
   }
 }
@@ -1349,4 +1349,113 @@ article .route {
 }
 #content .row strong:has(.noExam) {
   font-size: 14px;
+}
+#rows:not(.gallery) .row {
+  display: grid;
+  grid-template-columns: clamp(40px, 12vw, 52px) minmax(0, 1fr) auto 9px;
+  column-gap: 8px;
+  align-items: center;
+}
+#rows:not(.gallery) .model {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  margin: 0;
+}
+#rows:not(.gallery) .row strong {
+  margin: 0;
+  text-wrap: wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+#rows:not(.gallery) .row strong span {
+  word-break: normal;
+  text-wrap: pretty;
+  line-height: 1.5;
+}
+#rows:not(.gallery) .row b {
+  margin: 0;
+}
+#rows:not(.gallery) .row:after {
+  justify-self: end;
+}
+main nav button:first-child {
+  gap: 0;
+}
+main nav button:first-child:before {
+  margin-right: 8px;
+}
+@media (max-width: 850px), (max-height: 620px) {
+  main nav button:first-child {
+    gap: 4px;
+  }
+  main nav button:first-child:before {
+    margin-right: 0;
+  }
+}
+dialog:has(#rows) #content > h2 {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -5px 10px;
+  padding: 14px 45px 12px 5px;
+  line-height: 30px;
+  background: #fffefa;
+  border-bottom: 1px solid #deeced;
+}
+#rows:not(.gallery) .row strong .track {
+  display: inline-block;
+  white-space: nowrap;
+  margin: 0;
+}
+@media (max-width: 360px) {
+  dialog:has(#rows) {
+    padding-inline: 13px;
+  }
+}
+
+nav [data-region="6"]:before {
+  background-position: 98% 94%;
+}
+nav [data-region="7"]:before {
+  background-image: url("/coast.webp");
+  background-size: 255%;
+  background-position: 86% 80%;
+}
+@media (min-width: 851px) and (max-width: 1100px) {
+  main nav button {
+    padding-inline: 10px;
+    gap: 5px;
+  }
+}
+@media (max-width: 850px), (max-height: 620px) {
+  main nav button {
+    padding-inline: 1px;
+    min-width: 0;
+  }
+  main nav button span {
+    display: none;
+  }
+  #brand h1 {
+    letter-spacing: 0;
+    font-size: clamp(13px, 4.2vw, 17px);
+  }
+  #brand small {
+    letter-spacing: 0.08em;
+  }
+}
+@media (max-height: 620px) {
+  main nav button {
+    padding-inline: clamp(4px, 1.3vw, 12px);
+    font-size: 11px;
+  }
+}
+@media (max-width: 370px) {
+  #rows:not(.gallery) .row {
+    column-gap: 5px;
+  }
+  #rows:not(.gallery) .row strong span {
+    font-size: 11px;
+  }
 }

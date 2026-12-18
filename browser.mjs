@@ -66,7 +66,16 @@ try {
     const seen = new Set(await visible());
     console.log(width, "main", seen.size);
     assert.equal(await p.locator("#mode").count(), 0);
-    await act("nav button:nth-child(5)");
+    for (const region of [6, 7]) {
+      await act("nav [data-region='" + region + "']");
+      await snapshot("-region-" + region);
+      assert.ok(
+        (await visible()).includes(
+          schools.findIndex((s) => s.name === (region === 6 ? "名護" : "糸満")),
+        ),
+      );
+    }
+    await act("nav [data-region='4']");
     assert.ok((await visible()).includes(2));
     await snapshot("-naha-campus");
     assert.ok(Number(await canvas.getAttribute("data-campuses")) > 0);
@@ -75,7 +84,7 @@ try {
     assert.equal(await canvas.getAttribute("data-chart"), "true");
     assert.equal(await canvas.getAttribute("data-campuses"), "0");
     await act("#display button:first-child");
-    await act("nav button:nth-child(6)");
+    await act("nav [data-region='5']");
     for (let n = 0; n < 5; n++) {
       await canvas.press("ArrowUp");
       await p.waitForFunction(
@@ -87,12 +96,13 @@ try {
     assert.equal(await canvas.getAttribute("data-buildings"), "false");
     await act("#reset");
     await snapshot("-chubu-3d");
+    assert.ok((await visible()).includes(16));
+    await act("#plus");
+    await act("#plus");
+    await snapshot("-chubu-streets");
     assert.equal(await canvas.getAttribute("data-buildings"), "true");
     assert.ok((await p.locator(".poi").count()) >= 3);
-    const tag = p
-      .locator(".tag:visible")
-      .filter({ hasText: "球陽高校" })
-      .first();
+    const tag = p.locator(".tag:visible").first();
     const caption = await tag.innerText();
     const [x, y] = (await tag.getAttribute("data-anchor"))
       .split(",")
@@ -148,7 +158,7 @@ try {
     }
     await act("#metrics button");
     for (let n = 2; n <= 4; n++) {
-      await act("nav button:nth-child(" + n + ")");
+      await act("nav [data-region='" + (n - 1) + "']");
       for (const idx of await visible()) seen.add(idx);
       console.log(width, n, await visible());
       if (n === 3) await snapshot("-miyako");
@@ -158,6 +168,8 @@ try {
     assert.ok(await p.locator("dialog article").isVisible());
     await act("#close");
     await act("#search");
+    await p.locator("input").fill("北部");
+    assert.equal(await p.locator(".searchSchool").count(), 10);
     await p.locator("input").fill("学術探究");
     assert.equal(await p.locator(".row").count(), 1);
     await act(".row");
@@ -167,6 +179,15 @@ try {
     await act("#close");
     await act("#list");
     await snapshot("-list");
+    await act("#filters button:nth-child(3)");
+    const columns = await p
+      .locator("#rows strong")
+      .evaluateAll((rows) =>
+        rows.map((row) => row.getBoundingClientRect().left),
+      );
+    assert.equal(columns.length, 11);
+    assert.equal(new Set(columns).size, 1);
+    await act("#filters button:first-child");
     await act("#gallery");
     assert.equal(await p.locator(".gallery .row").count(), schools.length);
     await snapshot("-models");
@@ -190,7 +211,7 @@ try {
     await p.click("#close");
     await p.click("#brand");
     await p.click('[data-island="2"]');
-    await p.waitForSelector("nav button:nth-child(3)[aria-pressed=true]");
+    await p.waitForSelector("nav [data-region='2'][aria-pressed=true]");
     assert.deepEqual(errors, []);
     console.log("PASS", width);
     await p.close();

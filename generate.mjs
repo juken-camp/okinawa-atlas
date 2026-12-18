@@ -3,14 +3,14 @@ import schools from "./schools.json" with { type: "json" };
 import { writeFileSync as write } from "node:fs";
 const url =
   process.env.SITE_URL || "https://juken-camp.github.io/okinawa-atlas/";
-const title = "沖縄高校アトラス｜県立59校・私立11校を3D地図で比較";
+const title = "沖縄の高校3Dマップ｜県立59校・私立11校の入試情報と通学経路";
 const description =
   "沖縄本島・久米島・宮古島・石垣島の高校を探索。私立11校の課程と入学案内、県立59校・164学科／課程の偏差値、内申点、志願倍率、募集定員、特色選抜の割合を地域別に比較できます。";
 const schema = {
   "@context": "https://schema.org",
   "@type": "WebApplication",
-  name: "沖縄高校アトラス",
-  alternateName: "OKINAWA HIGH SCHOOL ATLAS",
+  name: "沖縄の高校3Dマップ",
+  alternateName: "OKINAWA HIGH SCHOOL 3D MAP",
   url,
   description,
   inLanguage: "ja",
@@ -54,7 +54,7 @@ ${Object.entries({
   url,
   type: "website",
   image: url + "og.jpg",
-  site_name: "沖縄高校アトラス",
+  site_name: "沖縄の高校3Dマップ",
   locale: "ja_JP",
 })
   .map(([k, v]) => `<meta property="og:${k}" content="${v}">`)
@@ -68,7 +68,7 @@ ${topbar}${landing}<noscript><style>main,#landing,header{display:none}</style></
 <button id="locate">◎ 現在地</button><div id="locationStatus" role="status"></div><div id="targetPin" hidden><span></span><i></i></div><div id="locality" hidden></div><div id="placeCard" hidden><div><button id="returnPoint" aria-label="選んだ地点に戻る"><small id="placeArea"></small><strong></strong></button><button id="stops">駅・バス停</button><button id="clearPoint" aria-label="地点を閉じる">×</button></div><div><select id="origin" aria-label="徒歩の出発地"></select><output id="range" aria-live="polite"></output></div><div><small id="footnote"></small><button id="fitRoute" hidden>全経路を見る</button></div></div><div id="loading">地形を読み込み中…</div>
 </main><dialog><div class="dismiss"><button id="close" aria-label="閉じる">×</button></div><div id="content"></div></dialog>
 <div id="directory"><h2>沖縄の高校一覧　県立59校・私立11校</h2><p>${description}</p>
-<div id="guide"><h2>地図の使い方</h2><p>左上のロゴでトップへ戻れます。学校詳細のハートを押すと、このブラウザの「気になる高校」に保存されます。風景イラストは各地域のイメージです。</p><p>「中部」で宜野湾・普天間周辺へ移動できます。上下のドラッグで地図の傾きを連続して変えられます。下に引ききると真上から見渡せます。左右で回転、右ドラッグで移動、ホイールで拡大縮小。スマートフォンでは1本指で傾きと回転を調整し、2本指で移動・拡大縮小できます。校舎・ピン・グラフ・校名を選ぶと学科別の情報を表示します。</p>
+<div id="guide"><h2>地図の使い方</h2><p>左上のロゴでトップへ戻れます。学校詳細のハートを押すと、このブラウザの「気になる高校」に保存されます。風景イラストは各地域のイメージです。</p><p>本島は北部・中部・那覇・南部へ移動できます。広域地図では地域ごとに校名の表示順を日替わりにし、重なりを避けて表示します。掲載順は学校の評価やおすすめ順を示すものではありません。上下のドラッグで地図の傾きを連続して変えられます。下に引ききると真上から見渡せます。左右で回転、右ドラッグで移動、ホイールで拡大縮小。スマートフォンでは1本指で傾きと回転を調整し、2本指で移動・拡大縮小できます。校舎・ピン・グラフ・校名を選ぶと学科別の情報を表示します。</p>
 <h3>私立高校の掲載範囲</h3><p><a href="https://www.pref.okinawa.lg.jp/kyoiku/gakko/1009425/1018925.html">沖縄県の私立学校一覧</a>（2024年9月19日更新）に基づき、全日制6校と通信制6校を掲載。両方を設置するエナジックスポーツ高等学院は1校と数えます。県外本校の学習センターやサポート校は対象外です。紫は私立を示し、県立の入試数値とは比較しません。募集状況・連絡先は出願前に各校でご確認ください。</p><h3>データの読み方</h3><p>校舎は学科や地域から着想を得た創作模型です。実際の敷地面積・建物や設備とは異なります。地図では台座の色で指標を示します。一覧の模型の色は装飾です。近くの学校が重なる場所では色付きのピンに切り替わります。拡大すると校舎が見えます。「グラフ」では色と高さで比較できます。学校内の学科の最大値を表示し、募集定員は合計します。欠測は集計から除きます。偏差値・内申点はJUKEN CAMP独自の目安です。合格を保証するものではありません。</p>
 <p>偏差値・内申点・志願倍率は2026年度。募集定員と特色選抜の募集割合の上限（特別枠を含む）は<a href="https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/041/122/09hijyu4.pdf">沖縄県の2027年度資料</a>より。内部進学者がいる学校では外部募集人数と定員が異なります。出願前に学校の最新要項をご確認ください。</p>
 <h3>場所を探す</h3><p>虫眼鏡から施設・地名・道路を選ぶと、3D地図上にピンを表示します。画面下の名前を押すとその地点に戻れます。高校・駅・バス停・現在地から、地図上の道路に沿った徒歩経路を推定します。道路までの移動・信号待ち・坂道を除き、分速80 mで換算した目安です。通行可否、校門や横断箇所は現地で確認してください。位置情報は現在地を選んだときだけ取得し、保存しません。施設・道路は収録範囲の代表点で、入口と異なる場合があります。</p><h3>地図の出典</h3><p>市町村名は<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2025.html">国土数値情報 行政区域（2025年）</a>を加工した概略表示です。道路名・徒歩経路は<a href="https://download.geofabrik.de/asia/japan/kyushu.html">Geofabrik 九州</a>のOpenStreetMapデータを加工しています。</p><p><a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院・標高タイル</a>を加工。道路・市街地・水域などは <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors（ODbL）</a>、<a href="https://openfreemap.org/">OpenFreeMap</a>、<a href="https://openmaptiles.org/">© OpenMapTiles</a> のデータを加工しています。<a href="https://github.com/juken-camp/okinawa-atlas">詳細地図データ（ODbL 1.0）</a>。海岸付近の色は装飾です。拡大時は道路を描き直し、3Dでは主な建物を立体表示します。高さには推定値が含まれ、見やすさのために誇張しています。建物・地物・道路の一部は省略しています。地図データの整備時期によって実際と異なる場合があります。縮尺は地図の中心付近での横方向の目安です。主な島の周辺のみ収録。学校位置・住所は国土交通省「<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P29-2023.html">国土数値情報（学校データ）</a>」令和5年度版を加工した代表地点です。</p>

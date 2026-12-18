@@ -172,3 +172,39 @@ test("孤立した校内通路に架空の接続を足さず、近接道路で�
   const reverse = n.route({ ...school, campus: true }, stop);
   assert.ok(reverse && reverse.gaps[0] > 60);
 });
+
+import { mainlandArea, labelOrder } from "./regions.ts";
+test("本島の地域別表示順は日本時間の日付に合わせて循環する", () => {
+  const areas = schools
+    .filter((s) => s.lon > 127)
+    .map((s) => mainlandArea(s.address));
+  assert.equal(areas.length, 62);
+  assert.equal(areas.filter((d) => d === 6).length, 10);
+  const now = Date.parse("2026-07-01T00:00:00+09:00");
+  const order = labelOrder(areas, now);
+  assert.deepEqual(order, labelOrder(areas, now + 86400000 - 1));
+  assert.equal(new Set(order).size, 62);
+  assert.deepEqual(
+    order.slice(0, 4).map((i) => areas[i]),
+    [6, 5, 4, 7],
+  );
+  for (const region of [4, 5, 6, 7]) {
+    const n = areas.filter((a) => a === region).length;
+    const first = new Set(
+      Array.from({ length: n }, (_, i) =>
+        labelOrder(areas, now + i * 86400000).find((j) => areas[j] === region),
+      ),
+    );
+    assert.equal(first.size, n);
+  }
+});
+test("新しいサイト名をタイトル・見出し・OGP・構造化データに表示", () => {
+  const html = readFileSync("index.html", "utf8");
+  for (const prefix of [
+    "<title>",
+    "<h1>",
+    'property="og:site_name" content="',
+    '"name":"',
+  ])
+    assert.ok(html.includes(prefix + "沖縄の高校3Dマップ"));
+});
