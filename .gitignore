@@ -1,0 +1,6 @@
+dist
+node_modules
+index.html
+public/sitemap.xml
+public/robots.txt
+shots/

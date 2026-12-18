@@ -1,0 +1,81 @@
+import schools from "./schools.json" with { type: "json" };
+import { writeFileSync as write } from "node:fs";
+const url =
+  process.env.SITE_URL || "https://juken-camp.github.io/okinawa-atlas/";
+const title = "沖縄高校アトラス｜沖縄の県立高校59校を3D地図で比較";
+const description =
+  "沖縄本島・久米島・宮古島・石垣島の県立高校を地形と一緒に探索。全59校・164学科／課程の偏差値、内申点、志願倍率、募集定員、特色選抜の割合を地域別に比較できます。";
+const schema = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "沖縄高校アトラス",
+  alternateName: "OKINAWA HIGH SCHOOL ATLAS",
+  url,
+  description,
+  inLanguage: "ja",
+  applicationCategory: "EducationalApplication",
+  operatingSystem: "Web",
+  creator: {
+    "@type": "Organization",
+    name: "JUKEN CAMP",
+    url: "https://www.juken-camp.online/",
+  },
+};
+const links = ["koukou", "nyushi", "zukan", "goukaku", "shikumi"]
+  .map(
+    (k, i) =>
+      '<a href="https://okinawa-' +
+      k +
+      '.jp/">' +
+      ["高校情報", "入試情報", "高校図鑑", "合格プラン", "入試の仕組み"][i] +
+      " ↗</a>",
+  )
+  .join(" ");
+const directory = schools
+  .map(
+    (s, i) =>
+      `<details><summary>${s.name}高校　${s.courses.length}課程</summary><article><h2>${s.name}高校</h2><p>${s.address}</p>${s.courses.map((c) => `<section><strong>${c.dept}</strong><dl>${[...c.v, c.special].map((v, k) => `<div><dt>${["偏差値", "内申点", "一般倍率", "募集定員", "特色上限", "特色倍率"][k]}</dt><dd>${v == null ? "—" : (k === 2 || k === 5 ? v.toFixed(2) : v) + ["", "点", "倍", "人", "%", "倍"][k]}</dd></div>`).join("")}</dl></section>`).join("")}<p>2026年度の参考値・志願倍率／定員と特色上限は2027年度。— はデータなし。</p><a href="https://okinawa-nyushi.jp/">入試情報を詳しく見る ↗</a></article></details>`,
+  )
+  .join("");
+write(
+  "index.html",
+  `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${url}"><link rel="icon" href="./logo.svg"><meta name="theme-color" content="#061323">
+${Object.entries({
+  title,
+  description,
+  url,
+  type: "website",
+  image: url + "og.jpg",
+  site_name: "沖縄高校アトラス",
+  locale: "ja_JP",
+})
+  .map(([k, v]) => `<meta property="og:${k}" content="${v}">`)
+  .join("")}
+<meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">${JSON.stringify(schema)}</script>
+<link rel="stylesheet" href="./style.css"></head><body>
+<noscript><style>main{display:none}</style></noscript><main><div id="world"></div><svg id="lines"></svg><div id="labels"></div>
+<header><img src="./logo.svg" width="46" alt=""><h1>沖縄高校アトラス<small>OKINAWA HIGH SCHOOL ATLAS</small></h1><div id="totals">県立高校 <b>59</b> 校　<span>/</span>　<b>164</b> 学科・課程</div>
+<button id="search" aria-label="高校を検索"><span>高校名・学科で検索</span></button>
+<button id="list" aria-label="高校一覧"><span>高校一覧</span></button><button id="help" aria-label="使い方">?</button></header>
+<aside><div class="cap">表示データ</div><div id="metrics"></div><div id="legend"></div></aside>
+<nav aria-label="地域"></nav><div id="tools"><button id="north" aria-label="北を上に">N<i></i></button><div><button id="plus" aria-label="拡大">＋</button><button id="minus" aria-label="縮小">−</button></div><button id="reset" aria-label="視点をリセット"></button></div>
+<footer><a href="https://www.juken-camp.online/">Designed by <b>JUKEN CAMP</b></a><button id="credit">出典・使い方</button></footer>
+<div id="loading">地形を読み込み中…</div>
+</main><dialog><button id="close" aria-label="閉じる">×</button><div id="content"></div></dialog>
+<div id="directory"><h2>沖縄県立高校 59校・164学科／課程</h2><p>${description}</p>
+<div id="guide"><h2>地図の使い方</h2><p>ドラッグで回転、右ドラッグで移動、ホイールで拡大縮小。スマートフォンでは1本指で回転し、2本指で移動・拡大縮小できます。光る柱や校名を選ぶと学科別の情報を表示します。</p>
+<h3>データの読み方</h3><p>柱の高さと色は指標ごとの凡例に対応します。学校内の学科の最大値を表示し、募集定員は合計します。欠測は集計から除きます。偏差値・内申点はJUKEN CAMP独自の目安です。合格を保証するものではありません。</p>
+<p>偏差値・内申点・志願倍率は2026年度。募集定員と特色選抜の募集割合の上限（特別枠を含む）は<a href="https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/041/122/09hijyu4.pdf">沖縄県の2027年度資料</a>より。内部進学者がいる学校では外部募集人数と定員が異なります。出願前に学校の最新要項をご確認ください。</p>
+<h3>地図の出典</h3><p><a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院・標高タイル</a>を加工し、高低差を強調。海の線は装飾です。主な島の周辺のみ収録。学校位置・住所は国土交通省「<a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P29-2023.html">国土数値情報（学校データ）</a>」令和5年度版を加工した代表地点です。</p>
+<h3>JUKEN CAMP の関連サイト</h3>${links}<p><a href="https://www.juken-camp.online/">Designed by JUKEN CAMP</a></p></div>${directory}</div>
+<script type="module" src="./main.ts"></script></body></html>`,
+);
+write(
+  "public/sitemap.xml",
+  `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${url}</loc></url></urlset>`,
+);
+write(
+  "public/robots.txt",
+  "User-agent: *\nAllow: /\nSitemap: " + url + "sitemap.xml\n",
+);

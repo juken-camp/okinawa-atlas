@@ -1,0 +1,127 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import schools from "./schools.json" with { type: "json" };
+import { mkdirSync } from "node:fs";
+const dir = process.env.SHOTS || "shots";
+mkdirSync(dir, { recursive: true });
+const b = await chromium.launch({
+  executablePath: process.env.CHROME || "/usr/bin/chromium",
+  args: ["--enable-unsafe-swiftshader"],
+});
+try {
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ]) {
+    const mobile = width < 500,
+      errors = [];
+    const p = await b.newPage({
+      viewport: { width, height },
+      isMobile: mobile,
+      hasTouch: mobile,
+      reducedMotion: "reduce",
+    });
+    p.on("pageerror", (e) => errors.push(e.message));
+    await p.goto(process.env.BASE || "http://localhost:4173");
+    const canvas = p.locator("canvas");
+    await p.waitForSelector("canvas[data-moving=false]");
+    const snapshot = (name) =>
+      p.screenshot({ path: dir + "/" + width + name + ".png" });
+    await snapshot("");
+    assert.equal(await p.locator("article").count(), 59);
+    assert.equal(await p.locator("section").count(), 164);
+    assert.equal(
+      await p.evaluate(() => document.documentElement.scrollWidth),
+      width,
+    );
+    const act = async (selector) => {
+      const loc = p.locator(selector).first();
+      if (mobile) await loc.tap();
+      else await loc.click();
+      await p.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => resolve(true)),
+            ),
+          ),
+      );
+    };
+    const visible = async () =>
+      (await canvas.getAttribute("data-visible"))
+        .split(",")
+        .filter(Boolean)
+        .map(Number);
+    const seen = new Set(await visible());
+    console.log(width, "main", seen.size);
+    const orientation = () => p.locator("#north").getAttribute("style");
+    const before = await orientation();
+    if (mobile) {
+      const c = await p.context().newCDPSession(p);
+      const touch = (type, pts) =>
+        c.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: pts.map(([x, y], id) => ({ x, y, id })),
+        });
+      await touch("touchStart", [[100, 440]]);
+      await touch("touchMove", [[160, 460]]);
+      await touch("touchEnd", []);
+      await touch("touchStart", [
+        [90, 440],
+        [200, 440],
+      ]);
+      await touch("touchMove", [
+        [60, 450],
+        [240, 450],
+      ]);
+      await touch("touchEnd", []);
+    } else {
+      await p.mouse.move(710, 510);
+      await p.mouse.down();
+      await p.mouse.move(820, 520);
+      await p.mouse.up();
+      await p.mouse.wheel(0, -180);
+      await p.mouse.down({ button: "right" });
+      await p.mouse.move(800, 520);
+      await p.mouse.up({ button: "right" });
+    }
+    await act("#plus");
+    assert.notEqual(await orientation(), before);
+    await act("#reset");
+    for (let j = 2; j <= 5; j++) {
+      await act("#metrics button:nth-child(" + j + ")");
+      assert.match(
+        await p.locator("#legend").innerText(),
+        j < 4 ? /2026/ : /2027/,
+      );
+    }
+    await act("#metrics button");
+    for (let n = 2; n <= 4; n++) {
+      await act("nav button:nth-child(" + n + ")");
+      for (const idx of await visible()) seen.add(idx);
+      console.log(width, n, await visible());
+      if (n === 3) await snapshot("-miyako");
+    }
+    assert.equal(seen.size, 59);
+    await act(".tag:visible");
+    assert.ok(await p.locator("dialog article").isVisible());
+    await act("#close");
+    await act("#search");
+    await p.locator("input").fill("学術探究");
+    assert.equal(await p.locator(".row").count(), 1);
+    await act(".row");
+    assert.match(await p.locator("dialog").innerText(), /開邦高校/);
+    await snapshot("-detail");
+    await act("#close");
+    await act("#list");
+    assert.equal(await p.locator(".row").count(), schools.length);
+    await act("#close");
+    await act("#help");
+    assert.ok(await p.locator("dialog h2").isVisible());
+    assert.deepEqual(errors, []);
+    console.log("PASS", width);
+    await p.close();
+  }
+} finally {
+  await b.close();
+}

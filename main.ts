@@ -1,0 +1,642 @@
+import * as T from "three";
+import schools from "./schools.json";
+import tiles from "./tiles.json";
+const el = (id: string) => document.getElementById(id)!;
+const path = (d: string) =>
+  '<svg class="icon" viewBox="0 0 24 24"><path d="' + d + '"/></svg>';
+const icons = [
+  "M4 20v-6m7 6V4m7 16V9",
+  "M8 5H5v16h14V5h-3M9 3h6v4H9zM8 14l3 3 5-6",
+  "M3 18l7-8 4 4 7-9m-6 0h6v6",
+  "M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21a7 7 0 0 1 14 0m0-17q7 4 0 8m1 3q5 1 5 6",
+  "M12 2l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z",
+];
+el("search").innerHTML =
+  path("M17 10a7 7 0 1 0-14 0 7 7 0 0 0 14 0m-2 5 6 6") +
+  el("search").innerHTML;
+el("list").innerHTML =
+  path("M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13") + el("list").innerHTML;
+el("reset").innerHTML = path(
+  "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 1v5m0 12v5M1 12h5m12 0h5M12 11v2",
+);
+const metrics = ["偏差値", "内申点", "志願倍率", "募集定員", "特色選抜"];
+const regions = ["沖縄本島", "久米島", "宮古島", "石垣島"];
+const limits = [
+  [35, 67],
+  [60, 150],
+  [0, 1.7],
+  [0, 400],
+  [20, 50],
+];
+const units = ["", "点", "倍", "人", "%"];
+const colors = ["#4da4ff", "#27f1e2", "#a4ff85", "#ffda56", "#ff7063"];
+const nav = document.querySelector("nav")!,
+  dialog = document.querySelector("dialog")!;
+const articles = [...document.querySelectorAll("article")];
+const mobile = () => matchMedia("(max-width:850px),(max-height:620px)").matches;
+let metric = 0,
+  region = 0,
+  selected = -1,
+  fly = (idx: number) => {},
+  redraw = () => {};
+function value(i: number) {
+  const vals = schools[i].courses
+    .map((c) => c.v[metric])
+    .filter((x): x is number => x != null);
+  return vals.length
+    ? metric === 3
+      ? vals.reduce((a, b) => a + b, 0)
+      : Math.max(...vals)
+    : null;
+}
+const format = (v: number | null) =>
+  v == null ? "—" : (metric === 2 ? v.toFixed(2) : v) + units[metric];
+const fraction = (v: number | null) =>
+  v == null
+    ? 0
+    : T.MathUtils.clamp(
+        (v - limits[metric][0]) / (limits[metric][1] - limits[metric][0]),
+        0,
+        1,
+      );
+function color(v: number | null) {
+  const f = fraction(v) * 4,
+    k = Math.min(3, Math.floor(f));
+  return v == null
+    ? "#b4bfd0"
+    : "#" +
+        new T.Color(colors[k])
+          .lerp(new T.Color(colors[k + 1]), f - k)
+          .getHexString();
+}
+function buttons(
+  node: HTMLElement,
+  names: string[],
+  active: number,
+  click: (n: number) => void,
+) {
+  node.replaceChildren(
+    ...names.map((name, i) => {
+      const b = document.createElement("button");
+      b.innerHTML = (node === nav ? "" : path(icons[i])) + name;
+      b.setAttribute("aria-pressed", String(i === active));
+      b.onclick = () => {
+        [...node.children].forEach((c) =>
+          c.setAttribute("aria-pressed", String(c === b)),
+        );
+        click(i);
+      };
+      return b;
+    }),
+  );
+}
+function change(n: number) {
+  metric = n;
+  el("legend").innerHTML =
+    (n < 3 ? "2026" : "2027") +
+    "年度 ・ " +
+    [
+      "校内最高値",
+      "校内最高値",
+      "一般選抜の最高値",
+      "全学科合計",
+      "募集割合の上限・最大",
+    ][n] +
+    '<div style="background:linear-gradient(90deg,' +
+    colors.join(",") +
+    ')"></div><span>' +
+    limits[n].map((v) => "<b>" + format(v) + "</b>").join("") +
+    "</span>";
+  redraw();
+}
+buttons(el("metrics"), metrics, 0, change);
+change(0);
+buttons(nav, regions, 0, (n) => {
+  region = n;
+  selected = -1;
+  fly(-1);
+});
+const area = (i: number) =>
+  schools[i].lon > 127
+    ? 0
+    : schools[i].lon > 126
+      ? 1
+      : schools[i].lon > 125
+        ? 2
+        : 3;
+function show(html: string) {
+  el("content").innerHTML = html;
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+function detail(i: number) {
+  selected = i;
+  region = area(i);
+  [...nav.children].forEach((c, j) =>
+    c.setAttribute("aria-pressed", String(region === j)),
+  );
+  fly(i);
+  show(articles[i].outerHTML + '<button class="back">高校一覧に戻る</button>');
+  dialog.querySelector<HTMLButtonElement>(".back")!.onclick = () => list(false);
+}
+function list(focus = true) {
+  show(
+    '<h2>高校一覧</h2><input type="search" aria-label="高校名・学科・住所" placeholder="高校名・学科・住所を入力"><p id="count"></p><div id="rows"></div>',
+  );
+  const q = dialog.querySelector("input")!;
+  function filter() {
+    let count = 0;
+    el("rows").replaceChildren();
+    schools.forEach((s, i) => {
+      if (
+        !(
+          s.name +
+          "高校 " +
+          s.address +
+          " " +
+          s.courses.map((c) => c.dept).join(" ")
+        ).includes(q.value.trim())
+      )
+        return;
+      const b = document.createElement("button");
+      b.className = "row";
+      b.innerHTML =
+        s.name +
+        "高校<span>" +
+        s.courses.length +
+        "課程</span><b>" +
+        format(value(i)) +
+        "</b> ›";
+      b.onclick = () => detail(i);
+      el("rows").append(b);
+      count++;
+    });
+    el("count").textContent =
+      count +
+      " 校　／　" +
+      metrics[metric] +
+      " ・ " +
+      (metric === 3 ? "合計" : "校内最高値");
+  }
+  q.oninput = filter;
+  filter();
+  if (focus) q.focus();
+}
+el("list").onclick = () => list(false);
+el("search").onclick = () => list();
+el("help").onclick = el("credit").onclick = () => show(el("guide").outerHTML);
+el("close").onclick = () => dialog.close();
+dialog.onclick = (e) => {
+  if (
+    e.target === dialog &&
+    !(
+      e.clientX >= dialog.offsetLeft &&
+      e.clientX <= dialog.offsetLeft + dialog.offsetWidth &&
+      e.clientY >= dialog.offsetTop &&
+      e.clientY <= dialog.offsetTop + dialog.offsetHeight
+    )
+  )
+    dialog.close();
+};
+el("directory").hidden = true;
+const project = (lon: number, lat: number) =>
+  new T.Vector3(
+    (((180 + lon) / 360) * 2048 - 1752) * 256,
+    0,
+    ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) * 1024 - 868) *
+      256,
+  );
+async function init() {
+  const scene = new T.Scene(),
+    cam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 20000);
+  const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
+  const canvas = renderer.domElement;
+  canvas.addEventListener("webglcontextlost", () => {
+    el("loading").hidden = false;
+    el("loading").textContent =
+      "3D描画を再開しています。高校一覧も利用できます。";
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    el("loading").hidden = true;
+    redraw();
+  });
+  el("world").append(canvas);
+  const loader = new T.TextureLoader();
+  const terrain = await Promise.all(
+    tiles.map(async ([x, y, w, h], i) => {
+      const img = new Image();
+      img.src = "./" + i + ".png";
+      const [texture] = await Promise.all([
+        loader.loadAsync("./" + i + ".webp"),
+        img.decode(),
+      ]);
+      texture.colorSpace = T.SRGBColorSpace;
+      texture.anisotropy = 2;
+      const c = document.createElement("canvas"),
+        a = (c.width = img.width),
+        b = (c.height = img.height),
+        ctx = c.getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      const data = ctx.getImageData(0, 0, a, b).data;
+      const g = new T.PlaneGeometry(w, h, a - 1, b - 1);
+      g.rotateX(-Math.PI / 2);
+      for (let n = 0; n < a * b; n++)
+        g.attributes.position.setY(n, (data[4 * n] / 11) ** 2 * 0.116);
+      // Merge contiguous sea cells into two triangles per run.
+      const indices: number[] = [];
+      for (let row = 0; row < b - 1; row++) {
+        for (let col = 0; col < a - 1;) {
+          const left = row * a + col;
+          function flat(n: number) {
+            return !data[n * 4] && !data[(n + a) * 4];
+          }
+          if (flat(left))
+            while (
+              col < a - 2 &&
+              flat(row * a + col + 1) &&
+              flat(row * a + col + 2)
+            )
+              col++;
+          const right = row * a + ++col;
+          indices.push(left, left + a, right, left + a, right + a, right);
+        }
+      }
+      g.setIndex(indices);
+      g.computeVertexNormals();
+      const m = new T.Mesh(
+        g,
+        new T.MeshLambertMaterial({
+          map: texture,
+          transparent: true,
+          side: T.FrontSide,
+          alphaTest: 0.02,
+        }),
+      );
+      m.position.set((x - 1752) * 256 + w / 2, 0, (y - 868) * 256 + h / 2);
+      scene.add(m);
+      return m;
+    }),
+  );
+  scene.add(new T.AmbientLight(0xeafaff, 1.7));
+  const sun = new T.DirectionalLight(0xffffff, 2.5);
+  sun.position.set(-5, 7, -4);
+  scene.add(sun);
+  const halo = document.createElement("canvas");
+  halo.width = halo.height = 64;
+  const ctx = halo.getContext("2d")!,
+    gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gradient.addColorStop(0, "white");
+  gradient.addColorStop(0.19, "#fffa");
+  gradient.addColorStop(1, "#fff0");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 64);
+  const glow = new T.CanvasTexture(halo);
+  const bars = schools.map((s) => {
+    const pos = project(s.lon, s.lat);
+    const bar = new T.Mesh(
+      new T.CylinderGeometry(0.8, 1, 1, 12),
+      new T.MeshBasicMaterial({ transparent: true, opacity: 0.9 }),
+    );
+    const dot = new T.Mesh(
+      new T.SphereGeometry(1, 12, 8),
+      new T.MeshBasicMaterial(),
+    );
+    const light = new T.Sprite(
+      new T.SpriteMaterial({
+        map: glow,
+        blending: T.AdditiveBlending,
+        depthWrite: false,
+      }),
+    );
+    scene.add(bar, dot, light);
+    return { bar, dot, light, pos, x: 0, y: 0 };
+  });
+  let W = 0,
+    H = 0,
+    pending = 0;
+  const views = [
+    [127.949, 26.47, 1080],
+    [126.755, 26.34, 370],
+    [125.295, 24.797, 605],
+    [124.19, 24.423, 560],
+  ];
+  function preset(i: number) {
+    const [lon, lat, size] = views[region],
+      portrait = W / H < 1;
+    const center = i < 0 ? project(lon, lat) : bars[i].pos.clone();
+    const yaw = region === 0 && i < 0 ? (portrait ? -0.52 : 0.33) : 0;
+    const extent =
+      i >= 0
+        ? Math.max(125, (145 * H) / W)
+        : region === 0
+          ? portrait
+            ? Math.max(2010, (800 * H) / W)
+            : Math.max(size, (1810 * H) / W)
+          : Math.max(size, (size * 1.28 * H) / W);
+    return {
+      x: center.x,
+      z: center.z,
+      yaw,
+      pitch: portrait ? 0.98 : 0.72,
+      extent,
+    };
+  }
+  W = innerWidth;
+  H = innerHeight;
+  let state = preset(-1),
+    motion: ReturnType<typeof preset> | null = null,
+    last = 0;
+  function schedule() {
+    if (!pending) pending = requestAnimationFrame(render);
+  }
+  function animate(to: typeof state) {
+    motion = to;
+    last = performance.now();
+    schedule();
+  }
+  fly = (i) => animate(preset(i));
+  function resize() {
+    W = el("world").clientWidth;
+    H = el("world").clientHeight;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
+    renderer.setSize(W, H);
+    state = preset(selected);
+    motion = null;
+    schedule();
+  }
+  window.addEventListener("resize", resize);
+  resize();
+  const priority = [
+    "開邦",
+    "名護",
+    "球陽",
+    "辺土名",
+    "向陽",
+    "北山",
+    "読谷",
+    "那覇国際",
+    "宜野座",
+    "具志川",
+    "本部",
+    "糸満",
+    "前原",
+    "普天間",
+    "与勝",
+    "コザ",
+    "那覇",
+  ];
+  const order = bars
+    .map((_, i) => i)
+    .sort(
+      (a, b) =>
+        (priority.indexOf(schools[a].name) + 1 || 100) -
+        (priority.indexOf(schools[b].name) + 1 || 100),
+    );
+  const tags = bars.map((_, i) => {
+    const b = document.createElement("button");
+    b.className = "tag";
+    b.onclick = () => detail(i);
+    b.hidden = true;
+    el("labels").append(b);
+    return b;
+  });
+  function update() {
+    bars.forEach(({ bar, light }, i) => {
+      const v = value(i),
+        col = color(v);
+      bar.material.color.set(col);
+      light.material.color.set(col);
+      tags[i].innerHTML =
+        schools[i].name +
+        '高校<b style="color:' +
+        col +
+        '">' +
+        format(v) +
+        "</b>";
+    });
+    schedule();
+  }
+  redraw = update;
+  update();
+  function render(now: number) {
+    pending = 0;
+    if (motion) {
+      const t = matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? 1
+        : 1 - Math.exp(-Math.max(8, now - last) / 120);
+      last = now;
+      let error = 0;
+      for (const k of Object.keys(state) as (keyof typeof state)[]) {
+        const diff = motion[k] - state[k];
+        state[k] += diff * t;
+        error += Math.abs(diff);
+      }
+      if (error < 0.015 || t === 1) {
+        state = motion;
+        motion = null;
+      } else schedule();
+    }
+    const { x, z, pitch, yaw, extent } = state,
+      px = extent / H,
+      c = Math.cos(yaw),
+      s = Math.sin(yaw),
+      cp = Math.cos(pitch);
+    const off = mobile() ? 0 : 90;
+    cam.left = (-W / 2 - off) * px;
+    cam.right = (W / 2 - off) * px;
+    cam.top =
+      extent * (mobile() && H > W ? (selected >= 0 ? 0.42 : 0.55) : 0.5);
+    cam.bottom = cam.top - extent;
+    cam.position.set(
+      x + 9000 * s * cp,
+      9000 * Math.sin(pitch),
+      z + 9000 * c * cp,
+    );
+    cam.lookAt(x, 0, z);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    el("north").style.transform = "rotate(" + yaw + "rad)";
+    terrain.forEach((m, i) => {
+      m.visible =
+        Math.abs(m.position.x - x) < tiles[i][2] * 0.6 + W * px &&
+        Math.abs(m.position.z - z) < tiles[i][3] * 0.6 + extent * 2;
+    });
+    const points: { i: number; x: number; y: number }[] = [];
+    bars.forEach((o, i) => {
+      const { pos, bar, dot, light } = o;
+      const size = mobile() ? 2.25 : 3.4,
+        h = (35 + fraction(value(i)) * 99) * (mobile() ? 0.68 : 1) * px;
+      const y = schools[i].height * 0.116 + 3 + h;
+      bar.position.set(pos.x, y / 2, pos.z);
+      bar.scale.set(size * px, y, size * px);
+      dot.position.set(pos.x, y, pos.z);
+      dot.scale.setScalar(size * px * 1.15);
+      light.position.copy(dot.position);
+      light.scale.setScalar(size * px * 7);
+      const p = dot.position.clone().project(cam);
+      o.x = ((p.x + 1) * W) / 2;
+      o.y = ((1 - p.y) * H) / 2;
+      if (o.x > 0 && o.x < W && o.y > 0 && o.y < H)
+        points.push({ i, x: o.x, y: o.y });
+    });
+    renderer.render(scene, cam);
+    const small = mobile(),
+      rects: number[][] = [];
+    let lines = "";
+    tags.forEach((t) => (t.hidden = true));
+    for (const i of [...new Set([selected, ...order])]) {
+      const p = points.find((p) => p.i === i);
+      if (!p) continue;
+      if (rects.length >= (small ? 6 : 11) && points.length > 12) break;
+      const w =
+          (schools[i].name.length + 2) * (small ? 11 : 13) +
+          format(value(i)).length * 9 +
+          (small ? 25 : 34),
+        h = small ? 28 : 32;
+      const sign = p.x > W * 0.57 ? 1 : -1;
+      for (const [dx, dy] of [
+        [sign, -34],
+        [-sign, -38],
+        [sign, 32],
+        [-sign, 36],
+        [sign, -76],
+        [-sign, -86],
+        [sign, 74],
+        [-sign, 80],
+      ]) {
+        const X = Math.round(p.x + (dx > 0 ? 24 : -24 - w)),
+          Y = Math.round(p.y + dy - h / 2);
+        if (
+          X < 8 ||
+          Y < (small ? (H < 500 ? 66 : 163) : 92) ||
+          X + w > W - 8 ||
+          Y + h > H - 103 ||
+          (!small && X < 265 && Y < H * 0.48 + 206 && Y + h > H * 0.48 - 206) ||
+          (X + w > W - 80 && Y > H - 345)
+        )
+          continue;
+        if (
+          rects.some(
+            ([l, t, r, b]) =>
+              X < r + 10 && X + w > l - 10 && Y < b + 10 && Y + h > t - 10,
+          ) ||
+          points.some(
+            (q) =>
+              q.x > X - 6 && q.x < X + w + 6 && q.y > Y - 6 && q.y < Y + h + 6,
+          )
+        )
+          continue;
+        rects.push([X, Y, X + w, Y + h]);
+        const tag = tags[i];
+        tag.hidden = false;
+        tag.style.left = X + "px";
+        tag.style.top = Y + "px";
+        tag.style.width = w + "px";
+        lines +=
+          '<path stroke="#c3f7ff99" fill="none" d="M' +
+          p.x +
+          " " +
+          p.y +
+          " L" +
+          (X + (dx > 0 ? 0 : w)) +
+          " " +
+          (Y + h / 2) +
+          '"/>';
+        break;
+      }
+    }
+    el("lines").innerHTML = lines;
+    canvas.dataset.visible = points.map((p) => p.i).join(",");
+    canvas.dataset.moving = String(!!motion);
+  }
+  function zoom(f: number) {
+    animate({
+      ...state,
+      extent: T.MathUtils.clamp(state.extent * f, 65, 2600),
+    });
+  }
+  el("plus").onclick = () => zoom(0.65);
+  el("minus").onclick = () => zoom(1.5);
+  el("reset").onclick = () => {
+    selected = -1;
+    fly(-1);
+  };
+  el("north").onclick = () => animate({ ...state, yaw: 0 });
+  canvas.onwheel = (e) => {
+    e.preventDefault();
+    motion = null;
+    state.extent = T.MathUtils.clamp(
+      state.extent * Math.exp(e.deltaY * 0.0013),
+      65,
+      2600,
+    );
+    schedule();
+  };
+  canvas.oncontextmenu = (e) => e.preventDefault();
+  const pointers = new Map<number, PointerEvent>();
+  let moved = 0;
+  canvas.onpointerdown = (e) => {
+    motion = null;
+    canvas.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, e);
+    moved = pointers.size > 1 ? 20 : 0;
+  };
+  canvas.onpointermove = (e) => {
+    const old = pointers.get(e.pointerId);
+    if (!old) return;
+    const dx = e.clientX - old.clientX,
+      dy = e.clientY - old.clientY;
+    moved += Math.hypot(dx, dy);
+    const other = [...pointers.values()].find(
+      (p) => p.pointerId !== e.pointerId,
+    );
+    if (other || e.buttons === 2 || e.shiftKey) {
+      if (other) {
+        const dist = (p: PointerEvent) =>
+          Math.max(
+            1,
+            Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY),
+          );
+        state.extent = T.MathUtils.clamp(
+          (state.extent * dist(old)) / dist(e),
+          65,
+          2600,
+        );
+      }
+      const f = state.extent / H / (other ? 2 : 1),
+        u = dy / Math.sin(state.pitch),
+        c = Math.cos(state.yaw),
+        s = Math.sin(state.yaw);
+      state.x -= f * (dx * c + u * s);
+      state.z -= f * (u * c - dx * s);
+    } else {
+      state.yaw -= dx * 0.006;
+      state.pitch = T.MathUtils.clamp(state.pitch + dy * 0.005, 0.28, 1.48);
+    }
+    pointers.set(e.pointerId, e);
+    schedule();
+  };
+  canvas.onpointercancel = (e) => pointers.delete(e.pointerId);
+  canvas.onpointerup = (e) => {
+    pointers.delete(e.pointerId);
+    if (moved > 6 || e.button !== 0) return;
+    const d = (o: (typeof bars)[number]) =>
+      Math.hypot(o.x - e.clientX, o.y - e.clientY);
+    const closest = bars.slice().sort((a, b) => d(a) - d(b))[0];
+    if (d(closest) < 17) detail(bars.indexOf(closest));
+    else {
+      const ray = new T.Raycaster();
+      ray.setFromCamera(
+        new T.Vector2((e.clientX / W) * 2 - 1, 1 - (e.clientY / H) * 2),
+        cam,
+      );
+      const hit = ray.intersectObjects(bars.map((o) => o.bar))[0];
+      if (hit) detail(bars.findIndex((o) => o.bar === hit.object));
+    }
+  };
+  el("loading").hidden = true;
+}
+init().catch((e) => {
+  console.error(e);
+  el("loading").textContent = "3Dを表示できません。高校一覧から検索できます。";
+});
