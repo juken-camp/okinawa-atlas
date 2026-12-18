@@ -594,15 +594,6 @@ nav button[aria-pressed="true"]:hover {
   min-width: 27px;
   line-height: 1.1;
 }
-#tools #mode {
-  font-size: 14px;
-  color: #0069ce;
-  font-weight: 800;
-}
-#tools #mode[aria-pressed="true"] {
-  background: #076ddd;
-  color: white;
-}
 #source {
   font-weight: bold;
   letter-spacing: 0;
@@ -642,9 +633,6 @@ footer > * {
   .tag b {
     padding: 2px 4px;
     min-width: 23px;
-  }
-  #tools #mode {
-    font-size: 13px;
   }
 }
 @media (max-height: 500px) {

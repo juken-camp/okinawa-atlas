@@ -403,7 +403,6 @@ aside {
   height: 39px;
 }
 #metrics button[aria-pressed="true"],
-#tools #mode[aria-pressed="true"],
 nav button[aria-pressed="true"] {
   background: #007e82;
 }
@@ -427,29 +426,61 @@ dialog::backdrop {
   background: white;
   box-shadow: 0 3px 12px #06354b22;
 }
+
 .spot {
-  height: 124px;
-  margin: 0 -22px 17px;
-  padding: 0 22px 15px;
+  min-height: 136px;
+  margin: 0 -22px 15px;
+  padding: 21px 139px 18px 22px;
   display: flex;
-  justify-content: end;
+  justify-content: center;
   flex-direction: column;
+  background: linear-gradient(110deg, var(--theme) 10%, #007e8c);
+  color: white;
+}
+.spot:before {
+  background: repeating-radial-gradient(
+    ellipse at 86% 170%,
+    transparent 0px 12px,
+    #ffffff19 13px 14px,
+    transparent 15px 20px
+  );
+}
+.spot small {
+  font-size: 12px;
+  letter-spacing: 0.09em;
+  margin: 0;
+  color: #cefffb;
 }
 .spot h2 {
-  margin: 0;
+  margin: 5px 0 8px;
   color: white;
-  font-size: 24px;
+  font-size: clamp(20px, 5.7vw, 25px);
+  line-height: 1.28;
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
-.spot .painting {
-  background-size: 201% 302%;
+.spot .model {
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  right: 30px;
+  bottom: 7px;
+  filter: drop-shadow(0 5px 6px #052b484d);
 }
-.spot.area0,
-.spot.area1 {
-  --iy: 19%;
+.motif {
+  font-size: 11px;
+  letter-spacing: 0.06em;
 }
-.spot.area2,
-.spot.area3 {
-  --iy: 82%;
+@media (max-width: 370px) {
+  .spot .model {
+    width: 88px;
+    height: 88px;
+    right: 19px;
+  }
+  .spot {
+    padding-right: 110px;
+  }
 }
 #star {
   border-radius: 40px;
@@ -1048,5 +1079,158 @@ body:has(dialog[open] article) footer {
   .spot {
     touch-action: none;
     user-select: none;
+  }
+}
+.model {
+  flex: none;
+  display: block;
+  width: 54px;
+  height: 54px;
+  background-image: url("/campuses.webp");
+  background-size: 800% 800%;
+  margin: 0 5px 0 0;
+}
+#content .row {
+  padding: 10px 0;
+}
+
+@media (max-width: 370px) {
+  .row .model {
+    width: 39px;
+    height: 39px;
+  }
+  .row i {
+    width: 49px;
+  }
+  .row strong {
+    font-size: 13px;
+  }
+}
+#gesture {
+  position: absolute;
+  pointer-events: none;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 141px;
+  padding: 9px 15px;
+  border-radius: 28px;
+  background: #08344cec;
+  color: white;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 3px 12px #033d4e26;
+}
+@media (max-height: 620px) {
+  #gesture {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #gesture {
+    animation: greet 3.5s both;
+  }
+}
+@keyframes greet {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  12%,
+  83% {
+    opacity: 1;
+  }
+}
+.listbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 3px;
+  margin: 8px 0;
+}
+#count {
+  margin: 0;
+  font-size: 12px;
+}
+#gallery {
+  color: #006968;
+  background: #dff4f1;
+  border-radius: 24px;
+  padding: 10px 12px;
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+#gallery .icon {
+  width: 15px;
+  height: 15px;
+}
+.row em {
+  display: none;
+}
+.row:after {
+  content: "›";
+  font-size: 17px;
+  color: #748ca3;
+}
+#rows.gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 6px;
+}
+#rows.gallery > p {
+  grid-column: 1/-1;
+}
+#rows.gallery .row {
+  display: flex;
+  flex-direction: column;
+  justify-content: start;
+  background: linear-gradient(#e6f7fa, #f6fbf9 72%);
+  border: 1px solid #d7ecec;
+  border-radius: 16px;
+  gap: 1px;
+  padding: 3px 1px 11px;
+}
+#rows.gallery .row:hover {
+  border-color: var(--a);
+}
+#rows.gallery .row .model {
+  width: 90%;
+  aspect-ratio: 1;
+  height: auto;
+  margin: 0;
+}
+.gallery .row strong {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.gallery .row strong span,
+.gallery .row:after,
+.gallery .row b {
+  display: none;
+}
+.gallery .row em {
+  display: block;
+  color: #037975;
+  font-weight: 500;
+  font-size: 10px;
+  font-style: normal;
+  margin-top: 4px;
+}
+@media (max-width: 365px) {
+  #count {
+    font-size: 10px;
+  }
+  #gallery {
+    font-size: 11px;
+    padding: 9px;
+  }
+  #rows.gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

@@ -85,3 +85,26 @@ test("詳細地図の全ファイル、学校の収録範囲、周辺の目印",
     ),
   );
 });
+
+test("59校の校舎の形状が異なり、一覧の模型画像がある", async () => {
+  const { motifs } = await import("./motifs.ts");
+  const { school } = await import("./campus.ts");
+  const { createHash } = await import("node:crypto");
+  assert.equal(motifs.length, schools.length);
+  assert.equal(new Set(motifs.map((m) => m.kind)).size, 12);
+  const shapes = motifs.map((style) => {
+    const digest = createHash("sha256");
+    for (const geometry of school(style)) {
+      const positions = geometry.getAttribute("position").array;
+      assert.ok(positions.length > 0 && positions.every(Number.isFinite));
+      digest.update(positions);
+      geometry.dispose();
+    }
+    return digest.digest("hex");
+  });
+  assert.equal(new Set(shapes).size, schools.length);
+  assert.equal(
+    readFileSync("public/campuses.webp").toString("ascii", 8, 12),
+    "WEBP",
+  );
+});

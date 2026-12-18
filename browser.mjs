@@ -32,6 +32,7 @@ try {
     await p.click("#begin");
     const canvas = p.locator("canvas");
     await p.waitForSelector("canvas[data-moving=false]");
+    await p.waitForSelector("#gesture", { state: "detached" });
     const snapshot = async (name) => {
       await p.waitForSelector("canvas[data-map-ready=true][data-moving=false]");
       assert.equal(await canvas.getAttribute("data-map-errors"), "0");
@@ -64,14 +65,9 @@ try {
         .map(Number);
     const seen = new Set(await visible());
     console.log(width, "main", seen.size);
-    await act("#mode");
-    assert.equal(await p.locator("#mode").textContent(), "3D");
-    assert.equal((await visible()).length, 52);
-    await snapshot("-map");
+    assert.equal(await p.locator("#mode").count(), 0);
     await act("nav button:nth-child(5)");
     assert.ok((await visible()).includes(2));
-    await snapshot("-naha");
-    await act("#mode");
     await snapshot("-naha-campus");
     assert.ok(Number(await canvas.getAttribute("data-campuses")) > 0);
     await act("#display button:last-child");
@@ -79,22 +75,28 @@ try {
     assert.equal(await canvas.getAttribute("data-chart"), "true");
     assert.equal(await canvas.getAttribute("data-campuses"), "0");
     await act("#display button:first-child");
-    await act("#mode");
-    assert.equal(await p.locator("#display").isVisible(), false);
     await act("nav button:nth-child(6)");
-    await snapshot("-chubu-map");
+    for (let n = 0; n < 5; n++) {
+      await canvas.press("ArrowUp");
+      await p.waitForFunction(
+        () => document.querySelector("canvas").dataset.moving === "false",
+      );
+    }
+    await snapshot("-overhead");
+    assert.equal(await canvas.getAttribute("data-tilt"), "0");
     assert.equal(await canvas.getAttribute("data-buildings"), "false");
-    assert.ok((await p.locator(".poi").count()) >= 3);
-    await act("#mode");
+    await act("#reset");
     await snapshot("-chubu-3d");
     assert.equal(await canvas.getAttribute("data-buildings"), "true");
     assert.ok((await p.locator(".poi").count()) >= 3);
-    const tag = p.locator('.tag[data-align="above"]:visible').first();
-    const bounds = await tag.boundingBox();
-    assert.ok(bounds);
+    const tag = p
+      .locator(".tag:visible")
+      .filter({ hasText: "球陽高校" })
+      .first();
     const caption = await tag.innerText();
-    const x = bounds.x + bounds.width / 2,
-      y = bounds.y + bounds.height + (mobile ? 39 : 47);
+    const [x, y] = (await tag.getAttribute("data-anchor"))
+      .split(",")
+      .map(Number);
     if (mobile) await p.touchscreen.tap(x, y);
     else await p.mouse.click(x, y);
     await p.waitForSelector("dialog article", { timeout: 10000 });
@@ -102,7 +104,7 @@ try {
     await snapshot("-campus-detail");
     await act("#close");
     await act("nav button:first-child");
-    assert.equal(await p.locator("#mode").textContent(), "2D");
+
     const orientation = () => p.locator("#north").getAttribute("style");
     const before = await orientation();
     if (mobile) {
@@ -164,6 +166,14 @@ try {
     await snapshot("-detail");
     await act("#close");
     await act("#list");
+    await snapshot("-list");
+    await act("#gallery");
+    assert.equal(await p.locator(".gallery .row").count(), 59);
+    await snapshot("-models");
+    await p.fill("input", "灯台");
+    assert.equal(await p.locator(".gallery .row").count(), 2);
+    await p.fill("input", "");
+    await act("#gallery");
     assert.equal(await p.locator(".row").count(), schools.length);
     await act("#close");
     await act(mobile ? "#credit" : "#help");

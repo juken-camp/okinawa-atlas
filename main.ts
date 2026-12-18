@@ -1,8 +1,9 @@
+import { motifs } from "./motifs";
 import { campusKit } from "./campus";
 import { streets } from "./streets";
 import { nearby, prepare } from "./marks";
 import * as T from "three";
-import schools from "./schools.json";
+import schools from "./schools.json" with { type: "json" };
 import tiles from "./tiles.json";
 const el = (id: string) => document.getElementById(id)!;
 const path = (d: string) =>
@@ -32,7 +33,7 @@ const nav = document.querySelector("nav")!,
   dialog = document.querySelector("dialog")!;
 const articles = [...document.querySelectorAll("article")];
 const mobile = () => matchMedia("(max-width:850px),(max-height:620px)").matches;
-let flatView = false;
+
 let metric = 0,
   region = 0,
   selected = -1,
@@ -170,7 +171,6 @@ function enterMap(n: number, i = -1) {
         "3Dを表示できません。高校一覧から検索できます。";
     });
   } else if (opening) {
-    if (flatView) el("mode").click();
     window.dispatchEvent(new Event("resize"));
   } else fly(i);
 }
@@ -187,19 +187,18 @@ window.addEventListener("hashchange", () => {
     window.scrollTo(0, 0);
   }
 });
-function detail(i: number, fromSaved = false) {
+function thumbnail(i: number) {
+  return `<span class="model" aria-hidden="true" style="background-position:${((i % 8) * 100) / 7}% ${(Math.floor(i / 8) * 100) / 7}%"></span>`;
+}
+function detail(i: number, fromSaved = false, back?: () => void) {
   enterMap(area(i), i);
   const article = articles[i].cloneNode(true) as HTMLElement;
   const h = article.querySelector("h2")!,
     p = article.querySelector("p")!;
-  h.outerHTML =
-    '<div class="spot area' +
-    region +
-    '"><span class="painting"></span><small>' +
-    regions[region] +
-    "</small>" +
-    h.outerHTML +
-    "</div>";
+  const theme = ["#006865", "#173f81", "#88401f", "#08567b", "#80325b"][
+    motifs[i].variant % 5
+  ];
+  h.outerHTML = `<div class="spot" style="--theme:${theme}"><small>${regions[region]}　/　${schools[i].courses.length}課程</small>${h.outerHTML}<span class="motif">${motifs[i].kind}の模型</span>${thumbnail(i)}</div>`;
   p.outerHTML =
     '<div class="placeLine">' +
     p.outerHTML +
@@ -252,15 +251,35 @@ function detail(i: number, fromSaved = false) {
     }
   };
   dialog.querySelector<HTMLButtonElement>(".back")!.onclick = () =>
-    list(false, fromSaved);
+    back ? back() : list(false, fromSaved);
 }
-function list(focus = true, onlySaved = false) {
+function list(
+  focus = true,
+  onlySaved = false,
+  query = "",
+  gallery = false,
+  scroll = 0,
+) {
   show(
     "<h2>" +
       (onlySaved ? "気になる高校" : "高校一覧") +
-      '</h2><input type="search" aria-label="高校名・学科・住所" placeholder="高校名・学科・住所を入力"><p id="count"></p><div id="rows"></div>',
+      '</h2><input type="search" aria-label="高校名・学科・住所・模型" placeholder="高校名・学科・住所・模型を検索"><div class="listbar"><p id="count" aria-live="polite"></p><button id="gallery"></button></div><div id="rows"></div>',
   );
   const q = dialog.querySelector("input")!;
+  q.value = query;
+  function layout() {
+    el("rows").classList.toggle("gallery", gallery);
+    el("gallery").innerHTML = gallery
+      ? path("M3 5h1m4 0h13M3 12h1m4 0h13M3 19h1m4 0h13") + "一覧へ"
+      : path("M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z") +
+        "模型で探す";
+  }
+  layout();
+  el("gallery").onclick = () => {
+    gallery = !gallery;
+    layout();
+    filter();
+  };
   function filter() {
     let count = 0;
     el("rows").replaceChildren();
@@ -272,6 +291,10 @@ function list(focus = true, onlySaved = false) {
           "高校 " +
           s.address +
           " " +
+          motifs[i].kind +
+          " " +
+          regions[area(i)] +
+          " " +
           s.courses.map((c) => c.dept).join(" ")
         ).includes(q.value.trim())
       )
@@ -282,17 +305,28 @@ function list(focus = true, onlySaved = false) {
         s.address.replace(/^沖縄県(?:.*?郡)?/, "").match(/^.+?[市町村]/)?.[0] ??
         regions[area(i)];
       const v = value(i);
-      b.innerHTML = `<strong>${s.name}高校<span>${city}　·　${s.courses.length}課程</span></strong><b>${format(v)}<i style="--level:${fraction(v) * 100}%;--tone:${color(v)}"></i></b> ›`;
-      b.onclick = () => detail(i, onlySaved);
+      b.innerHTML = `${thumbnail(i)}<strong>${s.name}高校<span>${city}　·　${s.courses.length}課程</span><em>${motifs[i].kind}</em></strong><b>${format(v)}<i style="--level:${fraction(v) * 100}%;--tone:${color(v)}"></i></b>`;
+      b.onclick = () => {
+        const top = dialog.scrollTop;
+        detail(i, onlySaved, () =>
+          list(false, onlySaved, q.value, gallery, top),
+        );
+      };
       el("rows").append(b);
       count++;
     });
-    el("count").textContent =
-      count +
-      " 校　／　" +
-      metrics[metric] +
-      " ・ " +
-      (metric === 3 ? "合計" : "校内最高値");
+    if (!count)
+      el("rows").innerHTML =
+        onlySaved && !saved.size
+          ? ""
+          : "<p>該当する高校がありません。別の言葉で検索してください。</p>";
+    el("count").textContent = gallery
+      ? count + " 校　／　創作模型"
+      : count +
+        " 校　／　" +
+        metrics[metric] +
+        " ・ " +
+        (metric === 3 ? "合計" : "校内最高値");
   }
   if (onlySaved) {
     q.insertAdjacentHTML(
@@ -300,10 +334,12 @@ function list(focus = true, onlySaved = false) {
       "<p>学校の詳細で♡を押すと、このブラウザに保存できます。</p>",
     );
     q.hidden = !saved.size;
+    el("gallery").hidden = !saved.size;
   }
   q.oninput = filter;
   filter();
   if (focus) q.focus();
+  else dialog.scrollTop = scroll;
 }
 el("list").onclick = () => list(false);
 el("search").onclick = () => list();
@@ -475,6 +511,8 @@ async function init() {
     (button, j) =>
       (button.onclick = () => {
         chart = j === 1;
+        if (chart && (motion ?? state).pitch > 1.1)
+          animate({ ...state, pitch: 0.56 });
         modes.forEach((b, k) =>
           b.setAttribute("aria-pressed", String(j === k)),
         );
@@ -486,9 +524,9 @@ async function init() {
   el("world").append(scale);
   const drawStreets = streets(scene, height, schedule);
   const drawMarks = prepare(project, height);
-  const bars = schools.map((s) => {
+  const bars = schools.map((s, i) => {
     const pos = project(s.lon, s.lat);
-    const kit = makeSchool();
+    const kit = makeSchool(motifs[i]);
     overlay.add(kit.model, kit.pin, kit.column);
     return { ...kit, pos, x: 0, y: 0, r: 0 };
   });
@@ -507,24 +545,15 @@ async function init() {
     const [lon, lat, size] = views[region],
       portrait = W / H < 1;
     const center = i < 0 ? project(lon, lat) : bars[i].pos.clone();
-    const yaw = flatView
-      ? 0
-      : region === 0 && i < 0
-        ? portrait
-          ? -0.52
-          : 0.3
-        : -0.3;
+    const overview = region === 0 && i < 0;
+    const yaw = overview ? (portrait ? -0.52 : 0.3) : -0.42;
     const extent =
       i >= 0
         ? Math.max(71, (64 * H) / W)
-        : region === 0
+        : overview
           ? portrait
-            ? flatView
-              ? Math.max(2150, (1240 * H) / W)
-              : Math.max(2090, (800 * H) / W)
-            : flatView
-              ? Math.max(1670, (1620 * H) / W)
-              : Math.max(size, (1860 * H) / W)
+            ? Math.max(2090, (800 * H) / W)
+            : Math.max(size, (1860 * H) / W)
           : region >= 4
             ? Math.max(size, ((region === 5 ? 91 : 146) * H) / W)
             : Math.max(size, (size * 1.25 * H) / W);
@@ -532,13 +561,7 @@ async function init() {
       x: center.x,
       z: center.z,
       yaw,
-      pitch: flatView
-        ? Math.PI / 2
-        : region === 0 && i < 0
-          ? portrait
-            ? 0.89
-            : 0.68
-          : 0.6,
+      pitch: overview ? (portrait ? 0.89 : 0.68) : i >= 0 ? 0.49 : 0.5,
       extent,
     };
   }
@@ -552,6 +575,7 @@ async function init() {
   }
   function animate(to: typeof state) {
     motion = to;
+    canvas.dataset.moving = "true";
     last = performance.now();
     schedule();
   }
@@ -675,6 +699,8 @@ async function init() {
       c = Math.cos(yaw),
       s = Math.sin(yaw),
       cp = Math.cos(pitch);
+    const overhead = cp < 0.01;
+    canvas.dataset.tilt = String(Math.round(90 - (pitch * 180) / Math.PI));
     const reading = dialog.open && !!dialog.querySelector("article");
     const off =
       reading && W > 850 ? -Math.min(124, W * 0.095) : mobile() ? 0 : 90;
@@ -683,7 +709,7 @@ async function init() {
     const distance =
       (extent * (1.86 + 1.54 * T.MathUtils.smoothstep(px, 0.42, 1.2))) /
       Math.max(cp, 0.001);
-    if (cp < 0.01) {
+    if (overhead) {
       cam = ortho;
       cam.left = (-W / 2 - off) * px;
       cam.right = (W / 2 - off) * px;
@@ -703,6 +729,7 @@ async function init() {
       z + range * c * cp,
     );
 
+    cam.up.set(-s * Math.sin(pitch), cp, -c * Math.sin(pitch));
     cam.lookAt(x, 0, z);
     cam.updateProjectionMatrix();
     if (cam === perspective) {
@@ -711,7 +738,7 @@ async function init() {
       cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     }
     cam.updateMatrixWorld();
-    drawStreets(cam, px, flatView, !!motion, canvas);
+    drawStreets(cam, px, overhead, !!motion, canvas);
     const meters =
       (40075017 / 524288 / Math.cosh((1 - (868 + z / 256) / 1024) * Math.PI)) *
       px;
@@ -732,8 +759,7 @@ async function init() {
     });
     const small = mobile();
     const points: { i: number; x: number; y: number }[] = [];
-    const graph = chart && !flatView;
-    el("display").hidden = flatView;
+    const graph = chart && !reading;
     focusRing.visible = false;
     const eye = new T.Vector3();
     bars.forEach((o, i) => {
@@ -764,23 +790,22 @@ async function init() {
       const focus = i === selected;
       const width = focus
         ? small
-          ? 86
-          : 108
+          ? 99
+          : 119
         : Math.min(
-            (small ? 53 : 63) - 19 * T.MathUtils.smoothstep(px, 0.14, 1.36),
+            (small ? 61 : 72) - 23 * T.MathUtils.smoothstep(px, 0.14, 1.36),
             gap * 0.89,
           );
       o.column.visible = graph;
       o.model.visible =
         !graph &&
-        !flatView &&
         width >= (px > 1 ? 25 : 30) &&
         (focus ||
-          (sy > (small ? 182 : 90) &&
+          (sy > (small ? 211 : 120) &&
             sy < H - (small ? 120 : 100) &&
             !(sx > W - 69 && sy > H - 370)));
       o.pin.visible = !graph && !o.model.visible;
-      const diameter = flatView
+      const diameter = overhead
         ? focus
           ? 29
           : small
@@ -791,7 +816,7 @@ async function init() {
       const depth = -eye
         .copy(o.model.position)
         .applyMatrix4(cam.matrixWorldInverse).z;
-      const perspectiveScale = flatView ? 1 : depth / distance;
+      const perspectiveScale = overhead ? 1 : depth / distance;
       o.model.scale.setScalar((width * px * perspectiveScale) / 10.7);
       o.pin.scale.multiplyScalar(perspectiveScale);
       if (focus && o.model.visible) {
@@ -833,7 +858,7 @@ async function init() {
         h = small ? 28 : 32;
       const sign = p.x > W * 0.57 ? 1 : -1;
       const radius = bars[i].r;
-      const above = radius * (bars[i].model.visible ? 1.52 : 1) + h / 2 + 6;
+      const above = radius * (bars[i].model.visible ? 1.62 : 1) + h / 2 + 6;
       for (const [dx, dy] of [
         [0, -above],
         [0, radius + h / 2 + 6],
@@ -883,6 +908,7 @@ async function init() {
         tag.style.top = Y + "px";
         tag.style.width = w + "px";
         tag.classList.toggle("focus", i === selected);
+        tag.dataset.anchor = [Math.round(p.x), Math.round(p.y)].join(",");
         tag.dataset.align = dx ? "side" : dy < 0 ? "above" : "below";
         if (dx) {
           const tx = X + (dx > 0 ? 0 : w),
@@ -912,7 +938,7 @@ async function init() {
       small,
       rects,
       graph ? points : [],
-      flatView,
+      overhead,
     );
     for (const [name, lon, lat] of places) {
       const screen = project(lon, lat).project(cam);
@@ -974,26 +1000,29 @@ async function init() {
     selected = -1;
     fly(-1);
   };
-  el("mode").onclick = () => {
-    flatView = !flatView;
-    el("mode").textContent = flatView ? "3D" : "2D";
-    el("mode").setAttribute("aria-pressed", String(flatView));
-    el("mode").setAttribute(
-      "aria-label",
-      flatView ? "立体で見る" : "真上から見る",
-    );
-    const to = preset(selected);
-    if (
-      state.extent < 600 ||
-      selected >= 0 ||
-      region > 0 ||
-      Math.hypot(to.x - state.x, to.z - state.z) > 1
-    ) {
-      to.x = state.x;
-      to.z = state.z;
-      to.extent = state.extent;
-    }
-    animate(to);
+  const setPitch = (angle: number) =>
+    T.MathUtils.clamp(angle, 0.34, chart ? 1.1 : Math.PI / 2);
+  canvas.tabIndex = 0;
+  canvas.setAttribute(
+    "aria-label",
+    "高校地図。上下で傾き、左右で回転、プラスとマイナスで拡大縮小",
+  );
+  canvas.onkeydown = (e) => {
+    if (e.key === "+" || e.key === "-") zoom(e.key === "+" ? 0.65 : 1.5);
+    else if (e.key === "ArrowUp" || e.key === "ArrowDown")
+      animate({
+        ...(motion ?? state),
+        pitch: setPitch(
+          (motion ?? state).pitch + (e.key === "ArrowUp" ? 0.23 : -0.23),
+        ),
+      });
+    else if (e.key === "ArrowLeft" || e.key === "ArrowRight")
+      animate({
+        ...(motion ?? state),
+        yaw: (motion ?? state).yaw + (e.key === "ArrowLeft" ? 0.23 : -0.23),
+      });
+    else return;
+    e.preventDefault();
   };
   el("north").onclick = () => animate({ ...state, yaw: 0 });
   canvas.onwheel = (e) => {
@@ -1010,10 +1039,6 @@ async function init() {
   const pointers = new Map<number, PointerEvent>();
   let moved = 0;
   canvas.onpointerdown = (e) => {
-    if (flatView) {
-      state.pitch = Math.PI / 2;
-      state.yaw = 0;
-    }
     motion = null;
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
@@ -1028,7 +1053,7 @@ async function init() {
     const other = [...pointers.values()].find(
       (p) => p.pointerId !== e.pointerId,
     );
-    if (flatView || other || e.buttons === 2 || e.shiftKey) {
+    if (other || e.buttons === 2 || e.shiftKey) {
       if (other) {
         const dist = (p: PointerEvent) =>
           Math.max(
@@ -1049,7 +1074,7 @@ async function init() {
       state.z -= f * (u * c - dx * s);
     } else {
       state.yaw -= dx * 0.006;
-      state.pitch = T.MathUtils.clamp(state.pitch + dy * 0.005, 0.28, 1.48);
+      state.pitch = setPitch(state.pitch + dy * 0.006);
     }
     pointers.set(e.pointerId, e);
     schedule();
@@ -1085,5 +1110,19 @@ async function init() {
     }
   };
   el("loading").hidden = true;
+  if (!dialog.open) {
+    const tip = document.createElement("div");
+    tip.id = "gesture";
+    tip.textContent = mobile()
+      ? "1本指で回転・傾き　2本指で移動・拡大"
+      : "上下にドラッグで傾き、左右で回転";
+    el("world").append(tip);
+    const hide = () => {
+      tip.remove();
+      window.removeEventListener("pointerdown", hide);
+    };
+    window.addEventListener("pointerdown", hide);
+    setTimeout(hide, 3600);
+  }
 }
 if (location.hash === "#map") enterMap(0);
