@@ -32,9 +32,15 @@ const roads: [string, string, number, string?][] = [
   ["rail", "#7f879f", 2.4],
   ["mono", "#736d9c", 2.8],
 ];
-function raster({ data, build }: Features, size: number) {
+export function paint(
+  { data, build }: Features,
+  size: number,
+  tileSize = size,
+  x = 0,
+  y = 0,
+) {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
+  canvas.width = canvas.height = tileSize;
   const c = canvas.getContext("2d")!;
   c.fillStyle = "#fffbed";
   c.fillRect(0, 0, size, size);
@@ -47,6 +53,7 @@ function raster({ data, build }: Features, size: number) {
         c.lineTo(line[i] * factor, line[i + 1] * factor);
     }
   }
+  c.translate(-x, -y);
   c.scale(scale, scale);
   for (const [k, col] of Object.entries(areas)) {
     if (!data[k]) continue;
@@ -85,7 +92,10 @@ function raster({ data, build }: Features, size: number) {
       c.setLineDash([]);
     }
   }
-  const tex = new T.CanvasTexture(canvas);
+  return canvas;
+}
+function raster(features: Features, size: number) {
+  const tex = new T.CanvasTexture(paint(features, size));
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 4;
   return tex;
@@ -248,7 +258,8 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
             : near.length > 4
               ? 1536
               : 2048;
-    const size = Math.min(zoom, cap);
+    // Spend the texture budget on the closest tiles only at street scale.
+    const size = px < 0.034 && near.length <= 2 ? 3072 : Math.min(zoom, cap);
     const mid = cam.getWorldDirection(new T.Vector3());
     mid.multiplyScalar(-cam.position.y / mid.y).add(cam.position);
     near.sort(

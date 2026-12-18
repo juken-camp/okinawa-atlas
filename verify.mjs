@@ -122,3 +122,20 @@ test("私立11校の課程区分と連絡先", () => {
     assert.equal(info.filter((s) => s.track.includes(track)).length, 6);
   assert.equal(new Set(info.map((s) => s.phone)).size, 11);
 });
+
+test("街歩き地図の検索データと出典", async () => {
+  const { gunzipSync } = await import("node:zlib");
+  const items = JSON.parse(gunzipSync(readFileSync("public/places.bin")));
+  assert.ok(items.length >= 16000);
+  for (const [name, lon, lat, category] of items) {
+    assert.ok(
+      name && category && lon > 122 && lon < 130 && lat > 23 && lat < 29,
+    );
+  }
+  for (const kind of ["コンビニ", "カフェ", "バス停", "公園", "道路"]) {
+    assert.ok(items.some((row) => row[3] === kind));
+  }
+  assert.ok(
+    readFileSync("index.html", "utf8").includes("国土地理院の標準地図"),
+  );
+});

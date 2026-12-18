@@ -31,8 +31,7 @@ function escapeText(t: string) {
 }
 export function nearby(lon: number, lat: number) {
   const rows = items
-    .filter((m) => m[3] !== "road")
-    .map(([name, x, y, type]) => {
+    .map(([name, x, y, type], id) => {
       const d = Math.PI / 180;
       const km =
         12742 *
@@ -44,9 +43,9 @@ export function nearby(lon: number, lat: number) {
                 Math.sin(((x - lon) * d) / 2) ** 2,
           ),
         );
-      return { name, km, type };
+      return { name, km, type, id };
     })
-    .filter((p) => p.km < 8)
+    .filter((p) => p.km < 8 && p.type !== "road")
     .sort((a, b) => a.km - b.km);
   const used = new Set<string>();
   const hits = rows
@@ -62,13 +61,15 @@ export function nearby(lon: number, lat: number) {
     hits
       .map(
         (p) =>
-          "<div><span>" +
+          '<button data-near="' +
+          p.id +
+          '"><span>' +
           escapeText(p.name) +
           "</span>約" +
           (p.km < 0.1
             ? Math.max(10, Math.round(p.km * 100) * 10) + " m"
             : p.km.toFixed(1) + " km") +
-          "</div>",
+          "　›</button>",
       )
       .join("") +
     "</div>"
@@ -79,10 +80,10 @@ export function prepare(
   height: (x: number, z: number) => number,
 ) {
   const marks = items
-    .map(([name, x, y, type, zoom]) => {
+    .map(([name, x, y, type, zoom], id) => {
       const pos = project(x, y);
       pos.y = height(pos.x, pos.z);
-      return { pos, name, type, zoom };
+      return { pos, name, type, zoom, id };
     })
     .sort((a, b) => b.zoom - a.zoom);
   return (
@@ -98,7 +99,7 @@ export function prepare(
     let html = "",
       num = 0;
     const used = new Set<string>();
-    for (const { pos, name, type, zoom } of marks) {
+    for (const { pos, name, type, zoom, id } of marks) {
       if (num >= (small ? 12 : 26)) break;
       if (px > zoom || used.has(name)) continue;
       const p = pos.clone().project(camera);
@@ -177,7 +178,9 @@ export function prepare(
               color +
               '" stroke="white"/>';
           html +=
-            '<g class="poi" transform="translate(' +
+            '<g class="poi" data-poi="' +
+            id +
+            '" transform="translate(' +
             x +
             " " +
             y +

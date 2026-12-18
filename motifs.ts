@@ -21,3 +21,5 @@ export const motifs = schools.map(({ name }) => {
   if (!group) throw Error("模型未設定 " + name);
   return { kind: group[0], variant: group[1].split(" ").indexOf(name) };
 });
+
+export { schools };

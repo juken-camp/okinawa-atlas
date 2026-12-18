@@ -23,7 +23,7 @@ export const topbar = `<header>
 <button id="explore" aria-label="3Dマップ">${icon("map")}<span>3Dマップ</span></button>
 <button id="list" aria-label="高校一覧">${icon("school")}<span>高校一覧</span></button>
 <button id="saved" aria-label="気になる高校">${icon("heart")}<span>気になる高校</span><b hidden></b></button>
-<button id="search" aria-label="高校を検索">${icon("search")}<span>高校を検索</span></button>
+<button id="search" aria-label="高校・場所を検索">${icon("search")}<span>高校・場所を検索</span></button>
 <button id="help" aria-label="使い方">?</button>
 </header>`;
 export const landing = `<div id="landing">

@@ -1,3 +1,13 @@
+import { places } from "./towns";
+import {
+  explore,
+  openStreet,
+  schoolPoint,
+  closeStreet,
+  showLandmark,
+  setCenter,
+  streetActive,
+} from "./explore";
 import { motifs } from "./motifs";
 import { campusKit } from "./campus";
 import { streets } from "./streets";
@@ -215,6 +225,7 @@ document
   .forEach((b) => (b.onclick = () => enterMap(Number(b.dataset.island))));
 window.addEventListener("hashchange", () => {
   dialog.close();
+  closeStreet();
   if (location.hash === "#map") enterMap(region, selected);
   else {
     document.body.classList.add("welcome");
@@ -225,6 +236,7 @@ function thumbnail(i: number) {
   return `<span class="model" aria-hidden="true" style="background-position:${((i % 9) * 100) / 8}% ${(Math.floor(i / 9) * 100) / 8}%"></span>`;
 }
 function detail(i: number, fromSaved = false, back?: () => void) {
+  closeStreet();
   if (!matches(i)) setScope("all");
   enterMap(area(i), i);
   const article = articles[i].cloneNode(true) as HTMLElement;
@@ -242,7 +254,7 @@ function detail(i: number, fromSaved = false, back?: () => void) {
     '<div class="placeLine">' +
     p.outerHTML +
     '<button id="star"></button></div>' +
-    `<a class="route" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&amp;destination=${schools[i].lat},${schools[i].lon}&amp;travelmode=transit">Google マップで${schools[i].private?.track.includes("通信") ? "本校までの" : ""}通学経路を調べる ↗</a>` +
+    '<button class="route" id="schoolStreet">周辺地図・ここへの行き方　›</button>' +
     nearby(schools[i].lon, schools[i].lat);
   const admission = article.querySelector(".admission");
   if (admission) article.querySelector(".placeLine")!.after(admission);
@@ -252,6 +264,12 @@ function detail(i: number, fromSaved = false, back?: () => void) {
       (fromSaved ? "気になる高校" : "高校一覧") +
       "に戻る</button>",
   );
+  el("schoolStreet").onclick = () => openStreet(schoolPoint(i));
+  dialog
+    .querySelectorAll<HTMLElement>("[data-near]")
+    .forEach(
+      (b) => (b.onclick = () => showLandmark(Number(b.dataset.near), i)),
+    );
   const cover = dialog.querySelector<HTMLElement>(".spot")!;
   cover.onpointerdown = (event) => {
     if (innerWidth > 850 || !event.isPrimary) return;
@@ -401,7 +419,16 @@ function list(
   else dialog.scrollTop = scroll;
 }
 el("list").onclick = () => list(false);
-el("search").onclick = () => list();
+el("brand").addEventListener("click", closeStreet);
+el("explore").addEventListener("click", closeStreet);
+el("search").onclick = () => explore(show, detail);
+el("streetOpen").onclick = () =>
+  openStreet(selected >= 0 ? schoolPoint(selected) : undefined);
+el("lines").onclick = (e) => {
+  const id = (e.target as Element).closest<SVGElement>("[data-poi]")?.dataset
+    .poi;
+  if (id != null) showLandmark(Number(id), selected);
+};
 el("saved").onclick = () => list(false, true);
 el("about").onclick =
   el("help").onclick =
@@ -653,36 +680,6 @@ async function init() {
   }
   window.addEventListener("resize", resize);
   resize();
-  const places: [string, number, number][] = [
-    ["那覇市", 127.68, 26.212],
-    ["名護市", 127.978, 26.592],
-    ["沖縄市", 127.805, 26.335],
-    ["うるま市", 127.86, 26.38],
-    ["糸満市", 127.674, 26.125],
-    ["国頭村", 128.226, 26.75],
-    ["東村", 128.16, 26.636],
-    ["恩納村", 127.876, 26.497],
-    ["本部町", 127.9, 26.66],
-    ["宜野湾市", 127.757, 26.274],
-    ["浦添市", 127.722, 26.246],
-    ["南城市", 127.79, 26.146],
-    ["金武町", 127.927, 26.456],
-    ["読谷村", 127.74, 26.402],
-    ["南風原町", 127.728, 26.192],
-    ["豊見城市", 127.67, 26.17],
-    ["首里", 127.717, 26.218],
-    ["那覇空港", 127.646, 26.205],
-    ["久米島町", 126.77, 26.355],
-    ["宮古島市", 125.32, 24.775],
-    ["石垣市", 124.205, 24.388],
-    ["伊良部島", 125.18, 24.825],
-    ["竹富島", 124.087, 24.326],
-    ["伊江島", 127.8, 26.72],
-    ["古宇利島", 128.015, 26.705],
-    ["伊平屋島", 127.97, 27.04],
-    ["伊是名島", 127.936, 26.93],
-    ["西表島", 123.82, 24.33],
-  ];
   const priority = [
     "開邦",
     "名護",
@@ -758,6 +755,13 @@ async function init() {
       c = Math.cos(yaw),
       s = Math.sin(yaw),
       cp = Math.cos(pitch);
+    if (!streetActive())
+      setCenter(
+        ((1752 + x / 256) / 2048) * 360 - 180,
+        (Math.atan(Math.sinh((1 - (868 + z / 256) / 1024) * Math.PI)) * 180) /
+          Math.PI,
+        px,
+      );
     const overhead = cp < 0.01;
     canvas.dataset.tilt = String(Math.round(90 - (pitch * 180) / Math.PI));
     const reading = dialog.open && !!dialog.querySelector("article");
@@ -782,14 +786,16 @@ async function init() {
       cam.far = distance * 6 + 200;
     }
     const range = cam === ortho ? 9000 : distance;
+    const elevation =
+      height(x, z) * (1 - T.MathUtils.smoothstep(extent, 18, 45));
     cam.position.set(
       x + range * s * cp,
-      range * Math.sin(pitch),
+      range * Math.sin(pitch) + elevation,
       z + range * c * cp,
     );
 
     cam.up.set(-s * Math.sin(pitch), cp, -c * Math.sin(pitch));
-    cam.lookAt(x, 0, z);
+    cam.lookAt(x, elevation, z);
     cam.updateProjectionMatrix();
     if (cam === perspective) {
       cam.projectionMatrix.elements[8] = (-2 * off) / W;
@@ -904,6 +910,10 @@ async function init() {
     renderer.render(overlay, cam);
     const panel = document.querySelector("aside")!.getBoundingClientRect();
     const rects: number[][] = [];
+    if (!reading) {
+      const r = el("streetOpen").getBoundingClientRect();
+      rects.push([r.left, r.top, r.right, r.bottom]);
+    }
     let lines = "";
     tags.forEach((t) => (t.hidden = true));
     for (const i of [
@@ -919,7 +929,7 @@ async function init() {
       if (reading && i !== selected) continue;
       const p = points.find((p) => p.i === i);
       if (!p) continue;
-      if (rects.length >= (small ? 6 : 11) && points.length > 12) break;
+      if (rects.length >= (small ? 7 : 12) && points.length > 12) break;
       const w =
           (schools[i].name.length + 2) * (small ? 11 : 13) +
           (schools[i].private ? 26 : format(value(i)).length * 9) +
@@ -1074,9 +1084,23 @@ async function init() {
     canvas.dataset.moving = String(!!motion);
   }
   function zoom(f: number) {
+    if (f < 1 && state.extent <= 12.01) {
+      openStreet(
+        selected >= 0 &&
+          Math.hypot(
+            bars[selected].pos.x - state.x,
+            bars[selected].pos.z - state.z,
+          ) < 1
+          ? schoolPoint(selected)
+          : undefined,
+        -1,
+        18,
+      );
+      return;
+    }
     animate({
       ...state,
-      extent: T.MathUtils.clamp(state.extent * f, 40, 3600),
+      extent: T.MathUtils.clamp(state.extent * f, 12, 3600),
     });
   }
   el("plus").onclick = () => zoom(0.65);
@@ -1115,7 +1139,7 @@ async function init() {
     motion = null;
     state.extent = T.MathUtils.clamp(
       state.extent * Math.exp(e.deltaY * 0.0013),
-      40,
+      12,
       3600,
     );
     schedule();
@@ -1147,7 +1171,7 @@ async function init() {
           );
         state.extent = T.MathUtils.clamp(
           (state.extent * dist(old)) / dist(e),
-          40,
+          12,
           3600,
         );
       }

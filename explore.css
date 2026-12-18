@@ -1,0 +1,117 @@
+#streetOpen {
+  position: absolute;
+  left: 122px;
+  bottom: 90px;
+  padding: 10px 14px;
+  background: #073d54;
+  color: white;
+  border-radius: 30px;
+  box-shadow: 0 3px 12px #04355526;
+  font-size: 13px;
+}
+@media (max-width: 850px), (max-height: 620px) {
+  #streetOpen {
+    bottom: 114px;
+    left: 116px;
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+}
+@media (max-height: 500px) {
+  #streetOpen {
+    bottom: 68px;
+    left: 10px;
+  }
+}
+body:has(dialog[open] article) #streetOpen {
+  visibility: hidden;
+}
+#lines .poi {
+  pointer-events: all;
+  cursor: pointer;
+}
+#lines .poi:hover {
+  filter: drop-shadow(0 0 4px white);
+}
+#content .near button {
+  width: 100%;
+  padding: 9px 0;
+  font-size: 12px;
+  justify-content: space-between;
+  color: #006a77;
+}
+#content button.route {
+  width: 100%;
+  background: #006e74;
+  color: white;
+  padding: 13px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+.chips button {
+  background: #e4f5f1;
+  color: #006b6d;
+  border-radius: 24px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+#found p {
+  font-size: 12px;
+  color: #466175;
+}
+#found button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 0;
+  border-top: 1px solid #d8e8ed;
+  text-align: left;
+}
+#found button b {
+  color: #006d74;
+  background: #e6f7f5;
+  padding: 6px;
+  min-width: 44px;
+  text-align: center;
+  font-size: 11px;
+  border-radius: 9px;
+  margin: 0;
+}
+#found strong {
+  flex: 1;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+#found small {
+  font-size: 11px;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+#found .external {
+  margin: 18px 0;
+  font-size: 13px;
+}
+body.walking main,
+body.walking #landing {
+  visibility: hidden;
+}
+body.walking {
+  overflow: hidden;
+}
+#street {
+  position: fixed;
+  inset: var(--bar) 0 0;
+  z-index: 3;
+  background: #def3f8;
+}
+#street > button:only-child {
+  margin: 30px auto;
+  padding: 15px;
+  background: white;
+  border-radius: 18px;
+}
