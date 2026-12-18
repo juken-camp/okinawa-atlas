@@ -1,3 +1,4 @@
+import { campusKit } from "./campus";
 import { streets } from "./streets";
 import { nearby, prepare } from "./marks";
 import * as T from "three";
@@ -127,6 +128,7 @@ function show(html: string) {
   el("content").innerHTML = html;
   dialog.showModal();
   dialog.scrollTop = 0;
+  redraw();
 }
 const key = "atlas.saved.v1";
 let saved = new Set<string>();
@@ -209,6 +211,25 @@ function detail(i: number, fromSaved = false) {
       (fromSaved ? "気になる高校" : "高校一覧") +
       "に戻る</button>",
   );
+  const cover = dialog.querySelector<HTMLElement>(".spot")!;
+  cover.onpointerdown = (event) => {
+    if (innerWidth > 850 || !event.isPrimary) return;
+    cover.setPointerCapture(event.pointerId);
+    const start = event.clientY + dialog.scrollTop;
+    cover.onpointermove = (e) => {
+      if (e.pointerId !== event.pointerId) return;
+      dialog.scrollTop = Math.max(0, start - e.clientY);
+      dialog.style.translate = "0 " + Math.max(0, e.clientY - start) + "px";
+    };
+    cover.onlostpointercapture = () => {
+      cover.onpointermove = null;
+      dialog.style.translate = "";
+    };
+    cover.onpointerup = (e) => {
+      if (e.pointerId === event.pointerId && e.clientY - start > 70)
+        dialog.close();
+    };
+  };
   const star = el("star"),
     name = schools[i].name;
   function refresh() {
@@ -291,9 +312,22 @@ el("about").onclick =
   el("help").onclick =
   el("credit").onclick =
     () => show(el("guide").innerHTML);
+dialog.onclose = () => {
+  dialog.style.translate = "";
+  redraw();
+};
 el("close").onclick = () => dialog.close();
+// A touchscreen can dispatch the click to the newly opened backdrop after a
+// canvas pointerup. Close only if this gesture also started on the backdrop.
+let backdropStart = false;
+dialog.addEventListener("pointerdown", (e) => {
+  backdropStart = e.target === dialog;
+});
 dialog.onclick = (e) => {
+  const fromBackdrop = backdropStart;
+  backdropStart = false;
   if (
+    fromBackdrop &&
     e.target === dialog &&
     !(
       e.clientX >= dialog.offsetLeft &&
@@ -414,16 +448,39 @@ async function init() {
   const sun = new T.DirectionalLight(0xffffff, 1.3);
   sun.position.set(-5, 7, -4);
   scene.add(sun);
-  const halo = document.createElement("canvas");
-  halo.width = halo.height = 64;
-  const ctx = halo.getContext("2d")!,
-    gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
-  gradient.addColorStop(0, "white");
-  gradient.addColorStop(0.68, "#fff");
-  gradient.addColorStop(0.74, "#fff0");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 64, 64);
-  const glow = new T.CanvasTexture(halo);
+  const overlay = new T.Scene();
+  overlay.add(new T.AmbientLight(0xffffff, 1.92));
+  const keyLight = new T.DirectionalLight(0xfff7e9, 2.14);
+  keyLight.position.set(-4, 8, 5);
+  overlay.add(keyLight);
+  const makeSchool = campusKit();
+  const focusRing = new T.Mesh(
+    new T.RingGeometry(5.7, 6.15, 64).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({ color: 0xffffff }),
+  );
+  const focusWash = new T.Mesh(
+    new T.RingGeometry(5.25, 7, 64).rotateX(-Math.PI / 2),
+    new T.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    }),
+  );
+  focusRing.add(focusWash);
+  overlay.add(focusRing);
+
+  let chart = false;
+  const modes = el("display").querySelectorAll("button");
+  modes.forEach(
+    (button, j) =>
+      (button.onclick = () => {
+        chart = j === 1;
+        modes.forEach((b, k) =>
+          b.setAttribute("aria-pressed", String(j === k)),
+        );
+        schedule();
+      }),
+  );
   const scale = document.createElement("div");
   scale.id = "scale";
   el("world").append(scale);
@@ -431,28 +488,9 @@ async function init() {
   const drawMarks = prepare(project, height);
   const bars = schools.map((s) => {
     const pos = project(s.lon, s.lat);
-    const bar = new T.Mesh(
-      new T.BoxGeometry(1.8, 1, 1.8),
-      new T.MeshLambertMaterial({ transparent: true }),
-    );
-    const dot = new T.Mesh(
-      new T.SphereGeometry(1, 12, 8),
-      new T.MeshBasicMaterial(),
-    );
-    const light = new T.Sprite(
-      new T.SpriteMaterial({
-        map: glow,
-        blending: T.NormalBlending,
-        depthWrite: false,
-      }),
-    );
-    bar.rotation.y = 0.55;
-    bar.renderOrder = 2;
-    light.renderOrder = 4;
-    dot.renderOrder = 3;
-    dot.material.transparent = true;
-    scene.add(bar, dot, light);
-    return { bar, dot, light, pos, x: 0, y: 0 };
+    const kit = makeSchool();
+    overlay.add(kit.model, kit.pin, kit.column);
+    return { ...kit, pos, x: 0, y: 0, r: 0 };
   });
   let W = 0,
     H = 0,
@@ -478,7 +516,7 @@ async function init() {
         : -0.3;
     const extent =
       i >= 0
-        ? Math.max(86, (96 * H) / W)
+        ? Math.max(71, (64 * H) / W)
         : region === 0
           ? portrait
             ? flatView
@@ -597,11 +635,11 @@ async function init() {
     return b;
   });
   function update() {
-    bars.forEach(({ bar, light }, i) => {
+    bars.forEach(({ tint, pin }, i) => {
       const v = value(i),
         col = color(v);
-      bar.material.color.set(col);
-      light.material.color.set(col);
+      tint.color.set(col);
+      pin.material.color.set(col);
       tags[i].innerHTML =
         schools[i].name +
         '高校<b style="background:' +
@@ -637,8 +675,11 @@ async function init() {
       c = Math.cos(yaw),
       s = Math.sin(yaw),
       cp = Math.cos(pitch);
-    const off = mobile() ? 0 : 90;
-    const centerY = mobile() && H > W ? (selected >= 0 ? 0.42 : 0.55) : 0.5;
+    const reading = dialog.open && !!dialog.querySelector("article");
+    const off =
+      reading && W > 850 ? -Math.min(124, W * 0.095) : mobile() ? 0 : 90;
+    const centerY =
+      reading && W <= 850 ? 0.325 : mobile() && H > W ? 0.535 : 0.5;
     const distance =
       (extent * (1.86 + 1.54 * T.MathUtils.smoothstep(px, 0.42, 1.2))) /
       Math.max(cp, 0.001);
@@ -646,8 +687,7 @@ async function init() {
       cam = ortho;
       cam.left = (-W / 2 - off) * px;
       cam.right = (W / 2 - off) * px;
-      cam.top =
-        extent * (mobile() && H > W ? (selected >= 0 ? 0.42 : 0.55) : 0.5);
+      cam.top = extent * centerY;
       cam.bottom = cam.top - extent;
     } else {
       cam = perspective;
@@ -690,45 +730,99 @@ async function init() {
         Math.abs(m.position.x - x) < tiles[i][2] * 0.6 + W * px &&
         Math.abs(m.position.z - z) < tiles[i][3] * 0.6 + extent * 2;
     });
-    const towardsCamera = cam.position
-      .clone()
-      .sub(new T.Vector3(x, 0, z))
-      .normalize();
+    const small = mobile();
     const points: { i: number; x: number; y: number }[] = [];
+    const graph = chart && !flatView;
+    el("display").hidden = flatView;
+    focusRing.visible = false;
+    const eye = new T.Vector3();
     bars.forEach((o, i) => {
-      const { pos, bar, dot, light } = o;
-      const size =
-          (mobile() ? 3.1 : 4.4) *
-          (flatView ? 1 : 1.48 - 0.42 * T.MathUtils.smoothstep(px, 0.42, 1.2)),
-        h = (35 + fraction(value(i)) * 99) * (mobile() ? 0.68 : 1) * px;
-      const y = height(pos.x, pos.z) + h + Math.min(2, px * 8);
-      bar.visible = !flatView;
-      bar.position.set(pos.x, y / 2, pos.z);
-      bar.scale.set(size * px, y, size * px);
-      dot.position.set(pos.x, y, pos.z);
-      dot.scale.setScalar(size * px * (flatView ? 2.5 : 1.7));
-      light.position
-        .copy(dot.position)
-        .addScaledVector(towardsCamera, size * px * 2.6);
-      light.scale.setScalar(size * px * (flatView ? 5 : 3));
-      const p = dot.position.clone().project(cam);
-      if (Math.abs(p.z) > 1) {
-        o.x = -1e6;
-        o.y = -1e6;
-        return;
-      }
+      const { pos, column, model, pin } = o;
+      const ground = height(pos.x, pos.z);
+      const h = graph
+        ? (21 + fraction(value(i)) * 86) * (small ? 0.72 : 1) * px
+        : 0;
+      column.visible = model.visible = pin.visible = false;
+      column.position.set(pos.x, ground + h / 2, pos.z);
+      column.scale.set(12 * px, h, 12 * px);
+      model.position.set(pos.x, ground, pos.z);
+      pin.position.copy(model.position);
+      const p = eye.set(pos.x, ground + h, pos.z).project(cam);
+      o.x = o.y = -1e6;
+      o.r = 0;
+      if (Math.abs(p.z) > 1) return;
       o.x = ((p.x + 1) * W) / 2;
       o.y = ((1 - p.y) * H) / 2;
       if (o.x > 0 && o.x < W && o.y > 0 && o.y < H)
         points.push({ i, x: o.x, y: o.y });
     });
+    for (const { i, x: sx, y: sy } of points) {
+      const o = bars[i];
+      let gap = Infinity;
+      for (const q of points)
+        if (i !== q.i) gap = Math.min(gap, Math.hypot(sx - q.x, sy - q.y));
+      const focus = i === selected;
+      const width = focus
+        ? small
+          ? 86
+          : 108
+        : Math.min(
+            (small ? 53 : 63) - 19 * T.MathUtils.smoothstep(px, 0.14, 1.36),
+            gap * 0.89,
+          );
+      o.column.visible = graph;
+      o.model.visible =
+        !graph &&
+        !flatView &&
+        width >= (px > 1 ? 25 : 30) &&
+        (focus ||
+          (sy > (small ? 182 : 90) &&
+            sy < H - (small ? 120 : 100) &&
+            !(sx > W - 69 && sy > H - 370)));
+      o.pin.visible = !graph && !o.model.visible;
+      const diameter = flatView
+        ? focus
+          ? 29
+          : small
+            ? 19
+            : 24
+        : T.MathUtils.clamp(gap * 0.6, 10, 18);
+      o.pin.scale.setScalar(diameter * px);
+      const depth = -eye
+        .copy(o.model.position)
+        .applyMatrix4(cam.matrixWorldInverse).z;
+      const perspectiveScale = flatView ? 1 : depth / distance;
+      o.model.scale.setScalar((width * px * perspectiveScale) / 10.7);
+      o.pin.scale.multiplyScalar(perspectiveScale);
+      if (focus && o.model.visible) {
+        focusRing.visible = true;
+        focusRing.position.copy(o.model.position);
+        focusRing.scale.copy(o.model.scale);
+        focusWash.material.color.copy(o.tint.color);
+      }
+      o.r = graph ? 9 : o.model.visible ? width * 0.51 : diameter * 0.5;
+    }
+    canvas.dataset.campuses = String(
+      bars.filter((o) => o.model.visible).length,
+    );
+    canvas.dataset.chart = String(graph);
+    renderer.autoClear = true;
     renderer.render(scene, cam);
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    renderer.render(overlay, cam);
     const panel = document.querySelector("aside")!.getBoundingClientRect();
-    const small = mobile(),
-      rects: number[][] = [];
+    const rects: number[][] = [];
     let lines = "";
     tags.forEach((t) => (t.hidden = true));
-    for (const i of [...new Set([selected, ...order])]) {
+    for (const i of [
+      ...new Set([
+        selected,
+        ...order.filter((i) => px < 1 && bars[i].model.visible),
+        ...order,
+      ]),
+    ]) {
+      if (reading && i !== selected) continue;
       const p = points.find((p) => p.i === i);
       if (!p) continue;
       if (rects.length >= (small ? 6 : 11) && points.length > 12) break;
@@ -738,7 +832,11 @@ async function init() {
           (small ? 34 : 45),
         h = small ? 28 : 32;
       const sign = p.x > W * 0.57 ? 1 : -1;
+      const radius = bars[i].r;
+      const above = radius * (bars[i].model.visible ? 1.52 : 1) + h / 2 + 6;
       for (const [dx, dy] of [
+        [0, -above],
+        [0, radius + h / 2 + 6],
         [sign, -34],
         [-sign, -38],
         [sign, 32],
@@ -748,13 +846,15 @@ async function init() {
         [sign, 74],
         [-sign, 80],
       ]) {
-        const X = Math.round(p.x + (dx > 0 ? 24 : -24 - w)),
+        const X = Math.round(
+            p.x + (dx === 0 ? -w / 2 : dx > 0 ? radius + 9 : -radius - 9 - w),
+          ),
           Y = Math.round(p.y + dy - h / 2);
         if (
           X < 8 ||
-          Y < (small ? (H < 500 ? 66 : 188) : 94) ||
+          Y < (reading ? 75 : small ? (H < 500 ? 66 : 188) : 94) ||
           X + w > W - 8 ||
-          Y + h > H - 103 ||
+          Y + h > H - (small ? 121 : 127) ||
           (!small &&
             X < panel.right + 10 &&
             Y < panel.bottom + 10 &&
@@ -769,7 +869,10 @@ async function init() {
           ) ||
           points.some(
             (q) =>
-              q.x > X - 6 && q.x < X + w + 6 && q.y > Y - 6 && q.y < Y + h + 6,
+              q.x > X - bars[q.i].r &&
+              q.x < X + w + bars[q.i].r &&
+              q.y > Y - bars[q.i].r &&
+              q.y < Y + h + bars[q.i].r * 1.4,
           )
         )
           continue;
@@ -779,27 +882,38 @@ async function init() {
         tag.style.left = X + "px";
         tag.style.top = Y + "px";
         tag.style.width = w + "px";
-        lines +=
-          '<path stroke="#265376b3" fill="none" d="M' +
-          p.x +
-          " " +
-          p.y +
-          " L" +
-          (X + (dx > 0 ? 0 : w)) +
-          " " +
-          (Y + h / 2) +
-          '"/>';
+        tag.classList.toggle("focus", i === selected);
+        tag.dataset.align = dx ? "side" : dy < 0 ? "above" : "below";
+        if (dx) {
+          const tx = X + (dx > 0 ? 0 : w),
+            ty = Y + h / 2;
+          const f = radius / Math.hypot(tx - p.x, ty - p.y);
+          lines += `<path stroke="#184560a8" stroke-width="1.4" fill="none" d="M${p.x + (tx - p.x) * f} ${p.y + (ty - p.y) * f} L${tx} ${ty}"/>`;
+        }
         break;
       }
     }
     if (H > 500)
       rects.push([
         0,
-        H - (small ? 128 : 90),
+        H - (small ? 146 : 114),
         W * 0.03 + len / meters + 4,
-        H - (small ? 103 : 66),
+        H - (small ? 121 : 90),
       ]);
-    lines += drawMarks(cam, px, W, H, small, rects, points, flatView);
+    for (const p of points) {
+      const r = bars[p.i].r;
+      rects.push([p.x - r, p.y - r * 1.38, p.x + r, p.y + r]);
+    }
+    lines += drawMarks(
+      cam,
+      px,
+      W,
+      H,
+      small,
+      rects,
+      graph ? points : [],
+      flatView,
+    );
     for (const [name, lon, lat] of places) {
       const screen = project(lon, lat).project(cam);
       if (Math.abs(screen.z) > 1 || name === "那覇空港") continue;
@@ -830,7 +944,7 @@ async function init() {
           (q) =>
             Math.abs(cx - q.x) < half + 5 &&
             cy > q.y - 12 &&
-            cy < q.y + (flatView ? 13 : 54),
+            cy < q.y + (graph ? 54 : 13),
         )
       )
         continue;
@@ -947,15 +1061,27 @@ async function init() {
     const d = (o: (typeof bars)[number]) =>
       Math.hypot(o.x - e.clientX, o.y - e.clientY);
     const closest = bars.slice().sort((a, b) => d(a) - d(b))[0];
-    if (d(closest) < 17) detail(bars.indexOf(closest));
+    if (d(closest) < Math.max(17, closest.r)) detail(bars.indexOf(closest));
     else {
       const ray = new T.Raycaster();
       ray.setFromCamera(
         new T.Vector2((e.clientX / W) * 2 - 1, 1 - (e.clientY / H) * 2),
         cam,
       );
-      const hit = ray.intersectObjects(bars.map((o) => o.bar))[0];
-      if (hit) detail(bars.findIndex((o) => o.bar === hit.object));
+      const hit = ray.intersectObjects(
+        bars.flatMap((o) =>
+          o.column.visible ? [o.column] : o.model.visible ? [o.model] : [],
+        ),
+      )[0];
+      if (hit)
+        detail(
+          bars.findIndex(
+            (o) =>
+              o.column === hit.object ||
+              o.model === hit.object ||
+              o.model === hit.object.parent,
+          ),
+        );
     }
   };
   el("loading").hidden = true;

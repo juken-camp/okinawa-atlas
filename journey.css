@@ -844,3 +844,209 @@ header #search svg.icon {
     width: 35px;
   }
 }
+#display:not([hidden]) {
+  display: flex;
+  background: #f1f7f7;
+  padding: 4px;
+  border-radius: 14px;
+  gap: 2px;
+  margin-top: 12px;
+}
+#display button {
+  flex: 1;
+  border-radius: 10px;
+  color: #33586b;
+  font-size: 12px;
+  padding: 9px 5px;
+  gap: 4px;
+  white-space: nowrap;
+}
+#display svg.icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.5;
+}
+#display button[aria-pressed="true"] {
+  color: white;
+  background: #093c54;
+  box-shadow: 0 3px 6px #063c5926;
+}
+.tag {
+  border: 0;
+  border-radius: 10px;
+  box-shadow:
+    0 2px 4px #0b345327,
+    0 4px 14px #0b345327;
+  padding: 0 5px 0 8px;
+  gap: 5px;
+  font-weight: 800;
+}
+.tag b {
+  border-radius: 7px;
+}
+.tag.focus {
+  background: #093c54;
+  color: white;
+  --tip: #093c54;
+}
+.tag[data-align="above"]:after,
+.tag[data-align="below"]:after {
+  content: "";
+  position: absolute;
+  background: var(--tip, white);
+  width: 9px;
+  height: 9px;
+  left: calc(50% - 4.5px);
+  transform: rotate(45deg);
+  border-radius: 2px;
+}
+.tag[data-align="above"]:after {
+  bottom: -4px;
+}
+.tag[data-align="below"]:after {
+  top: -4px;
+}
+@media (max-width: 850px), (max-height: 620px) {
+  #display:not([hidden]) {
+    position: absolute;
+    right: 0;
+    top: 53px;
+    margin: 0;
+    background: #fffffff7;
+    box-shadow: 0 3px 10px #246b921c;
+  }
+  #display button {
+    padding: 9px 8px;
+  }
+  #legend {
+    width: min(154px, 48%);
+  }
+  #metrics button {
+    font-weight: 700;
+  }
+}
+@media (max-width: 355px), (max-height: 500px) {
+  #display svg.icon {
+    display: none;
+  }
+}
+@media (max-height: 500px) {
+  #display:not([hidden]) {
+    left: 103%;
+    right: auto;
+    top: 0;
+  }
+}
+@media (min-height: 621px) {
+  nav {
+    padding: 5px;
+    border-radius: 21px;
+    gap: 3px;
+    box-shadow: 0 4px 20px #04325222;
+  }
+  nav button {
+    border-radius: 16px;
+    height: 57px;
+    gap: 9px;
+    padding: 0 16px;
+  }
+  nav button:before {
+    content: "";
+    display: block;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background-image: url("/islands.webp");
+    background-size: 250% 210%;
+    background-position: 16% 0;
+    box-shadow: inset 0 0 0 1px #fff8;
+  }
+  nav button:nth-child(2):before {
+    background-position: 90% 0;
+  }
+  nav button:nth-child(3):before {
+    background-position: 16% 100%;
+  }
+  nav button:nth-child(4):before {
+    background-position: 86% 100%;
+  }
+  nav button:nth-child(5):before,
+  nav button:nth-child(6):before {
+    background-image: url("/coast.webp");
+    background-size: 300%;
+    background-position: 60% 90%;
+  }
+  nav button:nth-child(6):before {
+    background-position: 30% 58%;
+  }
+}
+@media (max-width: 850px) and (min-height: 621px) {
+  nav {
+    width: 94%;
+    gap: 1px;
+    padding: 4px;
+  }
+  nav button {
+    flex: 1;
+    height: 57px;
+    font-size: 11px;
+    flex-direction: column;
+    padding: 3px 1px;
+    gap: 4px;
+    border-radius: 15px;
+  }
+  nav button:before {
+    width: 29px;
+    height: 26px;
+    border-radius: 10px;
+  }
+  #scale {
+    bottom: 118px;
+  }
+  #tools {
+    bottom: 127px;
+  }
+}
+@media (min-width: 851px) and (min-height: 621px) {
+  #scale {
+    bottom: 93px;
+  }
+}
+dialog:has(article)::backdrop {
+  backdrop-filter: none;
+  background: linear-gradient(90deg, transparent 35%, #0b375119);
+}
+body:has(dialog[open] article) :is(#tools, aside, nav, #scale) {
+  visibility: hidden;
+}
+body:has(dialog[open] article) footer {
+  right: auto;
+}
+@media (max-width: 850px) {
+  dialog:has(article)::backdrop {
+    background: linear-gradient(transparent 34%, #07385655 67%);
+  }
+  body:has(dialog[open] article) footer {
+    visibility: hidden;
+  }
+  dialog:has(article) {
+    border-radius: 24px 24px 0 0;
+  }
+  .spot:after {
+    content: "";
+    position: absolute;
+    top: 9px;
+    left: calc(50% - 20px);
+    width: 40px;
+    height: 4px;
+    border-radius: 4px;
+    background: #fffe;
+    box-shadow: 0 1px 5px #093c5444;
+  }
+}
+@media (max-width: 850px) {
+  .spot {
+    touch-action: none;
+    user-select: none;
+  }
+}

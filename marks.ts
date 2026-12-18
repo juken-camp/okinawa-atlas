@@ -117,6 +117,8 @@ export function prepare(
             [-25, -19],
             [25, 19],
             [-40, 18],
+            [-51, 0],
+            [51, 0],
             [40, -18],
           ]
         : [[0, 0]]) {
@@ -124,7 +126,7 @@ export function prepare(
           y = py0 + dy;
         if (
           y < (small ? (H < 500 ? 130 : 135) : 104) ||
-          y > H - 106 ||
+          y > H - 126 ||
           x < 14 ||
           x > W - 14
         )
@@ -136,7 +138,7 @@ export function prepare(
             left < 4 ||
             right > W - 4 ||
             (!small && left < 264 && Math.abs(y - H * 0.48) < 222) ||
-            (small && left < 184 && y < 190) ||
+            (small && H > 500 && y < 190) ||
             (right > W - 80 && y > H - 368)
           )
             continue;

@@ -71,6 +71,16 @@ try {
     await act("nav button:nth-child(5)");
     assert.ok((await visible()).includes(2));
     await snapshot("-naha");
+    await act("#mode");
+    await snapshot("-naha-campus");
+    assert.ok(Number(await canvas.getAttribute("data-campuses")) > 0);
+    await act("#display button:last-child");
+    await snapshot("-graph");
+    assert.equal(await canvas.getAttribute("data-chart"), "true");
+    assert.equal(await canvas.getAttribute("data-campuses"), "0");
+    await act("#display button:first-child");
+    await act("#mode");
+    assert.equal(await p.locator("#display").isVisible(), false);
     await act("nav button:nth-child(6)");
     await snapshot("-chubu-map");
     assert.equal(await canvas.getAttribute("data-buildings"), "false");
@@ -79,6 +89,18 @@ try {
     await snapshot("-chubu-3d");
     assert.equal(await canvas.getAttribute("data-buildings"), "true");
     assert.ok((await p.locator(".poi").count()) >= 3);
+    const tag = p.locator('.tag[data-align="above"]:visible').first();
+    const bounds = await tag.boundingBox();
+    assert.ok(bounds);
+    const caption = await tag.innerText();
+    const x = bounds.x + bounds.width / 2,
+      y = bounds.y + bounds.height + (mobile ? 39 : 47);
+    if (mobile) await p.touchscreen.tap(x, y);
+    else await p.mouse.click(x, y);
+    await p.waitForSelector("dialog article", { timeout: 10000 });
+    assert.ok(caption.includes(await p.innerText("dialog article h2")));
+    await snapshot("-campus-detail");
+    await act("#close");
     await act("nav button:first-child");
     assert.equal(await p.locator("#mode").textContent(), "2D");
     const orientation = () => p.locator("#north").getAttribute("style");
