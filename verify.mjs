@@ -282,3 +282,29 @@ test("ホーム画面アイコンと共有画像", () => {
   assert.ok(html.includes(`name="twitter:image" content="${image}"`));
   assert.ok(readFileSync("public/share-map.jpg").length > 0);
 });
+
+test("本番SEO URLとGA4計測のホスト制限", async () => {
+  const html = readFileSync("index.html", "utf8");
+  const url = process.env.SITE_URL || "https://okinawa-map.jp/";
+  assert.ok(html.includes(`rel="canonical" href="${url}"`));
+  assert.ok(html.includes(`property="og:url" content="${url}"`));
+  assert.ok(readFileSync("public/sitemap.xml", "utf8").includes(`<loc>${url}</loc>`));
+  assert.ok(readFileSync("public/robots.txt", "utf8").includes(`Sitemap: ${url}sitemap.xml`));
+  const tag = html.match(/<script>\s*(if \(window\.location\.hostname[\s\S]+?)<\/script>/)[1];
+  const { runInNewContext } = await import("node:vm");
+  for (const hostname of ["okinawa-map.jp", "okinawa-atlas.vercel.app", "localhost"]) {
+    const window = {location: {hostname}};
+    const scripts = [];
+    const document = {createElement: () => ({}), head: {appendChild: script => scripts.push(script)}};
+    runInNewContext(tag, {window, document});
+    if (hostname === "okinawa-map.jp") {
+      assert.equal(scripts.length, 1);
+      assert.equal(scripts[0].src, "https://www.googletagmanager.com/gtag/js?id=G-FQL9J1QTR8");
+      assert.equal(window.dataLayer[1][0], "config");
+      assert.equal(window.dataLayer[1][1], "G-FQL9J1QTR8");
+    } else {
+      assert.equal(scripts.length, 0);
+      assert.equal(window.dataLayer, undefined);
+    }
+  }
+});

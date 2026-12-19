@@ -26,7 +26,7 @@ npm run preview
 
 ## 公開
 
-静的成果物は dist です。GitHub Free の無料公開を想定したURLは https://juken-camp.github.io/okinawa-atlas/ です。GitHubでの保存と一般公開は別の操作です。公開承認後に公開リポジトリで Settings → Pages → Source を GitHub Actions に設定し、Actions → Publish atlas → Run workflow を実行します。自動公開は無効です。カスタムドメインなどで配信する場合は末尾に / を付けた絶対URLを SITE_URL に設定して再ビルドしてください。サブディレクトリ配下ではドメイン直下の robots.txt が優先されるため、Search ConsoleにはサイトマップのURLを直接登録してください。
+静的成果物は dist です。本番URLは https://okinawa-map.jp/ です。Vercelで main ブランチを配信し、このURLを既定の canonical・OGP・サイトマップに使用します。Google Analytics（G-FQL9J1QTR8）は本番ホストのみで動作します。GitHub Pages を使う場合のURLは https://juken-camp.github.io/okinawa-atlas/ です。GitHubでの保存と一般公開は別の操作です。公開承認後に公開リポジトリで Settings → Pages → Source を GitHub Actions に設定し、Actions → Publish atlas → Run workflow を実行します。自動公開は無効です。カスタムドメインなどで配信する場合は末尾に / を付けた絶対URLを SITE_URL に設定して再ビルドしてください。サブディレクトリ配下ではドメイン直下の robots.txt が優先されるため、Search ConsoleにはサイトマップのURLを直接登録してください。
 
 ## データと更新
 
