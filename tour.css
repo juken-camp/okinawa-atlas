@@ -844,3 +844,6 @@ body.touring header,
     right: 0;
   }
 }
+#tour #weather{min-height:30px;padding:4px 7px;font-size:12px;width:82px;max-width:31%;color:#0a435c;background:#e3f3f4}
+#tour #lookTip{line-height:1.35}
+#tour #tripTools{gap:4px}

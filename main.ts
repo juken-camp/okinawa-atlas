@@ -1,3 +1,4 @@
+import { aerial, nahaTerrain, inNahaCore } from "./twin";
 import { planner, samples } from "./travel";
 import { tour } from "./tour";
 import type { Trip } from "./transit";
@@ -1001,6 +1002,8 @@ async function init() {
     return 0;
   }
   const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFShadowMap;
   const canvas = renderer.domElement;
   canvas.addEventListener("webglcontextlost", () => {
     el("loading").hidden = false;
@@ -1013,6 +1016,7 @@ async function init() {
   });
   el("world").append(canvas);
   const loader = new T.TextureLoader();
+  const precise = nahaTerrain().catch(() => undefined);
   const terrain = await Promise.all(
     tiles.map(async ([x, y, w, h], i) => {
       const img = new Image();
@@ -1085,6 +1089,24 @@ async function init() {
       return m;
     }),
   );
+  const dem = await precise;
+  if (dem) samples.unshift(dem);
+  canvas.dataset.nahaDem = String(!!dem);
+  const photo = aerial(scene, height, schedule);
+  let imagery = false;
+  el("imagery").onclick = () => {
+    imagery = !imagery;
+    el("imagery").setAttribute("aria-pressed", String(imagery));
+    el("imagery").textContent = imagery ? "地図" : "航空";
+    if (imagery) {
+      const core = inNahaCore(state.x, state.z);
+      animate({
+        ...state,
+        extent: Math.max(12, Math.min(state.extent, (core ? 19 : 36) * Math.min(1, H / W))),
+        pitch: core ? 0.76 : 1.18,
+      });
+    } else schedule();
+  };
   scene.add(new T.AmbientLight(0xffffff, 2.15));
   const sun = new T.DirectionalLight(0xffffff, 1.3);
   sun.position.set(-5, 7, -4);
@@ -1312,6 +1334,7 @@ async function init() {
       renderer.setPixelRatio(ratio);
     if (player?.active) {
       const eye = player.frame(now, W, H, canvas);
+      photo(false, 0, 0, 0, false);
       drawStreets(eye, 0.01, false, false, canvas, true);
       renderer.autoClear = true;
       renderer.render(scene, eye);
@@ -1411,7 +1434,18 @@ async function init() {
       };
       (el("pickDone") as HTMLButtonElement).disabled = !!motion;
     }
-    drawStreets(cam, px, overhead, !!motion, canvas);
+    const photoSpan = extent * Math.max(W / H, 1);
+    const usePhoto = imagery && photoSpan <= 128;
+    drawStreets(
+      cam,
+      px,
+      overhead || usePhoto,
+      !!motion,
+      canvas,
+      false,
+      usePhoto,
+    );
+    photo(imagery, x, z, photoSpan, !!motion);
     const meters =
       (40075017 / 524288 / Math.cosh((1 - (868 + z / 256) / 1024) * Math.PI)) *
       px;

@@ -1,3 +1,4 @@
+import { sky, light, wet, night } from "./light";
 import { instruments, movable } from "./cockpit";
 import { corridor } from "./clearance";
 import { swatch, groundTexture } from "./materials";
@@ -31,12 +32,12 @@ export function tour(
  <div class="tripTop"><div><b id="stage"></b><div id="tripName"></div></div><button id="switchMode">徒歩へ</button><button id="endTour">終了</button></div>
  <canvas id="mini" width="240" height="240" aria-label="経路と現在の位置"></canvas>
  <div id="landmark" hidden></div><div id="tripCompass"></div><button id="front">正面へ</button>
- <div class="cockpit"><div id="tripTools"><button id="moveControls" aria-label="操作パネルを移動。ドラッグまたはタップ">⠿ 移動</button><div id="lookTip"></div></div><span id="routeStatus" role="status"></span><div><b id="remain"></b><span id="clock"></span></div>
+ <div class="cockpit"><div id="tripTools"><button id="moveControls" aria-label="操作パネルを移動。ドラッグまたはタップ">⠿ 移動</button><div id="lookTip"></div><select id="weather" aria-label="時間帯・天候の演出"><option value="sun">☀ 昼</option><option value="sunset">夕暮れ</option><option value="night">夜</option><option value="rain">雨</option></select></div><span id="routeStatus" role="status"></span><div><b id="remain"></b><span id="clock"></span></div>
  <input id="seek" type="range" aria-label="再生位置" min="0" max="10000" value="0">
  <div><button id="play"></button><label><span id="paceLabel">徒歩</span> <input id="pace" type="number" min="1" max="12" step=".1" value="4.8"> km/h</label>
  <select id="speed" aria-label="再生速度"><option value="1">等速</option><option value="2">2倍</option><option value="5" selected>5倍</option><option value="10">10倍</option><option value="30">30倍</option><option value="60">60倍</option><option value="0">全体を1分</option></select>
  <button id="view">上空</button></div>
- <div id="transfers" hidden><button id="board"></button><button id="alight"></button></div><div id="notice"></div><small>© OpenStreetMap contributors</small></div>`;
+ <div id="transfers" hidden><button id="board"></button><button id="alight"></button></div><div id="notice"></div><small>© OpenStreetMap contributors · 国土地理院 · PLATEAU</small></div>`;
   document.querySelector("main")!.append(panel);
   const gauge = instruments(panel.querySelector(".wheel")!);
   movable(panel.querySelector(".cockpit")!, el("moveControls"));
@@ -177,6 +178,9 @@ export function tour(
     g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
     const surface = new T.ShaderMaterial({
       uniforms: {
+        tint: light,
+        wet,
+        night,
         overhead: { value: false },
         terrainDetail: { value: groundTexture(schedule) },
       },
@@ -187,7 +191,7 @@ export function tour(
  void main(){widthM=roadWidth;gap=junction;st=uv;vec4 eye=modelViewMatrix*vec4(position,1.);depth=-eye.z;gl_Position=projectionMatrix*eye;}`,
       fragmentShader:
         swatch +
-        `uniform bool overhead;varying float widthM;varying vec2 gap; varying vec2 st; varying float depth;
+        `uniform vec3 tint; uniform float wet,night; uniform bool overhead;varying float widthM;varying vec2 gap; varying vec2 st; varying float depth;
  void main(){
  float offsetM=(st.x-.5)*10.9;
  float away=abs(offsetM);
@@ -212,14 +216,19 @@ export function tour(
  road*=.83+.17*smoothstep(0.,.45,abs(sin(st.y*.29+st.x*2.3)));
  if(foot)road=sidewalk*.9;
  float guide=abs(offsetM-(foot?0.:min(1.34,widthM*.21)));
+ road*=tint;
+ if(wet>.5){float sheen=.55+.32*sin(st.y*.3+grain*.25);road=mix(road*.7,vec3(.54,.63,.71),sheen*smoothstep(.04,.32,depth)*clamp(asphalt.r,0.,1.));}
+ if(!overhead)road+=night*vec3(.36,.33,.27)*(1.-smoothstep(.12,.61,depth))*(1.-smoothstep(.16,.5,abs(st.x-.61)));
  if(overhead)guide=away; if(guide<(overhead ? .59 : .1))road=vec3(.06,.53,.98);
  float arrow=fract(st.y/7.+guide*.165);
  if(guide<(overhead ? 1.1 : .4) && arrow<.049)road=vec3(.98);
- gl_FragColor=vec4(mix(road,vec3(.85,.95,1.),smoothstep(.7,7.,depth)),.96);
+ gl_FragColor=vec4(mix(road,vec3(.85,.95,1.)*tint,smoothstep(.7,7.,depth)),.96);
  }`,
     });
     const ribbon = new T.Mesh(g, surface);
     ribbon.renderOrder = 10;
+    g.computeVertexNormals();
+    ribbon.add(lighting.attach(g));
     scene.add(ribbon);
     return {
       at,
@@ -319,6 +328,7 @@ export function tour(
     }),
   );
   dome.renderOrder = -10;
+  const lighting = sky(scene, dome, schedule);
   function stop() {
     if (!active) return;
     cancelSwitch();
@@ -328,6 +338,7 @@ export function tour(
     active = playing = false;
     panel.hidden = true;
     document.body.classList.remove("touring");
+    lighting.stop();
     scene.fog = null;
     dome.removeFromParent();
     scene.background = null;
@@ -395,6 +406,7 @@ export function tour(
       dome.material.map = texture;
     }
     scene.add(dome);
+    lighting.start();
     el("notice").textContent = car
       ? "信号・車は演出です。運転案内には使えません"
       : bus
@@ -544,6 +556,7 @@ export function tour(
     cam.rotateX(tilt);
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
+    lighting.frame(cam, now, playing, high);
     nearbySigns();
     legs.forEach((v, i) => (v.ribbon.visible = i === leg));
     const remaining =

@@ -1,3 +1,4 @@
+import { light as natural, night } from "./light";
 import { swatch, groundTexture } from "./materials";
 import * as T from "three";
 import index from "./map-index.json";
@@ -132,8 +133,8 @@ function city(
     const high =
       ground +
       (tour
-        ? Math.max(3, Math.min(80, b[0])) / 69
-        : 0.18 + Math.min(80, b[0]) * 0.06);
+        ? Math.max(2, Math.min(120, b[0])) / 69
+        : 0.18 + Math.min(120, b[0]) * 0.06);
     if (tour) {
       const palette = ["#fff7df", "#e9f2f2", "#ffd9bd", "#f8f8ef", "#cbe5e6"];
       light.set(palette[Math.abs(b[1] + b[2]) % palette.length]);
@@ -179,7 +180,8 @@ function city(
           }
         }
         // Repeat the same elevation at corners, with one texture family per building.
-        const panel = b[0] > 16 ? 1 : Math.abs(b[1] * 31 + b[2]) % 4;
+        const variant = Math.abs(b[1] * 31 + b[2]);
+        const panel = (b[0] > 16 ? 1 : variant % 4) + (variant % 83) * 4;
         const span = Math.max(1, Math.round((a.distanceTo(d) * 69) / 10));
         const floors = Math.max(
           0.5,
@@ -225,29 +227,40 @@ function city(
   if (tour) {
     g.setAttribute("elevationUV", new T.Float32BufferAttribute(uv, 3));
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms.tint = natural;
+      shader.uniforms.night = night;
       shader.uniforms.entries = { value: doors };
       shader.uniforms.atlas = { value: facadeMap };
       shader.vertexShader =
-        "attribute vec3 elevationUV; varying vec3 facade;\n" +
+        "attribute vec3 elevationUV; varying vec3 facade; varying vec3 eyePos;\n" +
         shader.vertexShader.replace(
           "#include <begin_vertex>",
-          "#include <begin_vertex>\nfacade=elevationUV;",
+          "#include <begin_vertex>\nfacade=elevationUV;eyePos=(modelViewMatrix*vec4(position,1.)).xyz;",
         );
       shader.fragmentShader =
-        "uniform sampler2D entries; uniform sampler2D atlas; varying vec3 facade;\n" +
+        "uniform vec3 tint;uniform float night;uniform sampler2D entries; uniform sampler2D atlas; varying vec3 facade; varying vec3 eyePos;\n" +
         shader.fragmentShader.replace(
           "#include <color_fragment>",
           `#include <color_fragment>
-        if(facade.z>=0.){
-          vec2 origin=vec2(mod(floor(facade.z+.5),2.),floor((facade.z+.5)/2.))*.5;
+        diffuseColor.rgb*=pow(tint,vec3(2.));if(facade.z>=0.){
+          float panel=mod(floor(facade.z+.5),4.);
+          vec2 origin=vec2(mod(panel,2.),floor(panel/2.))*.5;
           vec2 coord=origin+.008+.484*fract(facade.xy);
           vec3 wall=textureGrad(atlas,coord,dFdx(facade.xy)*.484,dFdy(facade.xy)*.484).rgb;
-          vec2 doorUV=vec2(.005+.99*fract(facade.x),.755-.25*floor(facade.z+.5)+.24*clamp(facade.y*2.,0.,1.));
+          vec2 doorUV=vec2(.005+.99*fract(facade.x),.755-.25*panel+.24*clamp(facade.y*2.,0.,1.));
           vec2 grad=facade.xy*vec2(.99,.48);
           vec3 entrance=textureGrad(entries,doorUV,dFdx(grad),dFdy(grad)).rgb;
           wall=mix(entrance,wall,smoothstep(.48,.5,facade.y));
           float ao=.55+.45*smoothstep(-.05,.28,facade.y);
           diffuseColor.rgb*=wall*ao*1.14;
+          // Mask blue glass, leaving pale concrete, mullions and signage dark.
+          float pane=smoothstep(.04,.14,wall.b-wall.r)*(1.-smoothstep(.17,.36,wall.r));
+          float lamp=fract(sin(dot(floor(facade.xy*vec2(3.,2.)),vec2(23.33,8.11))+facade.z)*213.);
+          vec3 normalWall=normalize(cross(dFdx(eyePos),dFdy(eyePos)));
+          float grazing=1.-min(1.,abs(dot(normalWall,normalize(eyePos))));
+          diffuseColor.rgb+=vec3(.16,.28,.38)*pane*grazing*grazing*tint;
+          float lit=smoothstep(.53,.8,lamp)*smoothstep(.46,.56,facade.y);
+          diffuseColor.rgb+=vec3(.74,.38,.14)*night*pane*(.05+lit)*(.48+wall.g);
         }`,
         );
     };
@@ -262,7 +275,11 @@ function block(
   height: Height,
   redraw: () => void,
 ) {
-  const g = new T.PlaneGeometry(128, 128, 64, 64);
+  const subdivisions =
+    size === tourSize && left >= -512 && left < 0 && top >= 256 && top < 512
+      ? 320
+      : 64;
+  const g = new T.PlaneGeometry(128, 128, subdivisions, subdivisions);
   g.rotateX(-Math.PI / 2);
   g.translate(64, 0, 64);
   const v = g.attributes.position;
@@ -428,6 +445,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
             height,
             true,
           );
+          mesh.castShadow = true;
           mesh.position.set(u * 128, 0, v * 128);
           batches.set(id, mesh);
           scene.add(mesh);
@@ -449,10 +467,13 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     moving: boolean,
     canvas: HTMLCanvasElement,
     tour = false,
+    imagery = false,
   ) => {
     neighborhood(cam, tour);
-    for (const b of loaded.values())
+    for (const b of loaded.values()) {
+      b.surface.material.depthWrite = !tour && !imagery;
       if (b.buildings) b.buildings.visible = !flat && !tour;
+    }
     const frustum = new T.Frustum().setFromProjectionMatrix(
       new T.Matrix4().multiplyMatrices(
         cam.projectionMatrix,

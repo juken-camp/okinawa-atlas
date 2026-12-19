@@ -1,3 +1,4 @@
+import { light } from "./light";
 import * as T from "three";
 import index from "./map-index.json";
 import { groundTexture, swatch } from "./materials";
@@ -17,7 +18,10 @@ export function junctions(
   const surface = new T.Mesh(
     new T.BufferGeometry(),
     new T.ShaderMaterial({
-      uniforms: { terrainDetail: { value: groundTexture(redraw) } },
+      uniforms: {
+        tint: light,
+        terrainDetail: { value: groundTexture(redraw) },
+      },
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
@@ -25,7 +29,7 @@ export function junctions(
         "varying vec2 coords;void main(){coords=position.xz*17.25;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}",
       fragmentShader:
         swatch +
-        "varying vec2 coords;void main(){gl_FragColor=vec4(mix(vec3(.40,.44,.48),swatch(coords,vec2(0.,1.)),.65),1.);}",
+        "uniform vec3 tint;varying vec2 coords;void main(){gl_FragColor=vec4(tint*mix(vec3(.40,.44,.48),swatch(coords,vec2(0.,1.)),.65),1.);}",
     }),
   );
   surface.renderOrder = 2;

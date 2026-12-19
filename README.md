@@ -46,7 +46,7 @@ npm run preview
 本島は北部・中部・那覇・南部へ移動できます。広域地図では地域ごとに校名の表示順を日替わりにし、重なりを避けて表示します。掲載順は学校の評価やおすすめ順を示すものではありません。近づくと現在の画面に必要な地図データを読み込み、道路や街区を縮尺に応じて再描画します。上下のドラッグで真上まで傾けられます。真上は正射投影、そのほかは透視投影です。コンパスで北を上に戻せます。斜めの視点では主要な建物の外周を立ち上げ、屋根と外壁を描きます。建物の高さはデータに含まれる推定値を含み、見やすさのため強調しています。再現対象は主な建物です。全棟の形状や現況を保証するものではありません。学校の詳細には種類が異なる周辺の目印を最大3件表示し、選ぶと徒歩経路を調べられます。
 
 - 詳細地図は [OpenFreeMap](https://openfreemap.org/) の [© OpenMapTiles](https://openmaptiles.org/) 形式のデータを編集したものです。© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。地図の派生データベース（public/map、map-index.json、landmarks.json）は [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) のもとで提供します。元の道路・市街地・施設名などを取捨選択し、一部の名称を短縮しています。
-- map-index.json はズーム12のタイル座標 x-y の一覧です。public/map の各 .bin は gzip 圧縮したUTF-8のJSONです。data は地物別の座標列です。左上を原点とし、1辺4096単位（local、lane、mono は16384単位）の x,y の繰り返しです。build はズーム14から抽出した主要な建物の輪郭で、先頭に高さの参考値、その後に16384単位の座標列を格納しています。landmarks.json の各行は名称、経度、緯度、種類、表示する縮尺の閾値です。
+- map-index.json はズーム12のタイル座標 x-y の一覧です。public/map の各 .bin は gzip 圧縮したUTF-8のJSONです。data は地物別の座標列です。左上を原点とし、1辺4096単位（local、lane、mono は16384単位）の x,y の繰り返しです。build は那覇周辺の4タイルに限り下記の統合データを使用し、それ以外はズーム14から抽出した主要な建物の輪郭で、先頭に高さの参考値、その後に16384単位の座標列を格納しています。landmarks.json の各行は名称、経度、緯度、種類、表示する縮尺の閾値です。
 - 詳細描画に DecompressionStream が必要です。利用できない場合も広域地図と目印を表示します。徒歩経路にも同じ解凍機能が必要です。
 
 ## 島から探す
@@ -98,7 +98,7 @@ npm run preview
 
 トップの「沖縄トリップ」または `#trip` で高校を経由せず出発地と目的地を決められます。検索・現在地・地図でのピン指定に対応します。地図での指定はタップまたはドラッグで赤いピンを合わせて決定します。経路がないときは「地点変更」で近くの道路や出入口を選び直してください。`#naha` は県庁前駅から牧志駅の例です。npm run preview 起動中に node travel-browser.mjs または DESKTOP=1 node travel-browser.mjs で確認できます。
 
-public/blocks/*.bin は [Geofabrik 九州](https://download.geofabrik.de/asia/japan/kyushu.html) の © OpenStreetMap contributors から作成した派生データベースです。[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) に従います。pyosmium を導入し、python scripts/buildings.py kyushu.osm.pbf で再生成できます。約15㎡以上の閉じた建物の輪郭が対象で、複合ポリゴンや未収録の建物に欠落があります。建物の階数・高さが未登録の場合は面積による推定です。外壁、舗装、植栽、空は表現用の素材で、現地写真とは異なります。
+public/blocks/*.bin は那覇市のPLATEAUと [Geofabrik 九州](https://download.geofabrik.de/asia/japan/kyushu.html) の © OpenStreetMap contributors から作成した派生データベースです。[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) に従います。pyosmium を導入し、python scripts/buildings.py kyushu.osm.pbf でOSM部分を再生成し、下記手順で那覇の建物を統合してください。OSMでは約15㎡以上の閉じた建物の輪郭が対象で、複合ポリゴンや未収録の建物に欠落があります。建物の階数・高さが未登録の場合は面積による推定です。外壁、舗装、植栽、空は表現用の素材で、現地写真とは異なります。
 
 ### 分岐・交差点と車窓
 
@@ -113,3 +113,43 @@ public/blocks/*.bin は [Geofabrik 九州](https://download.geofabrik.de/asia/ja
 - 道路幅は道路種別に基づく目安です。タイルの幅コードが13～19の場合は10を引いた幅のトンネルです。走行視点では簡易の内壁を表示し、上空では内部の線を表示します。再生中の経路の中心から約2.6m以内にかかる建物は視界を確保するため省略します。
 - `python scripts/check_bus.py` は全収録バス区間の両端を道路タイルと照合します。座標圧縮の差として各軸1単位まで許容します。実際の運行や時刻表の検証は含みません。
 - `npm run preview` 起動中に `node cockpit-browser.mjs` と `DESKTOP=1 node cockpit-browser.mjs` で速度計、移動、上空表示、経路再検索を検証できます。
+
+## 公開データによる地形と街並み
+
+地図で「航空」を押すと同じ地点と経路の上に空中写真を重ねます。那覇の例は `/#naha` です。「地図」で通常の表示に戻ります。徒歩・車・バスの再生画面では「昼」から夕暮れ、夜、雨を選べます。時刻と天候は手動で選ぶ映像表現です。
+
+### 調査結果と構成
+
+既存の学校・経路・地物は、Web メルカトルのズーム11で左上のタイル (1752, 868) を基準にしています。国土地理院のXYZタイルは同じ投影法で重ねられます。PLATEAUの3D Tilesはビルド前にDracoを復号し、地球中心座標をpyprojで経緯度に変換してから同じ座標系に投影します。ブラウザでは既存のThree.jsとWebGLを共有し、別の地球儀や有料配信サービスは起動しません。
+
+| 出典と利用条件 | 地域、精度と加工 | 使用箇所 |
+| --- | --- | --- |
+| [国土交通省 PLATEAU](https://www.mlit.go.jp/plateau/open-data/)・[利用規約](https://www.mlit.go.jp/plateau/site-policy/) | [公開カタログ](https://api.plateauview.mlit.go.jp/datacatalog/plateau-datasets)で確認できた沖縄県内の建物は那覇市2020年度。LOD1配信211タイルから63,475件の輪郭を抽出し、高さを属性値または形状から取得。座標は約54cm単位。重なるOSMの輪郭は除外 | 街中では統合後の244,826件を区画単位で読み込み。通常地図の那覇周辺4タイルでは面積と高さに応じて絞り、高さを強調 |
+| 同じ那覇市のLOD2配信 | 県庁前駅から牧志駅周辺の末端24タイル。4,320件、209,193三角形。21タイルにテクスチャあり。個々の建物の詳細度は異なる。建物単位でDEMに接地し、底部は地面との隙間を隠すために延長 | 拡大した航空表示。写真のない面は単色。街中の再生にはLOD1と共通の外壁素材を使用 |
+| [地理院タイル](https://maps.gsi.go.jp/development/ichiran.html)・[利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html) | 那覇周辺のDEM5A PNGのズーム15を2×2画素で平均し約9m間隔、標高10cm単位で格納。1,555,954標本。表示時は補間。地形の描画メッシュは縮尺により間引き | 詳細地形、経路、建物の高さの基準。欠測域と他地域には既存の広域標高を使用 |
+| 国土地理院 全国最新写真（シームレス） | 全70校の中心を含むズーム14と那覇中心部のズーム15〜17を計549枚収録。撮影時期・解像度は場所により異なる | 「航空」選択時だけ表示区画を読み込み。未収録区画は国土地理院のサーバーにタイル番号を送信。失敗時は収録した親画像または通常地図に戻す |
+| [国土数値情報 学校データ](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P29-v2_0.html)・[利用規約](https://nlftp.mlit.go.jp/ksj/other/agreement.html) | 令和3年度の沖縄県分のうち、収録域内の小中学校等437件を抽出。名称と位置で重複を整理 | 地点検索と経路の候補。高校の入試情報・所在地は既存の学校データを維持 |
+| [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | 道路・建物に加え電柱445点、電線1,638区間。未登録箇所あり。柱の高さ、支柱の追加、たるみは表現上の仮定 | public/power.json と統合後の public/blocks、public/map の派生DBはODbL 1.0で提供 |
+| Poly Haven [CC0](https://polyhaven.com/license) | [Island Tree 01](https://polyhaven.com/a/island_tree_01)、[Street Lamp 01](https://polyhaven.com/a/street_lamp_01) のglTFをgltfpackで軽量化。[Kloppenheim 06 Pure Sky](https://polyhaven.com/a/kloppenheim_06_puresky) の1K HDR | 近景の植栽・街灯と環境反射。遠景には既存の簡易モデルを使用 |
+
+航空写真の同時取得は4件まで、保持は最大49枚です。那覇の詳細建物は2区画ずつ、スマホ幅で最大8区画、PCで14区画を保持し、表示外のGPUリソースを解放します。樹木と街灯は種類ごとに最大12本をインスタンス描画し、日中と夕方の影はスマホ幅で512px、PCで1024pxです。車両、窓の灯り、濡れた路面、信号の点灯はシミュレーションです。異なる年代の資料を重ねているため、建物と道路のずれや欠落があります。現況確認、測量、運転案内には使用できません。
+
+### データの再作成
+
+通常のサイトビルドは同梱データだけで行えます。以下はデータを更新するときだけ実行します。Python 3.12、requests、numpy、Pillow、DracoPy、pyproj、shapely 2.1、osmiumを使用します。配信元が更新されると件数が変わるため、差分と利用条件を確認してください。
+
+```sh
+python scripts/fetch_twin.py ../twin-cache
+python scripts/twin.py ../twin-cache
+python scripts/roofs.py ../twin-cache/detailed
+python scripts/buildings.py kyushu.osm.pbf
+python scripts/plateau.py ../twin-cache/data
+python scripts/overview.py
+python scripts/power.py kyushu.osm.pbf
+python scripts/aerial.py
+npm run check
+npm test
+npm run build
+```
+
+`npm run preview` を起動し、別の端末で `node twin-browser.mjs` と `DESKTOP=1 node twin-browser.mjs` を実行します。Chromiumで那覇の写真と立体モデル、時間帯・天候の4種類の切り替え、終了操作を確認し、画像を /tmp に出力します。
