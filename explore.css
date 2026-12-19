@@ -308,3 +308,93 @@ body:has(dialog[open] article) #locate {
     display: none;
   }
 }
+
+html:has(body:not(.welcome)),
+body:not(.welcome) {
+  overflow: hidden;
+  overscroll-behavior: none;
+  width: 100%;
+  height: 100%;
+}
+body:not(.welcome) {
+  position: fixed;
+  inset: 0;
+}
+body:not(.welcome) main {
+  touch-action: none;
+  width: 100%;
+  overflow: clip;
+}
+dialog {
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+#locate {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 40px;
+  left: 3%;
+  bottom: 140px;
+}
+#locate svg {
+  width: 19px;
+  height: 19px;
+}
+#homeSettings {
+  flex: none;
+  background: #e3f6f4;
+  color: #00686d;
+  padding: 8px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+#footnote {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+#placeCard {
+  z-index: 3;
+  bottom: calc(40px + env(safe-area-inset-bottom));
+}
+@media (min-height: 501px) {
+  .hasPoint main #tools,
+  .hasPoint main #scale {
+    bottom: calc(207px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 850px) and (min-height: 501px) {
+  body:not(.hasPoint) main {
+    --above-tabs: calc(max(45px, env(safe-area-inset-bottom) + 32px) + 78px);
+  }
+  body:not(.hasPoint) main :is(#tools, #scale, #locate) {
+    bottom: var(--above-tabs);
+  }
+  #locate {
+    left: 50%;
+    transform: translateX(-50%);
+  }
+}
+@media (max-height: 500px) {
+  #locate {
+    bottom: 66px;
+  }
+  #placeCard {
+    bottom: 10px;
+  }
+}
+#locationStatus:not(:empty) {
+  bottom: calc(180px + env(safe-area-inset-bottom));
+  z-index: 4;
+}
+@media (max-width: 360px) {
+  #returnPoint small {
+    display: none;
+  }
+  #placeCard #fitRoute {
+    font-size: 11px;
+    padding: 8px 5px;
+  }
+}
+#footnote { white-space: pre-line; }

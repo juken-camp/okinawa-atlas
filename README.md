@@ -69,7 +69,7 @@ npm run preview
 
 - 施設・地名・道路の検索と現在地の表示には既存の Three.js シーンを使用します。場所の名前を押すと選択した地点に再度移動します。高校・現在地・駅・バス停から目的地付近への徒歩経路を同じ地図で表示します。
 - public/places.bin は OpenFreeMap の OpenMapTiles 形式のズーム14から抽出した施設名・地名・道路名等の派生データベースです。© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。gzip 圧縮の JSON で各行は名前、経度、緯度、分類です。検索時に landmarks.json と towns.ts の表示名称も加え、近接する同名スポットをまとめます。全住所・全店舗の検索や営業状況の保証はありません。
-- 現在地は明示操作時のみ取得し、永続化しません。HTTPS とブラウザの許可が必要です。npm run preview の起動中に node walking.mjs で同じキャンバスでの検索・拡大・徒歩経路・模擬現在地を検証できます。
+- 現在地は明示操作時のみ取得し、自宅に登録した位置だけを localStorage に保存します。「自宅設定」から削除できます。自宅の登録・再読込・学校への徒歩経路・削除は npm run preview 起動中に node home-browser.mjs で検証できます。HTTPS とブラウザの許可が必要です。npm run preview の起動中に node walking.mjs で同じキャンバスでの検索・拡大・徒歩経路・模擬現在地を検証できます。
 
 ## 徒歩経路と周辺表示
 

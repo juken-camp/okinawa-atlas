@@ -31,9 +31,11 @@ const icons = [
   "M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21a7 7 0 0 1 14 0m0-17q7 4 0 8m1 3q5 1 5 6",
   "M12 2l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z",
 ];
-el("reset").innerHTML = path(
+el("reset").innerHTML = path("M4 11a8 8 0 1 1 2 7M4 4v7h7");
+el("locate").innerHTML = path(
   "M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0M12 1v5m0 12v5M1 12h5m12 0h5M12 11v2",
 );
+el("locate").append("現在地");
 const metrics = ["偏差値", "内申点", "志願倍率", "募集定員", "特色選抜"];
 
 const limits = [
@@ -225,6 +227,48 @@ const pin = el("targetPin"),
 const originOptions = schools
   .map((_, i) => new Option(schoolPoint(i).name, String(i)))
   .sort((a, b) => a.text.localeCompare(b.text, "ja"));
+const homeKey = "atlas.home.v1";
+let home: Coord | undefined;
+try {
+  const data = JSON.parse(localStorage.getItem(homeKey) || "null");
+  if (
+    Number.isFinite(data?.lat) &&
+    Number.isFinite(data?.lon) &&
+    areaOf(data) >= 0
+  )
+    home = { lat: data.lat, lon: data.lon };
+} catch {}
+el("homeSettings").onclick = () => {
+  const p = target;
+  if (!p) return;
+  const canSave = p.school == null && p.kind !== "自宅";
+  show(`<h2>自宅設定</h2>
+  <p>このブラウザだけに位置を保存します。共有端末では近くの施設を使うと安心です。</p>
+  ${canSave ? `<button class="route" id="saveHome">「${safe(p.name)}」を自宅に${home ? "変更" : "登録"}</button>` : "<p>現在地または検索した施設の「自宅設定」から登録・変更できます。</p>"}
+  ${home ? '<button class="back" id="viewHome">自宅を地図で見る</button><button class="back" id="removeHome">自宅を削除</button>' : ""}
+  <p id="homeNotice" role="status"></p>`);
+  function save(next?: Coord) {
+    try {
+      if (next) localStorage.setItem(homeKey, JSON.stringify(next));
+      else localStorage.removeItem(homeKey);
+    } catch {
+      el("homeNotice").textContent = "ブラウザの保存設定をご確認ください";
+      return;
+    }
+    home = next;
+    dialog.close();
+    if (next) locate({ ...next, name: "自宅", kind: "自宅" });
+    else if (p?.kind === "自宅") clearPoint();
+    else if (p) locate(p);
+  }
+  if (canSave) el("saveHome").onclick = () => save({ lat: p.lat, lon: p.lon });
+  if (home) {
+    el("viewHome").onclick = () => {
+      if (home) locate({ ...home, name: "自宅", kind: "自宅" });
+    };
+    el("removeHome").onclick = () => save();
+  }
+};
 function clearPoint() {
   locationRequest++;
   el("locationStatus").textContent = "";
@@ -251,6 +295,7 @@ function locate(p: Point, from = -1) {
   group.append(...originOptions.filter((o) => Number(o.value) !== p.school));
   origin.replaceChildren(
     new Option("出発地を選択", ""),
+    ...(home && p.kind !== "自宅" ? [new Option("自宅から", "home")] : []),
     ...(p.kind === "現在地" ? [] : [new Option("現在地から", "gps")]),
     group,
   );
@@ -261,7 +306,12 @@ function locate(p: Point, from = -1) {
       if (target === p) addStops(p);
     })
     .catch(() => {});
-  origin.value = from >= 0 && from !== p.school ? String(from) : "";
+  origin.value =
+    from >= 0 && from !== p.school
+      ? String(from)
+      : home && p.school != null
+        ? "home"
+        : "";
   updateRange();
   enterMap(p.lon > 127 ? 0 : p.lon > 126 ? 1 : p.lon > 125 ? 2 : 3);
 }
@@ -330,7 +380,7 @@ function calculate(from: Coord) {
       footnote.textContent =
         "道路上 " +
         meters(route.length) +
-        " ・ " +
+        "\n" +
         (gap > 5 ? "道路まで計" + gap + " mを除く" : "分速80 mの目安");
       fit.hidden = false;
       redraw();
@@ -347,7 +397,8 @@ fit.onclick = () => frameRoute();
 function updateRange() {
   resetRoute();
   if (!target || !origin.value) return;
-  if (origin.value === "gps") gps(true);
+  if (origin.value === "home" && home) calculate(home);
+  else if (origin.value === "gps") gps(true);
   else if (origin.value.startsWith("stop-"))
     calculate(allPoints[Number(origin.value.slice(5))]);
   else calculate({ ...schools[Number(origin.value)], campus: true });
@@ -524,7 +575,9 @@ function detail(i: number, fromSaved = false, back?: () => void) {
     '<div class="placeLine">' +
     p.outerHTML +
     '<button id="star"></button></div>' +
-    '<button class="route" id="schoolPoint">周辺と徒歩ルートを見る　›</button>';
+    '<button class="route" id="schoolPoint">' +
+    (home ? "自宅からの徒歩ルートを見る" : "周辺と徒歩ルートを見る") +
+    "　›</button>";
   article.insertAdjacentHTML(
     "beforeend",
     nearby(schools[i].lon, schools[i].lat),
@@ -738,13 +791,14 @@ dialog.onclick = (e) => {
     dialog.close();
 };
 el("directory").hidden = true;
-const project = (lon: number, lat: number) =>
-  new T.Vector3(
+function project(lon: number, lat: number) {
+  return new T.Vector3(
     (((180 + lon) / 360) * 2048 - 1752) * 256,
     0,
     ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) * 1024 - 868) *
       256,
   );
+}
 async function init() {
   const scene = new T.Scene();
   const ortho = new T.OrthographicCamera(-1, 1, 1, -1, 1, 20000),
@@ -1207,8 +1261,8 @@ async function init() {
     renderer.render(overlay, cam);
     const panel = document.querySelector("aside")!.getBoundingClientRect();
     const rects: number[][] = [];
-    if (!reading) {
-      const r = el("locate").getBoundingClientRect();
+    for (const control of reading ? [] : [scale, el("locate")]) {
+      const r = control.getBoundingClientRect();
       if (r.width) rects.push([r.left, r.top, r.right, r.bottom]);
     }
     if (target) {
@@ -1354,7 +1408,7 @@ async function init() {
       const r = bars[p.i].r;
       rects.push([p.x - r, p.y - r * 1.38, p.x + r, p.y + r]);
     }
-    for (const control of [scale, place, card, el("tools")]) {
+    for (const control of [place, card, el("tools")]) {
       const r = control.getBoundingClientRect();
       if (r.width) rects.push([r.left, r.top, r.right, r.bottom]);
     }
