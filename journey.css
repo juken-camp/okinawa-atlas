@@ -468,10 +468,6 @@ dialog::backdrop {
   bottom: 7px;
   filter: drop-shadow(0 5px 6px #052b484d);
 }
-.motif {
-  font-size: 11px;
-  letter-spacing: 0.06em;
-}
 @media (max-width: 370px) {
   .spot .model {
     width: 88px;
@@ -1458,4 +1454,139 @@ nav [data-region="7"]:before {
   #rows:not(.gallery) .row strong span {
     font-size: 11px;
   }
+}
+
+#brand small {
+  font:
+    500 11px/1.15 Arial,
+    sans-serif;
+  letter-spacing: 0.04em;
+}
+#brand small b {
+  font-weight: 800;
+  letter-spacing: 0.09em;
+}
+@media (max-width: 850px), (max-height: 620px) {
+  #brand small {
+    font-size: clamp(9px, 2.4vw, 10px);
+  }
+}
+.spot.photographed {
+  min-height: clamp(146px, 40vw, 178px);
+  padding: 46px 108px 17px 21px;
+  justify-content: flex-end;
+  background: #07566a;
+}
+.photographed .schoolPhoto {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+  pointer-events: none;
+}
+.spot.photographed:before {
+  background:
+    linear-gradient(
+      0deg,
+      #032c43f5,
+      rgba(1, 43, 58, 0.65) 30%,
+      transparent 78%
+    ),
+    linear-gradient(65deg, #003a47a6, transparent 62%);
+}
+.photographed h2 {
+  margin: 5px 0 0;
+  letter-spacing: 0.02em;
+  text-shadow: 0 1px 4px #03223580;
+}
+.photographed small {
+  color: #fff;
+  font-weight: 700;
+  text-shadow: 0 1px 4px #002736;
+}
+.viewPhoto {
+  position: absolute;
+  bottom: 16px;
+  right: 15px;
+  background: #042f46aa;
+  color: white;
+  border: 1px solid #ffffff88;
+  border-radius: 22px;
+  padding: 9px 11px;
+  font-size: 11px;
+  gap: 5px;
+  white-space: nowrap;
+}
+.viewPhoto .icon {
+  width: 16px;
+  height: 16px;
+}
+.viewPhoto:hover {
+  background: #005f69;
+  color: white;
+}
+.photoViewer {
+  width: min(94vw, 920px);
+  max-height: 94dvh;
+  padding: 0;
+  border: none;
+  background: #fff;
+}
+.photoViewer::backdrop {
+  background: #001a2fce;
+}
+.photoViewer .schoolPhoto {
+  display: block;
+  object-fit: contain;
+  width: 100%;
+  max-height: 64dvh;
+  background: #09293a;
+}
+.photoViewer button {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  background: white;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  font-size: 23px;
+  box-shadow: 0 1px 10px #00263844;
+}
+.photoViewer .byline {
+  padding: 16px 20px 20px;
+}
+.photoViewer h2 {
+  font-size: 19px;
+  margin: 0 0 8px;
+}
+.photoViewer p {
+  margin: 0 0 5px;
+  line-height: 1.6;
+}
+.photoViewer a {
+  color: #006672;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.photoViewer small {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0;
+  color: #516a79;
+  font-weight: 400;
+}
+.photoSources {
+  overflow-wrap: anywhere;
+}
+.photoSources summary {
+  color: #006672;
+  font-weight: 700;
+  cursor: pointer;
+}
+.photoSources p {
+  font-size: 12px;
+  line-height: 1.6;
 }

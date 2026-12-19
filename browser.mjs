@@ -176,6 +176,13 @@ try {
     assert.match(await p.locator("dialog").innerText(), /開邦高校/);
     assert.match(await p.locator("dialog .near").innerText(), /徒歩ルート/);
     await snapshot("-detail");
+    const image = p.locator(".spot .schoolPhoto");
+    await image.evaluate((node) => node.decode());
+    assert.equal(await image.getAttribute("src"), "./schools/25.jpg");
+    await act(".viewPhoto");
+    assert.match(await p.innerText(".byline"), /CC BY-SA 4.0/);
+    await act(".photoViewer button");
+    assert.ok(await p.locator("dialog article").isVisible());
     await act("#close");
     await act("#list");
     await snapshot("-list");

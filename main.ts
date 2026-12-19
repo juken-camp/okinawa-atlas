@@ -1,3 +1,4 @@
+import { photoCover, bindPhoto } from "./photos";
 import { regions, navigation, labelOrder, mainlandArea } from "./regions";
 import type { Route, Coord } from "./foot";
 import { district } from "./locality";
@@ -508,7 +509,8 @@ function detail(i: number, fromSaved = false, back?: () => void) {
     h.textContent = h.textContent.slice(0, -4);
     h.append(document.createElement("wbr"), "高等学院");
   }
-  h.outerHTML = `<div class="spot" style="--theme:${theme}"><small>${regions[districts[i]]}　/　${schools[i].private ? "私立" : schools[i].courses.length + "課程"}</small>${h.outerHTML}<span class="motif">${motifs[i].kind}の模型</span>${thumbnail(i)}</div>`;
+  const photo = photoCover(schools[i].name);
+  h.outerHTML = `<div class="spot${photo ? " photographed" : ""}" style="--theme:${theme}"><small>${regions[districts[i]]}　/　${schools[i].private ? "私立" : schools[i].courses.length + "課程"}</small>${h.outerHTML}${photo || thumbnail(i)}</div>`;
   p.outerHTML =
     '<div class="placeLine">' +
     p.outerHTML +
@@ -530,7 +532,9 @@ function detail(i: number, fromSaved = false, back?: () => void) {
       (b) => (b.onclick = () => locate(allPoints[Number(b.dataset.near)], i)),
     );
   const cover = dialog.querySelector<HTMLElement>(".spot")!;
+  if (photo) bindPhoto(cover, schools[i].name, thumbnail(i));
   cover.onpointerdown = (event) => {
+    if ((event.target as Element).closest("button")) return;
     if (innerWidth > 850 || !event.isPrimary) return;
     cover.setPointerCapture(event.pointerId);
     const start = event.clientY + dialog.scrollTop;

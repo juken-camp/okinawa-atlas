@@ -1,4 +1,4 @@
-# 沖縄の高校3Dマップ
+# 沖縄の高校３Ｄマップ
 
 Designed by JUKEN CAMP
 
@@ -74,3 +74,9 @@ npm run preview
 - [Geofabrik 九州版](https://download.geofabrik.de/asia/japan/kyushu.html) の kyushu-261217.osm.pbf を加工。public/foot-*.bin と public/road-labels.bin は [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) の派生データベースで、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) で提供します。再生成は Python の osmium を導入して `python scripts/paths.py kyushu-261217.osm.pbf` を実行します。
 - [国土数値情報 行政区域](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2025.html)（国土交通省、2025年）の沖縄県データを簡略化。Shapely を導入し `python scripts/districts.py N03-20250101_47_GML.zip` で再生成できます。境界や海岸の近くでは市町村判定に誤差があります。
 - Web Worker 内で該当地域の道路網を読み、各地点から200 m以内の最寄りの道路上で A* 探索します。学校代表点が小さな孤立道路網に近い場合に限り、相手側とつながる100 m以内の道路を再検索します。徒歩禁止等のタグを考慮しますが、通行可否や安全性を保証できません。分速80 mで計算し、両端から道路までの区間・勾配・信号待ちは含めません。学校や施設の代表点は入口と異なります。道路がつながらない場合は推定しません。近隣3.5 km以内の駅・バス停は同名をまとめ最大8件で、時刻表や乗換案内は含みません。
+
+## 学校写真
+
+県立57校の JPEG は [学校別データブック](https://github.com/juken-camp/okinawa-koukou/tree/b70b8653047f773d0e40b199f1eaa66ca1e803bf/images) の掲載用ファイルをそのまま使用しています。元サイトの IMAGE_CREDITS にある学校名とファイル名で照合し、各 Wikimedia Commons ファイルページの撮影者とライセンスを photos.json に記録しました。縮小・トリミング済みの各写真は原典と同じ利用条件で提供します。複数のライセンスから選択できる写真は CC BY-SA を採用しました。学校詳細の「写真・出典」と「出典・使い方」の出典一覧で確認できます。
+
+久米島・宮古総合実業は元サイトで許諾確認が必要とされるため未収録です。私立11校も含め、写真がない場合や取得できない場合は校舎の模型を表示します。

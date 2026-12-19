@@ -206,5 +206,39 @@ test("新しいサイト名をタイトル・見出し・OGP・構造化デー�
     'property="og:site_name" content="',
     '"name":"',
   ])
-    assert.ok(html.includes(prefix + "沖縄の高校3Dマップ"));
+    assert.ok(html.includes(prefix + "沖縄の高校３Ｄマップ"));
+});
+
+import photos from "./photos.json" with { type: "json" };
+import { readdirSync } from "node:fs";
+test("県立57校の写真・撮影者・原典とクレジット", () => {
+  const html = readFileSync("index.html", "utf8");
+  const expected = schools
+    .filter((s) => !s.private && !["久米島", "宮古総合実業"].includes(s.name))
+    .map((s) => s.name)
+    .sort();
+  assert.deepEqual(photos.map((p) => p.school).sort(), expected);
+  assert.deepEqual(
+    readdirSync("public/schools").sort(),
+    photos.map((p) => p.file).sort(),
+  );
+  assert.equal(new Set(photos.map((p) => p.pageUrl)).size, 57);
+  for (const photo of photos) {
+    const data = readFileSync("public/schools/" + photo.file);
+    assert.equal(data.readUInt16BE(0), 0xffd8);
+    assert.equal(data.readUInt16BE(data.length - 2), 0xffd9);
+    assert.match(
+      photo.pageUrl,
+      /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/,
+    );
+    assert.ok(
+      photo.author &&
+        html.includes(photo.author) &&
+        html.includes(photo.pageUrl),
+    );
+    if (photo.license !== "Public domain")
+      assert.match(photo.licenseUrl, /^https:\/\/creativecommons\.org\//);
+  }
+  assert.ok(html.includes("Designed by <b>JUKEN CAMP</b></small>"));
+  assert.equal(photos.find((p) => p.school === "浦添").file, "20.jpg");
 });
