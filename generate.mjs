@@ -4,7 +4,7 @@ import schools from "./schools.json" with { type: "json" };
 import { writeFileSync as write } from "node:fs";
 const url =
   process.env.SITE_URL || "https://juken-camp.github.io/okinawa-atlas/";
-const shareImage = url + "share-map.jpg";
+const shareImage = url + "share-map.jpg?v=2";
 const shareAlt = "沖縄の高校３Ｄマップ｜県立・私立70校の地図と通学ルート";
 const title = "沖縄の高校一覧｜地図で偏差値・倍率を比較｜沖縄の高校3Dマップ";
 const description =
@@ -55,9 +55,8 @@ const directory = schools
 write(
   "index.html",
   `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${url}"><link rel="icon" sizes="32x32" href="./icon-32.png">
-<link rel="icon" type="image/svg+xml" sizes="any" href="./app-icon.svg">
-<link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
+<title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${url}"><link rel="icon" sizes="32x32" href="./icon-32.png?v=2">
+<link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png?v=2">
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="沖縄高校マップ">
 <meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#ffffff">

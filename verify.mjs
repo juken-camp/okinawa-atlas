@@ -267,17 +267,17 @@ test("県立57校・私立7校の写真・撮影者・原典とクレジット",
 test("ホーム画面アイコンと共有画像", () => {
   const html = readFileSync("index.html", "utf8");
   assert.ok(html.includes('rel="manifest" href="./manifest.webmanifest"'));
-  assert.ok(html.includes('rel="apple-touch-icon" sizes="180x180" href="./icon-180.png"'));
+  assert.ok(html.includes('rel="apple-touch-icon" sizes="180x180" href="./icon-180.png?v=2"'));
   const manifest = JSON.parse(readFileSync("public/manifest.webmanifest","utf8"));
   for (const n of [32,180,192,512]) {
     const file = `icon-${n}.png`;
     const png = readFileSync("public/" + file);
     assert.equal(png.readUInt32BE(16), n);
     assert.equal(png.readUInt32BE(20), n);
-    if (n >= 192) assert.ok(manifest.icons.some(i => i.src === file && i.sizes === `${n}x${n}`));
+    if (n >= 192) assert.ok(manifest.icons.some(i => i.src === file + "?v=2" && i.sizes === `${n}x${n}`));
   }
   const base = html.match(/rel="canonical" href="([^"]+)"/)[1];
-  const image = new URL("share-map.jpg",base);
+  const image = new URL("share-map.jpg?v=2",base);
   assert.ok(html.includes(`property="og:image" content="${image}"`));
   assert.ok(html.includes(`name="twitter:image" content="${image}"`));
   assert.ok(readFileSync("public/share-map.jpg").length > 0);
