@@ -1,0 +1,445 @@
+body.touring header,
+.touring main > :not(#world, #tour),
+.touring #scale {
+  display: none !important;
+}
+.touring #world {
+  pointer-events: none;
+}
+#tour {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 0;
+  color: #093451;
+}
+#tour button,
+#tour input,
+#tour select,
+.cockpit,
+.tripTop {
+  pointer-events: auto;
+}
+.tripTop,
+.cockpit,
+#mini {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(94%, 510px);
+  background: #ffffffef;
+  box-shadow: 0 5px 24px #08335130;
+  border-radius: 20px;
+  padding: 12px 14px;
+}
+.tripTop,
+.cockpit > div,
+.tourButtons {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.tripTop {
+  top: calc(12px + env(safe-area-inset-top));
+  font-size: 15px;
+}
+#stage,
+#remain {
+  color: #007979;
+  font-size: 16px;
+}
+#mini {
+  left: 3%;
+  transform: none;
+  top: calc(110px + env(safe-area-inset-top));
+  width: 86px;
+  padding: 0;
+}
+.cockpit {
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  font-size: 13px;
+}
+#seek {
+  width: 100%;
+  margin: 3px 0;
+  height: 28px;
+  accent-color: #027d80;
+}
+#tour button,
+#tour select,
+.tourButtons button {
+  background: #00777a;
+  color: white;
+  font-weight: bold;
+  padding: 9px 10px;
+  border-radius: 12px;
+  font-size: 13px;
+  min-height: 40px;
+  border: 0;
+  white-space: nowrap;
+}
+#tour select,
+#tour #view,
+#tour #endTour,
+.tourButtons #busRide {
+  background: #e0f3f5;
+  color: #074d64;
+}
+#tour select {
+  max-width: 29%;
+  padding: 5px;
+}
+#pace {
+  width: 51px;
+  border: 0;
+  border-bottom: 2px solid teal;
+  color: #073d54;
+  font-size: 16px;
+  background: white;
+  text-align: center;
+}
+#notice {
+  font-size: 11px;
+  margin-top: 10px;
+  color: #48657a;
+}
+#placeCard .tourButtons {
+  display: flex;
+  gap: 5px;
+}
+#placeCard .tourButtons button {
+  flex: 1;
+  font-size: 12px;
+  padding: 6px 4px;
+  min-height: 36px;
+}
+#placeCard #fitRoute {
+  background: #1756b0;
+  color: white;
+}
+#busInfo {
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 6px 0;
+  color: #073d54;
+}
+#placeCard:has(#busInfo:not(:empty)) {
+  max-height: 47dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 360px) {
+  .cockpit {
+    padding: 9px;
+    font-size: 11px;
+  }
+  #tour button {
+    padding: 6px;
+  }
+  #pace {
+    width: 38px;
+  }
+}
+@media (max-height: 500px) {
+  #mini {
+    top: 8px;
+    width: 62px;
+  }
+  .tripTop {
+    width: 65%;
+    top: 6px;
+    padding: 6px 10px;
+  }
+  .cockpit {
+    bottom: 4px;
+    padding: 6px 10px;
+  }
+  #notice {
+    margin-top: 3px;
+  }
+}
+#tour small {
+  display: block;
+  color: #496477;
+  font: 10px Arial;
+  margin-top: 4px;
+  letter-spacing: 0;
+}
+#tour #play {
+  font-size: 12px;
+  padding: 7px;
+}
+@media (max-width: 370px) {
+  #tour #play {
+    font-size: 11px;
+    padding: 4px;
+  }
+  #tour select {
+    font-size: 12px;
+  }
+}
+@media (min-height: 501px) {
+  .hasPoint main:has(#tourButtons:not([hidden])) #tools {
+    bottom: calc(240px + env(safe-area-inset-bottom));
+  }
+  .hasPoint main:has(#busInfo:not(:empty)) #tools {
+    bottom: calc(285px + env(safe-area-inset-bottom));
+  }
+  .hasPoint main:has(#tourButtons:not([hidden])) #scale {
+    display: none;
+  }
+}
+#tour #transfers button {
+  background: #e9f3fa;
+  color: #144260;
+  font-size: 12px;
+  margin-top: 7px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  flex: 1;
+  min-height: 32px;
+  padding: 5px;
+}
+#tour #transfers .current {
+  background: #ffebcc;
+  color: #804006;
+}
+#tripEntry {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  background:
+    linear-gradient(105deg, #054360 0%, #007c83 46%, #047a7b15 88%),
+    url(/coast.webp) 88% 54% / cover;
+  color: white;
+  border-radius: 18px;
+  padding: 15px 20px;
+  gap: 14px;
+  text-align: left;
+  box-shadow: 0 6px 15px #00385421;
+  margin: 10px 0 25px;
+}
+#tripEntry span {
+  background: white;
+  color: teal;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+}
+#tripEntry b {
+  font:
+    800 20px Island,
+    sans-serif;
+  letter-spacing: 0.06em;
+}
+#tripEntry small {
+  color: white;
+  font: 600 12px sans-serif;
+  display: block;
+  margin-top: 3px;
+  letter-spacing: 0.03em;
+}
+#tripEntry svg {
+  margin-left: auto;
+  background: #023f53a6;
+  border-radius: 50%;
+  padding: 5px;
+  width: 30px;
+  height: 30px;
+}
+#tripSchool {
+  font-size: 16px;
+  display: block;
+  width: 100%;
+  margin: 10px 0;
+  padding: 12px;
+  background: #edf6f7;
+  color: #113852;
+  border-radius: 12px;
+  border: 0;
+}
+#swap {
+  background: #e4f4f5;
+  color: teal;
+  font-size: 22px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+#look {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  pointer-events: auto;
+  cursor: grab;
+  outline: none;
+}
+#look:active {
+  cursor: grabbing;
+}
+#tripCompass,
+#tour #front {
+  position: absolute;
+  top: calc(112px + env(safe-area-inset-top));
+  right: 3%;
+  background: #043553d9;
+  color: white;
+  border-radius: 50px;
+  font-size: 12px;
+  padding: 9px 13px;
+  font-weight: bold;
+}
+#tour #front {
+  top: calc(156px + env(safe-area-inset-top));
+  background: #007a7e;
+}
+#tour #lookTip {
+  font-size: 11px;
+  justify-content: center;
+  color: #446173;
+  margin-bottom: 6px;
+}
+#tour .tripTop {
+  pointer-events: none;
+}
+#tripName {
+  font-size: 13px;
+  line-height: 1.35;
+  margin-top: 4px;
+}
+#tour .cockpit {
+  bottom: calc(8px + env(safe-area-inset-bottom));
+}
+#vehicle {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+#tour:not(.looking)[data-mode="car"] #vehicle {
+  background: linear-gradient(0deg, #0a1826 0 22%, transparent 22.1%);
+  box-shadow:
+    inset 0 15px 0 #102b3d,
+    inset 0 -25px 80px #08273b80;
+}
+#tour:not(.looking)[data-mode="car"] #vehicle:before {
+  content: "";
+  position: absolute;
+  inset: 72% -10% -20%;
+  background: linear-gradient(#4b6575, #152c3b 10%, #091522);
+  border-radius: 50% 50% 0 0;
+  box-shadow: 0 -7px #e9eff4;
+}
+#tour:not(.looking)[data-mode="car"] .wheel {
+  position: absolute;
+  left: 55%;
+  top: 65%;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  width: min(64vw, 340px);
+  aspect-ratio: 1;
+  border: 18px solid #142635;
+  box-shadow:
+    inset 0 3px 0 #8fa4b6,
+    0 -3px 0 #536976;
+}
+#tour:not(.looking)[data-mode="bus"] #vehicle {
+  border: solid #304956;
+  border-width: 14px 9px 0;
+  box-shadow: inset 0 0 0 4px #a5b9c1;
+}
+#tour:not(.looking)[data-mode="bus"] .busRail {
+  height: 100%;
+  position: absolute;
+  left: 5%;
+  width: 12px;
+  background: linear-gradient(90deg, #c37407, #ffe690, #ffab13, #d07900);
+  box-shadow: 2px 0 5px #0a365055;
+}
+#tour:not(.looking)[data-mode="bus"] .busRail:after {
+  content: "";
+  position: absolute;
+  top: 61%;
+  left: -11px;
+  width: 32px;
+  height: 42px;
+  border-radius: 9px;
+  background: radial-gradient(
+    circle,
+    #fd5b3a 0 25%,
+    #962817 28% 38%,
+    #ffe290 42%
+  );
+  border: 1px solid #854f0e;
+}
+@media (max-height: 520px) {
+  #tripCompass,
+  #tour #front {
+    top: 4px;
+    right: 1%;
+    font-size: 10px;
+    width: 15%;
+  }
+  #tour #front {
+    top: 62px;
+  }
+  #tour small,
+  #tour #lookTip {
+    display: none;
+  }
+  #tour .cockpit {
+    padding: 4px;
+  }
+  #tour #seek {
+    height: 16px;
+  }
+}
+#tour #landmark {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  background: #0c4265ed;
+  border: 2px solid white;
+  color: white;
+  box-shadow: 0 2px 8px #10364d38;
+  padding: 5px 9px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: bold;
+  text-align: center;
+  max-width: 40%;
+  line-height: 1.35;
+}
+#landmark:before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  height: 20px;
+  width: 2px;
+  background: white;
+}
+#landmark:after {
+  content: "";
+  position: absolute;
+  top: calc(100% + 17px);
+  left: calc(50% - 4px);
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #007880;
+  border: 2px solid white;
+}
+#content button#tripSearch,
+#content button[data-commute] {
+  border-radius: 14px;
+  min-height: 48px;
+}
+#content button[data-commute] {
+  background: #074568;
+}
+#tourButtons button:disabled {
+  opacity: 0.55;
+}

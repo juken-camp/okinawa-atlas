@@ -18,6 +18,7 @@ const areas: Record<string, string> = {
   sand: "#fff0c6",
   water: "#99e3f6",
 };
+const tourSize = 2049;
 const roads: [string, string, number, string?][] = [
   ["river", "#83d5ee", 2],
   ["runway", "#acbbc2", 6],
@@ -74,15 +75,16 @@ export function paint(
       (k === "local" && size < 768)
     )
       continue;
-    const w = width * (1.55 / scale ** 0.68);
+    const street = size === tourSize && !["mono", "rail", "river"].includes(k);
+    const w = width * (street ? 1.4 : 1.55 / scale ** 0.68);
     trace(data[k], ["local", "lane", "mono"].includes(k) ? 0.25 : 1);
     if (edge) {
       c.lineWidth = w + 1.8 / scale;
-      c.strokeStyle = edge;
+      c.strokeStyle = street ? "#e9e7e1" : edge;
       c.stroke();
     }
     c.lineWidth = w;
-    c.strokeStyle = col;
+    c.strokeStyle = street ? "#909ea5" : col;
     c.stroke();
     if (k === "mono" || k === "rail") {
       c.setLineDash([5 / scale, 4 / scale]);
@@ -101,7 +103,13 @@ function raster(features: Features, size: number) {
   return tex;
 }
 // Batched walls and triangulated roofs. Heights in the vector source include estimates.
-function city(build: number[][], left: number, top: number, height: Height) {
+function city(
+  build: number[][],
+  left: number,
+  top: number,
+  height: Height,
+  tour: boolean,
+) {
   const vertices: number[] = [],
     colors: number[] = [];
   const roof = new T.Color("#fffdf7"),
@@ -117,7 +125,17 @@ function city(build: number[][], left: number, top: number, height: Height) {
       shape.push(new T.Vector2(b[i] / 128, b[i + 1] / 128));
     const anchor = shape[0],
       ground = height(left + anchor.x, top + anchor.y);
-    const high = ground + 0.18 + Math.min(80, b[0]) * 0.06;
+    const high =
+      ground +
+      (tour
+        ? Math.max(7, Math.min(80, b[0])) / 69
+        : 0.18 + Math.min(80, b[0]) * 0.06);
+    if (tour) {
+      const palette = ["#fff7df", "#e9f2f2", "#ffd9bd", "#f8f8ef", "#cbe5e6"];
+      light.set(palette[Math.abs(b[1] + b[2]) % palette.length]);
+      shade.copy(light).multiplyScalar(0.73);
+      roof.set(b[1] % 5 === 0 ? "#d9825d" : "#f9fbfb");
+    }
     for (const tri of T.ShapeUtils.triangulateShape(shape, [])) {
       for (const n of tri) push(shape[n].x, high, shape[n].y, roof);
     }
@@ -136,10 +154,35 @@ function city(build: number[][], left: number, top: number, height: Height) {
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-  return new T.Mesh(
-    g,
-    new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide }),
-  );
+  const mat = new T.MeshBasicMaterial({
+    vertexColors: true,
+    side: T.DoubleSide,
+  });
+  if (tour) g.computeVertexNormals();
+  if (tour)
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        "varying vec3 facade; varying vec3 sideNormal;\n" +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\n facade=position;sideNormal=normal;",
+        );
+      shader.fragmentShader =
+        "varying vec3 facade; varying vec3 sideNormal;\n" +
+        shader.fragmentShader.replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+    vec3 wall=normalize(sideNormal);
+    if(abs(wall.y)<0.2){
+      vec2 uv=vec2(dot(facade.xz,vec2(wall.z,-wall.x))*22.,facade.y*20.);
+      vec2 cell=abs(fract(uv)-.5);
+      float fade=1.-smoothstep(.08,.55,length(fwidth(uv)));
+      if(cell.x<.32 && cell.y<.24) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.31,.43)+cell.y*.45,fade*.86);
+      if(cell.y>.46)diffuseColor.rgb*=1.-.15*fade;
+    }`,
+        );
+    };
+  return new T.Mesh(g, mat);
 }
 function block(
   features: Features,
@@ -157,6 +200,7 @@ function block(
   g.computeVertexNormals();
   const material = new T.MeshLambertMaterial({
     map: raster(features, size),
+    depthWrite: size !== tourSize,
     transparent: true,
   });
   const surface = new T.Mesh(g, material);
@@ -164,7 +208,7 @@ function block(
   surface.position.set(left, 0, top);
   const buildings =
     features.build.length && size >= 768
-      ? city(features.build, left, top, height)
+      ? city(features.build, left, top, height, size === tourSize)
       : null;
   if (buildings) surface.add(buildings);
   return {
@@ -205,15 +249,15 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
       waiting.delete(key);
     }
   }
+  let lastTour = "";
   return (
     cam: T.Camera,
     px: number,
     flat: boolean,
     moving: boolean,
     canvas: HTMLCanvasElement,
+    tour = false,
   ) => {
-    clearTimeout(timer);
-    const ticket = ++task;
     for (const b of loaded.values())
       if (b.buildings) b.buildings.visible = !flat;
     const frustum = new T.Frustum().setFromProjectionMatrix(
@@ -232,6 +276,11 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
           ),
         ),
     );
+    const visible = tour ? near.map((t) => t.key).join(",") : "";
+    if (visible && visible === lastTour) return;
+    lastTour = visible;
+    clearTimeout(timer);
+    const ticket = ++task;
     const needed = new Set(near.map((t) => t.key));
     for (const [k, b] of loaded)
       if (!needed.has(k)) {
@@ -259,7 +308,11 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
               ? 1536
               : 2048;
     // Spend the texture budget on the closest tiles only at street scale.
-    const size = px < 0.034 && near.length <= 2 ? 3072 : Math.min(zoom, cap);
+    const size = tour
+      ? tourSize
+      : px < 0.034 && near.length <= 2
+        ? 3072
+        : Math.min(zoom, cap);
     const mid = cam.getWorldDirection(new T.Vector3());
     mid.multiplyScalar(-cam.position.y / mid.y).add(cam.position);
     near.sort(
@@ -277,30 +330,34 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
       !flat && Array.from(loaded.values()).some((b) => b.buildings),
     );
     if (!updates.length || moving) return;
-    timer = window.setTimeout(async () => {
-      for (let start = 0; start < updates.length; start += 5) {
-        const batch = updates.slice(start, start + 5);
-        await Promise.all(
-          batch.map(({ key }) => {
-            if (source.has(key)) return;
-            if (!waiting.has(key)) waiting.set(key, load(key));
-            return waiting.get(key);
-          }),
-        );
-        if (task !== ticket) return;
-        for (const { key, left, top } of batch) {
-          const features = source.get(key);
-          if (!features) continue;
-          loaded.get(key)?.dispose();
-          const b = block(features, left, top, size, height);
-          if (b.buildings) b.buildings.visible = !flat;
-          loaded.set(key, b);
-          scene.add(b.surface);
-          await new Promise((resolve) => window.setTimeout(resolve, 0));
+    timer = window.setTimeout(
+      async () => {
+        for (let start = 0; start < updates.length; start += 5) {
+          const batch = updates.slice(start, start + 5);
+          await Promise.all(
+            batch.map(({ key }) => {
+              if (source.has(key)) return;
+              if (!waiting.has(key)) waiting.set(key, load(key));
+              return waiting.get(key);
+            }),
+          );
           if (task !== ticket) return;
+          for (const { key, left, top } of batch) {
+            const features = source.get(key);
+            if (!features) continue;
+            loaded.get(key)?.dispose();
+            const b = block(features, left, top, size, height);
+            if (b.buildings) b.buildings.visible = !flat;
+            loaded.set(key, b);
+            scene.add(b.surface);
+            await new Promise((resolve) => window.setTimeout(resolve, 0));
+            if (task !== ticket) return;
+          }
         }
-      }
-      redraw();
-    }, 65);
+        lastTour = "";
+        redraw();
+      },
+      tour ? 0 : 65,
+    );
   };
 }

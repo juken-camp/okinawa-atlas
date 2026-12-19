@@ -1,3 +1,5 @@
+import { tour } from "./tour";
+import type { Trip } from "./transit";
 import { photoCover, bindPhoto } from "./photos";
 import { regions, navigation, labelOrder, mainlandArea } from "./regions";
 import type { Route, Coord } from "./foot";
@@ -295,9 +297,10 @@ function locate(p: Point, from = -1) {
   group.append(...originOptions.filter((o) => Number(o.value) !== p.school));
   origin.replaceChildren(
     new Option("出発地を選択", ""),
+    new Option("住所・場所を検索…", "search"),
     ...(home && p.kind !== "自宅" ? [new Option("自宅から", "home")] : []),
     ...(p.kind === "現在地" ? [] : [new Option("現在地から", "gps")]),
-    group,
+    ...(p.school == null ? [group] : []),
   );
   el("stops").textContent = "駅・バス停";
   (el("stops") as HTMLButtonElement).disabled = true;
@@ -322,7 +325,95 @@ let frameRoute = () => {};
 const summary = el("range"),
   footnote = el("footnote"),
   fit = el("fitRoute");
+let carWorker: Worker | undefined, driveRoute: Route | undefined;
+const drive = el("drive") as HTMLButtonElement;
+drive.onclick = () => {
+  if (!target || !departure || !player) return;
+  if (driveRoute) {
+    player?.start(driveRoute, target.name, undefined, true);
+    return;
+  }
+  const ticket = requestNumber;
+  busButton.disabled = drive.disabled = true;
+  el("busInfo").textContent = "車道を調べています…";
+  carWorker ??= new Worker(new URL("./foot.worker.ts", import.meta.url), {
+    type: "module",
+  });
+  carWorker.onmessage = ({ data }) => {
+    if (ticket !== data.ticket || ticket !== requestNumber || !target) return;
+    drive.disabled = busButton.disabled = false;
+    driveRoute = data.route;
+    if (!driveRoute || driveRoute.length < 1) {
+      driveRoute = undefined;
+      el("busInfo").textContent = "この区間の車道経路は見つかりません";
+      return;
+    }
+    el("busInfo").textContent =
+      "車道 " +
+      meters(driveRoute.length) +
+      "・交通規制は一部のみ反映。運転案内には使えません";
+    player?.start(driveRoute, target.name, undefined, true);
+  };
+  carWorker.onerror = () => {
+    drive.disabled = busButton.disabled = false;
+    carWorker?.terminate();
+    carWorker = undefined;
+    el("busInfo").textContent = "車道を読み込めませんでした";
+  };
+  carWorker.postMessage({
+    from: { ...departure, campus: departure.school != null },
+    to: { ...target, campus: target.school != null },
+    car: true,
+    area: areaOf(target),
+    ticket,
+  });
+};
+function setPair(from: Point, to: Point) {
+  locate(to);
+  custom = from;
+  origin.insertBefore(
+    new Option(from.name + "から", "custom"),
+    origin.children[1],
+  );
+  origin.value = "custom";
+  updateRange();
+}
+el("swap").onclick = () => {
+  if (departure && target) setPair(target, departure);
+};
+let player: ReturnType<typeof tour> | undefined;
+let departure: Point | undefined,
+  trip: Trip | undefined,
+  custom: Point | undefined;
+const busButton = el("busRide") as HTMLButtonElement;
+el("walkRide").onclick = () => {
+  if (route && target) player?.start(route, target.name);
+};
+busButton.onclick = () => {
+  if (!departure || !target || !worker || !player) return;
+  if (trip) {
+    player.start(trip.legs[0], target.name, trip);
+    return;
+  }
+  drive.disabled = busButton.disabled = true;
+  el("busInfo").textContent = "直通の乗降候補を検索中…";
+  worker.postMessage({
+    from: departure,
+    to: { lon: target.lon, lat: target.lat, campus: target.school != null },
+    ticket: requestNumber,
+    area: areaOf(target),
+    bus: true,
+  });
+};
 function resetRoute() {
+  player?.stop();
+  trip = departure = driveRoute = undefined;
+  drive.disabled = false;
+  el("swap").hidden = true;
+  el("tourButtons").hidden = true;
+  el("busInfo").textContent = "";
+  busButton.textContent = "バス";
+  busButton.disabled = false;
   requestNumber++;
   route = null;
   fit.hidden = true;
@@ -341,11 +432,14 @@ function areaOf(p: Coord) {
   );
 }
 function unavailable(reason: string) {
-  summary.textContent = "経路なし";
+  summary.textContent = "徒歩経路なし";
   footnote.textContent = reason;
 }
 function calculate(from: Coord) {
   if (!target) return;
+  departure =
+    "name" in from ? (from as Point) : { ...from, name: "自宅", kind: "自宅" };
+  el("swap").hidden = false;
   const to = target,
     area = areaOf(to);
   if (area < 0 || areaOf(from) !== area) {
@@ -365,8 +459,29 @@ function calculate(from: Coord) {
     };
     worker.onmessage = ({ data }) => {
       if (data.ticket !== requestNumber || !target) return;
+      if ("trip" in data || (data.error && busButton.disabled)) {
+        drive.disabled = busButton.disabled = false;
+        trip = data.trip;
+        el("busInfo").textContent = trip
+          ? trip.line +
+            " ｜ " +
+            trip.board +
+            " 乗車 → " +
+            trip.exit +
+            " 下車（体験用・運行は要確認）"
+          : data.error
+            ? "路線を読み込めませんでした"
+            : "収録した直通区間に候補がありません。乗換・時刻検索は未対応です。";
+        if (trip) {
+          busButton.textContent = "▶ バス";
+          player?.start(trip.legs[0], target.name, trip);
+        }
+        return;
+      }
       route = data.route;
       if (!route) {
+        el("tourButtons").hidden = !player;
+        (el("walkRide") as HTMLButtonElement).disabled = true;
         unavailable(
           data.error
             ? "道路データを読み込めませんでした"
@@ -383,6 +498,8 @@ function calculate(from: Coord) {
         "\n" +
         (gap > 5 ? "道路まで計" + gap + " mを除く" : "分速80 mの目安");
       fit.hidden = false;
+      el("tourButtons").hidden = !player;
+      (el("walkRide") as HTMLButtonElement).disabled = route.length < 1;
       redraw();
     };
   }
@@ -397,11 +514,28 @@ fit.onclick = () => frameRoute();
 function updateRange() {
   resetRoute();
   if (!target || !origin.value) return;
-  if (origin.value === "home" && home) calculate(home);
+  if (origin.value === "search") {
+    origin.value = "";
+    const choose = (p: Point) => {
+      dialog.close();
+      custom = p;
+      origin.querySelector('[value="custom"]')?.remove();
+      origin.insertBefore(
+        new Option(p.name + "から", "custom"),
+        origin.children[1],
+      );
+      origin.value = "custom";
+      updateRange();
+    };
+    explore(show, (i) => choose(schoolPoint(i)), choose, target.school != null);
+    dialog.querySelector("h2")!.textContent = "出発地を探す";
+  } else if (origin.value === "custom" && custom)
+    calculate({ ...custom, campus: custom.school != null });
+  else if (origin.value === "home" && home) calculate(home);
   else if (origin.value === "gps") gps(true);
   else if (origin.value.startsWith("stop-"))
     calculate(allPoints[Number(origin.value.slice(5))]);
-  else calculate({ ...schools[Number(origin.value)], campus: true });
+  else calculate({ ...schoolPoint(Number(origin.value)), campus: true });
 }
 function addStops(p: Point) {
   const group = document.createElement("optgroup");
@@ -508,7 +642,8 @@ el("returnPoint").onclick = () => fly(-1);
 let started = false;
 function enterMap(n: number, i = -1) {
   const opening = document.body.classList.contains("welcome");
-  if (location.hash !== "#map") history.pushState(null, "", "#map");
+  if (location.hash === "#commute") history.replaceState(null, "", "#map");
+  else if (location.hash !== "#map") history.pushState(null, "", "#map");
   document.body.classList.remove("welcome");
   window.scrollTo(0, 0);
   if ((n === 1 || n === 2 || n === 7) && privateOnly()) setScope("all");
@@ -537,7 +672,8 @@ document
 window.addEventListener("hashchange", () => {
   dialog.close();
   clearPoint();
-  if (location.hash === "#map") enterMap(region, selected);
+  if (location.hash === "#commute") sampleTrip();
+  else if (location.hash === "#map") enterMap(region, selected);
   else {
     document.body.classList.add("welcome");
     window.scrollTo(0, 0);
@@ -576,7 +712,7 @@ function detail(i: number, fromSaved = false, back?: () => void) {
     p.outerHTML +
     '<button id="star"></button></div>' +
     '<button class="route" id="schoolPoint">' +
-    (home ? "自宅からの徒歩ルートを見る" : "周辺と徒歩ルートを見る") +
+    (home ? "通学トリップ・自宅から" : "通学トリップ・周辺と徒歩ルート") +
     "　›</button>";
   article.insertAdjacentHTML(
     "beforeend",
@@ -939,6 +1075,14 @@ async function init() {
   const scale = document.createElement("div");
   scale.id = "scale";
   el("world").append(scale);
+  player = tour(scene, project, height, schedule);
+  if (
+    departure &&
+    target &&
+    areaOf(target) === areaOf(departure) &&
+    summary.textContent !== "計算中…"
+  )
+    el("tourButtons").hidden = false;
   const drawStreets = streets(scene, height, schedule);
   const drawMarks = prepare(project, height, schedule);
   const bars = schools.map((s, i) => {
@@ -1077,6 +1221,13 @@ async function init() {
   update();
   function render(now: number) {
     pending = 0;
+    if (player?.active) {
+      const eye = player.frame(now, W, H, canvas);
+      drawStreets(eye, 0.01, false, false, canvas, true);
+      renderer.autoClear = true;
+      renderer.render(scene, eye);
+      return;
+    }
     if (motion) {
       const t = matchMedia("(prefers-reduced-motion: reduce)").matches
         ? 1
@@ -1611,4 +1762,40 @@ async function init() {
     setTimeout(hide, 3600);
   }
 }
+el("tripEntry").onclick = () => {
+  show(
+    `<h2>通学トリップ</h2><p>高校を選んで、通学路を歩いたり、車やバスの車窓を体験したりできます。</p><label>通いたい高校<select id="tripSchool"></select></label><button class="route" id="tripSearch">住所・場所から探す</button><button class="back" id="tripGps">現在地から</button>${home ? '<button class="back" id="tripHome">自宅から</button>' : ""}<p>⇅ で帰り道に切り替えられます。</p><button class="route" data-commute>お試し　県庁前駅 → 首里高校</button>`,
+  );
+  const school = el("tripSchool") as HTMLSelectElement;
+  for (const item of originOptions)
+    school.add(new Option(item.text, item.value));
+  school.value = String(schools.findIndex((s) => s.name === "首里"));
+  const to = () => schoolPoint(Number(school.value));
+  el("tripSearch").onclick = () => {
+    const dest = to();
+    explore(
+      show,
+      () => {},
+      (p) => setPair(p, dest),
+      true,
+    );
+    dialog.querySelector("h2")!.textContent = "出発地を探す";
+  };
+  el("tripGps").onclick = () => {
+    locate(to());
+    origin.value = "gps";
+    updateRange();
+  };
+  if (home) el("tripHome").onclick = () => locate(to());
+};
+function sampleTrip() {
+  setPair(
+    { name: "県庁前駅", kind: "駅", lon: 127.67933, lat: 26.21438 },
+    schoolPoint(schools.findIndex((s) => s.name === "首里")),
+  );
+}
 if (location.hash === "#map") enterMap(0);
+else if (location.hash === "#commute") sampleTrip();
+document.addEventListener("click", (e) => {
+  if ((e.target as Element).closest("[data-commute]")) sampleTrip();
+});

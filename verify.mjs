@@ -308,3 +308,31 @@ test("本番SEO URLとGA4計測のホスト制限", async () => {
     }
   }
 });
+
+import {direct} from "./transit.ts";
+test("通学体験は直通の順方向だけを使い、乗降前後は歩道網から計算する",()=>{
+ const data=JSON.parse(readFileSync("public/bus.json","utf8"));
+ for(const {stops,path} of data){
+   assert.ok(stops.length>=2);
+   stops.forEach(([name,index,x,y],i)=>{
+     assert.ok(name && (!i||index>stops[i-1][1]));
+     const [lon,lat]=path[index];
+     assert.ok(Math.hypot((lon-x)*100000,(lat-y)*111000)<45.01);
+   });
+ }
+ const network=new Network(Uint8Array.from(gunzipSync(readFileSync("public/foot-0.bin"))).buffer);
+ const school=name=>({...schools.find(s=>s.name===name),campus:true});
+ const trip=direct(data,network,school("那覇"),school("首里"));
+ assert.equal(trip.board,"那覇高校前");
+ assert.equal(trip.exit,"首里城公園入口");
+ assert.ok(trip.legs.every(l=>l.length>0));
+ assert.equal(direct(data,network,school("那覇"),school("八重山")),null);
+});
+
+test("県庁前駅と首里高校の車道は往復別に計算する",()=>{
+ const net=new Network(Uint8Array.from(gunzipSync(readFileSync("public/car-0.bin"))).buffer);
+ const a={lon:127.67933,lat:26.21438},s={...schools.find(v=>v.name==="首里"),campus:true};
+ const outward=net.route(a,s),back=net.route(s,a);
+ assert.ok(outward.length>3900&&back.length<3900);
+ for(const route of [outward,back])assert.ok(route.length>3500&&route.length<4500);
+});

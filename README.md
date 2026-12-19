@@ -82,3 +82,14 @@ npm run preview
 県立57校の JPEG は [学校別データブック](https://github.com/juken-camp/okinawa-koukou/tree/b70b8653047f773d0e40b199f1eaa66ca1e803bf/images) の掲載用ファイルをそのまま使用しています。元サイトの IMAGE_CREDITS にある学校名とファイル名で照合し、各 Wikimedia Commons ファイルページの撮影者とライセンスを photos.json に記録しました。縮小・トリミング済みの各写真は原典と同じ利用条件で提供します。複数のライセンスから選択できる写真は CC BY-SA を採用しました。学校詳細の「写真・出典」と「出典・使い方」の出典一覧で確認できます。
 
 久米島・宮古総合実業は元サイトで許諾確認が必要とされるため未収録です。私立は沖縄尚学・興南・昭和薬科大学附属・沖縄カトリック・八洲学園大学国際・ヒューマンキャンパス・Nの7校を Wikimedia Commons の縮小画像から直接収録しました。photos.json の direct が true の写真が対象です。仙台育英学園沖縄・エナジックスポーツ高等学院・つくば開成国際・瑞穂MSCは利用条件を確認できる写真がなく、写真未掲載時と取得失敗時は校舎の模型を表示します。
+
+## 通学トリップ
+
+トップの通学トリップで高校を選び、住所や施設、現在地、自宅から経路を作成します。逆方向は「⇅」で再計算します。直接試すには `#commute` を開きます。県庁前駅から首里高校までの例です。再生中にドラッグすると停止して見回せます。正面復帰、等速・倍速・全体を1分、時速変更、シーク、高めの視点、乗降区間への移動に対応します。
+
+- 車道データは `python scripts/paths.py kyushu.osm.pbf --car` で生成します。車道種別、アクセス、一方通行を考慮します。右左折規制、動的規制、渋滞は未反映です。
+- `python scripts/bus.py kyushu.osm.pbf` で OSM バスリレーションの連続する道路と順方向の停留所を抽出します。出発地と目的地から各850m以内の直通候補を絞り、前後を歩道網で探索します。候補のない場合や欠測があります。待ち時間や乗換、実際の運行時刻には対応しません。シミュレーション専用です。
+- public/car-*.bin と public/bus.json は © OpenStreetMap contributors の Geofabrik 九州データから加工した派生データベースで、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) に従います。
+- addresses.json は [Geolonia 住所データ](https://github.com/geolonia/japanese-addresses)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja)）の沖縄県分から市町村と町名を結合して代表点を抽出したものです。更新は python scripts/addresses.py を使います。
+- 現地映像ではありません。建物の外装、車内、街路樹、街灯、空、路面は演出です。道路への接続部分は再生しません。地図データの欠損や道路と建物の重なりがあり得ます。
+- npm run preview の起動中に node tour-browser.mjs でモバイル Chromium の操作を検証します。

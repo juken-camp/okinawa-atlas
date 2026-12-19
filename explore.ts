@@ -1,3 +1,4 @@
+import addresses from "./addresses.json";
 import { regions, mainlandArea } from "./regions";
 import { district, loadDistricts } from "./locality";
 import { schools } from "./motifs";
@@ -134,13 +135,31 @@ const schoolIndex = schools.map((s, i) => ({
   ),
 }));
 let keys: string[] = [];
+const addressKey = (s: string) =>
+  normalize(s)
+    .replace(/^沖縄県/, "")
+    .replace(/[^ ]+郡/, "")
+    .replace(/字|\s/g, "")
+    .replace(
+      /([一二三四五六七八九十])丁目/g,
+      (_, n) => String("〇一二三四五六七八九十".indexOf(n)) + "丁目",
+    )
+    .replace(/(\d+)(?:丁目|[-ー－]\d.*)$/, "$1丁目");
+const towns = addresses.map(([name, lon, lat]) => ({
+  name: String(name),
+  key: addressKey(String(name)),
+  lon: Number(lon),
+  lat: Number(lat),
+  kind: "住所",
+}));
 export function explore(
   show: (html: string) => void,
   detail: (i: number) => void,
   locate: (point: Point) => void,
+  placesOnly = false,
 ) {
   show(
-    `<h2>高校・場所を探す</h2><input type="search" id="find" aria-label="高校・場所を検索" placeholder="高校、駅、バス停、お店、地名…"><div class="chips">${["駅", "バス停", "コンビニ", "カフェ", "公園", "病院"].map((k) => "<button>" + k + "</button>").join("")}</div><div id="found"></div>`,
+    `<h2>高校・場所を探す</h2><input type="search" id="find" aria-label="高校・場所を検索" placeholder="住所（町名・丁目）、駅、お店…"><div class="chips">${["駅", "バス停", "コンビニ", "カフェ", "公園", "病院"].map((k) => "<button>" + k + "</button>").join("")}</div><div id="found"></div>`,
   );
   const input = document.querySelector<HTMLInputElement>("#find")!,
     out = document.getElementById("found")!;
@@ -151,7 +170,7 @@ export function explore(
     const q = normalize(input.value.trim()),
       words = q.split(/\s+/),
       match = (k: string) => words.every((w) => k.includes(w));
-    const hits = schoolIndex.filter((s) => match(s.key));
+    const hits = placesOnly ? [] : schoolIndex.filter((s) => match(s.key));
     const nearby = points
       .filter((p, i) =>
         category
@@ -188,6 +207,12 @@ export function explore(
       };
       out.append(b);
     }
+    const street = addressKey(q);
+    const matches =
+      street.length >= 2 && !category
+        ? towns.filter((t) => t.key.includes(street)).slice(0, 6)
+        : [];
+    for (const t of matches) row(t, "町名・丁目の代表地点（番地は未対応）");
     if (q && !category)
       for (const { p } of hits) row(p, schools[p.school!].address);
     const heading = document.createElement("p");
@@ -235,7 +260,7 @@ export function explore(
         "beforeend",
         "<p>一部の施設を読み込めませんでした。</p>",
       );
-    if (q && !nearby.length && !hits.length)
+    if (q && !matches.length && !nearby.length && !hits.length)
       out.insertAdjacentHTML(
         "beforeend",
         "<p>収録範囲に見つかりません。施設名の一部や別の表記をお試しください。</p>",
