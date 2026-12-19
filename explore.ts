@@ -1,3 +1,4 @@
+import education from "./education.json";
 import addresses from "./addresses.json";
 import { regions, mainlandArea } from "./regions";
 import { district, loadDistricts } from "./locality";
@@ -63,6 +64,8 @@ export function loadPlaces() {
         group.push(p);
         seen.set(p.name, group);
       }
+      for (const [name, lon, lat] of education)
+        items.push([String(name), Number(lon), Number(lat), "学校"]);
       for (const [name, lon, lat, kind] of items) {
         const p = { name, lon, lat, kind },
           group = seen.get(name) ?? [];

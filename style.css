@@ -749,3 +749,7 @@ footer > * {
     display: none;
   }
 }
+#tools #imagery{font-size:12px;font-weight:750;color:#10465a}
+#tools #imagery[aria-pressed=true]{background:#073c54;color:white}
+#imagerySource{position:absolute;top:calc(var(--bar) + 15px);right:3%;background:#fffffff2;color:#103751;font-size:11px;padding:5px 9px;border-radius:12px;pointer-events:none;z-index:4}
+@media(max-width:850px){body:not(.hasPoint) #imagerySource{top:calc(var(--bar) + 126px)}}

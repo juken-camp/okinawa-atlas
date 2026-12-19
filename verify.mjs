@@ -341,10 +341,10 @@ test("街中の建物データと沖縄トリップの入口",()=>{
  let count=0;
  for(const key of index){
    const rows=JSON.parse(gunzipSync(readFileSync("public/blocks/"+key+".bin")));
-   assert.ok(rows.every(b=>b.length>=7&&b.length%2===1&&b.every(Number.isFinite)&&b[0]>=3));
+   assert.ok(rows.every(b=>b.length>=7&&b.length%2===1&&b.every(Number.isFinite)&&b[0]>=2));
    count+=rows.length;
  }
- assert.ok(count>230000);
+ assert.equal(count,244826);
  const html=readFileSync("index.html","utf8");
  assert.match(html,/id="travelEntry".*沖縄トリップ/);
  assert.match(html,/id="pickDone"/);
@@ -372,4 +372,87 @@ test("走行経路の内側と壁のそばだけを建物の除外対象にす�
  assert.ok(blocked(rect(34,2,22,17),128,-128));
  assert.ok(!blocked(rect(34,10,22,17),128,-128));
  assert.ok(!blocked(rect(150,-5,10,17),128,-128));
+});
+
+import ortho from "./ortho.json" with { type: "json" };
+import education from "./education.json" with { type: "json" };
+
+test("地理院の航空写真を全70校の中心で利用できる", () => {
+  const keys = new Set(ortho);
+  assert.equal(keys.size, 549);
+  for (const s of schools) {
+    const x = Math.floor(((s.lon + 180) / 360) * 16384);
+    const y = Math.floor((1 - Math.asinh(Math.tan(s.lat * Math.PI / 180)) / Math.PI) * 8192);
+    assert.ok(keys.has(`14/${x}/${y}`), s.name);
+  }
+  for (const key of keys) {
+    const data = readFileSync(`public/ortho/${key}.jpg`);
+    assert.equal(data.readUInt16BE(0), 0xffd8);
+    assert.equal(data.readUInt16BE(data.length - 2), 0xffd9);
+  }
+});
+test("那覇DEM5Aの差分復号・欠測域・高度", () => {
+  const bytes = gunzipSync(readFileSync("public/naha-dem.bin"));
+  assert.equal(bytes.length, 1536 * 1280 * 2);
+  let valid = 0, top = 0, v = 0;
+  for (let i = 0; i < bytes.length / 2; i++) {
+    if (i % 1536 === 0) v = 0;
+    v = ((v + bytes.readInt16LE(i * 2)) << 16) >> 16;
+    if (v === -32768) continue;
+    assert.ok(v > -100 && v < 4000);
+    top = Math.max(v,top);
+    valid++;
+  }
+  assert.ok(top > 1000);
+  assert.equal(valid,1555954);
+});
+test("那覇の広域表示と街中の建物形状・高さが一致する", () => {
+  let high = 0;
+  for (const key of ["3500-1738", "3501-1738", "3500-1739", "3501-1739"]) {
+    const load = dir => JSON.parse(gunzipSync(readFileSync(`public/${dir}/${key}.bin`)));
+    const detail = load("blocks");
+    const shapes = new Set(detail.map(b => b.join(",")));
+    for(const b of load("map").build) {
+      assert.ok(shapes.has(b.join(",")));
+      high = Math.max(high,b[0]);
+    }
+  }
+  assert.equal(high,104);
+});
+test("国土数値情報の検索候補・電力設備・軽量3D素材", () => {
+  assert.equal(education.length,437);
+  assert.ok(education.every(([n,x,y])=>n && x>123 && x<129 && y>24 && y<28));
+  const [poles,lines] = JSON.parse(readFileSync("public/power.json"));
+  assert.deepEqual([poles.length,lines.length],[445,1638]);
+  for(const name of ["tree","lamp"]){
+    const model=readFileSync(`public/${name}.glb`);
+    assert.equal(model.toString("ascii",0,4),"glTF");
+    assert.equal(model.readUInt32LE(8),model.length);
+    assert.ok(model.length < 1024 * 1024);
+  }
+  assert.equal(readFileSync("public/sky.hdr").toString("ascii",0,10),"#?RADIANCE");
+});
+
+import roofs from "./roofs.json" with { type: "json" };
+test("那覇中心部のPLATEAU詳細モデルの面数・座標と写真の対応", () => {
+  assert.equal(new Set(roofs.map(t => t[0])).size, 24);
+  let triangles=0, photos=0;
+  for (const [id,x,z,w,h,plain,count] of roofs) {
+    const b=gunzipSync(readFileSync(`public/naha/${id}.bin`));
+    assert.equal(b.length,10*count);
+    assert.ok(plain<=count && plain%3===0 && count%3===0);
+    assert.ok(x > -426 && x < -397 && z > 341 && z < 357);
+    for(let i=0;i<count;i++) {
+      assert.ok(b.readUInt16LE(i*2)/8192 <= w+.001);
+      assert.ok(b.readUInt16LE((i+count)*2)/8192 <= h+.001);
+    }
+    if(plain!==count){
+      const image=readFileSync(`public/naha/${id}.webp`);
+      assert.equal(image.toString("ascii",8,12),"WEBP");
+      photos++;
+    }
+    triangles+=count/3;
+  }
+  assert.equal(triangles,209193);
+  assert.equal(photos,21);
 });

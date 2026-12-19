@@ -1,3 +1,5 @@
+import { props } from "./props";
+import { night, light } from "./light";
 import { junctions } from "./junctions";
 import { traffic } from "./traffic";
 import * as T from "three";
@@ -32,12 +34,42 @@ export function scenery(
       capacity,
     );
     mesh.frustumCulled = false;
+    mesh.castShadow = !map;
     mesh.count = 0;
     group.add(mesh);
     batches.push(mesh);
     return mesh;
   }
   const trunk = batch(new T.CylinderGeometry(0.1, 0.19, 1, 7), 0x957153);
+  const pole = batch(new T.CylinderGeometry(0.115, 0.19, 1, 8), 0x8a847a, 200);
+  const cables = new T.LineSegments(
+    new T.BufferGeometry(),
+    new T.LineBasicMaterial({
+      color: 0x27323c,
+      transparent: true,
+      opacity: 0.68,
+    }),
+  );
+  cables.renderOrder = 14;
+  cables.frustumCulled = false;
+  group.add(cables);
+  let utilities: number[][][] = [[], []],
+    alive = true;
+  const refresh = () => {
+    last = -1;
+    redraw();
+  };
+  fetch("./power.json")
+    .then((r) => r.json())
+    .then((data) => {
+      if (alive) {
+        utilities = data;
+        refresh();
+      }
+    })
+    .catch(() => {});
+  const trees = props(group, "tree", refresh),
+    lamps = props(group, "lamp", refresh);
   const post = batch(new T.CylinderGeometry(0.065, 0.095, 1, 7), 0x566a70);
   const bar = batch(new T.BoxGeometry(1, 1, 1), 0x516475);
   const lamp = batch(new T.BoxGeometry(1, 1, 1), 0xfff7d6);
@@ -109,7 +141,8 @@ export function scenery(
     obj.updateMatrix();
     m.setMatrixAt(m.count++, obj.matrix);
   }
-  let last = -1,
+  let previousNight = -1,
+    last = -1,
     source: unknown;
   function update(
     at: (t: number) => T.Vector3,
@@ -125,10 +158,59 @@ export function scenery(
       widths.getX(2 * Math.round((distance / length) * (widths.count / 2 - 1)));
     cars.update(at, length, t, widthAt);
     const n = Math.floor((length * t) / 20);
+    (crown.material as T.MeshBasicMaterial).color.setRGB(
+      ...light.value.toArray(),
+    );
+    (bush.material as T.MeshBasicMaterial).color.copy(
+      (crown.material as T.MeshBasicMaterial).color,
+    );
+    if (previousNight !== night.value) {
+      previousNight = night.value;
+      last = -1;
+    }
     if (!changed && n === last && source === at) return;
     last = n;
     source = at;
     for (const mesh of batches) mesh.count = 0;
+    trees.clear();
+    lamps.clear();
+    const here = at(t),
+      wires: number[] = [];
+    const near = (x: number, z: number) =>
+      Math.abs(x - here.x) < 4 && Math.abs(z - here.z) < 4;
+    const supports = new Set<string>();
+    function support(x: number, z: number, h: number) {
+      const id = x + ":" + z;
+      if (!near(x, z) || supports.has(id)) return;
+      supports.add(id);
+      const y = height(x, z);
+      add(pole, x, y + h / 138, z, 1, h, 1);
+      add(bar, x, y + (h - 0.4) / 69, z, 2.5, 0.13, 0.12);
+    }
+    for (const [x, z, X, Z, h] of utilities[1]) {
+      if (!near(x, z) && !near(X, Z)) continue;
+      support(x, z, h);
+      support(X, Z, h);
+      const y = height(x, z),
+        Y = height(X, Z),
+        sag = Math.min(0.043, Math.hypot(x - X, z - Z) * 0.035);
+      for (const side of [-1, 0, 1])
+        for (let j = 0; j < 8; j++)
+          for (const a of [j / 8, (j + 1) / 8]) {
+            wires.push(
+              x + (X - x) * a + side * 0.015,
+              y + (Y - y) * a + (h - 0.35) / 69 - 4 * sag * a * (1 - a),
+              z + (Z - z) * a,
+            );
+          }
+    }
+    for (const [x, z] of utilities[0]) support(x, z, 10);
+    cables.geometry.dispose();
+    cables.geometry = new T.BufferGeometry();
+    cables.geometry.setAttribute(
+      "position",
+      new T.Float32BufferAttribute(wires, 3),
+    );
     if (length > 0)
       for (
         let i = Math.max(0, n * 10 - 95);
@@ -260,6 +342,7 @@ export function scenery(
             yaw,
             -Math.PI / 2,
           );
+          if (k % 4 === 0 && lamps.place(x, y, z, 5.6, yaw)) continue;
           if (k % 4 === 0) {
             add(post, x, y + 3.1 / 69, z, 1, 6.2, 1);
             add(
@@ -284,6 +367,11 @@ export function scenery(
             );
           } else if (k % 3 === 0) {
             const h = 4.4 + 0.12 * (k % 9);
+            if (
+              Math.abs(i * 2 - length * t) < 87 &&
+              trees.place(x, y, z, h, yaw + k)
+            )
+              continue;
             for (const angle of [yaw, yaw + Math.PI / 2])
               add(crown, x, y + h / 138, z, h * 0.94, h, 1, angle);
           } else if (k % 2 === 0) {
@@ -309,6 +397,11 @@ export function scenery(
   return {
     update,
     dispose() {
+      alive = false;
+      trees.dispose();
+      lamps.dispose();
+      cables.material.dispose();
+      cables.geometry.dispose();
       roads.dispose();
       cars.dispose();
       tree.dispose();
