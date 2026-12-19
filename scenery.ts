@@ -1,10 +1,15 @@
+import { junctions } from "./junctions";
+import { traffic } from "./traffic";
 import * as T from "three";
 
 // Decorative objects only. Recycle a short stretch as the camera advances.
 export function scenery(
   scene: T.Scene,
   height: (x: number, z: number) => number,
+  redraw: () => void,
 ) {
+  const roads = junctions(scene, height, redraw),
+    cars = traffic(scene, height);
   const group = new T.Group();
   scene.add(group);
   const batches: T.InstancedMesh[] = [];
@@ -37,12 +42,20 @@ export function scenery(
   const bar = batch(new T.BoxGeometry(1, 1, 1), 0x516475);
   const lamp = batch(new T.BoxGeometry(1, 1, 1), 0xfff7d6);
 
-  const bush = batch(new T.IcosahedronGeometry(1, 1), 0x63ac4a, 240);
+  const stripes = batch(new T.BoxGeometry(1, 1, 1), 0xf6f5e8, 700);
+  const housing = batch(new T.BoxGeometry(1, 1, 1), 0x29363a);
+  const lenses = batch(new T.CylinderGeometry(0.15, 0.15, 0.11, 18), 0x14282d);
+  const green = batch(new T.CylinderGeometry(0.15, 0.15, 0.11, 18), 0x00ffdb);
+  (green.material as T.MeshLambertMaterial).emissive.setHex(0x00ffc0);
+  const wall = batch(new T.BoxGeometry(1, 1, 1), 0xbdbab0, 300);
+
   const tree = new T.TextureLoader().load("./tree.webp");
   tree.colorSpace = T.SRGBColorSpace;
+  const bush = batch(new T.PlaneGeometry(1, 1), 0xffffff, 550, tree);
   const crown = batch(new T.PlaneGeometry(1, 1), 0xffffff, 240, tree);
   const shade = batch(new T.CircleGeometry(1, 16), 0x294735);
   const shadow = shade.material as T.Material;
+  shade.renderOrder = 11;
   shadow.transparent = true;
   shadow.opacity = 0.23;
   shadow.depthWrite = false;
@@ -95,9 +108,16 @@ export function scenery(
   }
   let last = -1,
     source: unknown;
-  function update(at: (t: number) => T.Vector3, length: number, t: number) {
+  function update(
+    at: (t: number) => T.Vector3,
+    length: number,
+    t: number,
+    geo: T.BufferGeometry,
+  ) {
+    cars.update(at, length, t);
+    const changed = roads.update(at, length, t, geo);
     const n = Math.floor((length * t) / 20);
-    if (n === last && source === at) return;
+    if (!changed && n === last && source === at) return;
     last = n;
     source = at;
     for (const mesh of batches) mesh.count = 0;
@@ -113,12 +133,78 @@ export function scenery(
           yaw = Math.atan2(dir.x, dir.z);
         if (dir.lengthSq() < 1e-9) continue;
         dir.normalize();
+        const control = roads.controls.get(i);
+        if (control === -1) {
+          const y = height(p.x, p.z);
+          function signal(
+            mesh: T.InstancedMesh,
+            r: number,
+            h: number,
+            f: number,
+            w: number,
+            H: number,
+            d: number,
+            pitch = 0,
+          ) {
+            add(
+              mesh,
+              p.x + (dir.z * r + dir.x * f) / 69,
+              y + h / 69,
+              p.z + (-dir.x * r + dir.z * f) / 69,
+              w,
+              H,
+              d,
+              yaw,
+              pitch,
+            );
+          }
+          signal(post, 4.32, 3, 0, 1.45, 6, 1.45);
+          signal(bar, 2.7, 5.43, 0, 3.4, 0.124, 0.124);
+          signal(bar, 1.41, 5.12, 0, 0.094, 0.65, 0.09);
+          signal(housing, 1.41, 4.94, -0.12, 1.41, 0.53, 0.22);
+          for (let j = -1; j <= 1; j++) {
+            signal(
+              j === 1 ? green : lenses,
+              1.41 + j * 0.44,
+              4.94,
+              -0.26,
+              1,
+              1,
+              1,
+              Math.PI / 2,
+            );
+            signal(housing, 1.41 + j * 0.44, 5.12, -0.34, 0.37, 0.046, 0.33);
+          }
+        }
+        if (control === -2) {
+          for (let j = -6; j <= 6; j++) {
+            const dx = (j * 0.41) / 69;
+            add(
+              stripes,
+              p.x + dir.z * dx,
+              height(p.x, p.z) + 0.003,
+              p.z - dir.x * dx,
+              0.225,
+              0.018,
+              2.65,
+              yaw,
+            );
+          }
+        }
         for (const side of [-1, 1]) {
           const x = p.x + dir.z * side * 0.066,
             z = p.z - dir.x * side * 0.066,
             y = height(x, z);
 
-          if ((i + (side === 1 ? 7 : 0)) % 14 !== 0) continue;
+          if (roads.mouths.has(i * 3 + side) || control) continue;
+          if ((i + side * 17 + 100) % 27 < 10) {
+            const a = x + dir.z * side * 0.016,
+              b = z - dir.x * side * 0.016;
+            add(wall, a, y + 0.004, b, 0.21, 0.74, 2.01, yaw);
+            for (const angle of [yaw + 0.98, yaw - 0.98])
+              add(bush, a, y + 0.008, b, 3.1, 1.55, 1, angle);
+          }
+          if ((i + (side === 1 ? 5 : 0)) % 10 !== 0) continue;
           const k = (i * 113 + 341) % 17;
           add(
             shade,
@@ -172,7 +258,7 @@ export function scenery(
                 j * 2.4 + k,
                 (j % 3) * 0.21 - 0.29,
               );
-          } else add(bush, x, y + 0.006, z, 0.55, 0.62, 1.4, yaw);
+          } else add(bush, x, y + 0.006, z, 1.45, 1.36, 1, yaw);
         }
       }
     for (const mesh of batches) mesh.instanceMatrix.needsUpdate = true;
@@ -180,6 +266,8 @@ export function scenery(
   return {
     update,
     dispose() {
+      roads.dispose();
+      cars.dispose();
       tree.dispose();
       group.removeFromParent();
       for (const m of batches) {

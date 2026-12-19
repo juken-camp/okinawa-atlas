@@ -103,6 +103,7 @@ function raster(features: Features, size: number) {
   tex.anisotropy = 4;
   return tex;
 }
+let doors: T.Texture | undefined;
 let facadeMap: T.Texture | undefined;
 // Batched walls and triangulated roofs. Heights in the vector source include estimates.
 function city(
@@ -145,11 +146,38 @@ function city(
         if (tour) uv.push(0, 0, -1);
       }
     }
+    const winding = tour && T.ShapeUtils.isClockWise(shape) ? -1 : 1;
     for (let j = 0; j < shape.length; j++) {
       const a = shape[j],
         d = shape[(j + 1) % shape.length];
       const col = d.y - a.y > (d.x - a.x) * 0.4 ? light : shade;
       if (tour) {
+        if (b[0] >= 6 && a.distanceTo(d) > 0.08) {
+          // Project a shallow concrete sunshade along the outside of this facade.
+          const normal = new T.Vector2(d.y - a.y, a.x - d.x)
+            .normalize()
+            .multiplyScalar(0.009 * winding);
+          const e = a.clone().add(normal),
+            f = d.clone().add(normal);
+          const sill = ground + (high - ground) / Math.round(b[0] / 3.4);
+          for (const [v, y] of [
+            [a, sill],
+            [d, sill],
+            [e, sill],
+            [d, sill],
+            [e, sill],
+            [f, sill],
+            [e, sill],
+            [f, sill],
+            [e, sill + 0.003],
+            [f, sill],
+            [e, sill + 0.003],
+            [f, sill + 0.003],
+          ] as const) {
+            push(v.x, y, v.y, y === sill ? shade : light);
+            uv.push(0, 0, -1);
+          }
+        }
         // Repeat the same elevation at corners, with one texture family per building.
         const panel = b[0] > 16 ? 1 : Math.abs(b[1] * 31 + b[2]) % 4;
         const span = Math.max(1, Math.round((a.distanceTo(d) * 69) / 10));
@@ -197,6 +225,7 @@ function city(
   if (tour) {
     g.setAttribute("elevationUV", new T.Float32BufferAttribute(uv, 3));
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms.entries = { value: doors };
       shader.uniforms.atlas = { value: facadeMap };
       shader.vertexShader =
         "attribute vec3 elevationUV; varying vec3 facade;\n" +
@@ -205,7 +234,7 @@ function city(
           "#include <begin_vertex>\nfacade=elevationUV;",
         );
       shader.fragmentShader =
-        "uniform sampler2D atlas; varying vec3 facade;\n" +
+        "uniform sampler2D entries; uniform sampler2D atlas; varying vec3 facade;\n" +
         shader.fragmentShader.replace(
           "#include <color_fragment>",
           `#include <color_fragment>
@@ -213,6 +242,10 @@ function city(
           vec2 origin=vec2(mod(floor(facade.z+.5),2.),floor((facade.z+.5)/2.))*.5;
           vec2 coord=origin+.008+.484*fract(facade.xy);
           vec3 wall=textureGrad(atlas,coord,dFdx(facade.xy)*.484,dFdy(facade.xy)*.484).rgb;
+          vec2 doorUV=vec2(.005+.99*fract(facade.x),.755-.25*floor(facade.z+.5)+.24*clamp(facade.y*2.,0.,1.));
+          vec2 grad=facade.xy*vec2(.99,.48);
+          vec3 entrance=textureGrad(entries,doorUV,dFdx(grad),dFdy(grad)).rgb;
+          wall=mix(entrance,wall,smoothstep(.48,.5,facade.y));
           float ao=.55+.45*smoothstep(-.05,.28,facade.y);
           diffuseColor.rgb*=wall*ao*1.14;
         }`,
@@ -330,6 +363,9 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     const keep = new Set<string>();
     if (active) {
       if (!facadeMap) {
+        doors = new T.TextureLoader().load("./entrances.webp", redraw);
+        doors.colorSpace = T.SRGBColorSpace;
+        doors.anisotropy = 4;
         facadeMap = new T.TextureLoader().load("./facades.webp", redraw);
         facadeMap.colorSpace = T.SRGBColorSpace;
         facadeMap.anisotropy = 4;

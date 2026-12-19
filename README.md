@@ -99,3 +99,9 @@ npm run preview
 トップの「沖縄トリップ」または `#trip` で高校を経由せず出発地と目的地を決められます。検索・現在地・地図でのピン指定に対応します。地図での指定はタップまたはドラッグで赤いピンを合わせて決定します。経路がないときは「地点変更」で近くの道路や出入口を選び直してください。`#naha` は県庁前駅から牧志駅の例です。npm run preview 起動中に node travel-browser.mjs または DESKTOP=1 node travel-browser.mjs で確認できます。
 
 public/blocks/*.bin は [Geofabrik 九州](https://download.geofabrik.de/asia/japan/kyushu.html) の © OpenStreetMap contributors から作成した派生データベースです。[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) に従います。pyosmium を導入し、python scripts/buildings.py kyushu.osm.pbf で再生成できます。約15㎡以上の閉じた建物の輪郭が対象で、複合ポリゴンや未収録の建物に欠落があります。建物の階数・高さが未登録の場合は面積による推定です。外壁、舗装、植栽、空は表現用の素材で、現地写真とは異なります。
+
+### 分岐・交差点と車窓
+
+`python scripts/streetscape.py kyushu.osm.pbf` で Geofabrik 九州の OpenStreetMap データから public/lanes/*.bin を再生成します。© OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。道路区間は幅の目安と両端、信号・横断地点は種別と位置を地図タイル内の相対座標で格納します。沿道の道路と選択経路が交差する地点で歩道を開きます。道路の幅、立体交差、信号柱の向き・点灯、車両、植栽、店舗風の外観や計器類は簡略化した演出です。現地の店舗や交通状況を示すものではありません。走行中の案内には使えません。
+
+`npm run preview` 起動中に `node drive-browser.mjs` と `DESKTOP=1 node drive-browser.mjs` で那覇の車道を6地点で確認できます。

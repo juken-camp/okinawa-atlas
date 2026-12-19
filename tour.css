@@ -320,31 +320,27 @@ body.touring header,
   overflow: hidden;
 }
 #tour:not(.looking)[data-mode="car"] #vehicle {
-  background: linear-gradient(0deg, #0a1826 0 22%, transparent 22.1%);
+  background: url("/dash.webp") center bottom / max(100%, 90vh) 34% no-repeat;
   box-shadow:
-    inset 0 15px 0 #102b3d,
-    inset 0 -25px 80px #08273b80;
+    inset 0 9px 0 #152433,
+    inset 0 15px 52px #08273b55;
 }
-#tour:not(.looking)[data-mode="car"] #vehicle:before {
-  content: "";
-  position: absolute;
-  inset: 72% -10% -20%;
-  background: linear-gradient(#4b6575, #152c3b 10%, #091522);
-  border-radius: 50% 50% 0 0;
-  box-shadow: 0 -7px #e9eff4;
+@media (min-width: 960px) {
+  #tour[data-mode="car"] .cockpit {
+    left: 14px;
+    transform: none;
+    width: min(33vw, 410px);
+    background: #f7fcffff;
+  }
 }
-#tour:not(.looking)[data-mode="car"] .wheel {
-  position: absolute;
-  left: 55%;
-  top: 65%;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  width: min(64vw, 340px);
-  aspect-ratio: 1;
-  border: 18px solid #142635;
-  box-shadow:
-    inset 0 3px 0 #8fa4b6,
-    0 -3px 0 #536976;
+@media (max-width: 959px) {
+  #tour:not(.looking)[data-mode="car"] #vehicle {
+    bottom: 135px;
+    background-size: max(100%, 65vh) 25%;
+  }
+  #tour[data-mode="car"] {
+    background: linear-gradient(transparent calc(100% - 136px), #101921 0);
+  }
 }
 #tour:not(.looking)[data-mode="bus"] #vehicle {
   border: solid #304956;

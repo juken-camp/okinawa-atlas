@@ -87,17 +87,21 @@ export function tour(
       idx.push(i, i + 1, i + 2, i + 2, i + 1, i + 3);
     g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
     g.setIndex(idx);
+    g.setAttribute(
+      "junction",
+      new T.BufferAttribute(new Float32Array((count + 1) * 4), 2),
+    );
     g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
     const surface = new T.ShaderMaterial({
       uniforms: { terrainDetail: { value: groundTexture(schedule) } },
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
-      vertexShader: `varying vec2 st; varying float depth;
- void main(){st=uv;vec4 eye=modelViewMatrix*vec4(position,1.);depth=-eye.z;gl_Position=projectionMatrix*eye;}`,
+      vertexShader: `attribute vec2 junction; varying vec2 gap; varying vec2 st; varying float depth;
+ void main(){gap=junction;st=uv;vec4 eye=modelViewMatrix*vec4(position,1.);depth=-eye.z;gl_Position=projectionMatrix*eye;}`,
       fragmentShader:
         swatch +
-        `varying vec2 st; varying float depth;
+        `varying vec2 gap; varying vec2 st; varying float depth;
  void main(){
  float x=abs(st.x-.5)*3.76;
  float grain=fract(sin(dot(floor(st*vec2(400.,40.)),vec2(12.9898,78.233)))*43758.5453);
@@ -106,16 +110,18 @@ export function tour(
  vec3 sidewalk=swatch(surfaceUV,vec2(1.,0.));
  vec3 grass=swatch(surfaceUV,vec2(1.,1.));
  vec3 road=mix(vec3(.40,.44,.48),asphalt,.65);
- if(x>.86&&x<.90)road=vec3(.95);
+ vec3 lane=road; if(x>.86&&x<.90)road=vec3(.95);
  if(x>.94)road=vec3(.34,.37,.39);
  if(x>1.)road=vec3(.78,.77,.72)-.04*grain;
  if(x>1.085)road=sidewalk*.94;
  if(x>1.&&min(fract(st.y*.71),fract(1.-st.y*.71))<.009)road*=.75;
  if(x>1.69)road=mix(road,grass,smoothstep(1.69,1.83,x));
+ if((st.x<.5?gap.x:gap.y)>.48 && x>.8)road=lane;
+ if(x<.022&&mod(st.y,8.)<4.)road=vec3(.98);
  road*=.83+.17*smoothstep(0.,.45,abs(sin(st.y*.29+st.x*2.3)));
- if(x<.065)road=vec3(.06,.53,.98);
- float arrow=fract(st.y/7.+x*.48);
- if(x<.14 && arrow<.049)road=vec3(.98);
+ if(abs(st.x-.625)<.009)road=vec3(.06,.53,.98);
+ float arrow=fract(st.y/7.+abs(st.x-.625)*1.8);
+ if(abs(st.x-.625)<.04 && arrow<.049)road=vec3(.98);
  gl_FragColor=vec4(mix(road,vec3(.85,.95,1.),smoothstep(.7,7.,depth)),.96);
  }`,
     });
@@ -237,7 +243,7 @@ export function tour(
     pace.value = car ? carSpeed : walkSpeed;
     pace.max = car ? "80" : "12";
     el("paceLabel").textContent = car ? "車" : "徒歩";
-    decor = scenery(scene, height);
+    decor = scenery(scene, height, schedule);
     legs = (bus?.legs || [r]).map(prepare);
     box = new T.Box3().setFromPoints(legs.flatMap((l) => l.points));
     landmarks = points
@@ -281,7 +287,7 @@ export function tour(
     }
     scene.add(dome);
     el("notice").textContent = car
-      ? "車道を走るイメージ・交通規制は一部のみ反映／運転案内不可"
+      ? "信号・車は演出です。運転案内には使えません"
       : bus
         ? "バスは体験用・待ち時間を除く／運行は要確認"
         : "道路上の3Dイメージ・信号待ちや道路までの移動を除く";
@@ -386,14 +392,14 @@ export function tour(
       el("paceLabel").textContent = car ? "車" : leg === 1 ? "バス" : "徒歩";
       pace.value = car ? carSpeed : leg === 1 ? busSpeed : walkSpeed;
     }
-    decor?.update(l.at, l.length, fraction);
+    decor?.update(l.at, l.length, fraction, l.ribbon.geometry);
     const ground = height(p.x, p.z);
     const stride = fraction * l.length * 4.25;
     const sway =
       mode === "walk" && !high && !reduced.matches
         ? Math.min(1, 1.8 / factor)
         : 0;
-    const side = high ? 0 : mode === "walk" ? 0.048 : 0.012;
+    const side = high ? 0 : mode === "walk" ? 0.048 : 0.019;
     p.x += dir.z * (side + 0.00048 * Math.sin(stride) * sway);
     p.z -= dir.x * (side + 0.00048 * Math.sin(stride) * sway);
     cam.aspect = w / h;

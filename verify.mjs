@@ -349,3 +349,17 @@ test("街中の建物データと沖縄トリップの入口",()=>{
  assert.match(html,/id="travelEntry".*沖縄トリップ/);
  assert.match(html,/id="pickDone"/);
 });
+
+test("街中の分岐と信号・横断地点のタイル",()=>{
+ const counts=[0,0,0];
+ for(const key of index){
+   const rows=JSON.parse(gunzipSync(readFileSync("public/lanes/"+key+".bin")));
+   for(const row of rows){
+     const k=row[0];
+     assert.ok(row.every(Number.isInteger));
+     assert.ok(k>=3&&k<=9?row.length===5:(k===-1||k===-2)&&row.length===3);
+     counts[k>0?0:-k]++;
+   }
+ }
+ assert.ok(counts[0]>590000&&counts[1]>8000&&counts[2]>5000);
+});
