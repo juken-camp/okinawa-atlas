@@ -29,7 +29,7 @@ try {
       await p.innerText("#tripCompass"),
     );
   };
-  p.setDefaultTimeout(75000);
+  p.setDefaultTimeout(120000);
   await p.screenshot({ path: "/tmp/trip-home.png" });
   await p.tap("#tripEntry");
   await p.tap("#tripSearch");
@@ -40,7 +40,7 @@ try {
   await p.waitForSelector("#fitRoute");
   await p.waitForSelector("canvas[data-map-ready=true]");
   await shot("select");
-  for (const mode of ["walk", "car", "bus"]) {
+  for (const mode of (process.env.BUS_ONLY ? ["bus"] : ["walk", "car", "bus"])) {
     await p.tap({ walk: "#walkRide", car: "#drive", bus: "#busRide" }[mode]);
     await p.waitForSelector("#tour");
     await p.tap("#look");
@@ -73,6 +73,21 @@ try {
       await p.selectOption("#speed", "5");
     }
     if (mode === "bus") {
+      const seek=p.locator("#seek");
+      const start=Number(await seek.inputValue());
+      await p.tap("#alight");
+      await p.waitForSelector("#tour[data-mode=walk]");
+      const end=Number(await seek.inputValue());
+      assert.ok(end>start);
+      await seek.fill(String(Math.round((start+end)/2)));
+      await p.waitForSelector("#tour[data-mode=bus]");
+      await p.waitForTimeout(1100);
+      await shot("bus-mid");
+      await p.tap("#view");
+      await p.waitForSelector("#tour.overhead");
+      await p.waitForTimeout(900);
+      await shot("bus-above");
+      await p.tap("#view");
       await p.tap("#alight");
       await p.waitForSelector("#tour[data-mode=walk]");
       assert.match(await p.innerText("#stage"), /下車/);

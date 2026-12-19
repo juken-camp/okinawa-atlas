@@ -58,7 +58,12 @@ export function traffic(
   }
   const obj = new T.Object3D(),
     color = new T.Color();
-  function update(at: (t: number) => T.Vector3, length: number, t: number) {
+  function update(
+    at: (t: number) => T.Vector3,
+    length: number,
+    t: number,
+    widthAt: (d: number) => number,
+  ) {
     for (const mesh of meshes) mesh.count = 0;
     const cursor = t * length;
     const period = 106,
@@ -69,7 +74,7 @@ export function traffic(
       n++
     ) {
       const m = n * period - travel + Math.sin(n * 33) * 21;
-      if (m < 3 || m > length - 3) continue;
+      if (m < 3 || m > length - 3 || widthAt(m) < 5) continue;
       const p = at(m / length),
         dir = at((m + 2) / length)
           .sub(at((m - 2) / length))

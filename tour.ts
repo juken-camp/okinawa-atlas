@@ -1,3 +1,5 @@
+import { instruments, movable } from "./cockpit";
+import { corridor } from "./clearance";
 import { swatch, groundTexture } from "./materials";
 import { points } from "./explore";
 import { scenery } from "./scenery";
@@ -17,22 +19,87 @@ export function tour(
   project: (lon: number, lat: number) => T.Vector3,
   height: (x: number, z: number) => number,
   schedule: () => void,
+  goal: () =>
+    | { area: number; to: { lon: number; lat: number; campus: boolean } }
+    | undefined,
 ) {
   const panel = document.createElement("section");
   panel.id = "tour";
   panel.hidden = true;
   panel.innerHTML = `<div id="look" tabindex="0" aria-label="ドラッグや矢印キーで見回す"></div>
  <div id="vehicle"><div class="wheel"></div><div class="busRail"></div></div>
- <div class="tripTop"><div><b id="stage"></b><div id="tripName"></div></div><button id="endTour">終了</button></div>
+ <div class="tripTop"><div><b id="stage"></b><div id="tripName"></div></div><button id="switchMode">徒歩へ</button><button id="endTour">終了</button></div>
  <canvas id="mini" width="240" height="240" aria-label="経路と現在の位置"></canvas>
  <div id="landmark" hidden></div><div id="tripCompass"></div><button id="front">正面へ</button>
- <div class="cockpit"><div id="lookTip"></div><div><b id="remain"></b><span id="clock"></span></div>
+ <div class="cockpit"><div id="tripTools"><button id="moveControls" aria-label="操作パネルを移動。ドラッグまたはタップ">⠿ 移動</button><div id="lookTip"></div></div><span id="routeStatus" role="status"></span><div><b id="remain"></b><span id="clock"></span></div>
  <input id="seek" type="range" aria-label="再生位置" min="0" max="10000" value="0">
  <div><button id="play"></button><label><span id="paceLabel">徒歩</span> <input id="pace" type="number" min="1" max="12" step=".1" value="4.8"> km/h</label>
  <select id="speed" aria-label="再生速度"><option value="1">等速</option><option value="2">2倍</option><option value="5" selected>5倍</option><option value="10">10倍</option><option value="30">30倍</option><option value="60">60倍</option><option value="0">全体を1分</option></select>
- <button id="view">高め</button></div>
+ <button id="view">上空</button></div>
  <div id="transfers" hidden><button id="board"></button><button id="alight"></button></div><div id="notice"></div><small>© OpenStreetMap contributors</small></div>`;
   document.querySelector("main")!.append(panel);
+  const gauge = instruments(panel.querySelector(".wheel")!);
+  movable(panel.querySelector(".cockpit")!, el("moveControls"));
+  let switching: Worker | undefined;
+  const toggle = el("switchMode") as HTMLButtonElement;
+  function cancelSwitch() {
+    switching?.terminate();
+    switching = undefined;
+    toggle.disabled = false;
+    el("routeStatus").textContent = "";
+  }
+  toggle.onclick = () => {
+    const dest = goal();
+    if (!active || !dest || switching) return;
+    const pos = legs[leg].at(fraction),
+      byCar = !car;
+    const wasPlaying = playing;
+    pause();
+    toggle.disabled = true;
+    el("routeStatus").textContent =
+      "この地点からの" + (byCar ? "車道" : "徒歩経路") + "を検索中…";
+    const worker = (switching = new Worker(
+      new URL("./foot.worker.ts", import.meta.url),
+      { type: "module" },
+    ));
+    worker.onmessage = ({ data }) => {
+      if (switching !== worker) return;
+      cancelSwitch();
+      const r: Route | undefined = data.route;
+      if (!r || r.length < 1 || r.gaps[0] > 40) {
+        el("routeStatus").textContent =
+          "付近に接続できる道がありません。位置を変えてお試しください";
+        return;
+      }
+      start(r, destination, undefined, byCar);
+      if (!wasPlaying) pause();
+      el("routeStatus").textContent =
+        "ここから再計算" +
+        (r.gaps[0] >= 2
+          ? "・開始地点まで約" + Math.round(r.gaps[0]) + " mを省略"
+          : "");
+    };
+    worker.onerror = () => {
+      if (switching === worker) {
+        cancelSwitch();
+        el("routeStatus").textContent = "経路を取得できませんでした";
+      }
+    };
+    worker.postMessage({
+      ...dest,
+      from: unproject(pos),
+      car: byCar,
+      ticket: 1,
+    });
+  };
+  function unproject(p: T.Vector3) {
+    return {
+      lon: ((1752 + p.x / 256) / 2048) * 360 - 180,
+      lat:
+        (Math.atan(Math.sinh((1 - (868 + p.z / 256) / 1024) * Math.PI)) * 180) /
+        Math.PI,
+    };
+  }
   const seek = el("seek") as HTMLInputElement,
     pace = el("pace") as HTMLInputElement,
     speed = el("speed") as HTMLSelectElement;
@@ -48,7 +115,7 @@ export function tour(
   let trip: Trip | undefined,
     destination = "",
     legs: ReturnType<typeof prepare>[] = [];
-  function prepare(route: Route) {
+  function prepare(route: Route, index: number) {
     const points = route.path.map((p) => project(p.lon, p.lat));
     const lengths = [0];
     for (let i = 1; i < points.length; i++)
@@ -70,16 +137,23 @@ export function tour(
     // Follow the actual polyline, sampling the terrain between junctions.
     const vertices: number[] = [],
       uv: number[] = [];
-    const count = Math.min(30000, Math.max(2, Math.ceil(route.length / 3)));
+    const count = Math.min(100000, Math.max(2, Math.ceil(route.length / 1.5)));
     for (let i = 0; i <= count; i++) {
       const p = at(i / count),
         v = at((i + 1) / count)
           .sub(at((i - 1) / count))
           .normalize()
           .multiplyScalar(0.079);
-      const y = height(p.x, p.z) + 0.002;
+      const y = (x: number, z: number) => height(x, z) + 0.002;
       uv.push(0, (i * route.length) / count, 1, (i * route.length) / count);
-      vertices.push(p.x - v.z, y, p.z + v.x, p.x + v.z, y, p.z - v.x);
+      vertices.push(
+        p.x - v.z,
+        y(p.x - v.z, p.z + v.x),
+        p.z + v.x,
+        p.x + v.z,
+        y(p.x + v.z, p.z - v.x),
+        p.z - v.x,
+      );
     }
     const g = new T.BufferGeometry(),
       idx: number[] = [];
@@ -87,23 +161,40 @@ export function tour(
       idx.push(i, i + 1, i + 2, i + 2, i + 1, i + 3);
     g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
     g.setIndex(idx);
+    g.userData.under = new Uint8Array(count + 1);
+    g.userData.fallback = car || index === 1 ? 5.8 : 2;
+    g.setAttribute(
+      "roadWidth",
+      new T.BufferAttribute(
+        new Float32Array((count + 1) * 2).fill(g.userData.fallback),
+        1,
+      ),
+    );
     g.setAttribute(
       "junction",
       new T.BufferAttribute(new Float32Array((count + 1) * 4), 2),
     );
     g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
     const surface = new T.ShaderMaterial({
-      uniforms: { terrainDetail: { value: groundTexture(schedule) } },
+      uniforms: {
+        overhead: { value: false },
+        terrainDetail: { value: groundTexture(schedule) },
+      },
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
-      vertexShader: `attribute vec2 junction; varying vec2 gap; varying vec2 st; varying float depth;
- void main(){gap=junction;st=uv;vec4 eye=modelViewMatrix*vec4(position,1.);depth=-eye.z;gl_Position=projectionMatrix*eye;}`,
+      vertexShader: `attribute float roadWidth;attribute vec2 junction; varying float widthM;varying vec2 gap; varying vec2 st; varying float depth;
+ void main(){widthM=roadWidth;gap=junction;st=uv;vec4 eye=modelViewMatrix*vec4(position,1.);depth=-eye.z;gl_Position=projectionMatrix*eye;}`,
       fragmentShader:
         swatch +
-        `varying vec2 gap; varying vec2 st; varying float depth;
+        `uniform bool overhead;varying float widthM;varying vec2 gap; varying vec2 st; varying float depth;
  void main(){
- float x=abs(st.x-.5)*3.76;
+ float offsetM=(st.x-.5)*10.9;
+ float away=abs(offsetM);
+ float x=away*2./widthM;
+ bool foot=widthM<2.6;
+ float curb=widthM*.5;
+ if(away>curb+(foot?.1:widthM<4.5?.45:1.95))discard;
  float grain=fract(sin(dot(floor(st*vec2(400.,40.)),vec2(12.9898,78.233)))*43758.5453);
  vec2 surfaceUV=st*vec2(2.725,.25);
  vec3 asphalt=swatch(surfaceUV,vec2(0.,1.));
@@ -115,20 +206,29 @@ export function tour(
  if(x>1.)road=vec3(.78,.77,.72)-.04*grain;
  if(x>1.085)road=sidewalk*.94;
  if(x>1.&&min(fract(st.y*.71),fract(1.-st.y*.71))<.009)road*=.75;
- if(x>1.69)road=mix(road,grass,smoothstep(1.69,1.83,x));
+ if(away>curb+1.72)road=mix(road,grass,smoothstep(1.72,1.95,away-curb));
  if((st.x<.5?gap.x:gap.y)>.48 && x>.8)road=lane;
- if(x<.022&&mod(st.y,8.)<4.)road=vec3(.98);
+ if(widthM>=5.&&away<.068&&mod(st.y,8.)<4.)road=vec3(.98);
  road*=.83+.17*smoothstep(0.,.45,abs(sin(st.y*.29+st.x*2.3)));
- if(abs(st.x-.625)<.009)road=vec3(.06,.53,.98);
- float arrow=fract(st.y/7.+abs(st.x-.625)*1.8);
- if(abs(st.x-.625)<.04 && arrow<.049)road=vec3(.98);
+ if(foot)road=sidewalk*.9;
+ float guide=abs(offsetM-(foot?0.:min(1.34,widthM*.21)));
+ if(overhead)guide=away; if(guide<(overhead ? .59 : .1))road=vec3(.06,.53,.98);
+ float arrow=fract(st.y/7.+guide*.165);
+ if(guide<(overhead ? 1.1 : .4) && arrow<.049)road=vec3(.98);
  gl_FragColor=vec4(mix(road,vec3(.85,.95,1.),smoothstep(.7,7.,depth)),.96);
  }`,
     });
     const ribbon = new T.Mesh(g, surface);
     ribbon.renderOrder = 10;
     scene.add(ribbon);
-    return { at, size, points, ribbon, length: route.length };
+    return {
+      at,
+      size,
+      points,
+      ribbon,
+      length: route.length,
+      blocked: corridor(at, route.length),
+    };
   }
   let box = new T.Box3();
   let landmarks: { name: string; position: T.Vector3 }[] = [];
@@ -169,6 +269,7 @@ export function tour(
   el("front").onclick = faceForward;
   look.onpointerdown = (e) => {
     if (!e.isPrimary) return;
+    if (switching) cancelSwitch();
     pause();
     look.setPointerCapture(e.pointerId);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -176,7 +277,9 @@ export function tour(
   look.onpointermove = (e) => {
     if (!drag || drag.id !== e.pointerId) return;
     yaw += (e.clientX - drag.x) * 0.008;
-    tilt = T.MathUtils.clamp(tilt + (e.clientY - drag.y) * 0.006, -0.95, 1.1);
+    tilt = high
+      ? 0
+      : T.MathUtils.clamp(tilt + (e.clientY - drag.y) * 0.006, -0.95, 1.1);
     drag.x = e.clientX;
     drag.y = e.clientY;
     schedule();
@@ -194,11 +297,13 @@ export function tour(
     e.preventDefault();
     pause();
     yaw += e.key === "ArrowLeft" ? 0.15 : e.key === "ArrowRight" ? -0.15 : 0;
-    tilt = T.MathUtils.clamp(
-      tilt + (e.key === "ArrowUp" ? 0.1 : e.key === "ArrowDown" ? -0.1 : 0),
-      -0.95,
-      1.1,
-    );
+    tilt = high
+      ? 0
+      : T.MathUtils.clamp(
+          tilt + (e.key === "ArrowUp" ? 0.1 : e.key === "ArrowDown" ? -0.1 : 0),
+          -0.95,
+          1.1,
+        );
   };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let walkSpeed = "4.8",
@@ -216,6 +321,7 @@ export function tour(
   dome.renderOrder = -10;
   function stop() {
     if (!active) return;
+    cancelSwitch();
     decor?.dispose();
     decor = undefined;
     drag = undefined;
@@ -238,6 +344,8 @@ export function tour(
     trip = bus;
     destination = name;
     car = byCar;
+    toggle.hidden = !!bus;
+    toggle.textContent = car ? "徒歩へ" : "車へ";
     faceForward();
     panel.dataset.mode = "";
     pace.value = car ? carSpeed : walkSpeed;
@@ -266,6 +374,7 @@ export function tour(
       .filter((p) => box.distanceToPoint(p.position) < 2.5);
     for (const { position: v } of landmarks) v.y = height(v.x, v.z) + 0.109;
     active = playing = true;
+    el("routeStatus").textContent = "";
     progress = last = fraction = 0;
     leg = 0;
     el("transfers").hidden = !bus;
@@ -300,6 +409,7 @@ export function tour(
     schedule();
   }
   el("play").onclick = () => {
+    if (switching) cancelSwitch();
     if (progress >= 1) progress = 0;
     playing = !playing;
     if (playing) faceForward();
@@ -308,10 +418,13 @@ export function tour(
   };
   el("view").onclick = () => {
     high = !high;
-    el("view").textContent = high ? "目線" : "高め";
+    faceForward();
+    panel.classList.toggle("overhead", high);
+    el("view").textContent = high ? "目線" : "上空";
     schedule();
   };
   seek.oninput = () => {
+    cancelSwitch();
     progress = Number(seek.value) / 10000;
     last = 0;
     schedule();
@@ -371,7 +484,8 @@ export function tour(
     if (last && playing && now >= last)
       progress = Math.min(
         1,
-        progress + (Math.max(0, now - last) * factor) / 1000 / total,
+        progress +
+          (Math.min(500, Math.max(0, now - last)) * factor) / 1000 / total,
       );
     let time = progress * total;
     leg = 0;
@@ -379,12 +493,13 @@ export function tour(
     const l = legs[leg];
     fraction = Math.min(1, time / (times[leg] || 1));
     const p = l.at(fraction);
-    const ahead = (high ? 0.38 : 0.15) / (l.size || 1);
+    const ahead = (high ? 0.22 : 0.095) / (l.size || 1);
     const dir = l
       .at(fraction + ahead)
       .sub(l.at(fraction - ahead * 0.55))
       .normalize();
     if (!dir.lengthSq()) dir.z = -1;
+    cam.userData.blocked = l.blocked;
     const mode = car ? "car" : leg === 1 ? "bus" : "walk";
     if (panel.dataset.mode !== mode) {
       panel.dataset.mode = mode;
@@ -392,24 +507,36 @@ export function tour(
       el("paceLabel").textContent = car ? "車" : leg === 1 ? "バス" : "徒歩";
       pace.value = car ? carSpeed : leg === 1 ? busSpeed : walkSpeed;
     }
-    decor?.update(l.at, l.length, fraction, l.ribbon.geometry);
-    const ground = height(p.x, p.z);
+    l.ribbon.material.uniforms.overhead.value = high;
+    decor?.update(l.at, l.length, fraction, l.ribbon.geometry, high);
+    const widths = l.ribbon.geometry.getAttribute("roadWidth");
+    const atIndex = fraction * (widths.count / 2 - 1);
+    const width = T.MathUtils.lerp(
+      widths.getX(Math.floor(atIndex) * 2),
+      widths.getX(Math.ceil(atIndex) * 2),
+      atIndex % 1,
+    );
     const stride = fraction * l.length * 4.25;
     const sway =
       mode === "walk" && !high && !reduced.matches
         ? Math.min(1, 1.8 / factor)
         : 0;
-    const side = high ? 0 : mode === "walk" ? 0.048 : 0.019;
+    const side = high
+      ? 0
+      : mode === "walk"
+        ? Math.min(0.024, Math.max(0, (width - 2) / 138))
+        : Math.min(0.017, (width * 0.21) / 69);
     p.x += dir.z * (side + 0.00048 * Math.sin(stride) * sway);
     p.z -= dir.x * (side + 0.00048 * Math.sin(stride) * sway);
+    const ground = height(p.x, p.z);
     cam.aspect = w / h;
     cam.fov = w < h ? 83 : 62;
     cam.position.copy(p);
     cam.position.y =
       ground +
-      (high ? 0.31 : leg === 1 ? 0.043 : car ? 0.023 : 0.027) +
+      (high ? 1.65 : leg === 1 ? 0.043 : car ? 0.023 : 0.027) +
       0.00053 * Math.sin(stride * 2) * sway;
-    const focus = p.clone().addScaledVector(dir, high ? 0.58 : 0.23);
+    const focus = p.clone().addScaledVector(dir, high ? 0.0001 : 0.23);
     focus.y = height(focus.x, focus.z) - (high ? 0.12 : 0.012);
     dome.position.copy(cam.position);
     cam.lookAt(focus);
@@ -424,17 +551,16 @@ export function tour(
       legs.slice(leg + 1).reduce((s, v) => s + v.length, 0);
     const done = progress >= 1;
     if (done) playing = false;
+    toggle.disabled = done || !!switching;
+    if (car) gauge(playing ? Number(carSpeed) : 0, l.length * fraction);
     const facing = cam.getWorldDirection(new T.Vector3());
     const bearing =
       ((Math.atan2(facing.x, -facing.z) * 180) / Math.PI + 360) % 360;
-    const location = district({
-      lon: ((1752 + p.x / 256) / 2048) * 360 - 180,
-      lat:
-        (Math.atan(Math.sinh((1 - (868 + p.z / 256) / 1024) * Math.PI)) * 180) /
-        Math.PI,
-    });
+    const location = district(unproject(p));
     el("tripCompass").textContent =
-      (location || "") +
+      (l.ribbon.geometry.userData.under[Math.round(atIndex)]
+        ? "トンネル"
+        : location || "") +
       "　" +
       ["北", "北東", "東", "南東", "南", "南西", "西", "北西"][
         Math.round(bearing / 45) % 8
@@ -513,6 +639,9 @@ export function tour(
     start,
     stop,
     frame,
+    get moving() {
+      return active && playing;
+    },
     get active() {
       return active;
     },

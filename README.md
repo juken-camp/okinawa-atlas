@@ -105,3 +105,11 @@ public/blocks/*.bin は [Geofabrik 九州](https://download.geofabrik.de/asia/ja
 `python scripts/streetscape.py kyushu.osm.pbf` で Geofabrik 九州の OpenStreetMap データから public/lanes/*.bin を再生成します。© OpenStreetMap contributors, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。道路区間は幅の目安と両端、信号・横断地点は種別と位置を地図タイル内の相対座標で格納します。沿道の道路と選択経路が交差する地点で歩道を開きます。道路の幅、立体交差、信号柱の向き・点灯、車両、植栽、店舗風の外観や計器類は簡略化した演出です。現地の店舗や交通状況を示すものではありません。走行中の案内には使えません。
 
 `npm run preview` 起動中に `node drive-browser.mjs` と `DESKTOP=1 node drive-browser.mjs` で那覇の車道を6地点で確認できます。
+
+### 走行中の操作と経路の検証
+
+- 車と徒歩は画面上の「徒歩へ」「車へ」で変更できます。再生位置を起点に目的地までの経路を再検索し、距離と時間をリセットします。起点から40m以内に接続できない場合は元の再生を一時停止します。バスは乗車・下車地点を選べます。
+- 速度計はシミュレーションの設定速度を示します。停止時は0、再生倍率は映像の進む速さだけに影響します。「移動」をタップするとパネルの位置が変わります。ドラッグでも動かせます。
+- 道路幅は道路種別に基づく目安です。タイルの幅コードが13～19の場合は10を引いた幅のトンネルです。走行視点では簡易の内壁を表示し、上空では内部の線を表示します。再生中の経路の中心から約2.6m以内にかかる建物は視界を確保するため省略します。
+- `python scripts/check_bus.py` は全収録バス区間の両端を道路タイルと照合します。座標圧縮の差として各軸1単位まで許容します。実際の運行や時刻表の検証は含みません。
+- `npm run preview` 起動中に `node cockpit-browser.mjs` と `DESKTOP=1 node cockpit-browser.mjs` で速度計、移動、上空表示、経路再検索を検証できます。

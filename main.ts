@@ -1127,7 +1127,18 @@ async function init() {
   const scale = document.createElement("div");
   scale.id = "scale";
   el("world").append(scale);
-  player = tour(scene, project, height, schedule);
+  player = tour(scene, project, height, schedule, () =>
+    target
+      ? {
+          area: areaOf(target),
+          to: {
+            lon: target.lon,
+            lat: target.lat,
+            campus: target.school != null,
+          },
+        }
+      : undefined,
+  );
   if (
     departure &&
     target &&
@@ -1272,8 +1283,33 @@ async function init() {
   }
   redraw = update;
   update();
+  let previousFrame = 0,
+    slow = 0,
+    tourScale = 1;
   function render(now: number) {
     pending = 0;
+    const movingTour = player?.moving;
+    if (movingTour && previousFrame) {
+      const dt = now - previousFrame;
+      slow = dt > 65 ? slow + 1 : 0;
+      if (slow >= 4) {
+        tourScale = Math.max(0.62, tourScale * 0.8);
+        slow = 0;
+      }
+    }
+    previousFrame = movingTour ? now : 0;
+    if (!player?.active) {
+      tourScale = 1;
+      slow = 0;
+    }
+    const ratio =
+      Math.min(
+        devicePixelRatio,
+        2,
+        Math.sqrt((movingTour ? 1250000 : 3400000) / (W * H)),
+      ) * (movingTour ? tourScale : 1);
+    if (W && H && renderer.getPixelRatio() !== ratio)
+      renderer.setPixelRatio(ratio);
     if (player?.active) {
       const eye = player.frame(now, W, H, canvas);
       drawStreets(eye, 0.01, false, false, canvas, true);

@@ -357,9 +357,19 @@ test("街中の分岐と信号・横断地点のタイル",()=>{
    for(const row of rows){
      const k=row[0];
      assert.ok(row.every(Number.isInteger));
-     assert.ok(k>=3&&k<=9?row.length===5:(k===-1||k===-2)&&row.length===3);
+     assert.ok(k>0&&k<20&&k%10>=3?row.length===5:(k===-1||k===-2)&&row.length===3);
      counts[k>0?0:-k]++;
    }
  }
  assert.ok(counts[0]>590000&&counts[1]>8000&&counts[2]>5000);
+});
+
+import {corridor} from "./clearance.ts";
+test("走行経路の内側と壁のそばだけを建物の除外対象にする",()=>{
+ const blocked=corridor(t=>({x:128+t,z:-128}),69);
+ const rect=(x,y,w,h)=>[5,x,y,x+w,y,x+w,y+h,x,y+h];
+ assert.ok(blocked(rect(30,-24,42,48),128,-128));
+ assert.ok(blocked(rect(34,2,22,17),128,-128));
+ assert.ok(!blocked(rect(34,10,22,17),128,-128));
+ assert.ok(!blocked(rect(150,-5,10,17),128,-128));
 });

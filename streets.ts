@@ -354,10 +354,22 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
   const detail = new Map<string, Map<string, number[][]>>();
   const batches = new Map<string, ReturnType<typeof city>>();
   let lastCell = "";
+  let lastBlock: unknown;
   function neighborhood(cam: T.Camera, active: boolean) {
     const x = Math.floor(cam.position.x / 4),
       z = Math.floor(cam.position.z / 4);
     const center = active ? x + ":" + z : "off";
+    const blocked = cam.userData.blocked;
+    if (blocked !== lastBlock) {
+      lastBlock = blocked;
+      for (const m of batches.values()) {
+        m.removeFromParent();
+        m.geometry.dispose();
+        m.material.dispose();
+      }
+      batches.clear();
+      lastCell = "";
+    }
     if (center === lastCell) return;
     lastCell = center;
     const keep = new Set<string>();
@@ -409,7 +421,13 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
           }
           const rows = detail.get(key)?.get(id);
           if (!rows) continue;
-          const mesh = city(rows, u * 128, v * 128, height, true);
+          const mesh = city(
+            rows.filter((b) => !blocked?.(b, u * 128, v * 128)),
+            u * 128,
+            v * 128,
+            height,
+            true,
+          );
           mesh.position.set(u * 128, 0, v * 128);
           batches.set(id, mesh);
           scene.add(mesh);
@@ -434,7 +452,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
   ) => {
     neighborhood(cam, tour);
     for (const b of loaded.values())
-      if (b.buildings) b.buildings.visible = !flat;
+      if (b.buildings) b.buildings.visible = !flat && !tour;
     const frustum = new T.Frustum().setFromProjectionMatrix(
       new T.Matrix4().multiplyMatrices(
         cam.projectionMatrix,
@@ -522,7 +540,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
             if (!features) continue;
             loaded.get(key)?.dispose();
             const b = block(features, left, top, size, height, redraw);
-            if (b.buildings) b.buildings.visible = !flat;
+            if (b.buildings) b.buildings.visible = !flat && !tour;
             loaded.set(key, b);
             scene.add(b.surface);
             await new Promise((resolve) => window.setTimeout(resolve, 0));

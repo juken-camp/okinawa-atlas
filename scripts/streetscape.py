@@ -19,9 +19,10 @@ for w in osmium.FileProcessor(sys.argv[1],osmium.osm.NODE|osmium.osm.WAY).with_l
             p=xy(w.location)
             store(-1 if k=='traffic_signals' or w.tags.get('crossing')=='traffic_signals' else -2,p,p)
         continue
-    if len(w.nodes)<2 or not within(w.nodes[0].location) or w.tags.get("tunnel")=="yes":continue
+    if len(w.nodes)<2 or not within(w.nodes[0].location):continue
     width={'motorway':9,'trunk':8,'primary':8,'secondary':7,'tertiary':6,'residential':5,'service':3,'living_street':4,'unclassified':5,'road':4}.get(k.split('_link')[0])
     if not width:continue
+    if w.tags.get("tunnel")=="yes":width+=10
     prev=None
     for n in w.nodes:
         if not n.location.valid():prev=None;continue

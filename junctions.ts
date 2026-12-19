@@ -110,7 +110,7 @@ export function junctions(
         if (!grid.has(cell)) grid.set(cell, []);
         grid.get(cell)!.push(row);
       }
-      if (k < 0) continue;
+      if (k < 0 || k > 10) continue;
       const w = k / 138,
         ax = (dz / len) * w,
         az = (-dx / len) * w;
@@ -139,6 +139,7 @@ export function junctions(
     );
     const attr = geo.getAttribute("junction"),
       count = attr.count / 2 - 1;
+    const widths = geo.getAttribute("roadWidth");
     let lastLight = -100,
       lastCross = -100;
     for (
@@ -151,6 +152,8 @@ export function junctions(
           .sub(at((n - 1) / count))
           .normalize(),
         meter = (n / count) * length;
+      let match = geo.userData.fallback,
+        nearest = 0.021;
       let left = 0,
         right = 0;
       for (let i = -1; i <= 1; i++)
@@ -174,8 +177,23 @@ export function junctions(
               }
               continue;
             }
-            if (Math.abs(dx * dir.z - dz * dir.x) < 0.32 * Math.hypot(dx, dz))
-              continue;
+            const cross =
+              Math.abs(dx * dir.z - dz * dir.x) / Math.hypot(dx, dz);
+            if (cross < 0.72) {
+              const q = T.MathUtils.clamp(
+                ((pos.x - x) * dx + (pos.z - z) * dz) / (dx * dx + dz * dz),
+                0,
+                1,
+              );
+              const error =
+                Math.hypot(pos.x - x - q * dx, pos.z - z - q * dz) +
+                cross * 0.009;
+              if (error < nearest) {
+                nearest = error;
+                match = k;
+              }
+            }
+            if (k > 10 || cross < 0.32) continue;
             for (const side of [-1, 1]) {
               const a = pos.x + side * 0.065 * dir.z - x,
                 b = pos.z - side * 0.065 * dir.x - z;
@@ -192,9 +210,14 @@ export function junctions(
               }
             }
           }
+      geo.userData.under[n] = match > 10 ? 1 : 0;
+      match %= 10;
+      widths.setX(n * 2, match);
+      widths.setX(n * 2 + 1, match);
       attr.setXY(n * 2, right, left);
       attr.setXY(n * 2 + 1, right, left);
     }
+    widths.needsUpdate = true;
     attr.needsUpdate = true;
     return true;
   }

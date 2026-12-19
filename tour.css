@@ -713,3 +713,134 @@ body.touring header,
 #planner .sample {
   text-align: left;
 }
+#tour #vehicle {
+  background-image: none;
+}
+#tour:not(.looking)[data-mode="car"] #vehicle {
+  background: none;
+}
+#vehicle .wheel {
+  display: none;
+}
+#tour:not(.looking)[data-mode="car"] .wheel {
+  display: block;
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max(100%, 90vh);
+  height: 34%;
+  background: url("/dash.webp") center/100% 100% no-repeat;
+}
+#tour #moveControls {
+  touch-action: none;
+  cursor: grab;
+  min-height: 29px;
+  padding: 4px 9px;
+  background: #e4f2f5;
+  color: #165573;
+  font-size: 12px;
+}
+#tour #moveControls:active {
+  cursor: grabbing;
+}
+#tour .cockpit {
+  z-index: 3;
+}
+#tour .tripTop {
+  z-index: 4;
+}
+#tour #switchMode {
+  font-size: 12px;
+  padding: 7px 10px;
+  min-height: 36px;
+}
+#tour .tripTop > div {
+  flex: 1;
+  min-width: 0;
+}
+#tour #tripName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#tour #lookTip {
+  margin: 0;
+  flex: 1;
+  text-align: center;
+}
+#tour #tripTools {
+  margin-bottom: 4px;
+}
+#tour #routeStatus {
+  display: block;
+  font-size: 12px;
+  font-weight: bold;
+  color: #075b60;
+}
+#tour #routeStatus:empty {
+  display: none;
+}
+#tour.overhead #vehicle {
+  background: none;
+}
+#tour.overhead #landmark {
+  display: none;
+}
+#tour.overhead #vehicle:after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  transform: translate(-50%, -50%);
+  background: #057df8;
+  border: 3px solid white;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 6px #008aff44,
+    0 1px 6px #124a77;
+}
+@media (max-width: 959px) {
+  #tour:not(.looking)[data-mode="car"] #vehicle {
+    bottom: 0;
+  }
+  #tour:not(.looking)[data-mode="car"] .wheel {
+    width: max(100%, 74vh);
+    height: 25%;
+    bottom: 151px;
+  }
+  #tour:not(.looking)[data-mode="car"] #vehicle:before {
+    content: "";
+    position: absolute;
+    bottom: 0;
+    width: 100%;
+    height: 152px;
+    background: #101921;
+  }
+  #tour[data-mode="car"] {
+    background: none;
+  }
+}
+@media (max-height: 520px) {
+  #tour[data-mode="car"] .cockpit {
+    width: min(415px, 54vw);
+    left: 5px;
+    transform: none;
+  }
+  #tour:not(.looking)[data-mode="car"] .wheel {
+    bottom: 0;
+    height: 36%;
+    left: 72%;
+  }
+  #tour:not(.looking)[data-mode="car"] #vehicle:before {
+    display: none;
+  }
+  #tour #tripTools {
+    justify-content: end;
+    position: absolute;
+    bottom: 100%;
+    right: 0;
+  }
+}

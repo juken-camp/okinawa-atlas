@@ -47,6 +47,9 @@ export function scenery(
   const lenses = batch(new T.CylinderGeometry(0.15, 0.15, 0.11, 18), 0x14282d);
   const green = batch(new T.CylinderGeometry(0.15, 0.15, 0.11, 18), 0x00ffdb);
   (green.material as T.MeshLambertMaterial).emissive.setHex(0x00ffc0);
+  const liner = batch(new T.BoxGeometry(1, 1, 1), 0x525c62, 850);
+  const tube = batch(new T.BoxGeometry(1, 1, 1), 0xffedce, 150);
+  (tube.material as T.MeshLambertMaterial).emissive.setHex(0xffe3ab);
   const wall = batch(new T.BoxGeometry(1, 1, 1), 0xbdbab0, 300);
 
   const tree = new T.TextureLoader().load("./tree.webp");
@@ -113,9 +116,14 @@ export function scenery(
     length: number,
     t: number,
     geo: T.BufferGeometry,
+    high: boolean,
   ) {
-    cars.update(at, length, t);
+    liner.visible = tube.visible = !high;
     const changed = roads.update(at, length, t, geo);
+    const widths = geo.getAttribute("roadWidth");
+    const widthAt = (distance: number) =>
+      widths.getX(2 * Math.round((distance / length) * (widths.count / 2 - 1)));
+    cars.update(at, length, t, widthAt);
     const n = Math.floor((length * t) / 20);
     if (!changed && n === last && source === at) return;
     last = n;
@@ -133,6 +141,41 @@ export function scenery(
           yaw = Math.atan2(dir.x, dir.z);
         if (dir.lengthSq() < 1e-9) continue;
         dir.normalize();
+        const width = widthAt(i * 2);
+        if (
+          geo.userData.under[
+            Math.round(((i * 2) / length) * (widths.count / 2 - 1))
+          ]
+        ) {
+          const y = height(p.x, p.z),
+            edge = width * 0.5 + 0.84;
+          for (const s of [-1, 1]) {
+            add(
+              liner,
+              p.x + (s * edge * dir.z) / 69,
+              y + 2.4 / 69,
+              p.z - (s * edge * dir.x) / 69,
+              0.32,
+              5.7,
+              2.6,
+              yaw,
+            );
+            if (i % 5 === 0)
+              add(
+                tube,
+                p.x + s * 0.028 * dir.z,
+                y + 4.8 / 69,
+                p.z - s * 0.028 * dir.x,
+                0.23,
+                0.14,
+                1.55,
+                yaw,
+              );
+          }
+          add(liner, p.x, y + 5.1 / 69, p.z, edge * 2 + 0.32, 0.37, 2.6, yaw);
+          continue;
+        }
+        if (width < 4.5) continue;
         const control = roads.controls.get(i);
         if (control === -1) {
           const y = height(p.x, p.z);
@@ -192,8 +235,8 @@ export function scenery(
           }
         }
         for (const side of [-1, 1]) {
-          const x = p.x + dir.z * side * 0.066,
-            z = p.z - dir.x * side * 0.066,
+          const x = p.x + (dir.z * side * (width / 2 + 1.43)) / 69,
+            z = p.z - (dir.x * side * (width / 2 + 1.43)) / 69,
             y = height(x, z);
 
           if (roads.mouths.has(i * 3 + side) || control) continue;
