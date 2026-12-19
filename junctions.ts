@@ -122,7 +122,7 @@ export function junctions(
       function vertex(s: number, side: number) {
         const a = x + dx * s + ax * side,
           b = z + dz * s + az * side;
-        positions.push(a, height(a, b) + 0.001, b);
+        positions.push(a, height(x + dx * s, z + dz * s) + 0.001, b);
       }
       for (let n = 0; n < count; n++) {
         const f = n / count - 0.006 / len,
@@ -221,6 +221,30 @@ export function junctions(
       attr.setXY(n * 2, right, left);
       attr.setXY(n * 2 + 1, right, left);
     }
+    // A mapped footpath is already its own centerline. On shared road
+    // geometries place the walking trace outside the carriageway.
+    const offsets = geo.getAttribute("offsetM");
+    const first = Math.max(0, Math.floor((t - 310 / length) * count));
+    const end = Math.min(count, Math.ceil((t + 340 / length) * count));
+    for (let n = first; n <= end; n++) {
+      const width = widths.getX(n * 2);
+      let offset = Math.min(1.17, width * 0.21);
+      if (geo.userData.walk) {
+        // Smooth width changes at intersections where OSM changes road class.
+        let sum = 0;
+        for (let j = -2; j <= 2; j++) {
+          const w = widths.getX(2 * T.MathUtils.clamp(n + j, 0, count));
+          sum += (w < 2.6 ? 0 : w / 2 + 0.83) * (3 - Math.abs(j));
+        }
+        offset = sum / 9;
+        if (width >= 2.6)
+          offset = T.MathUtils.clamp(offset, width / 2 + 0.38, width / 2 + 1.3);
+        else offset = Math.min(0.6, offset);
+      }
+      offsets.setX(2 * n, offset);
+      offsets.setX(2 * n + 1, offset);
+    }
+    offsets.needsUpdate = true;
     widths.needsUpdate = true;
     attr.needsUpdate = true;
     return true;

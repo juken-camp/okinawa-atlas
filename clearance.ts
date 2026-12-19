@@ -1,6 +1,10 @@
 // Index the swept camera corridor in 8.6 m cells. Keep OSM centerlines intact.
 type Point = { x: number; z: number };
-export function corridor(at: (t: number) => Point, length: number) {
+export function corridor(
+  at: (t: number) => Point,
+  length: number,
+  margin = 0.038,
+) {
   const grid = new Map<string, Point[]>();
   const n = Math.max(1, Math.ceil(length / 1.4));
   for (let i = 0; i <= n; i++) {
@@ -10,7 +14,6 @@ export function corridor(at: (t: number) => Point, length: number) {
     grid.get(key)!.push(p);
   }
   return (b: number[], u: number, v: number) => {
-    const margin = 0.038;
     let minX = Infinity,
       maxX = -Infinity,
       minZ = Infinity,

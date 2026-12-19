@@ -1,7 +1,13 @@
 import type { Network, Coord, Route } from "./foot";
 type Stop = [string, number, number, number];
 type Line = { line: string; path: [number, number][]; stops: Stop[] };
-export type Trip = { line: string; board: string; exit: string; legs: Route[] };
+export type Trip = {
+  line: string;
+  board: string;
+  exit: string;
+  stops: { name: string; distance: number }[];
+  legs: Route[];
+};
 const coord = ([, , lon, lat]: Stop) => ({ lon, lat });
 const dist = (a: Coord, b: Coord) =>
   Math.hypot((a.lon - b.lon) * 100000, (a.lat - b.lat) * 111000);
@@ -52,7 +58,15 @@ export function direct(
     const score = first.length + last.length + length / 5;
     if (score >= best) continue;
     best = score;
+    const meters = [0];
+    for (let i = 1; i < path.length; i++)
+      meters.push(meters[i - 1] + dist(path[i - 1], path[i]));
+    const stops = r.stops
+      .filter((stop) => stop[1] > a[1] && stop[1] < b[1])
+      .map((stop) => ({ name: stop[0], distance: meters[stop[1] - a[1]] }))
+      .sort((s, t) => s.distance - t.distance);
     result = {
+      stops,
       line: r.line,
       board: a[0],
       exit: b[0],

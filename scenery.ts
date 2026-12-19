@@ -283,7 +283,7 @@ export function scenery(
               pitch,
             );
           }
-          signal(post, 4.32, 3, 0, 1.45, 6, 1.45);
+          signal(post, geo.userData.walk ? width / 2 + 1.78 : 4.32, 3, 0, 1.45, 6, 1.45);
           signal(bar, 2.7, 5.43, 0, 3.4, 0.124, 0.124);
           signal(bar, 1.41, 5.12, 0, 0.094, 0.65, 0.09);
           signal(housing, 1.41, 4.94, -0.12, 1.41, 0.53, 0.22);
@@ -317,6 +317,7 @@ export function scenery(
           }
         }
         for (const side of [-1, 1]) {
+          if (geo.userData.walk && side === 1) continue;
           const x = p.x + (dir.z * side * (width / 2 + 1.43)) / 69,
             z = p.z - (dir.x * side * (width / 2 + 1.43)) / 69,
             y = height(x, z);

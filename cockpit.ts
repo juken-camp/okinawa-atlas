@@ -42,13 +42,30 @@ export function instruments(host: HTMLElement) {
 export function movable(panel: HTMLElement, handle: HTMLElement) {
   let at: { x: number; y: number } | undefined,
     moved = false;
+  const parent = panel.parentElement!;
+  function layout() {
+    if (!panel.offsetWidth) return;
+    const y = panel.offsetTop;
+    const docked = y + panel.offsetHeight >= parent.clientHeight - 45;
+    parent.style.setProperty(
+      "--dock",
+      (docked ? parent.clientHeight - y : 0) + "px",
+    );
+    parent.style.setProperty(
+      "--hud-top",
+      (y < 175 && parent.clientWidth < 960 ? y + panel.offsetHeight + 8 : 0) +
+        "px",
+    );
+  }
   function set(x: number, y: number) {
-    const parent = panel.parentElement!;
     const top = parent.querySelector(".tripTop")!.getBoundingClientRect();
     const clamp = (p: number, limit: number) =>
       Math.max(4, Math.min(p, limit - 4));
     const maxY = parent.clientHeight - panel.offsetHeight;
-    const left = clamp(x, parent.clientWidth - panel.offsetWidth);
+    const left = Math.min(
+      clamp(x, parent.clientWidth - panel.offsetWidth),
+      parent.clientWidth - panel.offsetWidth,
+    );
     const minY =
       left + panel.offsetWidth > top.left && left < top.right
         ? top.bottom + 4
@@ -59,6 +76,7 @@ export function movable(panel: HTMLElement, handle: HTMLElement) {
       bottom: "auto",
       transform: "none",
     });
+    layout();
   }
   handle.onpointerdown = (e) => {
     if (!e.isPrimary) return;
@@ -90,7 +108,6 @@ export function movable(panel: HTMLElement, handle: HTMLElement) {
       moved = false;
       return;
     }
-    const parent = panel.parentElement!;
     const wide = parent.clientWidth > panel.offsetWidth * 1.7;
     const r = panel.getBoundingClientRect();
     if (wide)
@@ -110,9 +127,16 @@ export function movable(panel: HTMLElement, handle: HTMLElement) {
   };
   new ResizeObserver(() => {
     if (panel.style.top && panel.offsetWidth)
-      set(parseFloat(panel.style.left), parseFloat(panel.style.top));
+      set(
+        parseFloat(panel.style.left),
+        parent.style.getPropertyValue("--dock") !== "0px"
+          ? parent.clientHeight - panel.offsetHeight - 8
+          : parseFloat(panel.style.top),
+      );
+    layout();
   }).observe(panel);
   window.addEventListener("resize", () => {
     panel.removeAttribute("style");
+    layout();
   });
 }
