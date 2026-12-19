@@ -443,3 +443,277 @@ body.touring header,
 #tourButtons button:disabled {
   opacity: 0.55;
 }
+.journeys {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 12px 0 24px;
+}
+.journeys #tripEntry,
+#travelEntry {
+  margin: 0;
+  min-width: 0;
+  justify-content: flex-start;
+}
+#travelEntry {
+  display: flex;
+  gap: 14px;
+  background:
+    linear-gradient(105deg, #00514f, #007875bb 58%, #05747815),
+    url(/islands.webp) center 65% / cover;
+  border-radius: 18px;
+  text-align: left;
+  padding: 15px 20px;
+  color: white;
+  box-shadow: 0 6px 15px #00385421;
+}
+#travelEntry b {
+  font:
+    800 20px Island,
+    sans-serif;
+}
+#travelEntry span {
+  background: white;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  color: teal;
+}
+#travelEntry small {
+  display: block;
+  color: white;
+  font: 600 12px sans-serif;
+  margin-top: 3px;
+}
+#travelEntry > svg {
+  margin-left: auto;
+  background: #023f53a6;
+  border-radius: 50%;
+  padding: 5px;
+  width: 30px;
+  height: 30px;
+}
+@media (max-width: 750px) {
+  .journeys {
+    gap: 8px;
+  }
+  .journeys #tripEntry,
+  #travelEntry {
+    padding: 13px 9px;
+    gap: 6px;
+    border-radius: 14px;
+    background-position: center;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .journeys #tripEntry b,
+  #travelEntry b {
+    font-size: clamp(14px, 4vw, 19px);
+    letter-spacing: 0;
+  }
+  .journeys #tripEntry small,
+  #travelEntry small {
+    font-size: 10px;
+    line-height: 1.45;
+    text-shadow: 0 1px 3px #002031;
+    letter-spacing: 0;
+  }
+  .journeys #tripEntry > svg,
+  #travelEntry > svg {
+    display: none;
+  }
+  .journeys #tripEntry span,
+  #travelEntry span {
+    height: 28px;
+    width: 28px;
+    font-size: 12px;
+  }
+  #travelEntry span svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+#planner h2 {
+  margin-bottom: 5px;
+}
+#planner p {
+  font-size: 13px;
+  margin: 6px 0 15px;
+}
+#planner .waypoint {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 9px 10px;
+  background: #eef6f8;
+  border-radius: 15px;
+}
+#planner .waypoint button:first-child {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  justify-content: start;
+  text-align: left;
+  gap: 3px;
+}
+#planner .waypoint small {
+  color: teal;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  margin: 0;
+}
+#planner .waypoint b {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+}
+#planner .waypoint button:last-child,
+#startHere,
+#editTrip {
+  background: white;
+  color: #006d71;
+  padding: 10px 9px;
+  border-radius: 10px;
+  font-size: 12px;
+}
+#planner #startHere {
+  margin: 4px 0;
+}
+#planner #startHere[aria-pressed="true"] {
+  color: white;
+  background: #007777;
+}
+#planner #goTrip {
+  margin-top: 14px;
+  border-radius: 14px;
+}
+#planner #goTrip:disabled {
+  background: #617886;
+}
+#planner .sample {
+  border-top: 1px solid #d9e5e7;
+  display: flex;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 13px 0;
+  font-size: 13px;
+}
+#planner .sample span {
+  background: #e3f6f4;
+  border-radius: 9px;
+  color: teal;
+  font-size: 11px;
+  padding: 5px 7px;
+}
+#planner .sample b {
+  margin-left: auto;
+}
+#editTrip {
+  background: #e3f6f4;
+  flex: none;
+  padding: 8px;
+}
+#placeCard:has(#editTrip) #footnote {
+  font-size: 10px;
+}
+#placeCard:has(#editTrip) > div:nth-child(3) {
+  gap: 4px;
+}
+#pickBar {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: min(95%, 440px);
+  background: white;
+  padding: 8px;
+  border-radius: 18px;
+  box-shadow: 0 5px 18px #052c4b29;
+  font-size: 13px;
+}
+#pickBar button {
+  background: #ecf7fa;
+  color: #074060;
+  border-radius: 12px;
+  padding: 12px;
+  font-size: 13px;
+}
+#pickBar #pickDone {
+  background: #007878;
+  color: white;
+}
+#pickPin {
+  pointer-events: none;
+  position: absolute;
+  z-index: 6;
+  width: 28px;
+  height: 28px;
+  background: #ed4c42;
+  transform: translate(-50%, -120%) rotate(-45deg);
+  border: 3px solid white;
+  border-radius: 50% 50% 50% 0;
+  box-shadow: -2px 3px 5px #00324c55;
+}
+#pickPin:before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  background: white;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 50%;
+}
+.picking header,
+.picking aside,
+.picking #locate,
+.picking #gesture,
+.picking #scope,
+.picking #credit,
+.picking #locality {
+  display: none !important;
+}
+.picking main :is(#labels, #lines) * {
+  pointer-events: none !important;
+}
+@media (max-width: 365px) {
+  #placeCard > div:nth-child(3) {
+    flex-wrap: wrap;
+  }
+  #placeCard #footnote {
+    order: 5;
+    flex-basis: 100%;
+    white-space: normal;
+  }
+}
+#travelEntry {
+  background-position:
+    center,
+    right top;
+  background-size:
+    cover,
+    210% auto;
+}
+#pace {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+#pace::-webkit-inner-spin-button,
+#pace::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+#planner .sample span {
+  white-space: nowrap;
+}
+#planner .sample {
+  text-align: left;
+}

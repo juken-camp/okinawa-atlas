@@ -93,3 +93,9 @@ npm run preview
 - addresses.json は [Geolonia 住所データ](https://github.com/geolonia/japanese-addresses)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja)）の沖縄県分から市町村と町名を結合して代表点を抽出したものです。更新は python scripts/addresses.py を使います。
 - 現地映像ではありません。建物の外装、車内、街路樹、街灯、空、路面は演出です。道路への接続部分は再生しません。地図データの欠損や道路と建物の重なりがあり得ます。
 - npm run preview の起動中に node tour-browser.mjs でモバイル Chromium の操作を検証します。
+
+## 沖縄トリップと街中の建物
+
+トップの「沖縄トリップ」または `#trip` で高校を経由せず出発地と目的地を決められます。検索・現在地・地図でのピン指定に対応します。地図での指定はタップまたはドラッグで赤いピンを合わせて決定します。経路がないときは「地点変更」で近くの道路や出入口を選び直してください。`#naha` は県庁前駅から牧志駅の例です。npm run preview 起動中に node travel-browser.mjs または DESKTOP=1 node travel-browser.mjs で確認できます。
+
+public/blocks/*.bin は [Geofabrik 九州](https://download.geofabrik.de/asia/japan/kyushu.html) の © OpenStreetMap contributors から作成した派生データベースです。[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) に従います。pyosmium を導入し、python scripts/buildings.py kyushu.osm.pbf で再生成できます。約15㎡以上の閉じた建物の輪郭が対象で、複合ポリゴンや未収録の建物に欠落があります。建物の階数・高さが未登録の場合は面積による推定です。外壁、舗装、植栽、空は表現用の素材で、現地写真とは異なります。

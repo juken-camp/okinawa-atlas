@@ -1,3 +1,4 @@
+import { swatch, groundTexture } from "./materials";
 import * as T from "three";
 import index from "./map-index.json";
 type Features = { data: Record<string, number[][]>; build: number[][] };
@@ -102,6 +103,7 @@ function raster(features: Features, size: number) {
   tex.anisotropy = 4;
   return tex;
 }
+let facadeMap: T.Texture | undefined;
 // Batched walls and triangulated roofs. Heights in the vector source include estimates.
 function city(
   build: number[][],
@@ -112,6 +114,7 @@ function city(
 ) {
   const vertices: number[] = [],
     colors: number[] = [];
+  const uv: number[] = [];
   const roof = new T.Color("#fffdf7"),
     shade = new T.Color("#92aabe"),
     light = new T.Color("#ccdce5");
@@ -128,7 +131,7 @@ function city(
     const high =
       ground +
       (tour
-        ? Math.max(7, Math.min(80, b[0])) / 69
+        ? Math.max(3, Math.min(80, b[0])) / 69
         : 0.18 + Math.min(80, b[0]) * 0.06);
     if (tour) {
       const palette = ["#fff7df", "#e9f2f2", "#ffd9bd", "#f8f8ef", "#cbe5e6"];
@@ -137,12 +140,45 @@ function city(
       roof.set(b[1] % 5 === 0 ? "#d9825d" : "#f9fbfb");
     }
     for (const tri of T.ShapeUtils.triangulateShape(shape, [])) {
-      for (const n of tri) push(shape[n].x, high, shape[n].y, roof);
+      for (const n of tri) {
+        push(shape[n].x, high, shape[n].y, roof);
+        if (tour) uv.push(0, 0, -1);
+      }
     }
     for (let j = 0; j < shape.length; j++) {
       const a = shape[j],
         d = shape[(j + 1) % shape.length];
       const col = d.y - a.y > (d.x - a.x) * 0.4 ? light : shade;
+      if (tour) {
+        // Repeat the same elevation at corners, with one texture family per building.
+        const panel = b[0] > 16 ? 1 : Math.abs(b[1] * 31 + b[2]) % 4;
+        const span = Math.max(1, Math.round((a.distanceTo(d) * 69) / 10));
+        const floors = Math.max(
+          0.5,
+          Math.round(((high - ground) * 69) / 3.4) / 2,
+        );
+        const base = (-0.38 * 69) / 6.8;
+        uv.push(
+          0,
+          base,
+          panel,
+          0,
+          floors,
+          panel,
+          span,
+          floors,
+          panel,
+          0,
+          base,
+          panel,
+          span,
+          floors,
+          panel,
+          span,
+          base,
+          panel,
+        );
+      }
       push(a.x, ground - 0.38, a.y, col);
       push(a.x, high, a.y, col);
       push(d.x, high, d.y, col);
@@ -158,30 +194,31 @@ function city(
     vertexColors: true,
     side: T.DoubleSide,
   });
-  if (tour) g.computeVertexNormals();
-  if (tour)
+  if (tour) {
+    g.setAttribute("elevationUV", new T.Float32BufferAttribute(uv, 3));
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms.atlas = { value: facadeMap };
       shader.vertexShader =
-        "varying vec3 facade; varying vec3 sideNormal;\n" +
+        "attribute vec3 elevationUV; varying vec3 facade;\n" +
         shader.vertexShader.replace(
           "#include <begin_vertex>",
-          "#include <begin_vertex>\n facade=position;sideNormal=normal;",
+          "#include <begin_vertex>\nfacade=elevationUV;",
         );
       shader.fragmentShader =
-        "varying vec3 facade; varying vec3 sideNormal;\n" +
+        "uniform sampler2D atlas; varying vec3 facade;\n" +
         shader.fragmentShader.replace(
           "#include <color_fragment>",
           `#include <color_fragment>
-    vec3 wall=normalize(sideNormal);
-    if(abs(wall.y)<0.2){
-      vec2 uv=vec2(dot(facade.xz,vec2(wall.z,-wall.x))*22.,facade.y*20.);
-      vec2 cell=abs(fract(uv)-.5);
-      float fade=1.-smoothstep(.08,.55,length(fwidth(uv)));
-      if(cell.x<.32 && cell.y<.24) diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.31,.43)+cell.y*.45,fade*.86);
-      if(cell.y>.46)diffuseColor.rgb*=1.-.15*fade;
-    }`,
+        if(facade.z>=0.){
+          vec2 origin=vec2(mod(floor(facade.z+.5),2.),floor((facade.z+.5)/2.))*.5;
+          vec2 coord=origin+.008+.484*fract(facade.xy);
+          vec3 wall=textureGrad(atlas,coord,dFdx(facade.xy)*.484,dFdy(facade.xy)*.484).rgb;
+          float ao=.55+.45*smoothstep(-.05,.28,facade.y);
+          diffuseColor.rgb*=wall*ao*1.14;
+        }`,
         );
     };
+  }
   return new T.Mesh(g, mat);
 }
 function block(
@@ -190,6 +227,7 @@ function block(
   top: number,
   size: number,
   height: Height,
+  redraw: () => void,
 ) {
   const g = new T.PlaneGeometry(128, 128, 64, 64);
   g.rotateX(-Math.PI / 2);
@@ -200,14 +238,44 @@ function block(
   g.computeVertexNormals();
   const material = new T.MeshLambertMaterial({
     map: raster(features, size),
+    color: size === tourSize ? 0xd3d7cf : 0xffffff,
     depthWrite: size !== tourSize,
     transparent: true,
   });
+  if (size === tourSize)
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.terrainDetail = { value: groundTexture(redraw) };
+      shader.vertexShader =
+        "varying vec2 ground;\n" +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nground=position.xz*69.;",
+        );
+      shader.fragmentShader =
+        swatch +
+        "varying vec2 ground;\n" +
+        shader.fragmentShader.replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
+      vec3 base=diffuseColor.rgb;
+      float green=smoothstep(.04,.16,base.g-base.r);
+      float water=smoothstep(.08,.25,base.b-base.r);
+      float pavement=smoothstep(.22,.41,base.r);
+      vec2 xy=ground/4.;
+      vec3 earth=swatch(xy,vec2(0.,0.));
+      vec3 lawn=swatch(xy,vec2(1.,1.));
+      vec3 street=swatch(xy,vec2(0.,1.));
+      vec3 tiles=swatch(xy,vec2(1.,0.));
+      vec3 groundColor=mix(street,mix(tiles,earth,smoothstep(.025,.105,base.r-base.b)),pavement);
+      groundColor=mix(groundColor,lawn,green);
+      diffuseColor.rgb=mix(pow(groundColor,vec3(2.2))*.91,vec3(.025,.61,.69),water);`,
+        );
+    };
   const surface = new T.Mesh(g, material);
   surface.renderOrder = -3;
   surface.position.set(left, 0, top);
   const buildings =
-    features.build.length && size >= 768
+    features.build.length && size >= 768 && size !== tourSize
       ? city(features.build, left, top, height, size === tourSize)
       : null;
   if (buildings) surface.add(buildings);
@@ -249,6 +317,76 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
       waiting.delete(key);
     }
   }
+  // Use small geographic batches so crossing a street doesn't rebuild a whole city.
+  const detail = new Map<string, Map<string, number[][]>>();
+  const batches = new Map<string, ReturnType<typeof city>>();
+  let lastCell = "";
+  function neighborhood(cam: T.Camera, active: boolean) {
+    const x = Math.floor(cam.position.x / 4),
+      z = Math.floor(cam.position.z / 4);
+    const center = active ? x + ":" + z : "off";
+    if (center === lastCell) return;
+    lastCell = center;
+    const keep = new Set<string>();
+    if (active) {
+      if (!facadeMap) {
+        facadeMap = new T.TextureLoader().load("./facades.webp", redraw);
+        facadeMap.colorSpace = T.SRGBColorSpace;
+        facadeMap.anisotropy = 4;
+      }
+      for (let i = x - 2; i <= x + 2; i++)
+        for (let j = z - 2; j <= z + 2; j++) {
+          const id = i + ":" + j;
+          keep.add(id);
+          if (batches.has(id)) continue;
+          const u = Math.floor(i / 32),
+            v = Math.floor(j / 32),
+            key = u + 3504 + "-" + (v + 1736);
+          if (!index.includes(key)) continue;
+          if (!detail.has(key)) {
+            const cells = new Map<string, number[][]>();
+            detail.set(key, cells);
+            fetch("./blocks/" + key + ".bin")
+              .then(async (r) => {
+                if (!r.ok || !r.body) throw Error(key);
+                const rows: number[][] = await new Response(
+                  r.body.pipeThrough(new DecompressionStream("gzip")),
+                ).json();
+                if (!rows.length) throw Error(key);
+                return rows;
+              })
+              .catch(() => source.get(key)?.build || [])
+              .then((rows) => {
+                for (const b of rows) {
+                  const tile =
+                    u * 32 +
+                    Math.floor(b[1] / 512) +
+                    ":" +
+                    (v * 32 + Math.floor(b[2] / 512));
+                  if (!cells.has(tile)) cells.set(tile, []);
+                  cells.get(tile)!.push(b);
+                }
+                lastCell = "";
+                redraw();
+              });
+            if (detail.size > 8) detail.delete(detail.keys().next().value!);
+          }
+          const rows = detail.get(key)?.get(id);
+          if (!rows) continue;
+          const mesh = city(rows, u * 128, v * 128, height, true);
+          mesh.position.set(u * 128, 0, v * 128);
+          batches.set(id, mesh);
+          scene.add(mesh);
+        }
+    }
+    for (const [id, m] of batches)
+      if (!keep.has(id)) {
+        m.removeFromParent();
+        m.geometry.dispose();
+        m.material.dispose();
+        batches.delete(id);
+      }
+  }
   let lastTour = "";
   return (
     cam: T.Camera,
@@ -258,6 +396,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     canvas: HTMLCanvasElement,
     tour = false,
   ) => {
+    neighborhood(cam, tour);
     for (const b of loaded.values())
       if (b.buildings) b.buildings.visible = !flat;
     const frustum = new T.Frustum().setFromProjectionMatrix(
@@ -346,7 +485,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
             const features = source.get(key);
             if (!features) continue;
             loaded.get(key)?.dispose();
-            const b = block(features, left, top, size, height);
+            const b = block(features, left, top, size, height, redraw);
             if (b.buildings) b.buildings.visible = !flat;
             loaded.set(key, b);
             scene.add(b.surface);

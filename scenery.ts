@@ -8,10 +8,22 @@ export function scenery(
   const group = new T.Group();
   scene.add(group);
   const batches: T.InstancedMesh[] = [];
-  function batch(geometry: T.BufferGeometry, color: number, capacity = 120) {
+  function batch(
+    geometry: T.BufferGeometry,
+    color: number,
+    capacity = 120,
+    map?: T.Texture,
+  ) {
     const mesh = new T.InstancedMesh(
       geometry,
-      new T.MeshLambertMaterial({ color, side: T.DoubleSide }),
+      map
+        ? new T.MeshBasicMaterial({
+            map,
+            side: T.DoubleSide,
+            alphaTest: 0.42,
+            alphaToCoverage: true,
+          })
+        : new T.MeshLambertMaterial({ color, side: T.DoubleSide }),
       capacity,
     );
     mesh.frustumCulled = false;
@@ -24,9 +36,11 @@ export function scenery(
   const post = batch(new T.CylinderGeometry(0.065, 0.095, 1, 7), 0x566a70);
   const bar = batch(new T.BoxGeometry(1, 1, 1), 0x516475);
   const lamp = batch(new T.BoxGeometry(1, 1, 1), 0xfff7d6);
-  const curb = batch(new T.BoxGeometry(1, 1, 1), 0xe5dac3, 500);
-  const bush = batch(new T.DodecahedronGeometry(1, 0), 0x63ac4a, 240);
-  const crown = batch(new T.DodecahedronGeometry(1, 0), 0x257450);
+
+  const bush = batch(new T.IcosahedronGeometry(1, 1), 0x63ac4a, 240);
+  const tree = new T.TextureLoader().load("./tree.webp");
+  tree.colorSpace = T.SRGBColorSpace;
+  const crown = batch(new T.PlaneGeometry(1, 1), 0xffffff, 240, tree);
   const shade = batch(new T.CircleGeometry(1, 16), 0x294735);
   const shadow = shade.material as T.Material;
   shadow.transparent = true;
@@ -100,10 +114,10 @@ export function scenery(
         if (dir.lengthSq() < 1e-9) continue;
         dir.normalize();
         for (const side of [-1, 1]) {
-          const x = p.x + dir.z * side * 0.052,
-            z = p.z - dir.x * side * 0.052,
+          const x = p.x + dir.z * side * 0.066,
+            z = p.z - dir.x * side * 0.066,
             y = height(x, z);
-          add(curb, x, y - 0.001, z, 0.9, 0.32, 2.04, yaw);
+
           if ((i + (side === 1 ? 7 : 0)) % 14 !== 0) continue;
           const k = (i * 113 + 341) % 17;
           add(
@@ -140,9 +154,9 @@ export function scenery(
               yaw,
             );
           } else if (k % 3 === 0) {
-            add(trunk, x, y + 0.022, z, 1, 3, 1);
-            add(crown, x, y + 0.047, z, 1.45, 1.4, 1.6);
-            add(bush, x + 0.009, y + 0.055, z, 1.3, 1.25, 1.4);
+            const h = 4.4 + 0.12 * (k % 9);
+            for (const angle of [yaw, yaw + Math.PI / 2])
+              add(crown, x, y + h / 138, z, h * 0.94, h, 1, angle);
           } else if (k % 2 === 0) {
             const h = 3.1 + k * 0.13;
             add(trunk, x, y + h / 138, z, 1, h, 1);
@@ -166,6 +180,7 @@ export function scenery(
   return {
     update,
     dispose() {
+      tree.dispose();
       group.removeFromParent();
       for (const m of batches) {
         m.geometry.dispose();

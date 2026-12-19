@@ -336,3 +336,16 @@ test("県庁前駅と首里高校の車道は往復別に計算する",()=>{
  assert.ok(outward.length>3900&&back.length<3900);
  for(const route of [outward,back])assert.ok(route.length>3500&&route.length<4500);
 });
+
+test("街中の建物データと沖縄トリップの入口",()=>{
+ let count=0;
+ for(const key of index){
+   const rows=JSON.parse(gunzipSync(readFileSync("public/blocks/"+key+".bin")));
+   assert.ok(rows.every(b=>b.length>=7&&b.length%2===1&&b.every(Number.isFinite)&&b[0]>=3));
+   count+=rows.length;
+ }
+ assert.ok(count>230000);
+ const html=readFileSync("index.html","utf8");
+ assert.match(html,/id="travelEntry".*沖縄トリップ/);
+ assert.match(html,/id="pickDone"/);
+});

@@ -1,3 +1,4 @@
+import { swatch, groundTexture } from "./materials";
 import { points } from "./explore";
 import { scenery } from "./scenery";
 import { district } from "./locality";
@@ -75,7 +76,7 @@ export function tour(
         v = at((i + 1) / count)
           .sub(at((i - 1) / count))
           .normalize()
-          .multiplyScalar(0.042);
+          .multiplyScalar(0.079);
       const y = height(p.x, p.z) + 0.002;
       uv.push(0, (i * route.length) / count, 1, (i * route.length) / count);
       vertices.push(p.x - v.z, y, p.z + v.x, p.x + v.z, y, p.z - v.x);
@@ -88,21 +89,33 @@ export function tour(
     g.setIndex(idx);
     g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
     const surface = new T.ShaderMaterial({
+      uniforms: { terrainDetail: { value: groundTexture(schedule) } },
       transparent: true,
       depthWrite: false,
       side: T.DoubleSide,
       vertexShader: `varying vec2 st; varying float depth;
  void main(){st=uv;vec4 eye=modelViewMatrix*vec4(position,1.);depth=-eye.z;gl_Position=projectionMatrix*eye;}`,
-      fragmentShader: `varying vec2 st; varying float depth;
+      fragmentShader:
+        swatch +
+        `varying vec2 st; varying float depth;
  void main(){
- float x=abs(st.x-.5)*2.;
- float grain=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
- vec3 road=vec3(.42,.47,.51)+grain*.035;
+ float x=abs(st.x-.5)*3.76;
+ float grain=fract(sin(dot(floor(st*vec2(400.,40.)),vec2(12.9898,78.233)))*43758.5453);
+ vec2 surfaceUV=st*vec2(2.725,.25);
+ vec3 asphalt=swatch(surfaceUV,vec2(0.,1.));
+ vec3 sidewalk=swatch(surfaceUV,vec2(1.,0.));
+ vec3 grass=swatch(surfaceUV,vec2(1.,1.));
+ vec3 road=mix(vec3(.40,.44,.48),asphalt,.65);
  if(x>.86&&x<.90)road=vec3(.95);
- if(x>.92)road=vec3(.72,.74,.72);
- if(x<.115)road=vec3(.06,.53,.98);
+ if(x>.94)road=vec3(.34,.37,.39);
+ if(x>1.)road=vec3(.78,.77,.72)-.04*grain;
+ if(x>1.085)road=sidewalk*.94;
+ if(x>1.&&min(fract(st.y*.71),fract(1.-st.y*.71))<.009)road*=.75;
+ if(x>1.69)road=mix(road,grass,smoothstep(1.69,1.83,x));
+ road*=.83+.17*smoothstep(0.,.45,abs(sin(st.y*.29+st.x*2.3)));
+ if(x<.065)road=vec3(.06,.53,.98);
  float arrow=fract(st.y/7.+x*.48);
- if(x<.18 && arrow<.049)road=vec3(.98);
+ if(x<.14 && arrow<.049)road=vec3(.98);
  gl_FragColor=vec4(mix(road,vec3(.85,.95,1.),smoothstep(.7,7.,depth)),.96);
  }`,
     });
@@ -380,7 +393,7 @@ export function tour(
       mode === "walk" && !high && !reduced.matches
         ? Math.min(1, 1.8 / factor)
         : 0;
-    const side = high ? 0 : mode === "walk" ? 0.026 : 0.012;
+    const side = high ? 0 : mode === "walk" ? 0.048 : 0.012;
     p.x += dir.z * (side + 0.00048 * Math.sin(stride) * sway);
     p.z -= dir.x * (side + 0.00048 * Math.sin(stride) * sway);
     cam.aspect = w / h;

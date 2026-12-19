@@ -37,7 +37,7 @@ export const landing = `<div id="landing">
 <svg class="tide" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true"><path fill="#fffdf7" d="M0 34 Q275 -6 560 28T1100 27 T1500 34V60H0Z"/></svg>
 </div>
 <div class="isles">
-<button id="tripEntry"><span>▶</span><b>通学トリップ<small>徒歩・車・バスで街を体験</small></b>${icon("arrow")}</button>
+<div class="journeys"><button id="tripEntry"><span>▶</span><b>通学トリップ<small>高校までの道を体験</small></b>${icon("arrow")}</button><button id="travelEntry"><span>${icon("map")}</span><b>沖縄トリップ<small>好きな場所から自由に旅する</small></b>${icon("arrow")}</button></div>
 <div class="areaTitle"><h2>${icon("pin")}島から探す</h2><span>ISLANDS</span><div></div>${wave}</div>
 <div class="postcards">${cards.map(([jp, en, count], i) => `<button class="postcard area${i}" data-island="${i}"><span class="painting"></span><span class="caption"><small>${en}</small>${jp}<b>${count}校</b></span>${icon("arrow")}</button>`).join("")}</div>
 </div>

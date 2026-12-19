@@ -1,3 +1,4 @@
+import { planner, samples } from "./travel";
 import { tour } from "./tour";
 import type { Trip } from "./transit";
 import { photoCover, bindPhoto } from "./photos";
@@ -171,6 +172,7 @@ buttons(
   (index) => {
     const n = navigation[index];
     if ((n === 1 || n === 2 || n === 7) && privateOnly()) setScope("all");
+    pickAnchor = undefined;
     clearPoint();
     region = n;
     selected = -1;
@@ -368,6 +370,52 @@ drive.onclick = () => {
     ticket,
   });
 };
+let pickCallback: ((p?: Point) => void) | undefined;
+let pickCenter: Point | undefined;
+let pickAnchor: Point | undefined;
+function leavePicker() {
+  pickAnchor = undefined;
+  const cb = pickCallback;
+  pickCallback = undefined;
+  document.body.classList.remove("picking");
+  el("pickBar").hidden = el("pickPin").hidden = true;
+  return cb;
+}
+el("pickCancel").onclick = () => leavePicker()?.();
+el("pickDone").onclick = () => {
+  if (!pickCenter || areaOf(pickCenter) < 0) {
+    el("pickLabel").textContent = "地図の収録範囲外です";
+    return;
+  }
+  leavePicker()?.(pickCenter);
+};
+const travel = planner(
+  show,
+  setPair,
+  (label, cb, near) => {
+    dialog.close();
+    clearPoint();
+    pickCallback = cb;
+    pickCenter = undefined;
+    document.body.classList.add("picking");
+    el("pickBar").hidden = el("pickPin").hidden = false;
+    el("pickLabel").textContent = label + "にピンを合わせる";
+    if (near) {
+      pickAnchor = near;
+      enterMap(
+        near.lon > 127 ? 0 : near.lon > 126 ? 1 : near.lon > 125 ? 2 : 3,
+      );
+    } else enterMap(region);
+    redraw();
+  },
+  (p) => {
+    locate(p);
+    origin.value = "gps";
+    updateRange();
+  },
+);
+el("travelEntry").onclick = () => travel();
+el("editTrip").onclick = () => travel(departure, target);
 function setPair(from: Point, to: Point) {
   locate(to);
   custom = from;
@@ -642,7 +690,8 @@ el("returnPoint").onclick = () => fly(-1);
 let started = false;
 function enterMap(n: number, i = -1) {
   const opening = document.body.classList.contains("welcome");
-  if (location.hash === "#commute") history.replaceState(null, "", "#map");
+  if (["#commute", "#naha"].includes(location.hash))
+    history.replaceState(null, "", "#map");
   else if (location.hash !== "#map") history.pushState(null, "", "#map");
   document.body.classList.remove("welcome");
   window.scrollTo(0, 0);
@@ -672,7 +721,10 @@ document
 window.addEventListener("hashchange", () => {
   dialog.close();
   clearPoint();
-  if (location.hash === "#commute") sampleTrip();
+  leavePicker();
+  if (location.hash === "#trip") travel();
+  else if (location.hash === "#naha") setPair(samples[0][0], samples[0][1]);
+  else if (location.hash === "#commute") sampleTrip();
   else if (location.hash === "#map") enterMap(region, selected);
   else {
     document.body.classList.add("welcome");
@@ -1105,12 +1157,13 @@ async function init() {
     [127.708, 26.151, 335],
   ];
   function preset(i: number) {
-    if (target) {
-      const { x, z } = project(target.lon, target.lat);
+    const focus = target ?? pickAnchor;
+    if (focus) {
+      const { x, z } = project(focus.lon, focus.lat);
       return {
         x,
         z,
-        extent: target.kind === "地名" ? 150 : Math.max(24, (16 * H) / W),
+        extent: focus.kind === "地名" ? 150 : Math.max(24, (16 * H) / W),
         pitch: 0.79,
         yaw: -0.32,
       };
@@ -1305,6 +1358,23 @@ async function init() {
       cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     }
     cam.updateMatrixWorld();
+    if (pickCallback) {
+      const pos = new T.Vector3(x, elevation, z).project(cam);
+      el("pickPin").style.left = ((pos.x + 1) * W) / 2 + "px";
+      el("pickPin").style.top = ((1 - pos.y) * H) / 2 + "px";
+      pickCenter = {
+        lon,
+        lat,
+        kind: "ピン",
+        name:
+          (district({ lon, lat }) || "指定地点") +
+          " " +
+          lat.toFixed(5) +
+          ", " +
+          lon.toFixed(5),
+      };
+      (el("pickDone") as HTMLButtonElement).disabled = !!motion;
+    }
     drawStreets(cam, px, overhead, !!motion, canvas);
     const meters =
       (40075017 / 524288 / Math.cosh((1 - (868 + z / 256) / 1024) * Math.PI)) *
@@ -1720,6 +1790,31 @@ async function init() {
   canvas.onpointerup = (e) => {
     pointers.delete(e.pointerId);
     if (moved > 6 || e.button !== 0) return;
+    if (pickCallback) {
+      const ray = new T.Raycaster();
+      ray.setFromCamera(
+        new T.Vector2((e.clientX / W) * 2 - 1, 1 - (e.clientY / H) * 2),
+        cam,
+      );
+      const v = new T.Vector3();
+      if (ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), 0), v)) {
+        if (state.extent < 45)
+          ray.ray.intersectPlane(
+            new T.Plane(new T.Vector3(0, 1, 0), -height(v.x, v.z)),
+            v,
+          );
+        animate({
+          ...state,
+          x: v.x,
+          z: v.z,
+          extent: Math.max(
+            8,
+            Math.min(state.extent, Math.max(12, state.extent * 0.35)),
+          ),
+        });
+      }
+      return;
+    }
     const d = (o: (typeof bars)[number]) =>
       Math.hypot(o.x - e.clientX, o.y - e.clientY);
     const closest = bars.slice().sort((a, b) => d(a) - d(b))[0];
@@ -1796,6 +1891,8 @@ function sampleTrip() {
 }
 if (location.hash === "#map") enterMap(0);
 else if (location.hash === "#commute") sampleTrip();
+else if (location.hash === "#trip") travel();
+else if (location.hash === "#naha") setPair(samples[0][0], samples[0][1]);
 document.addEventListener("click", (e) => {
   if ((e.target as Element).closest("[data-commute]")) sampleTrip();
 });
