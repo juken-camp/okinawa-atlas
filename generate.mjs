@@ -4,9 +4,9 @@ import schools from "./schools.json" with { type: "json" };
 import { writeFileSync as write } from "node:fs";
 const url =
   process.env.SITE_URL || "https://juken-camp.github.io/okinawa-atlas/";
-const title = "沖縄の高校３Ｄマップ｜県立59校・私立11校の入試情報と通学経路";
+const title = "沖縄の高校一覧｜地図で偏差値・倍率を比較｜沖縄の高校3Dマップ";
 const description =
-  "沖縄本島・久米島・宮古島・石垣島の高校を探索。私立11校の課程と入学案内、県立59校・164学科／課程の偏差値、内申点、志願倍率、募集定員、特色選抜の割合を地域別に比較できます。";
+  "沖縄の高校70校を一覧と3D地図で探せます。県立59校の偏差値・内申点・志願倍率を学科別に比較。私立11校の課程や入学案内、各校の所在地、周辺の駅・バス停からの徒歩ルートと所要時間の目安も確認できます。";
 const photoCredits = photos.map(({school,author,pageUrl,license,licenseUrl})=>{
  const title=decodeURIComponent(pageUrl.split("File:")[1]).replaceAll("_"," ");
  const conditions=licenseUrl?`<a href="${licenseUrl}" target="_blank" rel="noopener">${license}</a>`:license;

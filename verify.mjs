@@ -198,10 +198,16 @@ test("本島の地域別表示順は日本時間の日付に合わせて循環�
     assert.equal(first.size, n);
   }
 });
-test("新しいサイト名をタイトル・見出し・OGP・構造化データに表示", () => {
+test("検索用タイトルと説明文をOGPに反映し、画面のサイト名を維持", () => {
   const html = readFileSync("index.html", "utf8");
+  const title = "沖縄の高校一覧｜地図で偏差値・倍率を比較｜沖縄の高校3Dマップ";
+  assert.ok(html.includes(`<title>${title}</title>`));
+  assert.ok(html.includes(`property="og:title" content="${title}"`));
+  const description = html.match(/<meta name="description" content="([^"]+)"/)[1];
+  assert.match(description, /70校.*県立59校.*私立11校.*徒歩ルート/);
+  assert.ok(html.includes(`property="og:description" content="${description}"`));
+  assert.ok(html.includes(`"description":"${description}"`));
   for (const prefix of [
-    "<title>",
     "<h1>",
     'property="og:site_name" content="',
     '"name":"',
