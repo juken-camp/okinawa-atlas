@@ -4,6 +4,8 @@ import schools from "./schools.json" with { type: "json" };
 import { writeFileSync as write } from "node:fs";
 const url =
   process.env.SITE_URL || "https://juken-camp.github.io/okinawa-atlas/";
+const shareImage = url + "share-map.jpg";
+const shareAlt = "沖縄の高校３Ｄマップ｜県立・私立70校の地図と通学ルート";
 const title = "沖縄の高校一覧｜地図で偏差値・倍率を比較｜沖縄の高校3Dマップ";
 const description =
   "沖縄の高校70校を一覧と3D地図で探せます。県立59校の偏差値・内申点・志願倍率を学科別に比較。私立11校の課程や入学案内、各校の所在地、周辺の駅・バス停からの徒歩ルートと所要時間の目安も確認できます。";
@@ -53,19 +55,33 @@ const directory = schools
 write(
   "index.html",
   `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${url}"><link rel="icon" href="./logo.svg"><meta name="theme-color" content="#ffffff">
+<title>${title}</title><meta name="description" content="${description}"><link rel="canonical" href="${url}"><link rel="icon" sizes="32x32" href="./icon-32.png">
+<link rel="icon" type="image/svg+xml" sizes="any" href="./app-icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="沖縄高校マップ">
+<meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#ffffff">
 ${Object.entries({
   title,
   description,
   url,
   type: "website",
-  image: url + "og.jpg",
+  image: shareImage,
+  "image:width": 1200,
+  "image:height": 630,
+  "image:type": "image/jpeg",
+  "image:alt": shareAlt,
   site_name: "沖縄の高校３Ｄマップ",
   locale: "ja_JP",
 })
   .map(([k, v]) => `<meta property="og:${k}" content="${v}">`)
   .join("")}
-<meta name="twitter:card" content="summary_large_image"><script type="application/ld+json">${JSON.stringify(schema)}</script>
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="${shareImage}">
+<meta name="twitter:image:alt" content="${shareAlt}">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${description}">
+<script type="application/ld+json">${JSON.stringify(schema)}</script>
 <link rel="preload" as="font" href="./display.ttf" crossorigin><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./journey.css"></head><body class="welcome">
 ${topbar}${landing}<noscript><style>main,#landing,header{display:none}</style></noscript><main><div id="world"></div><svg id="lines"></svg><div id="labels"></div>
 <aside><button aria-label="島選択へ戻る" id="islandStamp" class="area0"><span class="painting"></span><strong>沖縄本島</strong></button><button id="privateInfo"></button><div class="cap">県立の表示データ</div><div id="metrics"></div><div id="legend"></div><div id="display" role="group" aria-label="3Dの表示方法"><button aria-pressed="true"><svg class="icon" viewBox="0 0 24 24"><path d="M2 21h20M4 21V9l8-6 8 6v12M10 21v-6h4v6M11 10h2"/></svg>校舎</button><button aria-pressed="false"><svg class="icon" viewBox="0 0 24 24"><path d="M4 20v-7m7 7V4m7 16V9"/></svg>グラフ</button></div></aside>
