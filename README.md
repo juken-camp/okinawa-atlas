@@ -22,6 +22,8 @@ npm run preview
 
 別の端末で CHROME にChromium実行ファイルのパスを指定して npm run browser を実行します。既定は /usr/bin/chromium と http://localhost:4173 です。スクリーンショットは shots に保存します。PlaywrightでPCとタッチ画面の4地域と那覇周辺の投影位置、連続した傾きの調整、校舎・グラフの切替、検索と詳細を確認します。テストはモーション軽減を有効にしています。
 
+写真は `node photo-browser.mjs` で検証します。初回表示での一括読み込みがないこと、64枚のデコード、私立の写真拡大と出典、320px・393px幅での全70校の校名と画像の対応、ボタンとの重なりを確認します。
+
 ## 公開
 
 静的成果物は dist です。GitHub Free の無料公開を想定したURLは https://juken-camp.github.io/okinawa-atlas/ です。GitHubでの保存と一般公開は別の操作です。公開承認後に公開リポジトリで Settings → Pages → Source を GitHub Actions に設定し、Actions → Publish atlas → Run workflow を実行します。自動公開は無効です。カスタムドメインなどで配信する場合は末尾に / を付けた絶対URLを SITE_URL に設定して再ビルドしてください。サブディレクトリ配下ではドメイン直下の robots.txt が優先されるため、Search ConsoleにはサイトマップのURLを直接登録してください。
@@ -79,4 +81,4 @@ npm run preview
 
 県立57校の JPEG は [学校別データブック](https://github.com/juken-camp/okinawa-koukou/tree/b70b8653047f773d0e40b199f1eaa66ca1e803bf/images) の掲載用ファイルをそのまま使用しています。元サイトの IMAGE_CREDITS にある学校名とファイル名で照合し、各 Wikimedia Commons ファイルページの撮影者とライセンスを photos.json に記録しました。縮小・トリミング済みの各写真は原典と同じ利用条件で提供します。複数のライセンスから選択できる写真は CC BY-SA を採用しました。学校詳細の「写真・出典」と「出典・使い方」の出典一覧で確認できます。
 
-久米島・宮古総合実業は元サイトで許諾確認が必要とされるため未収録です。私立11校も含め、写真がない場合や取得できない場合は校舎の模型を表示します。
+久米島・宮古総合実業は元サイトで許諾確認が必要とされるため未収録です。私立は沖縄尚学・興南・昭和薬科大学附属・沖縄カトリック・八洲学園大学国際・ヒューマンキャンパス・Nの7校を Wikimedia Commons の縮小画像から直接収録しました。photos.json の direct が true の写真が対象です。仙台育英学園沖縄・エナジックスポーツ高等学院・つくば開成国際・瑞穂MSCは利用条件を確認できる写真がなく、写真未掲載時と取得失敗時は校舎の模型を表示します。

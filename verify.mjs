@@ -211,10 +211,20 @@ test("新しいサイト名をタイトル・見出し・OGP・構造化デー�
 
 import photos from "./photos.json" with { type: "json" };
 import { readdirSync } from "node:fs";
-test("県立57校の写真・撮影者・原典とクレジット", () => {
+test("県立57校・私立7校の写真・撮影者・原典とクレジット", () => {
   const html = readFileSync("index.html", "utf8");
   const expected = schools
-    .filter((s) => !s.private && !["久米島", "宮古総合実業"].includes(s.name))
+    .filter(
+      (s) =>
+        ![
+          "久米島",
+          "宮古総合実業",
+          "仙台育英学園沖縄",
+          "エナジックスポーツ高等学院",
+          "つくば開成国際",
+          "瑞穂MSC",
+        ].includes(s.name),
+    )
     .map((s) => s.name)
     .sort();
   assert.deepEqual(photos.map((p) => p.school).sort(), expected);
@@ -222,8 +232,12 @@ test("県立57校の写真・撮影者・原典とクレジット", () => {
     readdirSync("public/schools").sort(),
     photos.map((p) => p.file).sort(),
   );
-  assert.equal(new Set(photos.map((p) => p.pageUrl)).size, 57);
+  assert.equal(new Set(photos.map((p) => p.pageUrl)).size, 64);
   for (const photo of photos) {
+    assert.equal(
+      !!photo.direct,
+      !!schools.find((s) => s.name === photo.school)?.private,
+    );
     const data = readFileSync("public/schools/" + photo.file);
     assert.equal(data.readUInt16BE(0), 0xffd8);
     assert.equal(data.readUInt16BE(data.length - 2), 0xffd9);
@@ -239,6 +253,7 @@ test("県立57校の写真・撮影者・原典とクレジット", () => {
     if (photo.license !== "Public domain")
       assert.match(photo.licenseUrl, /^https:\/\/creativecommons\.org\//);
   }
+  assert.doesNotMatch(html, /id="brand"[^>]*><img/);
   assert.ok(html.includes("Designed by <b>JUKEN CAMP</b></small>"));
   assert.equal(photos.find((p) => p.school === "浦添").file, "20.jpg");
 });

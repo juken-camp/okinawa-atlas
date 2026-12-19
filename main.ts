@@ -492,6 +492,18 @@ window.addEventListener("hashchange", () => {
     window.scrollTo(0, 0);
   }
 });
+function displayName(i: number) {
+  return safe(schoolName(i))
+    .replace(
+      "エナジックスポーツ高等学院",
+      "エナジック<wbr>スポーツ<wbr>高等学院",
+    )
+    .replace("ヒューマンキャンパス高校", "ヒューマン<wbr>キャンパス高校")
+    .replace("八洲学園大学国際高校", "八洲学園大学<wbr>国際高校")
+    .replace("昭和薬科大学附属高校", "昭和薬科大学<wbr>附属高校")
+    .replace("つくば開成国際高校", "つくば開成<wbr>国際高校")
+    .replace("仙台育英学園沖縄高校", "仙台育英学園<wbr>沖縄高校");
+}
 function thumbnail(i: number) {
   return `<span class="model" aria-hidden="true" style="background-position:${((i % 9) * 100) / 8}% ${(Math.floor(i / 9) * 100) / 8}%"></span>`;
 }
@@ -505,20 +517,19 @@ function detail(i: number, fromSaved = false, back?: () => void) {
   const theme = ["#006865", "#173f81", "#88401f", "#08567b", "#80325b"][
     motifs[i].variant % 5
   ];
-  if (h.textContent?.endsWith("高等学院")) {
-    h.textContent = h.textContent.slice(0, -4);
-    h.append(document.createElement("wbr"), "高等学院");
-  }
+  h.innerHTML = displayName(i);
   const photo = photoCover(schools[i].name);
   h.outerHTML = `<div class="spot${photo ? " photographed" : ""}" style="--theme:${theme}"><small>${regions[districts[i]]}　/　${schools[i].private ? "私立" : schools[i].courses.length + "課程"}</small>${h.outerHTML}${photo || thumbnail(i)}</div>`;
   p.outerHTML =
     '<div class="placeLine">' +
     p.outerHTML +
     '<button id="star"></button></div>' +
-    '<button class="route" id="schoolPoint">周辺と徒歩ルートを見る　›</button>' +
-    nearby(schools[i].lon, schools[i].lat);
-  const admission = article.querySelector(".admission");
-  if (admission) article.querySelector(".placeLine")!.after(admission);
+    '<button class="route" id="schoolPoint">周辺と徒歩ルートを見る　›</button>';
+  article.insertAdjacentHTML(
+    "beforeend",
+    nearby(schools[i].lon, schools[i].lat),
+  );
+
   show(
     article.outerHTML +
       '<button class="back">' +
@@ -640,13 +651,7 @@ function list(
         return;
       const b = document.createElement("button");
       b.className = "row";
-      const name = schoolName(i)
-        .replace(
-          "エナジックスポーツ高等学院",
-          "エナジック<wbr>スポーツ<wbr>高等学院",
-        )
-        .replace("ヒューマンキャンパス高校", "ヒューマン<wbr>キャンパス高校")
-        .replace("八洲学園大学国際高校", "八洲学園大学<wbr>国際高校");
+      const name = displayName(i);
       const city =
         s.address.replace(/^沖縄県(?:.*?郡)?/, "").match(/^.+?[市町村]/)?.[0] ??
         regions[area(i)];
@@ -672,10 +677,9 @@ function list(
         : gallery
           ? count + " 校　／　創作模型"
           : count +
-            " 校　／　県立の" +
+            "校 ｜ 県立" +
             metrics[metric] +
-            " ・ " +
-            (metric === 3 ? "合計" : "校内最高値");
+            (metric === 3 ? "（合計）" : "（校内最高）");
   }
   if (onlySaved) {
     q.insertAdjacentHTML(

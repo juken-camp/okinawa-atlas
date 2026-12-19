@@ -31,11 +31,14 @@ export function bindPhoto(cover: HTMLElement, name: string, fallback: string) {
     const license = photo.licenseUrl
       ? `<a href="${safe(photo.licenseUrl)}" target="_blank" rel="noopener">${safe(photo.license)}</a>`
       : safe(photo.license);
+    const source = photo.direct
+      ? ""
+      : '　<a href="https://okinawa-koukou.jp/" target="_blank" rel="noopener">学校別データブック ↗</a>';
     viewer.innerHTML = `<form method="dialog"><button autofocus aria-label="写真を閉じる">×</button></form>
    <div class="byline"><h2 id="photoTitle">${safe(name)}高校</h2>
    <p>撮影　${safe(photo.author)}　·　${license}</p>
-   <p><a href="${safe(photo.pageUrl)}" target="_blank" rel="noopener">Wikimedia Commons 原典 ↗</a>　<a href="https://okinawa-koukou.jp/" target="_blank" rel="noopener">学校別データブック ↗</a></p>
-   <small>掲載用にトリミング・縮小した写真です。現在の外観と異なる場合があります。</small></div>`;
+   <p><a href="${safe(photo.pageUrl)}" target="_blank" rel="noopener">Wikimedia Commons 原典 ↗</a>${source}</p>
+   <small>${photo.direct ? "掲載用に縮小した写真です。" : "掲載用にトリミング・縮小した写真です。"}現在の外観と異なる場合があります。</small></div>`;
     viewer.prepend(image.cloneNode(true));
     viewer.onclose = () => viewer.remove();
     viewer.onclick = (e) => {

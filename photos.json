@@ -454,5 +454,68 @@
     "license": "Public domain",
     "licenseUrl": "",
     "pageUrl": "https://commons.wikimedia.org/wiki/File:Okinawa_Prefectural_Tomari_High_School.JPG"
+  },
+  {
+    "school": "沖縄尚学",
+    "file": "60.jpg",
+    "author": "Hykw-a4",
+    "license": "CC BY-SA 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0/",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Shogakuhs.jpg",
+    "direct": true
+  },
+  {
+    "school": "興南",
+    "file": "61.jpg",
+    "author": "あばさー（Abasaa）",
+    "license": "Public domain",
+    "licenseUrl": "",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Konan_Junior_%26_Senior_High_School.JPG",
+    "direct": true
+  },
+  {
+    "school": "昭和薬科大学附属",
+    "file": "62.jpg",
+    "author": "Sincostan1607",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:The_Junior_and_Senior_High_School_Affiliated_to_Showa_Pharmaceutical_University.jpg",
+    "direct": true
+  },
+  {
+    "school": "沖縄カトリック",
+    "file": "63.jpg",
+    "author": "あばさー（Abasaa）",
+    "license": "Public domain",
+    "licenseUrl": "",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Okinawa_Catholic_School.JPG",
+    "direct": true
+  },
+  {
+    "school": "八洲学園大学国際",
+    "file": "66.jpg",
+    "author": "あばさー（Abasaa）",
+    "license": "Public domain",
+    "licenseUrl": "",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:Yashima_Gakuen_University_International_High_School.JPG",
+    "direct": true
+  },
+  {
+    "school": "ヒューマンキャンパス",
+    "file": "67.jpg",
+    "author": "Uparu",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:%E3%83%92%E3%83%A5%E3%83%BC%E3%83%9E%E3%83%B3%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%91%E3%82%B9%E9%AB%98%E7%AD%89%E5%AD%A6%E6%A0%A1.jpg",
+    "direct": true
+  },
+  {
+    "school": "N",
+    "file": "68.jpg",
+    "author": "Nori033",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "pageUrl": "https://commons.wikimedia.org/wiki/File:N%E9%AB%98%E7%AD%89%E5%AD%A6%E6%A0%A1.jpg",
+    "direct": true
   }
 ]

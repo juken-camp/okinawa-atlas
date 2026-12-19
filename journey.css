@@ -464,7 +464,8 @@ dialog::backdrop {
   position: absolute;
   width: 112px;
   height: 112px;
-  right: 30px;
+  right: 15px;
+  margin: 0;
   bottom: 7px;
   filter: drop-shadow(0 5px 6px #052b484d);
 }
@@ -472,7 +473,7 @@ dialog::backdrop {
   .spot .model {
     width: 88px;
     height: 88px;
-    right: 19px;
+    right: 12px;
   }
   .spot {
     padding-right: 110px;
@@ -595,10 +596,6 @@ dl dd {
   }
   #brand {
     gap: 7px;
-  }
-  #brand img {
-    width: 36px;
-    height: 35px;
   }
   #brand h1 {
     font-size: 17px;
@@ -780,9 +777,6 @@ dl dd {
   }
 }
 @media (max-width: 365px) {
-  #brand img {
-    width: 31px;
-  }
   #brand h1 {
     font-size: 14px;
   }
@@ -1435,7 +1429,7 @@ nav [data-region="7"]:before {
   }
   #brand h1 {
     letter-spacing: 0;
-    font-size: clamp(13px, 4.2vw, 17px);
+    font-size: clamp(15px, 4.9vw, 20px);
   }
   #brand small {
     letter-spacing: 0.08em;
@@ -1468,12 +1462,12 @@ nav [data-region="7"]:before {
 }
 @media (max-width: 850px), (max-height: 620px) {
   #brand small {
-    font-size: clamp(9px, 2.4vw, 10px);
+    font-size: clamp(10px, 2.7vw, 11px);
   }
 }
 .spot.photographed {
   min-height: clamp(146px, 40vw, 178px);
-  padding: 46px 108px 17px 21px;
+  padding: 46px 124px 17px 21px;
   justify-content: flex-end;
   background: #07566a;
 }
@@ -1485,6 +1479,9 @@ nav [data-region="7"]:before {
   object-fit: cover;
   z-index: -2;
   pointer-events: none;
+}
+.photographed .schoolPhoto[src$="/67.jpg"] {
+  object-position: center 88%;
 }
 .spot.photographed:before {
   background:
@@ -1507,6 +1504,8 @@ nav [data-region="7"]:before {
   text-shadow: 0 1px 4px #002736;
 }
 .viewPhoto {
+  min-height: 42px;
+  -webkit-tap-highlight-color: transparent;
   position: absolute;
   bottom: 16px;
   right: 15px;
@@ -1589,4 +1588,34 @@ nav [data-region="7"]:before {
 .photoSources p {
   font-size: 12px;
   line-height: 1.6;
+}
+#count {
+  line-height: 1.5;
+  text-wrap: balance;
+}
+#content article .near {
+  margin-top: 16px;
+}
+#content article .near button {
+  min-height: 42px;
+}
+#content article .near button + button {
+  border-top: 1px solid #cce8e6;
+}
+#content article .near button span {
+  text-align: left;
+}
+#content .row,
+#gallery,
+#filters button {
+  scroll-margin-top: 66px;
+}
+@media (max-width: 360px) {
+  .spot.photographed h2 {
+    font-size: 19px;
+  }
+  .spot.photographed {
+    padding-left: 15px;
+    padding-right: 120px;
+  }
 }
