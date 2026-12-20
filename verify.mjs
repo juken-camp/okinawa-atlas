@@ -667,3 +667,54 @@ test("斜面の粗い地形が道路や歩行者を覆わないようにする",
     g.dispose();
   }
 });
+
+import { appearance, combine } from "./frontage.ts";
+test("建物外周・用途・駐車場が既存の街区と対応し、既存建物を置き換えない", () => {
+  let total = 0, lots = 0, fronts = 0, tagged = 0;
+  for (const key of index) {
+    const load = dir => JSON.parse(gunzipSync(readFileSync("public/"+dir+"/"+key+".bin")));
+    const rows = load("blocks"), data = load("frontage");
+    const [base, added, styles, parking] = data;
+    assert.equal(base, rows.length);
+    assert.equal(base + added.length, styles.length);
+    const merged = combine(rows, data);
+    assert.equal(merged.length, styles.length);
+    for (let i = 0; i < merged.length; i++) {
+      const b = merged[i], meta = appearance(b, 37);
+      if (i < base) assert.equal(rows[i], b);
+      else assert.ok([3.3,6.6,9.9].includes(b[0]) && b.length >= 7 && b.length % 2 === 1 && b.every(Number.isFinite));
+      assert.equal(meta.surveyed, i >= base);
+      assert.ok(Number.isInteger(styles[i]) && styles[i] >= 0);
+      assert.ok(meta.edge < (b.length - 1) / 2);
+      if (meta.edge >= 0) fronts++;
+      if ((styles[i]&7) === 1) tagged++;
+    }
+    assert.ok(parking.every(p => p.length >= 6 && p.length%2 === 0 && p.every(Number.isInteger)));
+    total += added.length;
+    lots += parking.length;
+  }
+  assert.equal(total, 69693);
+  assert.equal(lots, 7937);
+  assert.equal(tagged, 5512);
+  assert.ok(fronts > 200000);
+});
+test("住宅を店舗にせず、区画情報の欠落や別版の混在時には元の建物だけを使う", () => {
+  const homes = [[7,1,2,3,4,5,6]];
+  assert.equal(combine(homes), homes);
+  assert.equal(combine(homes, [0,[homes[0]],[1],[]]), homes);
+  assert.equal(appearance(homes[0], 7).edge, -1);
+  combine(homes, [1,[],[18],[]]);
+  for(let n=0;n<100;n++){
+    const style=appearance(homes[0],n);
+    assert.equal(style.edge,1);
+    assert.equal(style.entrance,2);
+  }
+});
+test("海岸の砂浜は収録範囲内の地物で、北谷を含む", () => {
+  const shores = JSON.parse(gunzipSync(readFileSync("public/shores.bin")));
+  assert.ok(shores["3501-1737"].length);
+  assert.ok(Object.keys(shores).every(k => index.includes(k)));
+  const all = Object.values(shores).flat();
+  assert.equal(all.length,835);
+  assert.ok(all.every(p => p.length>=6 && p.length%2===0 && p.every(Number.isInteger)));
+});

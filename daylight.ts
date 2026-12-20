@@ -11,6 +11,7 @@ export function bakeContact(
   oz: number,
   walls: number[],
   trees: number[],
+  lots: number[][],
 ) {
   if (!contact.value) {
     const c = document.createElement("canvas");
@@ -27,6 +28,64 @@ export function bakeContact(
   ctx.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
   ctx.fillStyle = "white";
   ctx.fillRect(-extent / 2, -extent / 2, extent, extent);
+  let visible = 0;
+  for (const ring of lots) {
+    // OSM gives the boundary, not the stalls. Align illustrative 2.5 m bays
+    // along a long side, keeping a clear aisle between rows.
+    let longest = 0,
+      angle = 0,
+      index = 0;
+    let xmin = Infinity,
+      zmin = Infinity,
+      xmax = -Infinity,
+      zmax = -Infinity;
+    for (let i = 0; i < ring.length; i += 2) {
+      const x = ring[i] - ox,
+        z = ring[i + 1] - oz;
+      xmin = Math.min(xmin, x);
+      xmax = Math.max(xmax, x);
+      zmin = Math.min(zmin, z);
+      zmax = Math.max(zmax, z);
+      const j = (i + 2) % ring.length,
+        dx = ring[j] - ring[i],
+        dz = ring[j + 1] - ring[i + 1];
+      if (dx * dx + dz * dz > longest) {
+        longest = dx * dx + dz * dz;
+        angle = Math.atan2(dz, dx);
+        index = i;
+      }
+    }
+    if (xmin > 90 || xmax < -90 || zmin > 90 || zmax < -90) continue;
+    visible++;
+    ctx.save();
+    ctx.beginPath();
+    for (let i = 0; i < ring.length; i += 2)
+      ctx.lineTo(ring[i] - ox, ring[i + 1] - oz);
+    ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle = "#f00";
+    ctx.fillRect(xmin, zmin, xmax - xmin, zmax - zmin);
+    if (longest > 55 && xmax - xmin > 6 && zmax - zmin > 6) {
+      const cx = (xmin + xmax) / 2,
+        cz = (zmin + zmax) / 2;
+      const heading =
+        (cx - ring[index] + ox) * -Math.sin(angle) +
+        (cz - ring[index + 1] + oz) * Math.cos(angle);
+      ctx.translate(ring[index] - ox, ring[index + 1] - oz);
+      ctx.rotate(angle);
+      ctx.scale(1, heading < 0 ? -1 : 1);
+      ctx.lineWidth = 0.16;
+      ctx.lineCap = "butt";
+      ctx.strokeStyle = "#f0f";
+      ctx.beginPath();
+      for (let x = 0.75; x < Math.sqrt(longest) - 0.35; x += 2.5) {
+        ctx.moveTo(x, 0.65);
+        ctx.lineTo(x, 5.45);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   ctx.beginPath();
   ctx.lineCap = "round";
   for (let i = 0; i < walls.length; i += 4) {
@@ -49,6 +108,7 @@ export function bakeContact(
     ctx.stroke();
   }
   contact.value.needsUpdate = true;
+  return visible;
 }
 
 export function groundContact(s: T.WebGLProgramParametersWithUniforms) {

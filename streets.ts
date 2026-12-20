@@ -1,3 +1,5 @@
+import { packed } from "./locality";
+import { appearance, district } from "./frontage";
 import { groundContact } from "./daylight";
 import { streetGrid } from "./verge";
 import { bounds, overlaps, supplement } from "./infill";
@@ -50,7 +52,7 @@ export function paint(
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = tileSize;
   const c = canvas.getContext("2d")!;
-  c.fillStyle = "#fffbed";
+  c.fillStyle = size === tourSize ? "#ecece8" : "#fffbed";
   c.fillRect(0, 0, size, size);
   const scale = size / 4096;
   function trace(lines: number[][], factor = 1, offset = 0) {
@@ -65,7 +67,19 @@ export function paint(
   c.scale(scale, scale);
   for (const [k, col] of Object.entries(areas)) {
     if (!data[k]) continue;
-    c.fillStyle = col;
+    c.fillStyle =
+      size === tourSize &&
+      [
+        "residential",
+        "industrial",
+        "retail",
+        "commercial",
+        "school",
+        "university",
+        "hospital",
+      ].includes(k)
+        ? "#e4e6e4"
+        : col;
     trace(data[k]);
     c.fill();
   }
@@ -131,6 +145,7 @@ function city(
     vertices.push(x, y, z);
     colors.push(col.r, col.g, col.b);
   }
+  let gsiCount = 0;
   for (const b of build) {
     const shape: T.Vector2[] = [];
     for (let i = 1; i < b.length; i += 2)
@@ -161,16 +176,31 @@ function city(
     let variant =
       Math.imul(b[1] + 871, 73856093) ^ Math.imul(b[2] - 53, 19349663);
     variant = (variant ^ (variant >>> 16)) >>> 0;
+    const style = appearance(b, variant);
+    if (style.surveyed) gsiCount++;
     const winding = tour && T.ShapeUtils.isClockWise(shape) ? -1 : 1;
     for (let j = 0; j < shape.length; j++) {
       const a = shape[j],
         d = shape[(j + 1) % shape.length];
+      // A short footing below the lower corner replaces 26 m of buried wall.
+      const bottom = tour
+        ? Math.min(
+            groundAt[j],
+            groundAt[(j + 1) % shape.length],
+            high - 2.6 / 69,
+          ) - 0.055
+        : ground - 0.38;
       const col = d.y - a.y > (d.x - a.x) * 0.4 ? light : shade;
       if (tour) {
         walls.push(a.x + left, a.y + top, d.x + left, d.y + top);
-        const family =
-          b[0] > 24 ? (variant % 5 === 2 ? 2 : variant % 2) : variant % 4;
-        const panel = family + (variant % 83) * 4;
+        const { family, edge, entrance, industrial } = style;
+        const length = a.distanceTo(d) * 69;
+        const span = Math.max(1, Math.round(length / (industrial ? 13 : 9)));
+        // High bits describe the one bay with a door, or a plain service wall.
+        const door = edge === j && length >= 4 ? entrance : 0;
+        const code = industrial || length < 2.7 ? 5 : door;
+        const bay = door ? Math.min(62, Math.floor(span / 2)) : 0;
+        const panel = family + (variant % 83) * 4 + 512 * (code + 8 * bay);
         const stories = Math.max(1, Math.round(((high - ground) * 69) / 3.4));
         if (b[0] >= 6 && a.distanceTo(d) > 0.08) {
           // Project a shallow concrete sunshade along the outside of this facade.
@@ -179,7 +209,7 @@ function city(
             .multiplyScalar(0.009 * winding);
           const e = a.clone().add(normal),
             f = d.clone().add(normal);
-          const balcony = family >= 2 && variant % 3 !== 0;
+          const balcony = family >= 2 && !industrial && variant % 3 !== 0;
           for (
             let floor = 1;
             floor <= stories;
@@ -207,7 +237,7 @@ function city(
             }
           }
         }
-        const span = Math.max(1, Math.round((a.distanceTo(d) * 69) / 10));
+
         const floors = Math.max(
           0.5,
           Math.round(((high - ground) * 69) / 3.4) / 2,
@@ -218,8 +248,8 @@ function city(
         const ends = [baseA, baseD].map((base) =>
           Math.min(high - 2.6 / 69, base),
         );
-        const lowA = ((ground - 0.38 - ends[0]) * floors) / (high - ends[0]);
-        const lowD = ((ground - 0.38 - ends[1]) * floors) / (high - ends[1]);
+        const lowA = ((bottom - ends[0]) * floors) / (high - ends[0]);
+        const lowD = ((bottom - ends[1]) * floors) / (high - ends[1]);
         uv.push(
           0,
           lowA,
@@ -241,12 +271,12 @@ function city(
           panel,
         );
       }
-      push(a.x, ground - 0.38, a.y, col);
+      push(a.x, bottom, a.y, col);
       push(a.x, high, a.y, col);
       push(d.x, high, d.y, col);
-      push(a.x, ground - 0.38, a.y, col);
+      push(a.x, bottom, a.y, col);
       push(d.x, high, d.y, col);
-      push(d.x, ground - 0.38, d.y, col);
+      push(d.x, bottom, d.y, col);
     }
   }
   const g = new T.BufferGeometry();
@@ -299,17 +329,27 @@ function city(
         if(facade.z<0.) {
           diffuseColor.rgb*=clamp(.74+1.27*(aging.r-.18),.53,1.);
         }else{
-          float panel=mod(floor(facade.z+.5),4.);
+          float packedFace=floor(facade.z+.5);
+          float style=floor(packedFace/512.);
+          float role=mod(style,8.);
+          float panel=mod(packedFace,4.);
           vec2 origin=vec2(mod(panel,2.),floor(panel/2.))*.5;
           vec2 coord=origin+.008+.484*fract(facade.xy);
           vec3 wall=textureGrad(atlas,coord,dFdx(facade.xy)*.484,dFdy(facade.xy)*.484).rgb;
           // Repeated windows need not imply repeated storefronts.
-          float seed=fract(floor(facade.z*.25)*.618034);
-          float entranceId=mod(floor(facade.z/12.)+floor(facade.x+.001),4.);
+          float seed=fract(floor(mod(packedFace,512.)*.25)*.618034);
+          float entranceId=clamp(role-1.,0.,3.);
+          float showDoor=step(.5,role)*step(abs(floor(facade.x)-floor(style/8.)),.1);
           vec2 doorUV=vec2(.005+.99*fract(facade.x),.755-.25*entranceId+.24*clamp(facade.y*2.,0.,1.));
           vec2 grad=facade.xy*vec2(.99,.48);
           vec3 entrance=textureGrad(entries,doorUV,dFdx(grad),dFdy(grad)).rgb;
-          wall=mix(entrance,wall,smoothstep(.48,.5,facade.y));
+          wall=mix(wall,entrance,showDoor*(1.-smoothstep(.48,.5,facade.y)));
+          // Paint on a service return, with joints and lower mineral staining.
+          if(role>4.5) {
+            vec2 joint=abs(fract(facade.xy*vec2(5.,2.)+.5)-.5);
+            float line=smoothstep(.0,.018,min(joint.x,joint.y));
+            wall=vec3(.48,.50,.49)*(.76+.24*line)*(.78+aging.r);
+          }
           float ao=.39+.61*smoothstep(-.03,.24,facade.y);
           wall=mix(aging,wall,smoothstep(-.012,.012,facade.y));
           // Runoff beneath horizontal joints; splash and moss at the plinth.
@@ -352,6 +392,7 @@ function city(
   }
   const mesh = new T.Mesh(g, mat);
   if (tour) {
+    mesh.userData.gsiCount = gsiCount;
     mesh.userData.walkWalls = walls;
     mesh.userData.footprints = build;
   }
@@ -407,8 +448,16 @@ function block(
       vec3 tiles=swatch(xy,vec2(1.,0.));
       vec3 groundColor=mix(street,mix(tiles,earth,smoothstep(.025,.105,base.r-base.b)),pavement);
       vec3 turf=mix(lawn,vec3(dot(lawn,vec3(.26,.62,.12))),.34);
-      groundColor=mix(groundColor,turf,green);
       vec4 gsi=texture2D(aerial,vMapUv);
+      float plants=smoothstep(.009,.057,gsi.g-max(gsi.r,gsi.b))*gsi.a;
+      groundColor=mix(groundColor,turf,max(green,plants*pavement));
+      // Street contact RGB encodes attenuation, parking surface and paint.
+      // Read in the same projection as the terrain, never a second flat deck.
+      vec3 lot=texture2D(streetContact,contactUV).rgb;
+      float fade=1.-smoothstep(.32,.5,max(abs(contactUV.x-.5),abs(contactUV.y-.5)));
+      float asphalt=clamp((lot.r-lot.g)/max(.13,lot.r),0.,1.)*fade;
+      float stripe=clamp((lot.b-lot.g)/max(.13,lot.r),0.,1.)*fade;
+      groundColor=mix(groundColor,street*1.18,asphalt)+stripe*vec3(.38,.36,.32);
       float depth=69./gl_FragCoord.w;
       vec3 local=pow(groundColor,vec3(2.2))*.83;
       // A z14 aerial pixel is larger than a car. Retain close surface contrast.
@@ -489,7 +538,8 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
   }
   // Use small geographic batches so crossing a street doesn't rebuild a whole city.
   const waitingBlocks = new Set<string>();
-  const detail = new Map<string, Map<string, number[][]>>();
+  type Cell = { rows: number[][]; lots: number[][] };
+  const detail = new Map<string, Map<string, Cell>>();
   const batches = new Map<string, ReturnType<typeof city>>();
   const extra = supplement(redraw);
   const added = new Map<string, ReturnType<typeof city>>();
@@ -567,29 +617,28 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
             key = u + 3504 + "-" + (v + 1736);
           if (!index.includes(key)) continue;
           if (!detail.has(key)) {
-            const cells = new Map<string, number[][]>();
+            const cells = new Map<string, Cell>();
             detail.set(key, cells);
             waitingBlocks.add(key);
             preparing(
-              fetch("./blocks/" + key + ".bin")
-                .then(async (r) => {
-                  if (!r.ok || !r.body) throw Error(key);
-                  const rows: number[][] = await new Response(
-                    r.body.pipeThrough(new DecompressionStream("gzip")),
-                  ).json();
-                  if (!rows.length) throw Error(key);
-                  return rows;
-                })
-                .catch(() => source.get(key)?.build || [])
-                .then((rows) => {
-                  for (const b of rows) {
-                    const tile =
+              district(key)
+                .catch(() => ({ rows: source.get(key)?.build || [], lots: [] }))
+                .then(({ rows, lots }) => {
+                  function cell(x: number, z: number) {
+                    const id =
                       u * 32 +
-                      Math.floor(b[1] / 512) +
+                      Math.floor(x / 512) +
                       ":" +
-                      (v * 32 + Math.floor(b[2] / 512));
-                    if (!cells.has(tile)) cells.set(tile, []);
-                    cells.get(tile)!.push(b);
+                      (v * 32 + Math.floor(z / 512));
+                    if (!cells.has(id)) cells.set(id, { rows: [], lots: [] });
+                    return cells.get(id)!;
+                  }
+                  for (const b of rows) cell(b[1], b[2]).rows.push(b);
+                  for (const ring of lots) {
+                    const coords = ring.map(
+                      (n, i) => (((i % 2 ? v : u) * 16384 + n) * 69) / 128,
+                    );
+                    cell(ring[0], ring[1]).lots.push(coords);
                   }
                   waitingBlocks.delete(key);
                   lastCell = "";
@@ -597,13 +646,13 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
             ).then(redraw);
             if (detail.size > 8) detail.delete(detail.keys().next().value!);
           }
-          const rows = detail.get(key)?.get(id);
-          if (!rows) {
+          const local = detail.get(key)?.get(id);
+          if (!local) {
             if (waitingBlocks.has(key)) outstanding = true;
             continue;
           }
           const mesh = city(
-            rows.filter((b) => !blocked?.(b, u * 128, v * 128)),
+            local.rows.filter((b) => !blocked?.(b, u * 128, v * 128)),
             u * 128,
             v * 128,
             height,
@@ -611,6 +660,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
           );
           mesh.receiveShadow = mesh.castShadow = true;
           mesh.position.set(u * 128, 0, v * 128);
+          mesh.userData.lots = local.lots;
           batches.set(id, mesh);
           scene.add(mesh);
         }
@@ -647,6 +697,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     }
   }
   let lastTour = "";
+  let beaches: Promise<Record<string, number[][]>> | undefined;
   return (
     cam: T.Camera,
     px: number,
@@ -663,6 +714,9 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
         0,
       );
       canvas.dataset.infill = String(count);
+      let bundled = 0;
+      for (const m of batches.values()) bundled += m.userData.gsiCount;
+      canvas.dataset.gsiLocal = String(bundled);
       if (cam.userData.infill)
         document.getElementById("extraBuildings")!.textContent =
           "建物補完 ・ " + (extra.status === "入" ? "入" : extra.status);
@@ -745,6 +799,14 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     if (!updates.length || moving) return;
     timer = window.setTimeout(
       async () => {
+        const shores = tour
+          ? await (beaches ??= preparing(
+              packed<Record<string, number[][]>>("shores").catch(
+                (): Record<string, number[][]> => ({}),
+              ),
+            ))
+          : undefined;
+        if (ticket !== task) return;
         for (let start = 0; start < updates.length; start += 5) {
           const batch = updates.slice(start, start + 5);
           await Promise.all(
@@ -759,7 +821,17 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
             const features = source.get(key);
             if (!features) continue;
             loaded.get(key)?.dispose();
-            const b = block(features, left, top, size, height, redraw);
+            const sand = shores?.[key];
+            const view = sand
+              ? {
+                  build: features.build,
+                  data: {
+                    ...features.data,
+                    sand: [...(features.data.sand || []), ...sand],
+                  },
+                }
+              : features;
+            const b = block(view, left, top, size, height, redraw);
             if (b.buildings) b.buildings.visible = !flat && !tour;
             loaded.set(key, b);
             scene.add(b.surface);

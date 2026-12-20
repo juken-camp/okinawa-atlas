@@ -240,3 +240,24 @@ done
 - 本番ビルドのプレビューで `node scripts/regions-browser.mjs 1w 3`、`MOBILE=1 node scripts/regions-browser.mjs bus` を実行すると、通常ルートでの徒歩・車と乗降の描画を検証します。比較画面は `/review/routes/` です。
 
 [描画の評価基準・参照資料・同一視点での確認手順](docs/streets-review.md)
+
+### 沖縄トリップの建物と敷地
+
+通常ルートの103区画に、道路と建物の関係をまとめた `public/frontage/*.bin` を追加しました。既存の `public/blocks` 244,826件はそのまま使います。国土地理院ベクトルタイル提供実験の104区画（ズーム15）から、建物の少なかった学校周辺とサンプル経路周辺に69,693件の外周を追加しました。追加対象はズーム12換算で21区画の一部です。全県の建物を網羅するものではありません。収録した輪郭は「建物補完」をオフにしていても使われます。オンにした場合だけ表示区画の番号を送ってさらに取得します。
+
+- [国土地理院ベクトルタイル提供実験](https://github.com/gsi-cyberjapan/gsimaps-vector-experiment) の建物外周を加工。[国土地理院コンテンツ利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html)に基づき出典を表示します。高さは外周の面積から3.3、6.6、9.9 mのいずれかに推定しています。中庭、極小・巨大な輪郭、既存の建物や抽出した道路の中心線に接近するものは除きます。描画時にも走行経路との衝突を検査します。
+- © OpenStreetMap contributors の建物用途・施設・道路・土地利用・駐車場・砂浜を加工。`public/frontage` と `public/shores.bin` は [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) の派生データベースです。住宅・店舗などは建物内の地点や用途を優先し、根拠がない場合は外周・高さ等から外観を推定します。29万件余りで近くの道路に向いた面を選択しました。入口の位置・階数・外装・区画線や現地の営業状況は保証しません。
+- 建物データは `[元の件数, 追加外周, 面と用途, 平面駐車場の外周]` の gzip JSON。座標は既存の建物と同じズーム12タイル内の1/16384単位です。面と用途は低位3ビットが分類で、上位が外周の辺番号（1始まり、0は未推定）です。元の件数が異なるときは既存形状のみ使います。外周の並びを変える場合も必ず再生成してください。
+- 7,937件の駐車場と835件の砂地は面として登録された範囲のみ収録。駐車場の舗装と白線は接地影のテクスチャに格納し、地形に投影します。砂浜の小さな輪郭は地図解像度に合わせて丸めています。高さと外観は現地の測量や写真に基づくものとは限りません。
+
+再生成時は Node.js 24、Python の osmium、Shapely 2.2、NumPy を使用します。地理院データは `scripts/frontage-tiles.json` の [x,y] に対応する `experimental_bvmap/15/{x}/{y}.pbf` を `cache/{x}-{y}.pbf` として用意します。再生成専用の入力は配信不要です。元データの更新で件数や位置が変わる場合は重複と比較画面を再確認してください。
+
+```sh
+python scripts/frontage_osm.py kyushu.osm.pbf /tmp/streets-osm.gz
+node scripts/frontage_tiles.mjs cache > /tmp/outlines.json
+python scripts/frontage.py /tmp/streets-osm.gz /tmp/outlines.json
+python scripts/shores.py kyushu.osm.pbf
+npm run check && npm test && npm run build
+# 別の端末で npm run preview を起動後
+REVIEW=1 SEEK=6720 node scripts/regions-browser.mjs 5
+```

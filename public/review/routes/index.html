@@ -205,8 +205,42 @@
   <main>
     <h1>沖縄の街を、旅する目線で。</h1>
     <p>
-      港から歩く道、南の島のドライブ、那覇のバスの車窓。ブラウザで撮った３Ｄ映像を同じ視点で比べられます。宮古島・北谷・石垣島の比較画像はタップで拡大できます。
+      港から歩く道、南の島のドライブ、那覇のバスの車窓。ブラウザで撮った３Ｄ映像を同じ視点で比べられます。比較画像はタップで拡大できます。
     </p>
+    <div class="compare">
+      <div class="pair">
+        <a class="after" href="nago.webp"
+          ><img
+            src="nago.webp"
+            alt="調整後の名護の街並みを拡大"
+            width="1152"
+            height="648"
+        /></a>
+        <a class="before" href="nago-off.webp"
+          ><img
+            src="nago-off.webp"
+            alt="調整前の名護の街並みを拡大"
+            width="1152"
+            height="648"
+        /></a>
+      </div>
+      <div>
+        <small>名護市・北東 32°</small>
+        <h2>名護の街並み</h2>
+        <div
+          class="switch"
+          role="radiogroup"
+          aria-label="名護の街並みの描画比較"
+        >
+          <label><input type="radio" class="off" name="nago" />調整前</label>
+          <label><input type="radio" name="nago" checked />調整後</label>
+        </div>
+        <p>
+          同じ道路の両側に注目してください。国土地理院の建物外周を収録し、「建物補完」がオフでも街並みを表示できるようにしました。高さや外観は推定です。
+        </p>
+        <a href="../../#nago">名護市役所からドライブ　›</a>
+      </div>
+    </div>
     <div class="compare">
       <div class="pair">
         <a class="after" href="miyako-after.webp"
@@ -236,7 +270,7 @@
           <label><input type="radio" name="miyako" checked />調整後</label>
         </div>
         <p>
-          左から合流する道と右の店先を見比べてください。脇道にも日差しと影を反映し、建物の根元や側溝に濃淡を加えました。
+          交差点の両側で続いていた店先を見直しました。建物の用途と道路の向きから、窓や玄関を配置する面を推定しています。
         </p>
         <a href="../../#miyako">宮古神社からドライブ　›</a>
       </div>
@@ -259,7 +293,7 @@
         /></a>
       </div>
       <div>
-        <small>北谷町・西 265°</small>
+        <small>北谷町・北 18°</small>
         <h2>北谷の遊歩道</h2>
         <div
           class="switch"
@@ -270,7 +304,7 @@
           <label><input type="radio" name="chatan" checked />調整後</label>
         </div>
         <p>
-          海沿いの歩道に石材の凹凸を加え、空と水平線の色を調整しました。海辺の植栽や歩行者は演出です。
+          遊歩道の左に広がる砂浜と、建物に近い右側を見比べてください。砂地の輪郭にはOpenStreetMapを使い、植栽や舗装は推定で補っています。
         </p>
         <a href="../../#chatan">安良波公園から歩く　›</a>
       </div>
@@ -302,40 +336,9 @@
           <label><input type="radio" name="ishigaki" checked />調整後</label>
         </div>
         <p>
-          左の建物の影が交差点まで伸びています。スマホの画面でも、店先と日なたの路面の明るさを見比べられます。
+          左の角にある建物に注目してください。以前は一律に店舗を描いていた１階も、建物ごとに外壁や入口が変わります。
         </p>
         <a href="../../#ishigaki">美崎町からドライブ　›</a>
-      </div>
-    </div>
-    <div class="compare">
-      <div class="pair">
-        <img
-          class="after"
-          src="nago.webp"
-          alt="建物補完を入れた名護市の道路。正面奥に建物が並ぶ"
-          width="800"
-          height="480"
-        />
-        <img
-          class="before"
-          src="nago-off.webp"
-          alt="建物補完を切った同じ地点。正面奥の空きが広い"
-          width="800"
-          height="480"
-        />
-      </div>
-      <div>
-        <h2>名護で建物を見比べる</h2>
-        <div class="switch" role="radiogroup" aria-label="名護の比較画像">
-          <label
-            ><input type="radio" class="off" name="buildings" />補完なし</label
-          >
-          <label><input type="radio" name="buildings" checked />補完あり</label>
-        </div>
-        <p>
-          道の正面奥にご注目ください。再生中に「建物補完」を入れると、国土地理院の建物の輪郭で空白を補います。高さと外観は推定です。
-        </p>
-        <a href="../../#nago">名護市役所から名護博物館へ　›</a>
       </div>
     </div>
     <h2>海沿いの道と市街地</h2>

@@ -76,6 +76,11 @@ try {
     } else {
       console.log({ sand });
       assert.ok(sand.sd > 0.012, "missing ground texture");
+      // A tiled plaza has contrast too. Check that the mapped beach is still pale.
+      assert.ok(
+        sand.mean > 0.72 && sand.mean < 0.89,
+        "beach replaced by pavement",
+      );
     }
   }
   const press = (id) => p.locator("#" + id).evaluate((b) => b.click());
@@ -126,8 +131,14 @@ try {
         data.streetHomes,
         data.streetShops,
         data.streetObjects,
+        data.gsiLocal,
+        data.parking,
       );
       assert.equal(data.infill, "0");
+      if (name === "5" && value === "6720") {
+        assert.ok(Number(data.gsiLocal) > 100, "bundled GSI meshes");
+        assert.ok(Number(data.streetHomes) > 0, "streetside details");
+      }
       assert.ok(Number(data.streetPeople) >= 0);
       assert.equal(data.mapErrors, "0");
       if (name === "3" && value === "1850")

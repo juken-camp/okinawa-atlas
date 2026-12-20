@@ -310,7 +310,8 @@ export function neighbourhood(
       const used = new Set();
       let retail: ReturnType<typeof arcade> | undefined;
       const limit = innerWidth < 800 ? 78 : 103;
-      const buildings = [...local, ...more].flatMap((m) =>
+      const blocks = [...local, ...more];
+      const buildings = blocks.flatMap((m) =>
         (m.userData.footprints as number[][]).map((b) => ({
           b,
           x: m.position.x * unit - ox,
@@ -486,7 +487,8 @@ export function neighbourhood(
       const bases = obstacles.slice();
       for (let i = 0; i < roots.length; i += 2)
         bases.push(roots[i] - ox, roots[i + 1] - oz);
-      bakeContact(ox, oz, walls, bases);
+      const lots = blocks.flatMap((m) => (m.userData.lots || []) as number[][]);
+      canvas.dataset.parking = String(bakeContact(ox, oz, walls, bases, lots));
       trim.mesh(
         new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }),
         fixed,
