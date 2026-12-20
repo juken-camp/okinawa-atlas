@@ -1,3 +1,4 @@
+import { preparing } from "./drive-assets";
 import { light } from "./light";
 import * as T from "three";
 import index from "./map-index.json";
@@ -63,7 +64,7 @@ export function junctions(
       dirty = true;
       redraw();
     } catch {
-      tiles.delete(id);
+      // Keep an empty tile after failure instead of retrying every frame.
     }
   }
   const mouths = new Set<number>(),
@@ -89,12 +90,49 @@ export function junctions(
         v <= Math.floor((p.z + 8) / 128);
         v++
       )
-        void load(u, v);
+        if (
+          index.includes(3504 + u + "-" + (1736 + v)) &&
+          !tiles.has(3504 + u + "-" + (1736 + v))
+        )
+          void preparing(load(u, v)).then(redraw);
     for (const cells of tiles.values())
       for (let i = -5; i <= 5; i++)
         for (let j = -5; j <= 5; j++)
           for (const row of cells.get(key(p.x + i, p.z + j)) || [])
             near.add(row);
+    // A DEM can include the riverbank underneath a bridge or the hillside
+    // over a tunnel. Ease lateral roads into the same deck as the camera.
+    const spine = new Map<string, T.Vector3[]>();
+    for (
+      let m = Math.max(0, Math.floor(length * t) - 525);
+      m <= Math.min(length, length * t + 525);
+      m += 2
+    ) {
+      const a = at(m / length);
+      a.y = geo.userData.deck(m / length);
+      const id = key(a.x, a.z);
+      if (!spine.has(id)) spine.set(id, []);
+      spine.get(id)!.push(a);
+    }
+    function junctionHeight(x: number, z: number) {
+      const ground = height(x, z);
+      let best = 0.42 ** 2,
+        deck = ground;
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++)
+          for (const point of spine.get(key(x + i, z + j)) || []) {
+            const sq = (point.x - x) ** 2 + (point.z - z) ** 2;
+            if (sq < best) {
+              best = sq;
+              deck = point.y;
+            }
+          }
+      return T.MathUtils.lerp(
+        deck - 0.001,
+        ground + 0.0005,
+        T.MathUtils.smoothstep(Math.sqrt(best), 0.1, 0.42),
+      );
+    }
     const grid = new Map<string, Segment[]>();
     for (const row of near) {
       const [k, x, z, X, Z] = row,
@@ -118,21 +156,38 @@ export function junctions(
       const w = k / 138,
         ax = (dz / len) * w,
         az = (-dx / len) * w;
-      const count = Math.ceil(len * 6);
-      function vertex(s: number, side: number) {
-        const a = x + dx * s + ax * side,
-          b = z + dz * s + az * side;
-        positions.push(a, height(x + dx * s, z + dz * s) + 0.001, b);
-      }
-      for (let n = 0; n < count; n++) {
-        const f = n / count - 0.006 / len,
-          g = (n + 1) / count + 0.006 / len;
-        vertex(f, -1);
-        vertex(f, 1);
-        vertex(g, 1);
-        vertex(g, 1);
-        vertex(g, -1);
-        vertex(f, -1);
+      const count = Math.ceil(len * 9);
+      const point = (s: number) => {
+        const a = x + dx * s,
+          b = z + dz * s;
+        return [a, junctionHeight(a, b), b];
+      };
+      let prevPoint = point(-0.006 / len);
+      for (let n = 1; n <= count; n++) {
+        const cur = point(n / count + (n === count ? 0.006 / len : 0));
+        const [a, h, b] = prevPoint,
+          [c, H, d] = cur;
+        positions.push(
+          a - ax,
+          h,
+          b - az,
+          a + ax,
+          h,
+          b + az,
+          c + ax,
+          H,
+          d + az,
+          c + ax,
+          H,
+          d + az,
+          c - ax,
+          H,
+          d - az,
+          a - ax,
+          h,
+          b - az,
+        );
+        prevPoint = cur;
       }
     }
     surface.geometry.dispose();

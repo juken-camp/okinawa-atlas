@@ -39,7 +39,7 @@ try {
       e.dispatchEvent(new Event("input"));
     }, n);
   const waitMode = (mode) =>
-    page.waitForSelector("#tour[data-mode=" + mode + "]");
+    page.waitForSelector("#tour:not(.warming)[data-mode=" + mode + "]");
   await page.goto((process.env.BASE || "http://localhost:4173") + "/#commute");
   await page.waitForSelector("#fitRoute");
   const start = async (id, mode) => {
@@ -47,7 +47,7 @@ try {
     await waitMode(mode);
     await page.evaluate(() => {
       const b = document.querySelector("#play");
-      if (b.innerText === "一時停止") b.click();
+      if (b.textContent === "一時停止") b.click();
     });
   };
   await start("drive", "car");

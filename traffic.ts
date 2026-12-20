@@ -1,11 +1,13 @@
+import { props } from "./props";
 import { light, night, wet } from "./light";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 // Decorative oncoming traffic follows the replay clock, including pauses and seeks.
-export function traffic(
-  scene: T.Scene,
-  height: (x: number, z: number) => number,
-) {
+export function traffic(scene: T.Scene, redraw: () => void) {
+  const garage = new T.Group();
+  scene.add(garage);
+  const kei = props(garage, "street/kei", redraw),
+    taxi = props(garage, "street/taxi", redraw);
   const rounded = new RoundedBoxGeometry(1, 1, 1, 2, 0.16);
   const boxes = new T.InstancedMesh(
     rounded,
@@ -71,11 +73,14 @@ export function traffic(
     length: number,
     t: number,
     widthAt: (d: number) => number,
+    deck: (t: number) => number,
   ) {
+    kei.clear();
+    taxi.clear();
     for (const mesh of meshes) mesh.count = 0;
     lamps.material.color.setScalar(night.value ? 1.6 : wet.value ? 1 : 0.76);
     const cursor = t * length;
-    const period = 106,
+    const period = 78,
       travel = cursor * 0.72;
     for (
       let n = Math.ceil((cursor + travel - 140) / period);
@@ -89,7 +94,12 @@ export function traffic(
           .sub(at((m - 2) / length))
           .normalize(),
         yaw = Math.atan2(dir.x, dir.z);
-      const y = height(p.x, p.z) + 0.002;
+      const y = deck(m / length),
+        pitch = Math.atan(
+          ((deck((m + 2) / length) - deck((m - 2) / length)) * 69) / 4,
+        );
+      const lane = Math.min(1.66, widthAt(m) * 0.245);
+
       function part(
         c: number,
         x: number,
@@ -102,11 +112,11 @@ export function traffic(
         tilt = 0,
       ) {
         obj.position.set(
-          p.x + ((x - 1.37) * dir.z + z * dir.x) / 69,
+          p.x + ((x - lane) * dir.z + z * dir.x) / 69,
           y + h / 69,
-          p.z + ((1.37 - x) * dir.x + z * dir.z) / 69,
+          p.z + ((lane - x) * dir.x + z * dir.z) / 69,
         );
-        obj.rotation.set(tilt, yaw, 0, "YXZ");
+        obj.rotation.set(tilt + pitch, yaw, 0, "YXZ");
         obj.scale.set(w / 69, H / 69, d / 69);
         obj.updateMatrix();
         mesh.setMatrixAt(mesh.count, obj.matrix);
@@ -120,6 +130,19 @@ export function traffic(
       const van = n % 3 === 0,
         h = van ? 0.94 : 0.67;
       part(0, 0, 0.04, 0, 1.15, 1, 2.45, shadows);
+      const cab = n % 3 === 1;
+      if (
+        (cab ? taxi : kei).place(
+          p.x - (dir.z * lane) / 69,
+          y + 0.00019,
+          p.z + (dir.x * lane) / 69,
+          cab ? 1.65 : 1.82,
+          yaw,
+          pitch,
+          cab ? 0xfffcea : paint,
+        )
+      )
+        continue;
       part(0x202732, 0, 0.33, 0, 1.7, 0.26, 4.05);
       part(paint, 0, 0.66, 0, 1.78, 0.72, 4.22);
       part(glass, 0, 1.01 + h / 2, 0.27, 1.59, h, van ? 3.33 : 2.61, windows);
@@ -159,6 +182,9 @@ export function traffic(
   return {
     update,
     dispose() {
+      kei.dispose();
+      taxi.dispose();
+      garage.removeFromParent();
       for (const mesh of meshes) {
         mesh.removeFromParent();
         mesh.material.dispose();

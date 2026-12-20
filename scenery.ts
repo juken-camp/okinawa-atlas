@@ -1,3 +1,5 @@
+import { coconut } from "./palm";
+import { streetImage } from "./drive-assets";
 import { props } from "./props";
 import { night, light } from "./light";
 import { junctions } from "./junctions";
@@ -11,7 +13,7 @@ export function scenery(
   redraw: () => void,
 ) {
   const roads = junctions(scene, height, redraw),
-    cars = traffic(scene, height);
+    cars = traffic(scene, redraw);
   const group = new T.Group();
   scene.add(group);
   const batches: T.InstancedMesh[] = [];
@@ -40,7 +42,6 @@ export function scenery(
     batches.push(mesh);
     return mesh;
   }
-  const trunk = batch(new T.CylinderGeometry(0.1, 0.19, 1, 7), 0x957153);
   const pole = batch(new T.CylinderGeometry(0.115, 0.19, 1, 8), 0x8a847a, 200);
   const cables = new T.LineSegments(
     new T.BufferGeometry(),
@@ -82,9 +83,9 @@ export function scenery(
   const liner = batch(new T.BoxGeometry(1, 1, 1), 0x525c62, 850);
   const tube = batch(new T.BoxGeometry(1, 1, 1), 0xffedce, 150);
   (tube.material as T.MeshLambertMaterial).emissive.setHex(0xffe3ab);
-  const wall = batch(new T.BoxGeometry(1, 1, 1), 0xbdbab0, 300);
+  const wall = batch(new T.BoxGeometry(1, 1, 1), 0x77766f, 300);
 
-  const tree = new T.TextureLoader().load("./tree.webp");
+  const tree = streetImage("tree.webp", "transparent", refresh);
   tree.colorSpace = T.SRGBColorSpace;
   const bush = batch(new T.PlaneGeometry(1, 1), 0xffffff, 550, tree);
   const crown = batch(new T.PlaneGeometry(1, 1), 0xffffff, 240, tree);
@@ -94,34 +95,15 @@ export function scenery(
   shadow.transparent = true;
   shadow.opacity = 0.23;
   shadow.depthWrite = false;
-  const leaf = new T.BufferGeometry(),
-    v: number[] = [];
-  for (let i = 0; i < 8; i++) {
-    const z = i / 8,
-      y = 1.65 * z - 2.1 * z * z,
-      r = 0.14 * Math.sin(z * Math.PI);
-    v.push(-r, y, z, 0, y + 0.046, z, r, y, z);
-  }
-  const index: number[] = [];
-  for (let j = 0; j < 21; j += 3)
-    index.push(
-      j,
-      j + 1,
-      j + 3,
-      j + 3,
-      j + 1,
-      j + 4,
-      j + 1,
-      j + 2,
-      j + 4,
-      j + 4,
-      j + 2,
-      j + 5,
-    );
-  leaf.setAttribute("position", new T.Float32BufferAttribute(v, 3));
-  leaf.setIndex(index);
-  leaf.computeVertexNormals();
-  const palms = [batch(leaf, 0x19845a, 700), batch(leaf, 0x65ab36, 700)];
+  let seed = 4921;
+  const model = coconut(() => (seed = (seed * 16807) % 2147483647) / 2147483647)
+    .children[0] as T.Mesh;
+  const palm = new T.InstancedMesh(model.geometry, model.material, 48);
+  palm.count = 0;
+  palm.frustumCulled = false;
+  palm.receiveShadow = palm.castShadow = true;
+  group.add(palm);
+  batches.push(palm);
   const obj = new T.Object3D();
   function add(
     m: T.InstancedMesh,
@@ -156,7 +138,7 @@ export function scenery(
     const widths = geo.getAttribute("roadWidth");
     const widthAt = (distance: number) =>
       widths.getX(2 * Math.round((distance / length) * (widths.count / 2 - 1)));
-    cars.update(at, length, t, widthAt);
+    cars.update(at, length, t, widthAt, geo.userData.deck);
     const n = Math.floor((length * t) / 20);
     (crown.material as T.MeshBasicMaterial).color.setRGB(
       ...light.value.toArray(),
@@ -223,13 +205,14 @@ export function scenery(
           yaw = Math.atan2(dir.x, dir.z);
         if (dir.lengthSq() < 1e-9) continue;
         dir.normalize();
-        const width = widthAt(i * 2);
+        const width = widthAt(i * 2),
+          roadY = geo.userData.deck((i * 2) / length);
         if (
           geo.userData.under[
             Math.round(((i * 2) / length) * (widths.count / 2 - 1))
           ]
         ) {
-          const y = height(p.x, p.z),
+          const y = roadY,
             edge = width * 0.5 + 0.84;
           for (const s of [-1, 1]) {
             add(
@@ -260,7 +243,7 @@ export function scenery(
         if (width < 4.5) continue;
         const control = roads.controls.get(i);
         if (control === -1) {
-          const y = height(p.x, p.z);
+          const y = roadY;
           function signal(
             mesh: T.InstancedMesh,
             r: number,
@@ -283,7 +266,15 @@ export function scenery(
               pitch,
             );
           }
-          signal(post, geo.userData.walk ? width / 2 + 1.78 : 4.32, 3, 0, 1.45, 6, 1.45);
+          signal(
+            post,
+            geo.userData.walk ? width / 2 + 1.78 : 4.32,
+            3,
+            0,
+            1.45,
+            6,
+            1.45,
+          );
           signal(bar, 2.7, 5.43, 0, 3.4, 0.124, 0.124);
           signal(bar, 1.41, 5.12, 0, 0.094, 0.65, 0.09);
           signal(housing, 1.41, 4.94, -0.12, 1.41, 0.53, 0.22);
@@ -307,7 +298,7 @@ export function scenery(
             add(
               stripes,
               p.x + dir.z * dx,
-              height(p.x, p.z) + 0.003,
+              roadY + 0.001,
               p.z - dir.x * dx,
               0.225,
               0.018,
@@ -320,13 +311,13 @@ export function scenery(
           if (geo.userData.walk && side === 1) continue;
           const x = p.x + (dir.z * side * (width / 2 + 1.43)) / 69,
             z = p.z - (dir.x * side * (width / 2 + 1.43)) / 69,
-            y = height(x, z);
+            y = roadY;
 
           if (roads.mouths.has(i * 3 + side) || control) continue;
           if ((i + side * 17 + 100) % 27 < 10) {
             const a = x + dir.z * side * 0.016,
               b = z - dir.x * side * 0.016;
-            add(wall, a, y + 0.004, b, 0.21, 0.74, 2.01, yaw);
+            add(wall, a, y + 0.001, b, 0.21, 0.5, 2.01, yaw);
             for (const angle of [yaw + 0.98, yaw - 0.98])
               add(bush, a, y + 0.008, b, 3.1, 1.55, 1, angle);
           }
@@ -376,20 +367,8 @@ export function scenery(
             for (const angle of [yaw, yaw + Math.PI / 2])
               add(crown, x, y + h / 138, z, h * 0.94, h, 1, angle);
           } else if (k % 2 === 0) {
-            const h = 3.1 + k * 0.13;
-            add(trunk, x, y + h / 138, z, 1, h, 1);
-            for (let j = 0; j < 13; j++)
-              add(
-                palms[j % 2],
-                x,
-                y + h / 69,
-                z,
-                2.6,
-                j % 2 ? 2.5 : 1.4,
-                2.4,
-                j * 2.4 + k,
-                (j % 3) * 0.21 - 0.29,
-              );
+            const scale = 0.79 + 0.029 * k;
+            add(palm, x, y, z, scale, scale, scale, yaw + k + i);
           } else add(bush, x, y + 0.006, z, 1.45, 1.36, 1, yaw);
         }
       }
@@ -405,7 +384,7 @@ export function scenery(
       cables.geometry.dispose();
       roads.dispose();
       cars.dispose();
-      tree.dispose();
+
       group.removeFromParent();
       for (const m of batches) {
         m.geometry.dispose();

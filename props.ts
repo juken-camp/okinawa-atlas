@@ -1,3 +1,4 @@
+import { preparing } from "./drive-assets";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { night } from "./light";
@@ -36,13 +37,14 @@ export function props(group: T.Group, name: string, refresh: () => void) {
     base: T.Matrix4;
   }[] = [];
   let alive = true;
-  load(name)
+  preparing(load(name))
     .then((rows) => {
       if (!alive) return;
       for (const { mesh, base } of rows) {
         const inst = new T.InstancedMesh(mesh.geometry, mesh.material, 12);
         inst.frustumCulled = false;
         inst.castShadow = true;
+        inst.receiveShadow = true;
         inst.count = 0;
         parts.push({ inst, base });
         group.add(inst);
@@ -57,21 +59,38 @@ export function props(group: T.Group, name: string, refresh: () => void) {
       for (const { inst } of parts) {
         inst.count = 0;
         inst.instanceMatrix.needsUpdate = true;
+        if (inst.material.name === "Headlight") {
+          inst.material.emissive.setHex(0xddeeff);
+          inst.material.emissiveIntensity = night.value ? 1.8 : 0.09;
+        }
         if (name === "lamp" && inst.material.name.includes("bulb"))
           inst.material.emissive.setScalar(night.value ? 2 : 0.2);
       }
     },
-    place(x: number, y: number, z: number, h: number, yaw: number) {
+    place(
+      x: number,
+      y: number,
+      z: number,
+      h: number,
+      yaw: number,
+      pitch = 0,
+      paint = 0xffffff,
+    ) {
       if (!parts.length || parts[0].inst.count >= 12) return false;
       transform.position.set(x, y, z);
-      transform.rotation.y = yaw;
+      transform.rotation.set(pitch, yaw, 0, "YXZ");
       transform.scale.setScalar(h / 69);
       transform.updateMatrix();
-      for (const { inst, base } of parts)
+      for (const { inst, base } of parts) {
+        if (inst.material.name === "Paint") {
+          inst.setColorAt(inst.count, new T.Color(paint));
+          inst.instanceColor!.needsUpdate = true;
+        }
         inst.setMatrixAt(
           inst.count++,
           m.multiplyMatrices(transform.matrix, base),
         );
+      }
       return true;
     },
     dispose() {

@@ -1,8 +1,9 @@
+import { streetImage } from "./drive-assets";
 import * as T from "three";
 let terrain: T.Texture | undefined;
 export function groundTexture(redraw: () => void) {
   if (!terrain) {
-    terrain = new T.TextureLoader().load("./ground.webp", redraw);
+    terrain = streetImage("ground.webp", "#9a9d9b", redraw, false);
     terrain.anisotropy = 4;
   }
   return terrain;

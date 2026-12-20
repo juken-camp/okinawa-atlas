@@ -498,3 +498,33 @@ test("国際通りの走行位置と路面中心が全区間で一致する", ()
     assert.ok(y > 0 && y < 12);
   });
 });
+
+test("橋の標高スパイクを除去して左右の路肩とカメラの高さをそろえる", async () => {
+  const { deck } = await import("./profile.ts");
+  const points = [];
+  for (let i = 0; i <= 80; i++) {
+    const h = i === 10 ? 18 : i === 32 ? -5 : i > 46 ? 6 : 3;
+    points.push(-1, h / 69, i, 1, h / 69, i);
+  }
+  const y = deck(points, 80);
+  assert.equal(y(-1), y(0));
+  assert.equal(y(2), y(1));
+  for (let i = 0; i <= 80; i++) {
+    assert.equal(points[6*i+1], points[6*i+4]);
+    assert.equal(points[6*i+1], y(i/80));
+    assert.ok(Math.abs(y(i/80)-y((i-1)/80))*69 <= .14501);
+    if (i < 20) assert.ok(Math.abs(y(i/80)*69-3) < .001);
+  }
+});
+
+test("通常経路用のBlender車両は塗装・灯具・立体形状を含む", () => {
+  for (const name of ["kei","taxi"]) {
+    const asset = readFileSync("public/street/"+name+".glb");
+    assert.equal(asset.toString("ascii",0,4),"glTF");
+    const model = JSON.parse(asset.toString("utf8",20,20+asset.readUInt32LE(12)));
+    const names = model.materials.map(m=>m.name);
+    assert.ok(names.includes("Paint") && names.includes("Headlight"), JSON.stringify(names));
+    assert.ok(model.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+model.accessors[p.indices].count,0)>3000);
+    assert.ok(asset.length < 190000);
+  }
+});

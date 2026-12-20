@@ -38,11 +38,6 @@ export function sky(
   rain.renderOrder = 13;
   rain.frustumCulled = false;
   const beams = new T.SpotLight(0xffefc1, 0, 1.24, 0.66, 0.68, 1);
-  const shadow = new T.ShadowMaterial({
-    opacity: 0.29,
-    depthWrite: false,
-    side: T.DoubleSide,
-  });
   let active = false,
     prev = 0;
   const mobile = matchMedia("(max-width: 850px)").matches;
@@ -114,13 +109,13 @@ export function sky(
       r ? 3.5 : 8,
     );
     scene.environmentIntensity = dark ? 0.12 : r ? 0.45 : sunset ? 0.65 : 0.9;
-    if (street && !dark && !r) {
+    if (!dark && !r) {
       ambient.color.set(0xc1d7fc);
       ambient.intensity = sunset ? 0.86 : 1.02;
       scene.environmentIntensity = sunset ? 0.34 : 0.51;
       sun.intensity = sunset ? 3.2 : 3.45;
     }
-    shadow.opacity = mobile ? 0.22 : 0.32;
+
     rain.visible = !!r;
     beams.intensity = dark ? 0.77 : 0;
     redraw();
@@ -129,7 +124,7 @@ export function sky(
   return {
     start(pilot = false) {
       street = pilot;
-      const radius = pilot ? 0.49 : 0.96;
+      const radius = pilot ? 0.49 : 0.56;
       Object.assign(sun.shadow.camera, {
         left: -radius,
         right: radius,
@@ -156,12 +151,6 @@ export function sky(
         );
       } else if (hdr.image?.data) scene.environment = hdr;
       apply();
-    },
-    attach(g: T.BufferGeometry) {
-      const m = new T.Mesh(g, shadow);
-      m.receiveShadow = true;
-      m.renderOrder = 11;
-      return m;
     },
     frame(cam: T.Camera, now: number, playing: boolean, high: boolean) {
       const p = cam.position,

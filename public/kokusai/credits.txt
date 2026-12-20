@@ -22,3 +22,13 @@ https://polyhaven.com/a/concrete_pavement
 https://polyhaven.com/a/concrete_wall_004
 https://polyhaven.com/a/kloppenheim_06_puresky
 Reduced textures and geometry for web use.
+
+通常の経路再生・周辺散策
+那覇周辺の建物はProject PLATEAUの建物輪郭とOpenStreetMap等を加工。
+地表の色は国土地理院「全国最新写真（シームレス）」の収録地域を加工。
+車道・外壁に上記Poly Havenの素材を使用。外観・車両・植栽の配置は演出。
+軽自動車・タクシーはBlenderで制作したオリジナルの架空モデルです。
+描画はThree.js（MIT）。軽量化にはmeshoptimizerのgltfpackを使用。
+https://threejs.org/
+https://www.blender.org/
+https://github.com/zeux/meshoptimizer

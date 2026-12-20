@@ -1,3 +1,5 @@
+import { landColour } from "./relief";
+import { streetImage, preparing } from "./drive-assets";
 import { light as natural, night } from "./light";
 import { swatch, groundTexture } from "./materials";
 import * as T from "three";
@@ -105,6 +107,7 @@ function raster(features: Features, size: number) {
   return tex;
 }
 let doors: T.Texture | undefined;
+let concrete: T.Texture;
 let facadeMap: T.Texture | undefined;
 // Batched walls and triangulated roofs. Heights in the vector source include estimates.
 function city(
@@ -117,6 +120,7 @@ function city(
   const vertices: number[] = [],
     colors: number[] = [];
   const uv: number[] = [];
+  const walls: number[] = [];
   const roof = new T.Color("#fffdf7"),
     shade = new T.Color("#92aabe"),
     light = new T.Color("#ccdce5");
@@ -147,12 +151,24 @@ function city(
         if (tour) uv.push(0, 0, -1);
       }
     }
+    const groundAt = tour
+      ? shape.map((v) => height(left + v.x, top + v.y))
+      : [];
+    // Stable hash even where neighbouring footprint coordinates are rounded.
+    let variant =
+      Math.imul(b[1] + 871, 73856093) ^ Math.imul(b[2] - 53, 19349663);
+    variant = (variant ^ (variant >>> 16)) >>> 0;
     const winding = tour && T.ShapeUtils.isClockWise(shape) ? -1 : 1;
     for (let j = 0; j < shape.length; j++) {
       const a = shape[j],
         d = shape[(j + 1) % shape.length];
       const col = d.y - a.y > (d.x - a.x) * 0.4 ? light : shade;
       if (tour) {
+        walls.push(a.x + left, a.y + top, d.x + left, d.y + top);
+        const family =
+          b[0] > 24 ? (variant % 5 === 2 ? 2 : variant % 2) : variant % 4;
+        const panel = family + (variant % 83) * 4;
+        const stories = Math.max(1, Math.round(((high - ground) * 69) / 3.4));
         if (b[0] >= 6 && a.distanceTo(d) > 0.08) {
           // Project a shallow concrete sunshade along the outside of this facade.
           const normal = new T.Vector2(d.y - a.y, a.x - d.x)
@@ -160,37 +176,50 @@ function city(
             .multiplyScalar(0.009 * winding);
           const e = a.clone().add(normal),
             f = d.clone().add(normal);
-          const sill = ground + (high - ground) / Math.round(b[0] / 3.4);
-          for (const [v, y] of [
-            [a, sill],
-            [d, sill],
-            [e, sill],
-            [d, sill],
-            [e, sill],
-            [f, sill],
-            [e, sill],
-            [f, sill],
-            [e, sill + 0.003],
-            [f, sill],
-            [e, sill + 0.003],
-            [f, sill + 0.003],
-          ] as const) {
-            push(v.x, y, v.y, y === sill ? shade : light);
-            uv.push(0, 0, -1);
+          const balcony = family >= 2 && variant % 3 !== 0;
+          for (
+            let floor = 1;
+            floor <= stories;
+            floor += balcony && stories <= 7 ? 1 : Math.max(1, stories - 1)
+          ) {
+            const sill = ground + ((high - ground) * floor) / stories;
+            const lip =
+              sill + (floor === stories ? 0.006 : balcony ? 0.005 : 0.0026);
+            for (const [v, y] of [
+              [a, sill],
+              [d, sill],
+              [e, sill],
+              [d, sill],
+              [e, sill],
+              [f, sill],
+              [e, sill],
+              [f, sill],
+              [e, lip],
+              [f, sill],
+              [e, lip],
+              [f, lip],
+            ] as const) {
+              push(v.x, y, v.y, y === sill ? shade : light);
+              uv.push(0, 0, -1);
+            }
           }
         }
-        // Repeat the same elevation at corners, with one texture family per building.
-        const variant = Math.abs(b[1] * 31 + b[2]);
-        const panel = (b[0] > 16 ? 1 : variant % 4) + (variant % 83) * 4;
         const span = Math.max(1, Math.round((a.distanceTo(d) * 69) / 10));
         const floors = Math.max(
           0.5,
           Math.round(((high - ground) * 69) / 3.4) / 2,
         );
-        const base = (-0.38 * 69) / 6.8;
+        const baseA = groundAt[j],
+          baseD = groundAt[(j + 1) % shape.length];
+        // Keep each entrance on the local slope. Keep the roof horizontal.
+        const ends = [baseA, baseD].map((base) =>
+          Math.min(high - 2.6 / 69, base),
+        );
+        const lowA = ((ground - 0.38 - ends[0]) * floors) / (high - ends[0]);
+        const lowD = ((ground - 0.38 - ends[1]) * floors) / (high - ends[1]);
         uv.push(
           0,
-          base,
+          lowA,
           panel,
           0,
           floors,
@@ -199,13 +228,13 @@ function city(
           floors,
           panel,
           0,
-          base,
+          lowA,
           panel,
           span,
           floors,
           panel,
           span,
-          base,
+          lowD,
           panel,
         );
       }
@@ -220,16 +249,25 @@ function city(
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-  const mat = new T.MeshBasicMaterial({
-    vertexColors: true,
-    side: T.DoubleSide,
-  });
+  const mat = tour
+    ? new T.MeshStandardMaterial({
+        vertexColors: true,
+        side: T.DoubleSide,
+        roughness: 0.86,
+        flatShading: true,
+      })
+    : new T.MeshBasicMaterial({
+        vertexColors: true,
+        side: T.DoubleSide,
+      });
   if (tour) {
+    g.computeVertexNormals();
     g.setAttribute("elevationUV", new T.Float32BufferAttribute(uv, 3));
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.tint = natural;
       shader.uniforms.night = night;
       shader.uniforms.entries = { value: doors };
+      shader.uniforms.concrete = { value: concrete };
       shader.uniforms.atlas = { value: facadeMap };
       shader.vertexShader =
         "attribute vec3 elevationUV; varying vec3 facade; varying vec3 eyePos;\n" +
@@ -238,21 +276,26 @@ function city(
           "#include <begin_vertex>\nfacade=elevationUV;eyePos=(modelViewMatrix*vec4(position,1.)).xyz;",
         );
       shader.fragmentShader =
-        "uniform vec3 tint;uniform float night;uniform sampler2D entries; uniform sampler2D atlas; varying vec3 facade; varying vec3 eyePos;\n" +
-        shader.fragmentShader.replace(
-          "#include <color_fragment>",
-          `#include <color_fragment>
-        diffuseColor.rgb*=pow(tint,vec3(2.));if(facade.z>=0.){
+        "uniform vec3 tint;uniform float night;uniform sampler2D concrete;uniform sampler2D entries; uniform sampler2D atlas; varying vec3 facade; varying vec3 eyePos;\n" +
+        shader.fragmentShader
+          .replace(
+            "#include <color_fragment>",
+            `#include <color_fragment>
+        float glassMask=0.;if(facade.z>=0.){
           float panel=mod(floor(facade.z+.5),4.);
           vec2 origin=vec2(mod(panel,2.),floor(panel/2.))*.5;
           vec2 coord=origin+.008+.484*fract(facade.xy);
           vec3 wall=textureGrad(atlas,coord,dFdx(facade.xy)*.484,dFdy(facade.xy)*.484).rgb;
-          vec2 doorUV=vec2(.005+.99*fract(facade.x),.755-.25*panel+.24*clamp(facade.y*2.,0.,1.));
+          float entranceId=mod(floor(facade.z/12.),4.);
+          vec2 doorUV=vec2(.005+.99*fract(facade.x),.755-.25*entranceId+.24*clamp(facade.y*2.,0.,1.));
           vec2 grad=facade.xy*vec2(.99,.48);
           vec3 entrance=textureGrad(entries,doorUV,dFdx(grad),dFdy(grad)).rgb;
           wall=mix(entrance,wall,smoothstep(.48,.5,facade.y));
           float ao=.55+.45*smoothstep(-.05,.28,facade.y);
-          diffuseColor.rgb*=wall*ao*1.14;
+          vec3 aging=texture2D(concrete,facade.xy*vec2(2.6,1.8)).rgb;
+          wall=mix(aging,wall,smoothstep(-.012,.012,facade.y));
+          float grime=clamp(1.05+1.24*(aging.r-.2),.72,1.22);
+          diffuseColor.rgb*=wall*ao*grime;
           // Mask blue glass, leaving pale concrete, mullions and signage dark.
           float pane=smoothstep(.04,.14,wall.b-wall.r)*(1.-smoothstep(.17,.36,wall.r));
           float lamp=fract(sin(dot(floor(facade.xy*vec2(3.,2.)),vec2(23.33,8.11))+facade.z)*213.);
@@ -260,12 +303,21 @@ function city(
           float grazing=1.-min(1.,abs(dot(normalWall,normalize(eyePos))));
           diffuseColor.rgb+=vec3(.16,.28,.38)*pane*grazing*grazing*tint;
           float lit=smoothstep(.53,.8,lamp)*smoothstep(.46,.56,facade.y);
-          diffuseColor.rgb+=vec3(.74,.38,.14)*night*pane*(.05+lit)*(.48+wall.g);
+          glassMask=pane;
+          diffuseColor.rgb*=1.-.45*lamp*pane;
+          totalEmissiveRadiance+=vec3(.74,.38,.14)*night*pane*(.05+lit)*(.48+wall.g);
         }`,
-        );
+          )
+          .replace(
+            "#include <roughnessmap_fragment>",
+            `#include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.19,glassMask);`,
+          );
     };
   }
-  return new T.Mesh(g, mat);
+  const mesh = new T.Mesh(g, mat);
+  if (tour) mesh.userData.walkWalls = walls;
+  return mesh;
 }
 function block(
   features: Features,
@@ -292,8 +344,10 @@ function block(
     depthWrite: size !== tourSize,
     transparent: true,
   });
-  if (size === tourSize)
+  const land = size === tourSize ? landColour(left, top, redraw) : undefined;
+  if (land)
     material.onBeforeCompile = (shader) => {
+      shader.uniforms.aerial = { value: land.tex };
       shader.uniforms.terrainDetail = { value: groundTexture(redraw) };
       shader.vertexShader =
         "varying vec2 ground;\n" +
@@ -303,7 +357,7 @@ function block(
         );
       shader.fragmentShader =
         swatch +
-        "varying vec2 ground;\n" +
+        "uniform sampler2D aerial; varying vec2 ground;\n" +
         shader.fragmentShader.replace(
           "#include <color_fragment>",
           `#include <color_fragment>
@@ -318,7 +372,10 @@ function block(
       vec3 tiles=swatch(xy,vec2(1.,0.));
       vec3 groundColor=mix(street,mix(tiles,earth,smoothstep(.025,.105,base.r-base.b)),pavement);
       groundColor=mix(groundColor,lawn,green);
-      diffuseColor.rgb=mix(pow(groundColor,vec3(2.2))*.91,vec3(.025,.61,.69),water);`,
+      vec4 gsi=texture2D(aerial,vMapUv);
+      vec3 local=pow(groundColor,vec3(2.2))*.78;
+      vec3 colour=mix(local,local*.17+gsi.rgb*1.18,gsi.a*(.65+.24*smoothstep(10.,75.,69./gl_FragCoord.w)));
+      diffuseColor.rgb=mix(colour,vec3(.025,.48,.6),water);`,
         );
     };
   const surface = new T.Mesh(g, material);
@@ -334,6 +391,7 @@ function block(
     size,
     buildings,
     dispose() {
+      land?.dispose();
       surface.removeFromParent();
       g.dispose();
       material.map?.dispose();
@@ -392,15 +450,21 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     const keep = new Set<string>();
     if (active) {
       if (!facadeMap) {
-        doors = new T.TextureLoader().load("./entrances.webp", redraw);
+        concrete = streetImage(
+          "kokusai/concrete_wall_004Diffuse.webp",
+          "#817766",
+          redraw,
+        );
+        concrete.wrapS = concrete.wrapT = T.RepeatWrapping;
+        doors = streetImage("entrances.webp", "#acafa9", redraw);
         doors.colorSpace = T.SRGBColorSpace;
         doors.anisotropy = 4;
-        facadeMap = new T.TextureLoader().load("./facades.webp", redraw);
+        facadeMap = streetImage("facades.webp", "#e6dfd1", redraw);
         facadeMap.colorSpace = T.SRGBColorSpace;
         facadeMap.anisotropy = 4;
       }
-      for (let i = x - 2; i <= x + 2; i++)
-        for (let j = z - 2; j <= z + 2; j++) {
+      for (let i = x - 1; i <= x + 1; i++)
+        for (let j = z - 1; j <= z + 1; j++) {
           const id = i + ":" + j;
           keep.add(id);
           if (batches.has(id)) continue;
@@ -411,29 +475,30 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
           if (!detail.has(key)) {
             const cells = new Map<string, number[][]>();
             detail.set(key, cells);
-            fetch("./blocks/" + key + ".bin")
-              .then(async (r) => {
-                if (!r.ok || !r.body) throw Error(key);
-                const rows: number[][] = await new Response(
-                  r.body.pipeThrough(new DecompressionStream("gzip")),
-                ).json();
-                if (!rows.length) throw Error(key);
-                return rows;
-              })
-              .catch(() => source.get(key)?.build || [])
-              .then((rows) => {
-                for (const b of rows) {
-                  const tile =
-                    u * 32 +
-                    Math.floor(b[1] / 512) +
-                    ":" +
-                    (v * 32 + Math.floor(b[2] / 512));
-                  if (!cells.has(tile)) cells.set(tile, []);
-                  cells.get(tile)!.push(b);
-                }
-                lastCell = "";
-                redraw();
-              });
+            preparing(
+              fetch("./blocks/" + key + ".bin")
+                .then(async (r) => {
+                  if (!r.ok || !r.body) throw Error(key);
+                  const rows: number[][] = await new Response(
+                    r.body.pipeThrough(new DecompressionStream("gzip")),
+                  ).json();
+                  if (!rows.length) throw Error(key);
+                  return rows;
+                })
+                .catch(() => source.get(key)?.build || [])
+                .then((rows) => {
+                  for (const b of rows) {
+                    const tile =
+                      u * 32 +
+                      Math.floor(b[1] / 512) +
+                      ":" +
+                      (v * 32 + Math.floor(b[2] / 512));
+                    if (!cells.has(tile)) cells.set(tile, []);
+                    cells.get(tile)!.push(b);
+                  }
+                  lastCell = "";
+                }),
+            ).then(redraw);
             if (detail.size > 8) detail.delete(detail.keys().next().value!);
           }
           const rows = detail.get(key)?.get(id);
@@ -445,7 +510,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
             height,
             true,
           );
-          mesh.castShadow = true;
+          mesh.receiveShadow = mesh.castShadow = true;
           mesh.position.set(u * 128, 0, v * 128);
           batches.set(id, mesh);
           scene.add(mesh);

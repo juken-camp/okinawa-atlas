@@ -1379,8 +1379,12 @@ async function init() {
       const eye = player.frame(now, W, H, canvas);
       photo(false, 0, 0, 0, false);
       if (!player.city) drawStreets(eye, 0.01, false, false, canvas, true);
+      if (!player.readyForPaint(canvas)) return;
+      // Skip the island-wide mesh while the local street terrain is resident.
+      for (const m of terrain) m.visible = !player.city && !Number(canvas.dataset.tiles);
       renderer.autoClear = true;
       renderer.render(scene, eye);
+      player.painted();
       player.city?.report(canvas);
       return;
     }

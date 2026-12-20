@@ -1,10 +1,13 @@
+import { stroll } from "./roam";
+import { assetsPending, streetImage, dashboard } from "./drive-assets";
 import type { districtScene } from "./kokusai";
 type District = Awaited<ReturnType<typeof districtScene>>;
 import { maneuvers, guidance, distanceText } from "./guidance";
-import { sky, light, wet, night } from "./light";
+import { sky } from "./light";
 import { instruments, movable } from "./cockpit";
 import { corridor } from "./clearance";
-import { swatch, groundTexture } from "./materials";
+import { deck } from "./profile";
+import { roadMaterial } from "./road";
 import { points } from "./explore";
 import { scenery } from "./scenery";
 import { district } from "./locality";
@@ -30,10 +33,10 @@ export function tour(
   const panel = document.createElement("section");
   panel.id = "tour";
   panel.hidden = true;
-  panel.innerHTML = `<div id="look" tabindex="0" aria-label="ドラッグや矢印キーで見回す"></div>
+  panel.innerHTML = `<div id="waitingStreet" role="status"><div><i></i><strong>出発地点の街並みを準備中</strong><span id="waitingName"></span></div></div><div id="look" tabindex="0" aria-label="ドラッグや矢印キーで見回す"></div>
  <div id="vehicle"><div class="wheel"></div><div class="busCabin" aria-hidden="true"><i class="windowSill"></i><i class="strap"></i><div class="busRail"><i>とまります</i></div></div></div>
  <div class="tripTop"><span id="cueIcon" aria-hidden="true"></span><div><b id="cueText"></b><div id="tripName"></div><div id="stage"></div></div><button id="switchMode">徒歩へ</button><button id="endTour">終了</button></div>
- <button id="panorama" hidden>風景のみ</button><span id="pCredit" hidden>PLATEAU 那覇市 · 地理院 · © OpenStreetMap contributors</span>
+ <button id="panorama" hidden>風景のみ</button><span id="pCredit" hidden>PLATEAU · 国土地理院 · © OpenStreetMap contributors</span>
  <button id="windowView" hidden>左の車窓</button>
  <canvas id="mini" width="240" height="240" aria-label="経路と現在の位置"></canvas>
  <div id="landmark" hidden></div><div id="tripCompass"></div><button id="front">正面へ</button>
@@ -121,6 +124,34 @@ export function tour(
     speed = el("speed") as HTMLSelectElement;
   const mini = (el("mini") as HTMLCanvasElement).getContext("2d")!;
   const cam = new T.PerspectiveCamera(68, 1, 0.002, 12);
+  const roam = stroll(
+    panel,
+    scene,
+    cam,
+    () => {
+      cancelSwitch();
+      pause();
+    },
+    schedule,
+  );
+  let warming = false,
+    deadline = 0,
+    wake = 0;
+  function readyForPaint(canvas: HTMLCanvasElement) {
+    return (
+      !warming ||
+      performance.now() >= deadline ||
+      (!assetsPending() && (!!city || canvas.dataset.mapReady === "true"))
+    );
+  }
+  function painted() {
+    if (!warming) return;
+    warming = false;
+    last = 0;
+    clearTimeout(wake);
+    panel.classList.remove("warming");
+    schedule();
+  }
   let active = false,
     playing = false,
     high = false,
@@ -174,6 +205,7 @@ export function tour(
       idx: number[] = [];
     for (let i = 0; i < count * 2; i += 2)
       idx.push(i, i + 1, i + 2, i + 2, i + 1, i + 3);
+    g.userData.deck = deck(vertices, route.length);
     g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
     g.setIndex(idx);
     g.userData.walk = walking;
@@ -198,66 +230,18 @@ export function tour(
       new T.BufferAttribute(new Float32Array((count + 1) * 4), 2),
     );
     g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-    const surface = new T.ShaderMaterial({
-      uniforms: {
-        tint: light,
-        wet,
-        night,
-        overhead: { value: 0 },
-        walking: { value: walking },
-        terrainDetail: { value: groundTexture(schedule) },
-      },
-      transparent: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      vertexShader: `attribute float offsetM; varying float track; attribute float roadWidth;attribute vec2 junction; varying float widthM;varying vec2 gap; varying vec2 st; varying float depth;
- void main(){track=offsetM;widthM=roadWidth;gap=junction;st=uv;vec4 eye=modelViewMatrix*vec4(position,1.);depth=-eye.z;gl_Position=projectionMatrix*eye;}`,
-      fragmentShader:
-        swatch +
-        `uniform vec3 tint; uniform float wet,night; uniform float overhead;uniform bool walking; varying float track;varying float widthM;varying vec2 gap; varying vec2 st; varying float depth;
- void main(){
- float offsetM=(st.x-.5)*13.6;
- float away=abs(offsetM);
- float x=away*2./widthM;
- bool foot=widthM<2.6;
- float curb=widthM*.5;
- if(away>curb+(foot?.1:widthM<4.5 && !walking?.45:1.95))discard;
- float grain=fract(sin(dot(floor(st*vec2(400.,40.)),vec2(12.9898,78.233)))*43758.5453);
- vec2 surfaceUV=st*vec2(3.4,.25);
- vec3 asphalt=swatch(surfaceUV,vec2(0.,1.));
- vec3 sidewalk=swatch(surfaceUV,vec2(1.,0.));
- vec3 grass=swatch(surfaceUV,vec2(1.,1.));
- vec3 road=mix(vec3(.40,.44,.48),asphalt,.65);
- vec3 lane=road; if(x>.86&&x<.90)road=vec3(.95);
- if(x>.94)road=vec3(.34,.37,.39);
- if(x>1.)road=vec3(.78,.77,.72)-.04*grain;
- if(x>1.085)road=sidewalk*.94;
- if(x>1.&&min(fract(st.y*.71),fract(1.-st.y*.71))<.009)road*=.75;
- if(away>curb+1.72)road=mix(road,grass,smoothstep(1.72,1.95,away-curb));
- if((st.x<.5?gap.x:gap.y)>.48 && x>.8)road=lane;
- if(widthM>=5.&&away<.068&&mod(st.y,8.)<4.)road=vec3(.98);
- road*=.83+.17*smoothstep(0.,.45,abs(sin(st.y*.29+st.x*2.3)));
- if(foot)road=sidewalk*.9;
- float guide=abs(offsetM-track);
- road*=tint;
- if(wet>.5){float sheen=.55+.32*sin(st.y*.3+grain*.25);road=mix(road*.7,vec3(.54,.63,.71),sheen*smoothstep(.04,.32,depth)*clamp(asphalt.r,0.,1.));}
- if(!walking)road+=(1.-overhead)*night*vec3(.36,.33,.27)*(1.-smoothstep(.12,.61,depth))*(1.-smoothstep(.16,.5,abs(st.x-.61)));
- if(guide<mix(.10,.59,overhead))road=vec3(.06,.53,.98);
- float arrow=fract(st.y/7.+guide*.165);
- if(guide<mix(.4,1.1,overhead) && arrow<.049)road=vec3(.98);
- gl_FragColor=vec4(mix(road,vec3(.85,.95,1.)*tint,smoothstep(.7,7.,depth)),.96);
- }`,
-    });
-    const ribbon = new T.Mesh(g, surface);
+    const road = roadMaterial(schedule, walking);
+    const ribbon = new T.Mesh(g, road.m);
     ribbon.renderOrder = 10;
+    ribbon.receiveShadow = true;
     g.computeVertexNormals();
-    ribbon.add(lighting.attach(g));
     scene.add(ribbon);
     return {
       at,
       size,
       points,
       ribbon,
+      road,
       length: route.length,
       turns: maneuvers(at, route.length),
       blocked: corridor(at, route.length, walking ? 5.85 / 69 : undefined),
@@ -324,6 +308,7 @@ export function tour(
     drag = undefined;
   };
   look.onkeydown = (e) => {
+    if (roam.active && e.key === " ") return;
     if (e.key === " ") {
       e.preventDefault();
       el("play").click();
@@ -362,16 +347,21 @@ export function tour(
     const hide = panel.classList.toggle("panorama");
     el("panorama").textContent = hide ? "操作を表示" : "風景のみ";
     el("pCredit").hidden = !hide;
+    schedule();
   };
   function stop() {
     if (!active) return;
     cancelSwitch();
+    if (roam.active) roam.leave();
+    clearTimeout(wake);
+    warming = false;
+    panel.classList.remove("warming", "panorama");
+    el("panorama").hidden = el("pCredit").hidden = true;
     if (city) {
       city.dispose();
       city = undefined;
       cam.layers.set(0);
-      panel.classList.remove("panorama", "pilot");
-      el("panorama").hidden = el("pCredit").hidden = true;
+      panel.classList.remove("pilot");
       speed.value = oldFactor;
     }
     decor?.dispose();
@@ -401,19 +391,27 @@ export function tour(
   ) {
     stop();
     city = district;
+    warming = true;
+    deadline = performance.now() + 12000;
+    wake = window.setTimeout(schedule, 12050);
+    panel.classList.add("warming");
+    el("waitingName").textContent = name;
+    el("panorama").hidden = false;
+    el("panorama").textContent = "風景のみ";
+    if (byCar) dashboard(schedule);
+
     if (city) {
       scene.add(city.root);
       cam.layers.set(1);
       panel.classList.add("pilot");
-      el("panorama").hidden = false;
-      el("panorama").textContent = "風景のみ";
+
       oldFactor = speed.value;
       speed.value = "1";
     }
     trip = bus;
     destination = name;
     car = byCar;
-    el("pilotSources").hidden = !city;
+    el("pilotSources").hidden = false;
     toggle.hidden = !!bus || !!city;
     toggle.textContent = car ? "徒歩へ" : "車へ";
     high = false;
@@ -461,7 +459,7 @@ export function tour(
     scene.fog = new T.Fog(0xd9f3ff, 1.1, 8);
     scene.background = new T.Color(0xc7eeff);
     if (!dome.material.map) {
-      const texture = new T.TextureLoader().load("./trip-sky.webp", schedule);
+      const texture = streetImage("trip-sky.webp", "#87d9fc", schedule);
       texture.wrapS = T.MirroredRepeatWrapping;
       texture.repeat.set(4, 3.4);
       texture.offset.set(0.3, -1.7);
@@ -562,13 +560,13 @@ export function tour(
     if (active && document.hidden) pause();
   });
   document.addEventListener("keydown", (e) => {
-    if (active && e.key === "Escape") stop();
+    if (active && e.key === "Escape") roam.active ? roam.leave() : stop();
   });
   function frame(now: number, w: number, h: number, canvas: HTMLCanvasElement) {
     const times = durations(),
       total = times.reduce((a, b) => a + b, 0) || 1;
     const factor = Number(speed.value) || total / 60;
-    if (last && playing && now >= last)
+    if (!warming && last && playing && now >= last)
       progress = Math.min(
         1,
         progress +
@@ -613,7 +611,20 @@ export function tour(
           ? "右の車窓"
           : "前を見る";
     panel.dataset.side = String(windowSide);
-    l.ribbon.material.uniforms.overhead.value = blend;
+    l.road.overhead.value = blend;
+    l.road.guide.value =
+      roam.active || panel.classList.contains("panorama") ? 0 : 1;
+    const segments = l.ribbon.geometry.getAttribute("position").count / 2 - 1;
+    const first = Math.max(
+      0,
+      Math.floor((fraction - 410 / l.length) * segments),
+    );
+    const end = Math.min(
+      segments,
+      Math.ceil((fraction + 560 / l.length) * segments),
+    );
+    l.ribbon.geometry.setDrawRange(first * 6, (end - first) * 6);
+
     decor?.update(l.at, l.length, fraction, l.ribbon.geometry, high);
     const widths = l.ribbon.geometry.getAttribute("roadWidth");
     const atIndex = fraction * (widths.count / 2 - 1);
@@ -665,7 +676,7 @@ export function tour(
     const heading = Math.atan2(-dir.x, -dir.z);
     cam.rotation.set(
       T.MathUtils.lerp(
-        (city ? grade + 0.105 : grade) + tilt,
+        (city ? grade + 0.105 : grade + 0.041) + tilt,
         -Math.PI / 2,
         blend,
       ),
@@ -673,6 +684,35 @@ export function tour(
       0,
       "YXZ",
     );
+    if (roam.active) {
+      // Follow the street crown near the route, terrain farther into side streets.
+      const attr = l.ribbon.geometry.getAttribute("position");
+      roam.step(dt, heading + yaw, (point) => {
+        if (city) return city.groundAt(point);
+        let sq = 0.4 ** 2,
+          y = ground;
+        for (
+          let i = Math.max(0, Math.floor(atIndex) - 38);
+          i <= Math.min(segments, atIndex + 38);
+          i++
+        ) {
+          const j = i * 2;
+          const d =
+            ((attr.getX(j) + attr.getX(j + 1)) * 0.5 - point.x) ** 2 +
+            ((attr.getZ(j) + attr.getZ(j + 1)) * 0.5 - point.z) ** 2;
+          if (d < sq) {
+            sq = d;
+            y = attr.getY(j);
+          }
+        }
+        return T.MathUtils.lerp(
+          y,
+          height(point.x, point.z),
+          T.MathUtils.smoothstep(Math.sqrt(sq), 0.085, 0.4),
+        );
+      });
+      cam.rotation.x = tilt - 0.045;
+    }
     dome.position.copy(cam.position);
     panel.style.setProperty(
       "--cab-opacity",
@@ -696,7 +736,8 @@ export function tour(
     const done = progress >= 1;
     if (done) playing = false;
     toggle.disabled = done || !!switching;
-    if (car) gauge(playing ? Number(carSpeed) : 0, l.length * fraction);
+    if (car)
+      gauge(playing && !warming ? Number(carSpeed) : 0, l.length * fraction);
     const facing = cam.getWorldDirection(new T.Vector3());
     if (lift === 1)
       facing.copy(dir).applyAxisAngle(new T.Vector3(0, 1, 0), yaw);
@@ -743,7 +784,13 @@ export function tour(
     }
     if (done) cue = { icon: "✓", text: "到着しました" };
     el("cueText").textContent = cue.text;
-    el("cueIcon").textContent = cue.icon;
+    const bend = cue.icon === "↰" || cue.icon === "↱";
+    el("cueIcon").textContent = bend ? "" : cue.icon;
+    if (bend)
+      el("cueIcon").innerHTML =
+        '<svg width="28" height="28" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round"><path transform="' +
+        (cue.icon === "↱" ? "translate(24 0) scale(-1 1)" : "") +
+        '" d="M18 21V10Q18 7 15 7H4M9 2L4 7L9 12"/></svg>';
     el("stage").textContent = done
       ? "到着地点"
       : trip
@@ -806,19 +853,21 @@ export function tour(
     mini.strokeStyle = "white";
     mini.lineWidth = 4;
     mini.stroke();
-    last = now;
-    if (playing) schedule();
+    last = warming ? 0 : now;
+    if (playing && !warming) schedule();
     return cam;
   }
   return {
     start,
     stop,
     frame,
+    readyForPaint,
+    painted,
     get city() {
       return city;
     },
     get moving() {
-      return active && playing;
+      return active && (playing || roam.moving) && !warming;
     },
     get active() {
       return active;
