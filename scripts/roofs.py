@@ -20,7 +20,7 @@ dem = np.cumsum(
 )
 
 
-def convert(path):
+def decode(path):
     raw = path.read_bytes()
     a, b, c, d = struct.unpack_from("<4I", raw, 12)
     meta = json.loads(raw[28 + a + b : 28 + a + b + c])
@@ -60,6 +60,11 @@ def convert(path):
         parts.append(
             (ids, x, z, h, attr("TEXCOORD_0") if textured else None, mesh.faces.ravel())
         )
+    return meta, base, parts, im
+
+
+def convert(path):
+    meta, base, parts, im = decode(path)
     # Anchor each rigid mesh to local orthometric heights instead of ellipsoid heights.
     sums = np.zeros((len(base), 3))
     for ids, x, z, *_ in parts:
@@ -107,7 +112,8 @@ def convert(path):
     return len(meta["gml_id"]), len(p) // 3
 
 
-counts = [convert(path) for path in sorted(Path(sys.argv[1]).glob("*.b3dm"))]
-assert len(counts) == 24
-print(np.sum(counts, axis=0))
-Path("roofs.json").write_text(json.dumps(manifest, separators=(",", ":")))
+if __name__ == "__main__":
+    counts = [convert(path) for path in sorted(Path(sys.argv[1]).glob("*.b3dm"))]
+    assert len(counts) == 24
+    print(np.sum(counts, axis=0))
+    Path("roofs.json").write_text(json.dumps(manifest, separators=(",", ":")))

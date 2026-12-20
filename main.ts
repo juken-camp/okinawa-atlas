@@ -688,10 +688,49 @@ el("locate").onclick = () => gps(false);
 el("clearPoint").onclick = clearPoint;
 el("returnPoint").onclick = () => fly(-1);
 
+let pendingPilot = false;
+async function openPilot() {
+  dialog.close();
+  clearPoint();
+  enterMap(1);
+  if (!player) {
+    pendingPilot = true;
+    return;
+  }
+  show(
+    '<h2>国際通りをドライブ</h2><p role="status">那覇市の3D建物と街路を読み込んでいます…</p><p>PLATEAUの建物形状と地理院の航空写真を使用。外壁・看板・車や街路設備はイメージです。</p><div id="cityLoading"></div>',
+  );
+  const ticket = el("cityLoading");
+  try {
+    const [{ districtScene }, { default: path }] = await Promise.all([
+      import("./kokusai"),
+      import("./kokusai-route.json"),
+    ]);
+    const city = await districtScene();
+    if (!dialog.open || !ticket.isConnected) {
+      city.dispose();
+      return;
+    }
+    dialog.close();
+    player.start(
+      { path, length: 500, gaps: [0, 0] },
+      "国際通り",
+      undefined,
+      true,
+      city,
+    );
+  } catch (e) {
+    console.error(e);
+    if (dialog.open && ticket.isConnected)
+      show(
+        '<h2>街を読み込めませんでした</h2><p>通信状況を確認してください。</p><button class="route" data-pilot>もう一度試す</button>',
+      );
+  }
+}
 let started = false;
 function enterMap(n: number, i = -1) {
   const opening = document.body.classList.contains("welcome");
-  if (["#commute", "#naha"].includes(location.hash))
+  if (["#commute", "#naha", "#kokusai"].includes(location.hash))
     history.replaceState(null, "", "#map");
   else if (location.hash !== "#map") history.pushState(null, "", "#map");
   document.body.classList.remove("welcome");
@@ -723,7 +762,8 @@ window.addEventListener("hashchange", () => {
   dialog.close();
   clearPoint();
   leavePicker();
-  if (location.hash === "#trip") travel();
+  if (location.hash === "#kokusai") void openPilot();
+  else if (location.hash === "#trip") travel();
   else if (location.hash === "#naha") setPair(samples[0][0], samples[0][1]);
   else if (location.hash === "#commute") sampleTrip();
   else if (location.hash === "#map") enterMap(region, selected);
@@ -1102,7 +1142,10 @@ async function init() {
       const core = inNahaCore(state.x, state.z);
       animate({
         ...state,
-        extent: Math.max(12, Math.min(state.extent, (core ? 19 : 36) * Math.min(1, H / W))),
+        extent: Math.max(
+          12,
+          Math.min(state.extent, (core ? 19 : 36) * Math.min(1, H / W)),
+        ),
         pitch: core ? 0.76 : 1.18,
       });
     } else schedule();
@@ -1335,9 +1378,10 @@ async function init() {
     if (player?.active) {
       const eye = player.frame(now, W, H, canvas);
       photo(false, 0, 0, 0, false);
-      drawStreets(eye, 0.01, false, false, canvas, true);
+      if (!player.city) drawStreets(eye, 0.01, false, false, canvas, true);
       renderer.autoClear = true;
       renderer.render(scene, eye);
+      player.city?.report(canvas);
       return;
     }
     if (motion) {
@@ -1912,6 +1956,11 @@ async function init() {
     }
   };
   el("loading").hidden = true;
+  if (pendingPilot) {
+    pendingPilot = false;
+    if (location.hash === "#map") void openPilot();
+    return;
+  }
   if (!dialog.open && !target) {
     const tip = document.createElement("div");
     tip.id = "gesture";
@@ -1959,10 +2008,12 @@ function sampleTrip() {
     schoolPoint(schools.findIndex((s) => s.name === "首里")),
   );
 }
-if (location.hash === "#map") enterMap(0);
+if (location.hash === "#kokusai") void openPilot();
+else if (location.hash === "#map") enterMap(0);
 else if (location.hash === "#commute") sampleTrip();
 else if (location.hash === "#trip") travel();
 else if (location.hash === "#naha") setPair(samples[0][0], samples[0][1]);
 document.addEventListener("click", (e) => {
+  if ((e.target as Element).closest("[data-pilot]")) void openPilot();
   if ((e.target as Element).closest("[data-commute]")) sampleTrip();
 });

@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>那覇・国際通りの500mを比較する｜沖縄の高校３Ｄマップ</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0 auto;
+      padding: 32px 18px 60px;
+      max-width: 1060px;
+      font:
+        16px/1.7 system-ui,
+        sans-serif;
+      color: #133750;
+      background: #f4f9fa;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      color: #077776;
+      font-weight: 800;
+      letter-spacing: 0.07em;
+      font-size: 13px;
+    }
+    a {
+      color: #006a70;
+    }
+    header a {
+      text-decoration: none;
+      border-radius: 2em;
+      background: #075a63;
+      color: white;
+      padding: 9px 18px;
+      white-space: nowrap;
+    }
+    h1 {
+      margin: 22px 0 10px;
+      font-size: clamp(25px, 4.3vw, 44px);
+      line-height: 1.4;
+    }
+    p {
+      margin: 0 0 18px;
+    }
+    nav {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 22px 0 10px;
+    }
+    button {
+      background: white;
+      border: 1px solid #bbd4d6;
+      color: #15515d;
+      font-weight: bold;
+      border-radius: 9px;
+      padding: 12px;
+      cursor: pointer;
+    }
+    button[aria-pressed="true"] {
+      color: white;
+      background: #007878;
+      border-color: #007878;
+    }
+    figure {
+      margin: 0;
+    }
+    #view {
+      position: relative;
+      aspect-ratio: 1100/675;
+      overflow: hidden;
+      border-radius: 14px;
+      background: #bad8df;
+      --cut: 45%;
+    }
+    img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+    #view img {
+      position: absolute;
+      inset: 0;
+    }
+    #lhs {
+      clip-path: inset(0 calc(100% - var(--cut)) 0 0);
+    }
+    #handle {
+      position: absolute;
+      left: var(--cut);
+      height: 100%;
+      width: 2px;
+      background: white;
+      box-shadow: 0 0 6px #10202680;
+    }
+    #handle:after {
+      content: "↔";
+      font-size: 23px;
+      color: #075a63;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      background: white;
+      width: 40px;
+      border-radius: 50%;
+      text-align: center;
+      box-shadow: 0 2px 12px #14304152;
+    }
+    #view input {
+      appearance: none;
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: ew-resize;
+      margin: 0;
+      touch-action: pan-y;
+    }
+    #view:focus-within {
+      outline: 3px solid #088;
+      outline-offset: 3px;
+    }
+    #view b {
+      position: absolute;
+      top: 12px;
+      left: 10px;
+      color: white;
+      background: #0b253edb;
+      padding: 4px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    #view #right {
+      left: auto;
+      right: 10px;
+    }
+    figcaption {
+      font-size: 14px;
+      color: #456375;
+      margin: 12px 0;
+    }
+    section {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+    section img {
+      border-radius: 12px;
+    }
+    footer {
+      margin-top: 22px;
+      font-size: 13px;
+      color: #456375;
+    }
+    h2 {
+      font-size: 21px;
+      margin-top: 28px;
+    }
+    @media (max-width: 600px) {
+      section {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      body {
+        padding-top: 16px;
+        font-size: 14px;
+      }
+      header {
+        font-size: 11px;
+      }
+      nav button {
+        font-size: 12px;
+        padding: 11px 9px;
+      }
+      #view b {
+        font-size: 11px;
+        top: 7px;
+      }
+    }
+  </style>
+  <header>
+    沖縄の高校３Ｄマップ<a href="../../#kokusai">走行を体験する　›</a>
+  </header>
+  <h1>那覇・国際通りの500m</h1>
+  <p>
+    中央のつまみを左右に動かして、同じ地点で撮影したブラウザの描画を比較できます。
+  </p>
+  <nav aria-label="比較内容">
+    <button aria-pressed="true">建物データの検証</button
+    ><button aria-pressed="false">質感の改善</button
+    ><button aria-pressed="false">昼と夕暮れ</button>
+  </nav>
+  <figure>
+    <div id="view">
+      <img id="rhs" src="on.webp" alt="PLATEAUの建物を表示" />
+      <img id="lhs" src="off.webp" alt="PLATEAUの建物を非表示" />
+      <b id="left">建物なし</b><b id="right">建物あり</b>
+      <div id="handle"></div>
+      <input
+        type="range"
+        min="0"
+        max="100"
+        value="45"
+        aria-label="左側の画像を表示する割合"
+      />
+    </div>
+    <figcaption id="caption" aria-live="polite">
+      出発から約181m。左はPLATEAUの建物だけを非表示にしています。店の看板や車、樹木などは別に描画しているため、左にも残ります。
+    </figcaption>
+  </figure>
+  <h2>スマートフォン幅での表示</h2>
+  <section>
+    <figure>
+      <img src="hud.webp" alt="車内からの視点" />
+      <figcaption>運転席</figcaption>
+    </figure>
+    <figure>
+      <img src="air.webp" alt="ホテル付近を上空から見る" />
+      <figcaption>上空</figcaption>
+    </figure>
+    <figure>
+      <img src="night.webp" alt="夜のホテルと車道" />
+      <figcaption>夜</figcaption>
+    </figure>
+    <figure>
+      <img src="rain.webp" alt="雨で濡れた路面" />
+      <figcaption>雨</figcaption>
+    </figure>
+  </section>
+  <footer>
+    <p>
+      国土交通省 PLATEAU（那覇市・2020年度）と国土地理院の標高・航空写真、©
+      OpenStreetMap contributors
+      のデータを加工。建物の位置と形状に実データを使用し、外壁、店舗、街路設備、植栽、車両や照明を補っています。現在の実景や交通規制を保証するものではありません。
+    </p>
+    <a href="https://www.japan-guide.com/e/e7114.html"
+      >国際通りの実景写真（Japan Guide）</a
+    >　<a href="../../kokusai/credits.txt">素材と利用条件</a>
+    <p>Designed by JUKEN CAMP</p>
+  </footer>
+  <script>
+    const byId = (id) => document.getElementById(id),
+      slider = document.querySelector("input");
+    slider.oninput = () =>
+      byId("view").style.setProperty("--cut", slider.value + "%");
+    const modes = [
+      ["off", "on", "建物なし", "建物あり", byId("caption").textContent],
+      [
+        "first",
+        "start",
+        "初回描画",
+        "調整後",
+        "出発地点。道路の色とひび割れ、太陽光と影の強さ、歩道の植栽を調整しました。",
+      ],
+      [
+        "day",
+        "dusk",
+        "昼",
+        "夕暮れ",
+        "出発から約377m。右手はOpenStreetMapの建物部分データから補ったホテルです。窓や照明は演出です。",
+      ],
+    ];
+    const buttons = document.querySelectorAll("button");
+    buttons.forEach(
+      (b, i) =>
+        (b.onclick = () => {
+          buttons.forEach((el) =>
+            el.setAttribute("aria-pressed", String(el === b)),
+          );
+          const [a, c, l, r, n] = modes[i];
+          byId("lhs").src = a + ".webp";
+          byId("rhs").src = c + ".webp";
+          byId("left").textContent = byId("lhs").alt = l;
+          byId("right").textContent = byId("rhs").alt = r;
+          byId("caption").textContent = n;
+          slider.value = 45;
+          slider.oninput();
+        }),
+    );
+  </script>
+</html>

@@ -1,3 +1,5 @@
+import type { districtScene } from "./kokusai";
+type District = Awaited<ReturnType<typeof districtScene>>;
 import { maneuvers, guidance, distanceText } from "./guidance";
 import { sky, light, wet, night } from "./light";
 import { instruments, movable } from "./cockpit";
@@ -31,6 +33,7 @@ export function tour(
   panel.innerHTML = `<div id="look" tabindex="0" aria-label="ドラッグや矢印キーで見回す"></div>
  <div id="vehicle"><div class="wheel"></div><div class="busCabin" aria-hidden="true"><i class="windowSill"></i><i class="strap"></i><div class="busRail"><i>とまります</i></div></div></div>
  <div class="tripTop"><span id="cueIcon" aria-hidden="true"></span><div><b id="cueText"></b><div id="tripName"></div><div id="stage"></div></div><button id="switchMode">徒歩へ</button><button id="endTour">終了</button></div>
+ <button id="panorama" hidden>風景のみ</button><span id="pCredit" hidden>PLATEAU 那覇市 · 地理院 · © OpenStreetMap contributors</span>
  <button id="windowView" hidden>左の車窓</button>
  <canvas id="mini" width="240" height="240" aria-label="経路と現在の位置"></canvas>
  <div id="landmark" hidden></div><div id="tripCompass"></div><button id="front">正面へ</button>
@@ -39,7 +42,7 @@ export function tour(
  <div class="playRow"><button id="play"></button><label><span id="paceLabel">徒歩</span> <input id="pace" type="number" min="1" max="12" step=".1" value="4.8"> km/h</label>
  <select id="speed" aria-label="再生速度"><option value="1">等速</option><option value="2">2倍</option><option value="5" selected>5倍</option><option value="10">10倍</option><option value="30">30倍</option><option value="60">60倍</option><option value="0">全体を1分</option></select>
  <button id="view">上空</button></div>
- <div id="transfers" hidden><button id="board"></button><button id="alight"></button></div><div id="notice"></div><small>© OpenStreetMap contributors · 国土地理院 · PLATEAU</small></div>`;
+ <div id="transfers" hidden><button id="board"></button><button id="alight"></button></div><div id="notice"></div><small>© OpenStreetMap contributors · 国土地理院 · PLATEAU <a id="pilotSources" href="./kokusai/credits.txt" target="_blank" rel="noopener" hidden>素材の出典</a></small></div>`;
   document.querySelector("main")!.append(panel);
   const gauge = instruments(panel.querySelector(".wheel")!);
   const controls = panel.querySelector<HTMLElement>(".cockpit")!;
@@ -353,9 +356,24 @@ export function tour(
   );
   dome.renderOrder = -10;
   const lighting = sky(scene, dome, schedule);
+  let city: District | undefined,
+    oldFactor = speed.value;
+  el("panorama").onclick = () => {
+    const hide = panel.classList.toggle("panorama");
+    el("panorama").textContent = hide ? "操作を表示" : "風景のみ";
+    el("pCredit").hidden = !hide;
+  };
   function stop() {
     if (!active) return;
     cancelSwitch();
+    if (city) {
+      city.dispose();
+      city = undefined;
+      cam.layers.set(0);
+      panel.classList.remove("panorama", "pilot");
+      el("panorama").hidden = el("pCredit").hidden = true;
+      speed.value = oldFactor;
+    }
     decor?.dispose();
     decor = undefined;
     drag = undefined;
@@ -374,12 +392,29 @@ export function tour(
     legs = [];
     schedule();
   }
-  function start(r: Route, name: string, bus?: Trip, byCar = false) {
+  function start(
+    r: Route,
+    name: string,
+    bus?: Trip,
+    byCar = false,
+    district?: District,
+  ) {
     stop();
+    city = district;
+    if (city) {
+      scene.add(city.root);
+      cam.layers.set(1);
+      panel.classList.add("pilot");
+      el("panorama").hidden = false;
+      el("panorama").textContent = "風景のみ";
+      oldFactor = speed.value;
+      speed.value = "1";
+    }
     trip = bus;
     destination = name;
     car = byCar;
-    toggle.hidden = !!bus;
+    el("pilotSources").hidden = !city;
+    toggle.hidden = !!bus || !!city;
     toggle.textContent = car ? "徒歩へ" : "車へ";
     high = false;
     lift = windowAngle = windowSide = cameraTime = 0;
@@ -390,7 +425,7 @@ export function tour(
     pace.value = car ? carSpeed : walkSpeed;
     pace.max = car ? "80" : "12";
     el("paceLabel").textContent = car ? "車" : "徒歩";
-    decor = scenery(scene, height, schedule);
+    if (!city) decor = scenery(scene, height, schedule);
     legs = (bus?.legs || [r]).map(prepare);
     box = new T.Box3().setFromPoints(legs.flatMap((l) => l.points));
     landmarks = points
@@ -434,12 +469,18 @@ export function tour(
       dome.material.map = texture;
     }
     scene.add(dome);
-    lighting.start();
-    el("notice").textContent = car
-      ? "信号・車は演出です。運転案内には使えません"
-      : bus
-        ? "バスは体験用・待ち時間を除く／運行は要確認"
-        : "道路上の3Dイメージ・信号待ちや道路までの移動を除く";
+    lighting.start(!!city);
+    if (city)
+      for (const o of scene.children)
+        if (o instanceof T.Light || o === dome || o instanceof T.LineSegments)
+          o.layers.enable(1);
+    el("notice").textContent = city
+      ? "建物はPLATEAU・OSM。外観や車は演出"
+      : car
+        ? "信号・車は演出です。運転案内には使えません"
+        : bus
+          ? "バスは体験用・待ち時間を除く／運行は要確認"
+          : "道路上の3Dイメージ・信号待ちや道路までの移動を除く";
     schedule();
   }
   el("endTour").onclick = stop;
@@ -577,11 +618,13 @@ export function tour(
     const widths = l.ribbon.geometry.getAttribute("roadWidth");
     const atIndex = fraction * (widths.count / 2 - 1);
     const offsets = l.ribbon.geometry.getAttribute("offsetM");
-    const sideMeters = T.MathUtils.lerp(
-      offsets.getX(Math.floor(atIndex) * 2),
-      offsets.getX(Math.ceil(atIndex) * 2),
-      atIndex % 1,
-    );
+    const sideMeters = city
+      ? 1.78
+      : T.MathUtils.lerp(
+          offsets.getX(Math.floor(atIndex) * 2),
+          offsets.getX(Math.ceil(atIndex) * 2),
+          atIndex % 1,
+        );
     const stride = fraction * l.length * 4.25;
     if (mode === "bus" && !reduced.matches)
       panel.style.setProperty(
@@ -596,6 +639,7 @@ export function tour(
     p.x += dir.z * side;
     p.z -= dir.x * side;
     const roadAt = (t: number) => {
+      if (city) return city.profile(60 + 500 * t) / 69;
       const i = T.MathUtils.clamp(t, 0, 1) * (widths.count / 2 - 1);
       const vertices = l.ribbon.geometry.getAttribute("position");
       return T.MathUtils.lerp(
@@ -620,7 +664,11 @@ export function tour(
     );
     const heading = Math.atan2(-dir.x, -dir.z);
     cam.rotation.set(
-      T.MathUtils.lerp(grade + tilt, -Math.PI / 2, blend),
+      T.MathUtils.lerp(
+        (city ? grade + 0.105 : grade) + tilt,
+        -Math.PI / 2,
+        blend,
+      ),
       heading + yaw + windowAngle * 1.32,
       0,
       "YXZ",
@@ -637,8 +685,11 @@ export function tour(
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     lighting.frame(cam, now, playing, high);
-    nearbySigns();
-    legs.forEach((v, i) => (v.ribbon.visible = i === leg));
+    if (city) {
+      city.frame(60 + fraction * 500, canvas);
+      el("landmark").hidden = true;
+    } else nearbySigns();
+    legs.forEach((v, i) => (v.ribbon.visible = !city && i === leg));
     const remaining =
       l.length * (1 - fraction) +
       legs.slice(leg + 1).reduce((s, v) => s + v.length, 0);
@@ -704,11 +755,13 @@ export function tour(
         : car
           ? "車で街を進む"
           : "徒歩で街を進む";
-    el("tripName").textContent = trip
-      ? leg === 1
-        ? trip.line + "・" + trip.exit + "で下車"
-        : el("stage").textContent
-      : (car ? "車" : "徒歩") + "　" + destination + " まで";
+    el("tripName").textContent = city
+      ? "那覇・国際通り　500 m 実証区間"
+      : trip
+        ? leg === 1
+          ? trip.line + "・" + trip.exit + "で下車"
+          : el("stage").textContent
+        : (car ? "車" : "徒歩") + "　" + destination + " まで";
     if (trip) {
       el("board").classList.toggle("current", leg === 1);
       el("alight").classList.toggle("current", leg === 2);
@@ -761,6 +814,9 @@ export function tour(
     start,
     stop,
     frame,
+    get city() {
+      return city;
+    },
     get moving() {
       return active && playing;
     },

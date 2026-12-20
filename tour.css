@@ -961,3 +961,36 @@ body.touring header,
 #tour[data-side="-1"] .busRail {left:auto;right:6%}
 #tour[data-side="-1"] .strap {left:27%}
 @media(prefers-reduced-motion:reduce){#tour .wheel{transition:none}}
+
+#tour.pilot #panorama {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 18px);
+  right: 16px;
+  color: white;
+  background: #0b2b40d9;
+  padding: 10px;
+  border-radius: 20px;
+  font-size: 13px;
+}
+#tour.panorama > :not(#look, #panorama, #pCredit) {
+  display: none !important;
+}
+#pCredit {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom) + 6px);
+  right: 8px;
+  font-size: 10px;
+  color: white;
+  text-shadow: 0 1px 3px black;
+  background: #00162277;
+  padding: 3px 8px;
+  border-radius: 8px;
+}
+@media (max-width: 760px) {
+  #tour.pilot:not(.panorama) #panorama {
+    top: calc(env(safe-area-inset-top) + 102px);
+  }
+  #tour.pilot #tripCompass {
+    display: none;
+  }
+}

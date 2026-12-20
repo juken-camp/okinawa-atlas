@@ -153,3 +153,42 @@ npm run build
 ```
 
 `npm run preview` を起動し、別の端末で `node twin-browser.mjs` と `DESKTOP=1 node twin-browser.mjs` を実行します。Chromiumで那覇の写真と立体モデル、時間帯・天候の4種類の切り替え、終了操作を確認し、画像を /tmp に出力します。
+
+## 国際通り 500 m の実証区間
+
+[比較画面](public/review/kokusai/index.html) は `/review/kokusai/` で確認できます。スライダーでPLATEAUの有無、質感調整の前後、昼と夕暮れを比較できます。
+
+トップの「沖縄トリップ」から「国際通りをドライブ」を選ぶか、`/#kokusai` で起動します。松尾付近から牧志方面へ進む車の体験です。「風景のみ」で計器と操作パネルを隠せます。通常の経路探索・学校情報・ドライブは従来の広域データを使います。実証用のコード、モデル、航空写真の切り出しは選択時に読み込みます。走行案内や通行可否の確認には使えません。
+
+### 描画方式を選んだ理由
+
+[Three.js](https://threejs.org/) の WebGL 2 と glTF を継続し、実証区間の建物、路面、街路の描画処理を `kokusai.ts` に分けました。従来の建物を押し出す処理と上から重ねる経路リボンはこの区間では非表示です。[3D Tiles Renderer](https://github.com/NASA-AMMOS/3DTilesRendererJS) は広域のタイル選択に向いています。今回の範囲は固定なので、ビルド前に B3DM の Draco メッシュを展開し、街路から近い部分を抽出しています。[Babylon.js](https://www.babylonjs.com/) の併用はカメラと素材処理が重複するため見送りました。[Gaussian Splats 3D](https://github.com/mkkellogg/GaussianSplats3D) も候補にしましたが、この500 mを地上視点で連続的に覆い、配布条件まで確認済みの撮影画像・点群・スプラットは確保できていません。航空写真から見えない部分は推定を含みます。
+
+| 情報源 | 使用内容と限界 |
+| --- | --- |
+| PLATEAU 那覇市 2020年度 LOD2配信 | 7タイルに含まれる622個の建物ID。写真の有無で分かれた1,238個の面群、32,391三角形。屋根などの水平・傾斜面に配信元のUVと写真を使用。地点によって形状の精細度が異なります。高さの基準は道路沿いの標高に合わせ、底部は隙間を埋めるため延長。 |
+| 国土地理院 | DEM5Aの道路沿いの標高を平滑化して5mごとに標本化。横断勾配は再現していません。ズーム17の空中写真を街路座標に再投影し、道路・建物の下に表示。画像の再標本化間隔は地図上の精度を保証しません。 |
+| OpenStreetMap | 道路中心線、支道80区間、駐車場14区画、信号点10件、樹木37点と、建物が欠ける区画の19個の輪郭を使用。ホテルコレクティブの高層部は way 1284397775 の高さ53m、低層部は way 736240917 の4階を14.8mに換算。高さ属性のない建物は1階あたり3.7m、階数不明は2階と仮定。建物の年代は揃っていません。 |
+| 推定・演出 | 窓や店舗の外壁素材、看板・店名、バルコニー、室外機、歩道と車線の幅、信号機の向きや点灯、横断歩道、電線・支柱、植栽の樹種と追加位置、車種・動き、天候と光。OSMの木は道路の左右と通り方向の位置を参照し、横位置はモデルの歩道に合わせています。 |
+
+路面と歩道には Poly Haven のカラー、法線、アンビエントオクルージョン、粗さを使用。外壁の汚れはコンクリート素材を重ねています。影は移動式のシャドウマップ、反射は HDR 環境マップ、接地影は半透明のテクスチャです。周辺の建物そのものが鏡面に映る方式ではありません。ポリゴンを削減した Island Tree 02 と、ヤシの葉を立体的に組んだ補完モデルをインスタンス描画します。対向車は [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept) を軽量化し塗装とガラスを調整。© 2024 Darmstadt Graphics Group GmbH, Eric Chadwick, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。素材ごとの出典は [credits.txt](public/kokusai/credits.txt) に記載しています。
+
+比較資料は [Japan Guide の国際通り](https://www.japan-guide.com/e/e7114.html)、[那覇市国際通り商店街](https://naha-kokusaidori.okinawa/)、[ホテルコレクティブ](https://www.hotelcollective.jp/) の写真です。写真の再配布、テクスチャへの転用はしていません。撮影位置・時刻を一致させた測量精度の比較ではありません。街路の幅感、植栽、舗装、陰影、建物の有無を目視で確認しています。
+
+### 再作成と検証
+
+上記の那覇市の詳細形状・航空写真・標高データを用意した後で以下を実行します。OSMのway IDや範囲が更新された場合は抽出条件と件数を再確認してください。
+
+```sh
+python scripts/kokusai_osm.py kyushu.osm.pbf ../twin-cache/osm.json
+python scripts/kokusai.py ../twin-cache/osm.json ../twin-cache/detailed
+npm run check
+npm test
+npm run build
+npm run preview
+# 別の端末で実行
+node kokusai-browser.mjs
+MOBILE=1 node kokusai-browser.mjs
+```
+
+Chromiumで実際に再生し、地上3地点・上空・夕景などの画像を /tmp に出力します。PCでは181m地点でPLATEAUの建物グループだけを非表示にして再撮影します。建物の描画完了時に加算する `data-plateau-triangles` は描画命令に渡された三角形数です。壁面を店先と上階に分割し、画面外のメッシュは除外するため、元の面数や可視ピクセル数とは異なります。

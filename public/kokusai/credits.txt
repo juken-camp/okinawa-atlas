@@ -1,0 +1,24 @@
+国際通り 500 m / 3D drive
+那覇市 2020年度 3D都市モデル（国土交通省 Project PLATEAU）を加工
+https://www.mlit.go.jp/plateau/open-data/
+国土地理院 地理院タイル DEM5A・全国最新写真（シームレス）を加工
+https://maps.gsi.go.jp/development/ichiran.html
+道路・街路樹・駐車場等 © OpenStreetMap contributors
+https://www.openstreetmap.org/copyright
+city.json および kokusai-route.json の派生データベースは ODbL 1.0
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Car Concept by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH
+https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Geometry simplified via gltfpack. Scale, paint and glazing adjusted for real-time display.
+Khronos logo © 2015 and 3D Commerce logo © 2017, Khronos Group.
+Trademarks belong to their respective owners. No endorsement implied.
+
+Poly Haven assets, CC0 https://polyhaven.com/license
+https://polyhaven.com/a/island_tree_02
+https://polyhaven.com/a/asphalt_02
+https://polyhaven.com/a/concrete_pavement
+https://polyhaven.com/a/concrete_wall_004
+https://polyhaven.com/a/kloppenheim_06_puresky
+Reduced textures and geometry for web use.

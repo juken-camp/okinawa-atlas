@@ -456,3 +456,45 @@ test("那覇中心部のPLATEAU詳細モデルの面数・座標と写真の対�
   assert.equal(triangles,209193);
   assert.equal(photos,21);
 });
+
+import pilot from "./public/kokusai/city.json" with { type: "json" };
+import drive from "./kokusai-route.json" with { type: "json" };
+test("国際通りの建物ID・LOD2の面と写真タイルの対応", () => {
+  const bytes = gunzipSync(readFileSync("public/kokusai/city.bin"));
+  const n = pilot.buildings.reduce((n, b) => n + b[2], 0);
+  assert.equal(n, 32391 * 3);
+  assert.equal(bytes.length, n * 12);
+  assert.equal(new Set(pilot.buildings.map(([id]) => id)).size, 622);
+  for (const [id, tile, count, photo] of pilot.buildings) {
+    assert.ok(id.startsWith("bldg_") && count % 3 === 0);
+    assert.ok(
+      roofs.some(
+        ([key, , , , , plain, total]) =>
+          key === tile && (!photo || plain < total),
+      ),
+    );
+  }
+  for (let i = 0; i < n; i++) {
+    const x = bytes.readUInt16LE(2 * i) / 100 - 300;
+    const s = 940 - bytes.readUInt16LE(2 * (i + n * 2)) / 50;
+    assert.ok(Math.abs(x) < 175 && s > -160 && s < 750);
+  }
+});
+test("国際通りの走行位置と路面中心が全区間で一致する", () => {
+  assert.equal(drive.length, 101);
+  const [ox, oz] = pilot.origin,
+    a = pilot.angle;
+  drive.forEach(({ lon, lat }, i) => {
+    const x = ((((lon + 180) / 360) * 2048 - 1752) * 256 - ox) * 69;
+    const z =
+      (((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) * 1024 -
+        868) *
+        256 -
+        oz) *
+      69;
+    const [axis, y] = pilot.profile[32 + i];
+    assert.ok(Math.abs(x * Math.cos(a) - z * Math.sin(a) - axis) < 0.001);
+    assert.ok(Math.abs(x * Math.sin(a) + z * Math.cos(a) + 60 + 5 * i) < 0.001);
+    assert.ok(y > 0 && y < 12);
+  });
+});

@@ -37,7 +37,7 @@ export function planner(
     show(`<div id="planner"><h2>沖縄トリップ</h2><p>気になる場所をつないで、街を3Dで旅しよう。</p>
  ${row(0)}<button id="startHere" aria-pressed="${current}">◎ 現在地から</button>${row(1)}
  <button class="route" id="goTrip" ${(current || ends[0]) && ends[1] ? "" : "disabled"}>経路を調べる　›</button>
- <p id="tripMessage" role="status"></p><h3>おすすめの街歩き</h3>
+ <p id="tripMessage" role="status"></p><button class="sample pilotEntry" data-pilot><span>3D</span>国際通りをドライブ ・ 500 m<b>›</b></button><h3>おすすめの街歩き</h3>
  ${samples.map(([a, b], i) => `<button class="sample" data-walk="${i}"><span>${["那覇", "北谷", "那覇", "宮古", "石垣"][i]}</span>${a.name} → ${b.name}<b>›</b></button>`).join("")}</div>`);
     for (const i of [0, 1]) {
       const label = i ? "目的地" : "出発地";

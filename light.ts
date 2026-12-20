@@ -82,6 +82,7 @@ export function sky(
    #include <opaque_fragment>`,
       );
   };
+  let street = false;
   function apply() {
     const w = mode.value;
     dusk.value = +(w === "sunset");
@@ -113,6 +114,12 @@ export function sky(
       r ? 3.5 : 8,
     );
     scene.environmentIntensity = dark ? 0.12 : r ? 0.45 : sunset ? 0.65 : 0.9;
+    if (street && !dark && !r) {
+      ambient.color.set(0xc1d7fc);
+      ambient.intensity = sunset ? 0.86 : 1.02;
+      scene.environmentIntensity = sunset ? 0.34 : 0.51;
+      sun.intensity = sunset ? 3.2 : 3.45;
+    }
     shadow.opacity = mobile ? 0.22 : 0.32;
     rain.visible = !!r;
     beams.intensity = dark ? 0.77 : 0;
@@ -120,7 +127,16 @@ export function sky(
   }
   mode.onchange = apply;
   return {
-    start() {
+    start(pilot = false) {
+      street = pilot;
+      const radius = pilot ? 0.49 : 0.96;
+      Object.assign(sun.shadow.camera, {
+        left: -radius,
+        right: radius,
+        top: radius,
+        bottom: -radius,
+      });
+      sun.shadow.camera.updateProjectionMatrix();
       active = true;
       scene.add(sun.target, beams, beams.target, rain);
       if (!hdr) {
@@ -156,7 +172,9 @@ export function sky(
         .add(
           mode.value === "sunset"
             ? new T.Vector3(2.4, 1.1, -0.8)
-            : new T.Vector3(-1.6, 2.7, -1.2),
+            : street
+              ? new T.Vector3(-1.42, 3, 1.53)
+              : new T.Vector3(-1.6, 2.7, -1.2),
         );
       beams.position.copy(p);
       beams.target.position.copy(p).add(dir);
