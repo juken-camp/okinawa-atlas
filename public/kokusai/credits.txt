@@ -51,3 +51,11 @@ reflected.webp は同区間のPLATEAU形状・写真と補完した店舗を描�
 https://threejs.org/
 https://www.blender.org/
 https://github.com/zeux/meshoptimizer
+
+通常ルートの街路表現
+国土地理院「地理院地図Vector」提供実験の建物ポリゴンを加工（建物補完をオンにした場合）
+https://maps.gsi.go.jp/vector/
+https://maps.gsi.go.jp/development/ichiran.html
+建物の高さ、店舗、人物、車両、造園は推定または演出。店舗画像は国際通りの素材と共用。
+街路設備・街路樹・海岸線は © OpenStreetMap contributors を加工。public/wayside は ODbL 1.0。
+建物の読み込みに使用するライブラリの利用条件は /vector-LICENSE.txt を参照。

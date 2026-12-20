@@ -11,6 +11,7 @@ export function landColour(x: number, z: number, refresh: () => void) {
   const ctx = canvas.getContext("2d")!;
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
+  const maskKey = x / 128 + ":" + z / 128;
   let alive = true;
   const work: Promise<void>[] = [];
   for (let i = 0; i < 4; i++)
@@ -28,6 +29,7 @@ export function landColour(x: number, z: number, refresh: () => void) {
   if (work.length)
     preparing(Promise.allSettled(work)).then(() => {
       if (alive) {
+        classify(ctx, maskKey);
         tex.needsUpdate = true;
         refresh();
       }
@@ -35,8 +37,37 @@ export function landColour(x: number, z: number, refresh: () => void) {
   return {
     tex,
     dispose() {
+      masks.delete(maskKey);
       alive = false;
       tex.dispose();
     },
   };
+}
+
+// A single z14 pixel covers roughly 8.6 m. Treat greenness as a land-cover
+// hint, not an inventory of individual trees. Unknown photographs yield zero.
+const masks = new Map<string, Uint8Array>();
+export let landRevision = 0;
+export function vegetationAt(x: number, z: number) {
+  const i = Math.floor(x / 128),
+    j = Math.floor(z / 128);
+  return (
+    masks.get(i + ":" + j)?.[
+      Math.floor((x - i * 128) * 8) + 1024 * Math.floor((z - j * 128) * 8)
+    ] ?? 0
+  );
+}
+function classify(ctx: CanvasRenderingContext2D, key: string) {
+  const pixels = ctx.getImageData(0, 0, 1024, 1024).data;
+  const cover = new Uint8Array(1024 * 1024);
+  for (let k = 0; k < cover.length; k++) {
+    const i = k * 4,
+      r = pixels[i],
+      g = pixels[i + 1],
+      b = pixels[i + 2];
+    if (pixels[i + 3] && g > 42 && g > r + 4 && g > b + 7 && g < 180)
+      cover[k] = g < 123 ? 2 : 1;
+  }
+  masks.set(key, cover);
+  landRevision++;
 }

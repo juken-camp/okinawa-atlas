@@ -30,6 +30,21 @@ export function traffic(scene: T.Scene, redraw: () => void) {
     }),
     16,
   );
+  shadows.material.onBeforeCompile = (s) => {
+    s.vertexShader =
+      "varying vec2 footprint;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nfootprint=position.xz;",
+      );
+    s.fragmentShader =
+      "varying vec2 footprint;\n" +
+      s.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        "diffuseColor.a*=1.-smoothstep(.32,1.,length(footprint));\n#include <opaque_fragment>",
+      );
+  };
+  shadows.material.opacity = 0.79;
   shadows.renderOrder = 12;
   const canopy = new RoundedBoxGeometry(1, 1, 1, 3, 0.09);
   const pos = canopy.attributes.position;
@@ -129,7 +144,7 @@ export function traffic(scene: T.Scene, redraw: () => void) {
         glass = 0x233a4a;
       const van = n % 3 === 0,
         h = van ? 0.94 : 0.67;
-      part(0, 0, 0.04, 0, 1.15, 1, 2.45, shadows);
+      part(0, 0, 0.035, 0, 1.42, 1, n % 3 === 1 ? 3.18 : 2.62, shadows);
       const cab = n % 3 === 1;
       if (
         (cab ? taxi : kei).place(
@@ -140,6 +155,7 @@ export function traffic(scene: T.Scene, redraw: () => void) {
           yaw,
           pitch,
           cab ? 0xfffcea : paint,
+          travel,
         )
       )
         continue;

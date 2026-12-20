@@ -550,6 +550,11 @@ test("通常経路用のBlender車両は塗装・灯具・立体形状を含む"
     const asset = readFileSync("public/street/"+name+".glb");
     assert.equal(asset.toString("ascii",0,4),"glTF");
     const model = JSON.parse(asset.toString("utf8",20,20+asset.readUInt32LE(12)));
+    for(const label of ["AxleFront","AxleRear"]){
+      const hub=model.nodes.find(n=>n.name===label);
+      assert.ok(Math.abs(hub.translation[1]-.315)<.001);
+      assert.ok((label==="AxleFront"?-1:1)*hub.translation[2]>1);
+    }
     const names = model.materials.map(m=>m.name);
     assert.ok(names.includes("Paint") && names.includes("Headlight"), JSON.stringify(names));
     assert.ok(model.meshes.flatMap(m=>m.primitives).reduce((n,p)=>n+model.accessors[p.indices].count,0)>3000);
@@ -592,5 +597,73 @@ test("軽量化後の果物・かごに元の画像を貼るUVが残っている
     assert.equal(doc.accessors[TEXCOORD_0].count,doc.accessors[POSITION].count);
     assert.ok(doc.accessors[part.indices].count <= 2400);
     assert.ok(readFileSync("public/kokusai/"+name+".webp").length>5000);
+  }
+});
+
+import { bounds, overlaps, supplement } from "./infill.ts";
+import { streetGrid } from "./verge.ts";
+import { Vector3 } from "three";
+import wayside from "./wayside.json" with { type: "json" };
+
+test("全地域の街路設備を元タイルと照合し、70校の周辺が収録範囲内にある",()=>{
+  assert.deepEqual(wayside.slice().sort(),index.slice().sort());
+  const counts={};
+  for (const key of wayside) {
+    const rows=JSON.parse(gunzipSync(readFileSync("public/wayside/"+key+".bin")));
+    for(const [kind,...v] of rows){
+      assert.equal(v.length,["tree","light","bench"].includes(kind)?2:4);
+      assert.ok(v.every(Number.isFinite));
+      counts[kind]=(counts[kind]||0)+1;
+      const u=(v[0]+(v[2]??v[0]))/2, z=(v[1]+(v[3]??v[1]))/2;
+      assert.equal(key,(3504+Math.floor(u/8832))+"-"+(1736+Math.floor(z/8832)));
+    }
+  }
+  for (const s of schools) {
+    const x=Math.floor((s.lon+180)/360*4096),y=Math.floor((1-Math.asinh(Math.tan(s.lat*Math.PI/180))/Math.PI)*2048);
+    assert.ok(wayside.includes(x+"-"+y),s.name);
+  }
+  assert.ok(counts.coast>120000 && counts.bench>450 && counts.light>2200 && counts.tree>3000);
+});
+
+test("地理院の補完建物を既存の建物や道路に重ねない",()=>{
+  const old=bounds([[7,128,0,160,0,160,16,128,16]],-128,0);
+  const overlap=bounds([[4,128,2,145,2,145,14,128,14]],-128,0)[0];
+  assert.ok(overlaps(overlap,old));
+  const newSite=[5,160,32,178,32,178,54,160,54];
+  assert.ok(!overlaps(bounds([newSite],-128,0)[0],old));
+  const blocked=corridor(t=>({x:-127+t,z:.33}),69);
+  assert.ok(blocked(newSite,-128,0));
+});
+test("地理院の追加取得は初期状態でオフ、同時2件まで、解除時に中断",async(t)=>{
+  const calls=[];
+  t.mock.method(globalThis,"fetch",(url,{signal})=>new Promise((resolve,reject)=>{
+    calls.push({url,signal});
+    signal.addEventListener("abort",()=>reject(Error("cancel")));
+  }));
+  const layer=supplement(()=>{});
+  layer.update(0,0,false);
+  assert.equal(calls.length,0);
+  layer.update(0,0,true);layer.update(0,0,true);
+  assert.equal(calls.length,2);
+  assert.ok(calls.every(c=>c.url.startsWith("https://cyberjapandata.gsi.go.jp/xyz/experimental_bvmap/15/")));
+  layer.update(0,0,false);
+  assert.ok(calls.every(c=>c.signal.aborted));
+});
+test("斜面の粗い地形が道路や歩行者を覆わないようにする",()=>{
+  const route={at:t=>new Vector3(-1+2*t,0,0),deck:()=>.25,t:.5,length:138};
+  const adjacent=[-128,0].map(x=>streetGrid(x,0,0,0,()=>.3,route));
+  for(const [j,g] of adjacent.entries()){
+    const pos=g.getAttribute("position");
+    let samples=0;
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i)+(j-1)*128,z=pos.getZ(i);
+      if(Math.abs(x)<.9&&z<.09){
+        samples++;
+        assert.ok(pos.getY(i)<.25);
+      }
+      if(z>8)assert.ok(Math.abs(pos.getY(i)-.3)<.00001);
+    }
+    assert.ok(samples>25);
+    g.dispose();
   }
 });

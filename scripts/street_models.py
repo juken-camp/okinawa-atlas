@@ -91,6 +91,7 @@ stripe = paint("Taxi stripe", 0x008769, 0.18, 0.34)
 for taxi in (False, True):
     B.object.select_all(action="SELECT")
     B.object.delete()
+    axles = { "AxleFront": [], "AxleRear": [] }
     w, L, H = (0.86, 2.24, 1.47) if taxi else (0.73, 1.695, 1.81)
     belt = 0.91 if taxi else 0.98
     loft(
@@ -147,6 +148,7 @@ for taxi in (False, True):
         if taxi:
             box(stripe, (s * w, -0.05, 0.71), (0.027, 4.04, 0.117))
         for y in ([-1.31, 1.33] if taxi else [-1.15, 1.146]):
+            before = set(bpy.context.scene.objects)
             disk(rubber, (s * (w - 0.072), y, 0.315), 0.322, 0.205)
             disk(chrome, (s * (w + 0.034), y, 0.315), 0.213, 0.017)
             disk(rubber, (s * (w + 0.045), y, 0.315), 0.181, 0.012)
@@ -160,6 +162,9 @@ for taxi in (False, True):
                     0.006,
                     -t,
                 )
+            axles["AxleFront" if y > 0 else "AxleRear"].extend(
+                set(bpy.context.scene.objects) - before
+            )
         box(
             rubber,
             (s * (w - 0.277), L - 0.034, 0.683),
@@ -219,10 +224,23 @@ for taxi in (False, True):
         box(lens, (0, -0.18, H + 0.087), (0.42, 0.184, 0.17), 0.059)
         box(stripe, (0, -0.18, H + 0.017), (0.45, 0.21, 0.052), 0.024)
         box(stripe, (0, 0.02, H), (0.32, 1.09, 0.014))
-    B.object.select_all(action="SELECT")
-    bpy.context.view_layer.objects.active = bpy.context.scene.objects[0]
-    B.object.join()
-    B.object.transform_apply(location=True, rotation=True, scale=True)
+    # Preserve each wheel pair as a rigid body with its pivot at the hub.
+    # Spokes must rotate independently of the paint and trim in the browser.
+    def join(parts, name):
+        B.object.select_all(action="DESELECT")
+        for ob in parts:
+            ob.select_set(True)
+        bpy.context.view_layer.objects.active = parts[0]
+        B.object.join()
+        B.object.transform_apply(location=True, rotation=True, scale=True)
+        ob = bpy.context.object
+        ob.name = name
+        if name.startswith("Axle"):
+            B.object.origin_set(type="ORIGIN_GEOMETRY", center="BOUNDS")
+    wheels = axles["AxleFront"] + axles["AxleRear"]
+    join([ob for ob in bpy.context.scene.objects if ob not in wheels], "Coachwork")
+    for label, wheels in axles.items():
+        join(sorted(wheels,key=lambda ob:ob.name), label)
     B.export_scene.gltf(
         filepath=str(out / ("taxi.glb" if taxi else "kei.glb")),
         export_format="GLB",

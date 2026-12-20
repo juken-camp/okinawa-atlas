@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>各地域の街並みを見比べる｜沖縄の高校３Ｄマップ</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #0b344b;
+      background: #f5faf9;
+      font:
+        16px/1.75 system-ui,
+        sans-serif;
+    }
+    main,
+    header,
+    footer {
+      width: min(1040px, 92%);
+      margin: auto;
+    }
+    header,
+    figcaption,
+    .switch {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    header {
+      padding: 22px 0;
+      border-bottom: 1px solid #cbdeda;
+      font-weight: bold;
+    }
+    a {
+      color: #006d69;
+      text-underline-offset: 4px;
+    }
+    header a,
+    figcaption a {
+      font-size: 14px;
+      text-decoration: none;
+      font-weight: bold;
+    }
+    header a {
+      background: #006d69;
+      color: white;
+      padding: 9px 16px;
+      border-radius: 30px;
+    }
+    h1 {
+      line-height: 1.35;
+      font-size: clamp(24px, 4vw, 40px);
+      margin: 38px 0 12px;
+    }
+    h2 {
+      font-size: 21px;
+      margin: 40px 0 14px;
+    }
+    p {
+      margin: 0 0 18px;
+      color: #425e6c;
+    }
+    section {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    figure {
+      margin: 0;
+    }
+    figcaption {
+      padding: 10px 0;
+      font-size: 17px;
+      font-weight: bold;
+    }
+    figcaption a {
+      display: block;
+      padding: 7px 0;
+    }
+    img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 16px;
+    }
+    .phones {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .compare {
+      background: white;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr);
+      align-items: center;
+      border-radius: 24px;
+      gap: 24px;
+    }
+    .compare h2 {
+      margin: 0 0 12px;
+    }
+    .switch {
+      background: #e4f2f1;
+      padding: 4px;
+      border-radius: 14px;
+      margin: 12px 0 18px;
+      gap: 0;
+    }
+    label {
+      position: relative;
+      cursor: pointer;
+      text-align: center;
+      width: 50%;
+      padding: 9px 3px;
+      border-radius: 11px;
+      font-weight: bold;
+    }
+    input {
+      position: absolute;
+      opacity: 0;
+    }
+    label:focus-within {
+      outline: 3px solid #3484d1;
+    }
+    label:has(:checked) {
+      background: #006d69;
+      color: white;
+    }
+    .pair {
+      position: relative;
+    }
+    .before {
+      position: absolute;
+      inset: 0;
+      visibility: hidden;
+    }
+    .compare:has(.off:checked) .before {
+      visibility: visible;
+    }
+    .compare:has(.off:checked) .after {
+      visibility: hidden;
+    }
+    .compare.phone .pair {
+      width: min(235px, 100%);
+      margin: auto;
+    }
+    .compare + .compare {
+      margin-top: 20px;
+    }
+    .pair a {
+      display: block;
+    }
+    .pair a:focus-visible {
+      outline: solid 3px #3484d1;
+    }
+    .compare small {
+      color: #496477;
+    }
+    footer {
+      border-top: 1px solid #cbdeda;
+      padding: 24px 0;
+      margin-top: 35px;
+      font-size: 14px;
+    }
+    @media (max-width: 740px) {
+      header,
+      header a {
+        font-size: 13px;
+      }
+      header a {
+        padding: 9px;
+      }
+      .compare,
+      section {
+        grid-template-columns: 1fr;
+      }
+      .compare {
+        padding: 12px;
+        gap: 14px;
+      }
+      .phones {
+        grid-template-columns: repeat(3, 78%);
+        overflow: auto;
+        scroll-snap-type: x mandatory;
+      }
+      .phones figure {
+        scroll-snap-align: start;
+      }
+      .phones img {
+        max-height: 62svh;
+        object-fit: contain;
+      }
+      figcaption {
+        padding: 4px 0;
+      }
+      section {
+        gap: 14px;
+      }
+    }
+  </style>
+  <header>沖縄の高校３Ｄマップ<a href="../../#trip">旅を始める　›</a></header>
+  <main>
+    <h1>沖縄の街を、旅する目線で。</h1>
+    <p>
+      港から歩く道、南の島のドライブ、那覇のバスの車窓。ブラウザで撮った３Ｄ映像を同じ視点で比べられます。宮古島・北谷・石垣島の比較画像はタップで拡大できます。
+    </p>
+    <div class="compare">
+      <div class="pair">
+        <a class="after" href="miyako-after.webp"
+          ><img
+            src="miyako-after.webp"
+            alt="調整後の宮古島の交差点を拡大"
+            width="1152"
+            height="648"
+        /></a>
+        <a class="before" href="miyako-before.webp"
+          ><img
+            src="miyako-before.webp"
+            alt="調整前の宮古島の交差点を拡大"
+            width="1152"
+            height="648"
+        /></a>
+      </div>
+      <div>
+        <small>宮古島市・北西 315°</small>
+        <h2>宮古島の交差点</h2>
+        <div
+          class="switch"
+          role="radiogroup"
+          aria-label="宮古島の交差点の描画比較"
+        >
+          <label><input type="radio" class="off" name="miyako" />調整前</label>
+          <label><input type="radio" name="miyako" checked />調整後</label>
+        </div>
+        <p>
+          左から合流する道と右の店先を見比べてください。脇道にも日差しと影を反映し、建物の根元や側溝に濃淡を加えました。
+        </p>
+        <a href="../../#miyako">宮古神社からドライブ　›</a>
+      </div>
+    </div>
+    <div class="compare">
+      <div class="pair">
+        <a class="after" href="chatan-after.webp"
+          ><img
+            src="chatan-after.webp"
+            alt="調整後の北谷の遊歩道を拡大"
+            width="1152"
+            height="648"
+        /></a>
+        <a class="before" href="chatan-before.webp"
+          ><img
+            src="chatan-before.webp"
+            alt="調整前の北谷の遊歩道を拡大"
+            width="1152"
+            height="648"
+        /></a>
+      </div>
+      <div>
+        <small>北谷町・西 265°</small>
+        <h2>北谷の遊歩道</h2>
+        <div
+          class="switch"
+          role="radiogroup"
+          aria-label="北谷の遊歩道の描画比較"
+        >
+          <label><input type="radio" class="off" name="chatan" />調整前</label>
+          <label><input type="radio" name="chatan" checked />調整後</label>
+        </div>
+        <p>
+          海沿いの歩道に石材の凹凸を加え、空と水平線の色を調整しました。海辺の植栽や歩行者は演出です。
+        </p>
+        <a href="../../#chatan">安良波公園から歩く　›</a>
+      </div>
+    </div>
+    <div class="compare phone">
+      <div class="pair">
+        <a class="after" href="ishigaki.webp"
+          ><img
+            src="ishigaki.webp"
+            width="393"
+            height="800"
+            alt="調整後の石垣島の街並みを拡大"
+        /></a>
+        <a class="before" href="ishigaki-before.webp"
+          ><img
+            src="ishigaki-before.webp"
+            width="393"
+            height="800"
+            alt="調整前の石垣島の街並みを拡大"
+        /></a>
+      </div>
+      <div>
+        <small>石垣市・北東 50°</small>
+        <h2>石垣島の縦画面</h2>
+        <div class="switch" role="radiogroup" aria-label="石垣島の描画比較">
+          <label
+            ><input type="radio" class="off" name="ishigaki" />調整前</label
+          >
+          <label><input type="radio" name="ishigaki" checked />調整後</label>
+        </div>
+        <p>
+          左の建物の影が交差点まで伸びています。スマホの画面でも、店先と日なたの路面の明るさを見比べられます。
+        </p>
+        <a href="../../#ishigaki">美崎町からドライブ　›</a>
+      </div>
+    </div>
+    <div class="compare">
+      <div class="pair">
+        <img
+          class="after"
+          src="nago.webp"
+          alt="建物補完を入れた名護市の道路。正面奥に建物が並ぶ"
+          width="800"
+          height="480"
+        />
+        <img
+          class="before"
+          src="nago-off.webp"
+          alt="建物補完を切った同じ地点。正面奥の空きが広い"
+          width="800"
+          height="480"
+        />
+      </div>
+      <div>
+        <h2>名護で建物を見比べる</h2>
+        <div class="switch" role="radiogroup" aria-label="名護の比較画像">
+          <label
+            ><input type="radio" class="off" name="buildings" />補完なし</label
+          >
+          <label><input type="radio" name="buildings" checked />補完あり</label>
+        </div>
+        <p>
+          道の正面奥にご注目ください。再生中に「建物補完」を入れると、国土地理院の建物の輪郭で空白を補います。高さと外観は推定です。
+        </p>
+        <a href="../../#nago">名護市役所から名護博物館へ　›</a>
+      </div>
+    </div>
+    <h2>海沿いの道と市街地</h2>
+    <section>
+      <figure>
+        <a href="chatan.webp"
+          ><img src="chatan.webp" alt="北谷の海沿いの遊歩道とヤシの木"
+        /></a>
+        <figcaption>
+          北谷・徒歩<a href="../../#chatan">安良波公園から　›</a>
+        </figcaption>
+      </figure>
+      <figure>
+        <a href="miyako.webp"
+          ><img src="miyako.webp" alt="宮古島の歩道と車道"
+        /></a>
+        <figcaption>
+          宮古島・車<a href="../../#miyako">宮古神社から　›</a>
+        </figcaption>
+      </figure>
+      <figure>
+        <a href="kume.webp"
+          ><img src="kume.webp" alt="兼城港から海を右手に歩く様子"
+        /></a>
+        <figcaption>
+          久米島・徒歩<a href="../../#kume">兼城港から　›</a>
+        </figcaption>
+      </figure>
+      <figure>
+        <a href="nago-road.webp"
+          ><img src="nago-road.webp" alt="名護の街路樹と交差点"
+        /></a>
+        <figcaption>
+          名護・車<a href="../../#nago">名護市役所から　›</a>
+        </figcaption>
+      </figure>
+    </section>
+    <h2>スマートフォンの縦画面で</h2>
+    <section class="phones">
+      <figure>
+        <a href="naha.webp"
+          ><img src="naha.webp" alt="那覇市内を走るバスの車窓と乗降ボタン"
+        /></a>
+        <figcaption>
+          那覇・バス<a href="../../#commute">通学ルートへ　›</a>
+        </figcaption>
+      </figure>
+      <figure>
+        <a href="itoman.webp"
+          ><img src="itoman.webp" alt="糸満の道路を車から見た景色"
+        /></a>
+        <figcaption>
+          糸満・車<a href="../../#itoman">市役所前から　›</a>
+        </figcaption>
+      </figure>
+      <figure>
+        <a href="kokusai.webp"
+          ><img src="kokusai.webp" alt="国際通りの街並みと車"
+        /></a>
+        <figcaption>
+          国際通り・車<a href="../../#kokusai">500 mを再生　›</a>
+        </figcaption>
+      </figure>
+    </section>
+  </main>
+  <footer>
+    <p>
+      地図の収録時期や範囲によって、建物や道路の位置・形状は現況と異なります。店舗の外観、人物、植栽や車などには演出が含まれます。運転案内には使えません。
+    </p>
+    <p>
+      <a href="https://www.openstreetmap.org/copyright"
+        >© OpenStreetMap contributors</a
+      >
+      ・ 国土地理院（標高・航空写真・地理院地図Vector）・ 国土交通省
+      PLATEAU（那覇市）を加工　<a href="../../kokusai/credits.txt"
+        >素材の出典</a
+      >
+    </p>
+    Designed by JUKEN CAMP
+  </footer>
+</html>

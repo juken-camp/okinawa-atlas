@@ -1032,3 +1032,20 @@ body.touring header,
     top:max(calc(150px + env(safe-area-inset-top)),calc(var(--hud-top,0px) + 48px));
   }
 }
+
+#tour #extraBuildings {
+  display:block;
+  color:#066b70;
+  background:#e1f1f2;
+  border-radius:8px;
+  padding:5px 10px;
+  margin:5px 0;
+  font-size:12px;
+  min-height:32px;
+}
+#tour #extraBuildings[aria-pressed="true"] { background:#006b71; color:white; }
+#tour #extraBuildings[hidden], #tour .compact #extraBuildings{display:none}
+#tour .tourInfo {margin:4px 0 0; gap:8px;}
+#tour .tourInfo #notice {margin:0;text-align:left;}
+#tour .tourInfo #extraBuildings {flex:none; margin:0; padding-inline:9px;}
+#tour .compact .tourInfo {display:none}

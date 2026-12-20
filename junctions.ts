@@ -1,8 +1,8 @@
-import { preparing } from "./drive-assets";
-import { light } from "./light";
+import { preparing, streetImage } from "./drive-assets";
+import { wet } from "./light";
 import * as T from "three";
 import index from "./map-index.json";
-import { groundTexture, swatch } from "./materials";
+import { groundContact } from "./daylight";
 type Segment = number[];
 type Path = (t: number) => T.Vector3;
 const key = (x: number, z: number) => Math.floor(x) + ":" + Math.floor(z);
@@ -16,23 +16,45 @@ export function junctions(
     disposed = false,
     last = "",
     path: Path | undefined;
-  const surface = new T.Mesh(
-    new T.BufferGeometry(),
-    new T.ShaderMaterial({
-      uniforms: {
-        tint: light,
-        terrainDetail: { value: groundTexture(redraw) },
-      },
-      transparent: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      vertexShader:
-        "varying vec2 coords;void main(){coords=position.xz*17.25;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}",
-      fragmentShader:
-        swatch +
-        "uniform vec3 tint;varying vec2 coords;void main(){gl_FragColor=vec4(tint*mix(vec3(.40,.44,.48),swatch(coords,vec2(0.,1.)),.65),1.);}",
-    }),
+  // Same asphalt, sun and indirect occlusion on the perpendicular streets.
+  const asphalt = streetImage(
+    "kokusai/asphalt_02Diffuse.webp",
+    "#75797b",
+    redraw,
   );
+  asphalt.wrapS = asphalt.wrapT = T.RepeatWrapping;
+  const sideRoad = new T.MeshStandardMaterial({
+    map: asphalt,
+    roughness: 0.89,
+    flatShading: true,
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    forceSinglePass: true,
+  });
+  sideRoad.onBeforeCompile = (s) => {
+    s.uniforms.wet = wet;
+    s.vertexShader = s.vertexShader.replace(
+      "#include <uv_vertex>",
+      "#include <uv_vertex>\nvMapUv=position.xz*(69./6.35);",
+    );
+    s.fragmentShader =
+      "uniform float wet;\n" +
+      s.fragmentShader
+        .replace(
+          "#include <map_fragment>",
+          `#include <map_fragment>
+        vec3 aggregate=texture2D(map,vMapUv.yx*1.67).rgb;
+        diffuseColor.rgb=mix(diffuseColor.rgb,aggregate,.33)*vec3(.90,.97,1.04)*(1.-.38*wet);`,
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          "#include <roughnessmap_fragment>\nroughnessFactor=mix(.89,.35,wet);",
+        );
+    groundContact(s);
+  };
+  const surface = new T.Mesh(new T.BufferGeometry(), sideRoad);
+  surface.receiveShadow = true;
   surface.renderOrder = 2;
   surface.frustumCulled = false;
   scene.add(surface);

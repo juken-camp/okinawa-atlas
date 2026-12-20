@@ -45,8 +45,24 @@ export function tour(
  <div class="playRow"><button id="play"></button><label><span id="paceLabel">徒歩</span> <input id="pace" type="number" min="1" max="12" step=".1" value="4.8"> km/h</label>
  <select id="speed" aria-label="再生速度"><option value="1">等速</option><option value="2">2倍</option><option value="5" selected>5倍</option><option value="10">10倍</option><option value="30">30倍</option><option value="60">60倍</option><option value="0">全体を1分</option></select>
  <button id="view">上空</button></div>
- <div id="transfers" hidden><button id="board"></button><button id="alight"></button></div><div id="notice"></div><small>© OpenStreetMap contributors · 国土地理院 · PLATEAU <a id="pilotSources" href="./kokusai/credits.txt" target="_blank" rel="noopener" hidden>素材の出典</a></small></div>`;
+ <div id="transfers" hidden><button id="board"></button><button id="alight"></button></div><div class="tourInfo"><span id="notice"></span><button id="extraBuildings" aria-pressed="false">建物補完 ・ 切</button></div><small>© OpenStreetMap contributors · 国土地理院 · PLATEAU <a id="pilotSources" href="./kokusai/credits.txt" target="_blank" rel="noopener" hidden>素材の出典</a></small></div>`;
   document.querySelector("main")!.append(panel);
+  const extra = el("extraBuildings");
+  extra.onclick = () => {
+    if (
+      !cam.userData.infill &&
+      !confirm(
+        "国土地理院に周辺の区画番号を送信し、地図に足りない建物を補います。高さや外観は推定です。このページを開いている間、有効にしますか？",
+      )
+    )
+      return;
+    cam.userData.infill = !cam.userData.infill;
+    extra.setAttribute("aria-pressed", String(cam.userData.infill));
+    extra.textContent = cam.userData.infill
+      ? "建物補完 ・ 読込中"
+      : "建物補完 ・ 切";
+    schedule();
+  };
   const gauge = instruments(panel.querySelector(".wheel")!);
   const controls = panel.querySelector<HTMLElement>(".cockpit")!;
   movable(controls, el("moveControls"));
@@ -240,7 +256,7 @@ export function tour(
       new T.BufferAttribute(new Float32Array((count + 1) * 4), 2),
     );
     g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-    const road = roadMaterial(schedule, walking);
+    const road = roadMaterial(schedule, walking, points[0]);
     const ribbon = new T.Mesh(g, road.m);
     ribbon.renderOrder = 10;
     ribbon.receiveShadow = true;
@@ -378,6 +394,9 @@ export function tour(
     }
     decor?.dispose();
     decor = undefined;
+    delete cam.userData.roadside;
+    delete cam.userData.road;
+    delete cam.userData.blocked;
     drag = undefined;
     active = playing = false;
     panel.hidden = true;
@@ -436,6 +455,7 @@ export function tour(
     pace.value = car ? carSpeed : walkSpeed;
     pace.max = car ? "80" : "12";
     el("paceLabel").textContent = car ? "車" : "徒歩";
+    extra.hidden = !!city;
     if (!city) decor = scenery(scene, height, schedule);
     legs = (bus?.legs || [r]).map(prepare);
     box = new T.Box3().setFromPoints(legs.flatMap((l) => l.points));
@@ -488,10 +508,10 @@ export function tour(
     el("notice").textContent = city
       ? "建物はPLATEAU・OSM。店先・人・車は演出"
       : car
-        ? "信号・車は演出です。運転案内には使えません"
+        ? "店先・人・信号・車は演出。運転案内には使えません"
         : bus
-          ? "バスは体験用・待ち時間を除く／運行は要確認"
-          : "道路上の3Dイメージ・信号待ちや道路までの移動を除く";
+          ? "店先・人・車は演出。待ち時間を除く／運行は要確認"
+          : "店先・人・車は演出。信号待ちや道路までの移動を除く";
     schedule();
   }
   el("endTour").onclick = stop;
@@ -527,10 +547,8 @@ export function tour(
   seek.oninput = () => {
     cancelSwitch();
     progress = Number(seek.value) / 10000;
-    if (city) {
-      previousProgress = progress;
-      streetTime = progress * durations()[0];
-    }
+    previousProgress = progress;
+    streetTime = progress * durations().reduce((a, b) => a + b, 0);
     last = 0;
     schedule();
   };
@@ -573,6 +591,7 @@ export function tour(
       progress =
         (d.slice(0, leg).reduce((a, b) => a + b, 0) + fraction * d[leg]) /
         d.reduce((a, b) => a + b, 0);
+    previousProgress = progress;
     last = 0;
     schedule();
   };
@@ -613,6 +632,12 @@ export function tour(
       .normalize();
     if (!dir.lengthSq()) dir.z = -1;
     cam.userData.blocked = l.blocked;
+    cam.userData.road = {
+      at: l.at,
+      t: fraction,
+      length: l.length,
+      deck: l.ribbon.geometry.userData.deck,
+    };
     const mode = car ? "car" : leg === 1 ? "bus" : "walk";
     if (panel.dataset.mode !== mode) {
       panel.dataset.mode = mode;
@@ -646,6 +671,24 @@ export function tour(
     l.ribbon.geometry.setDrawRange(first * 6, (end - first) * 6);
 
     decor?.update(l.at, l.length, fraction, l.ribbon.geometry, high);
+    if (decor)
+      cam.userData.roadside = (
+        revision: number,
+        local: Iterable<T.Mesh>,
+        extra: Iterable<T.Mesh>,
+      ) =>
+        decor?.detail(
+          revision,
+          local,
+          extra,
+          cam,
+          canvas,
+          l.at,
+          l.length,
+          fraction,
+          l.ribbon.geometry,
+          streetTime,
+        );
     const widths = l.ribbon.geometry.getAttribute("roadWidth");
     const atIndex = fraction * (widths.count / 2 - 1);
     const offsets = l.ribbon.geometry.getAttribute("offsetM");
@@ -750,11 +793,11 @@ export function tour(
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     lighting.frame(cam, now, playing, high);
+    // Advance background traffic in simulated seconds. Switching speed or
+    // stepping onto the sidewalk at rest should not teleport pedestrians.
+    streetTime += (progress - previousProgress) * total;
+    previousProgress = progress;
     if (city) {
-      // Advance background traffic in simulated seconds. Switching speed or
-      // stepping onto the sidewalk at rest should not teleport pedestrians.
-      streetTime += (progress - previousProgress) * total;
-      previousProgress = progress;
       city.frame(60 + fraction * 500, canvas, streetTime, !car);
       panel.dataset.streetTime = streetTime.toFixed(3);
       el("landmark").hidden = true;

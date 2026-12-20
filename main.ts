@@ -727,10 +727,15 @@ async function openPilot() {
       );
   }
 }
+const tripLinks = ["#naha", "#chatan", "#naminoue", "#miyako", "#ishigaki", "#nago", "#itoman", "#kume"];
+function openSample(){
+  const [from,to]=samples[tripLinks.indexOf(location.hash)];
+  setPair(from,to);
+}
 let started = false;
 function enterMap(n: number, i = -1) {
   const opening = document.body.classList.contains("welcome");
-  if (["#commute", "#naha", "#kokusai"].includes(location.hash))
+  if (["#commute", ...tripLinks, "#kokusai"].includes(location.hash))
     history.replaceState(null, "", "#map");
   else if (location.hash !== "#map") history.pushState(null, "", "#map");
   document.body.classList.remove("welcome");
@@ -764,7 +769,7 @@ window.addEventListener("hashchange", () => {
   leavePicker();
   if (location.hash === "#kokusai") void openPilot();
   else if (location.hash === "#trip") travel();
-  else if (location.hash === "#naha") setPair(samples[0][0], samples[0][1]);
+  else if (tripLinks.includes(location.hash)) openSample();
   else if (location.hash === "#commute") sampleTrip();
   else if (location.hash === "#map") enterMap(region, selected);
   else {
@@ -1383,7 +1388,11 @@ async function init() {
       // Skip the island-wide mesh while the local street terrain is resident.
       for (const m of terrain) m.visible = !player.city && !Number(canvas.dataset.tiles);
       renderer.autoClear = true;
+      renderer.toneMapping = T.NeutralToneMapping;
+      renderer.toneMappingExposure = 1.08;
       renderer.render(scene, eye);
+      renderer.toneMapping = T.NoToneMapping;
+      renderer.toneMappingExposure = 1;
       player.painted();
       player.city?.report(canvas);
       return;
@@ -2016,7 +2025,7 @@ if (location.hash === "#kokusai") void openPilot();
 else if (location.hash === "#map") enterMap(0);
 else if (location.hash === "#commute") sampleTrip();
 else if (location.hash === "#trip") travel();
-else if (location.hash === "#naha") setPair(samples[0][0], samples[0][1]);
+else if (tripLinks.includes(location.hash)) openSample();
 document.addEventListener("click", (e) => {
   if ((e.target as Element).closest("[data-pilot]")) void openPilot();
   if ((e.target as Element).closest("[data-commute]")) sampleTrip();

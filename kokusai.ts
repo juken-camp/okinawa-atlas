@@ -797,7 +797,7 @@ export async function districtScene(baking = false) {
     afterDark,
     fruit.arrange,
     boundary,
-    profile,
+    (s) => profile(s),
   );
   for (const [x, s, dx, ds, y, h] of data.walls) {
     const d = x < axis(s) ? 1 : -1,
@@ -960,6 +960,7 @@ export async function districtScene(baking = false) {
   trim.mesh(solid, buildings);
   signs.mesh(signMat, buildings);
   const moving: T.Group[] = [];
+  const axles: T.Object3D[][] = [];
   function scaled(model: T.Group, size: number, byHeight: boolean) {
     const box = new T.Box3().setFromObject(model),
       v = box.getSize(new T.Vector3());
@@ -1125,7 +1126,10 @@ export async function districtScene(baking = false) {
       ? scaled(car.scene, 4.35, false)
       : scaled(cab ? taxi.scene : kei.scene, cab ? 4.48 : 3.39, false);
     if (!sports) auto.rotation.y = Math.PI;
+    const hubs: T.Object3D[] = [];
+    axles.push(hubs);
     auto.traverse((obj) => {
+      if (obj.name.startsWith("Axle")) hubs.push(obj);
       if (!(obj instanceof T.Mesh)) return;
       obj.castShadow = obj.receiveShadow = true;
       const finish = obj.material as T.MeshPhysicalMaterial;
@@ -1240,6 +1244,7 @@ export async function districtScene(baking = false) {
                 seconds * (24 / 3.6),
               792,
             ) - 8;
+        for (const hub of axles[i]) hub.rotation.x = (leading ? -t : t) / 0.322;
         m.visible = Math.abs(t - s) < (innerWidth < 790 ? 61 : 85) && t < 690;
         m.position.set(
           axis(t) + (leading ? -1.89 : 1.83),

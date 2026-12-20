@@ -46,6 +46,7 @@ function mesh(
   g.morphAttributes.position = Array.from({ length: frames }, (_, frame) => {
     const xyz = base.slice();
     const turn = Math.cos((frame * Math.PI * 2) / frames);
+    const lean = Math.sin((frame * Math.PI * 2) / frames);
     const bob = -0.026 - 0.022 * Math.cos((frame * Math.PI * 4) / frames);
     for (const side of [-1, 1]) {
       const q = (frame / frames + (side < 0 ? 0.5 : 0)) % 1;
@@ -74,7 +75,11 @@ function mesh(
             (1 - 0.78 * smooth(y, hip + 0.48, hip + 0.75));
         xyz[j] +=
           z * 0.097 * turn * turnWeight +
-          0.018 * Math.sin(q * 2 * Math.PI) * side;
+          // Weight transfers onto the planted leg. Keep both soles anchored.
+          0.027 *
+            lean *
+            smooth(y, ankle, hip) *
+            (1 - 0.44 * smooth(y, hip, hip + 0.68));
         xyz[j + 1] +=
           T.MathUtils.lerp(bob, lift, reach * leg) + swing * swing * 0.46;
         xyz[j + 2] +=
@@ -145,7 +150,16 @@ export function pedestrians(
   const colors = [
     0xfff6ee, 0xa4c3d0, 0xf3b499, 0x7a8981, 0xe4b4cb, 0xb8c0f1,
   ].map((i) => new T.Color(i));
-  return (station: number, seconds: number) => {
+  return (
+    station: number,
+    seconds: number,
+    place?: (
+      s: number,
+      side: number,
+      dir: number,
+      id: number,
+    ) => { x: number; y: number; z: number; yaw: number } | undefined,
+  ) => {
     for (const { inst } of actors) inst.count = 0;
     feet.count = 0;
     for (let i = 0; i < 140; i++) {
@@ -153,24 +167,28 @@ export function pedestrians(
         dir = i % 4 < 2 ? 1 : -1;
       const travelled =
         seconds * (30 / 3.6) * (0.13 + 0.028 * Math.sin(i * 561));
-      const s =
+      let s =
         T.MathUtils.euclideanModulo(
           11.1 * Math.floor(i / 2) + Math.cos(i * 57) * 3.55 + dir * travelled,
           777,
         ) - 49;
+      if (place) s += 777 * Math.round((station - s) / 777);
       if (Math.abs(s - station) > (innerWidth < 800 ? 46 : 66)) continue;
       const { inst, actor } = actors[(i + Math.floor(i / 7)) % actors.length];
+      const pos = place?.(s, side, dir, i);
+      if (place && !pos) continue;
       const u = side * (dir === 1 ? 6.46 : 7.32);
-      const x = axis(s) + u,
-        y = ground(s) + (clear(Math.floor(s), 3.5) ? 0.14 : 0.008);
+      const x = pos?.x ?? axis(s) + u,
+        y = pos?.y ?? ground(s) + (clear(Math.floor(s), 3.5) ? 0.14 : 0.008);
       const h = 1 + 0.052 * Math.sin(i * 12.75);
       matrix
         .makeRotationY(
-          (dir === 1 ? Math.PI : 0) +
-            Math.atan((axis(s - 1) - axis(s + 1)) * 0.5),
+          pos?.yaw ??
+            (dir === 1 ? Math.PI : 0) +
+              Math.atan((axis(s - 1) - axis(s + 1)) * 0.5),
         )
-        .scale(scale.set(h, h, h))
-        .setPosition(x, y, -s);
+        .scale(scale.set(h * (1 + 0.072 * Math.sin(i * 4.33)), h, h))
+        .setPosition(x, y, pos?.z ?? -s);
       const phase =
           frames *
           T.MathUtils.euclideanModulo(travelled / (1.14 * h) + i * 0.127, 1),
@@ -185,9 +203,10 @@ export function pedestrians(
       for (const d of [-1, 1]) {
         const { z, lift } = foot((phase / frames + (d < 0 ? 0.5 : 0)) % 1);
         origin.set(d * 0.095, 0, z + 0.078).applyMatrix4(matrix);
-        origin.y =
-          ground(-origin.z) +
-          (clear(Math.floor(-origin.z), 3.5) ? 0.149 : 0.019);
+        origin.y = pos
+          ? y + 0.021
+          : ground(-origin.z) +
+            (clear(Math.floor(-origin.z), 3.5) ? 0.149 : 0.019);
         feet.setMatrixAt(
           feet.count++,
           footMatrix

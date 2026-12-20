@@ -13,9 +13,10 @@ export function arcade(
   evening: { value: number },
   arrange: Awaited<ReturnType<typeof produce>>["arrange"],
   boundary: (a: V, b: V) => void,
-  ground: (s: number) => number,
+  ground: (s: number, x: number) => number,
+  paper?: T.Texture,
 ) {
-  const glow = lanterns(group, props, evening);
+  const glow = lanterns(group, props, evening, paper);
   const panels = new Batch(),
     shadow = new Batch(),
     fabric = new Batch();
@@ -207,7 +208,7 @@ export function arcade(
       // AO at the foot of the display, sloped strips tucked against the wall.
       const foot = (u: number, k: number): V => {
         const p = at(u, 0, k);
-        p[1] = ground(-p[2]) + 0.153;
+        p[1] = ground(-p[2], p[0]) + 0.153;
         return p;
       };
       shadow.quad(

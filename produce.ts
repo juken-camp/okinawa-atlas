@@ -80,12 +80,13 @@ export async function produce(
         }
     }
   }
-  function frame(s: number) {
+  function frame(s: number, x?: number) {
     for (const { inst, positions } of items) {
       inst.count = 0;
       for (const m of positions)
         if (
           Math.abs(m.elements[14] + s) < 41 &&
+          (x === undefined || Math.abs(m.elements[12] - x) < 41) &&
           inst.count < inst.instanceMatrix.count
         )
           inst.setMatrixAt(inst.count++, m);
@@ -93,6 +94,7 @@ export async function produce(
     }
   }
   return {
+    reset: () => items.forEach((item) => (item.positions.length = 0)),
     arrange,
     frame,
     count: () => items.reduce((n, b) => n + b.inst.count, 0),

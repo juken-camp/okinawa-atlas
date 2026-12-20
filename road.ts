@@ -1,14 +1,21 @@
 import * as T from "three";
 import { streetImage } from "./drive-assets";
+import { groundContact } from "./daylight";
 import { wet } from "./light";
 
-export function roadMaterial(redraw: () => void, walking: boolean) {
+export function roadMaterial(
+  redraw: () => void,
+  walking: boolean,
+  origin: T.Vector3,
+) {
   const ground = (name: string, col: string, linear = false) => {
     const t = streetImage("kokusai/" + name + ".webp", col, redraw, !linear);
     t.wrapS = t.wrapT = T.RepeatWrapping;
     return t;
   };
   const stone = ground("concrete_pavementDiffuse", "#bbbbba");
+  const slabs = ground("concrete_pavementnor_gl", "#8080ff", true);
+  const pores = ground("concrete_pavementarm", "#ffe300", true);
   const m = new T.MeshStandardMaterial({
     map: ground("asphalt_02Diffuse", "#75797b"),
     normalMap: ground("asphalt_02nor_gl", "#8080ff", true),
@@ -26,7 +33,15 @@ export function roadMaterial(redraw: () => void, walking: boolean) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       wet,
+      phase: {
+        value: new T.Vector2(
+          T.MathUtils.euclideanModulo(origin.x * 6.37, 1),
+          T.MathUtils.euclideanModulo(origin.z * 2.35, 1),
+        ),
+      },
       stone: { value: stone },
+      slabs: { value: slabs },
+      pores: { value: pores },
       overhead,
       guide,
       walking: { value: walking },
@@ -44,7 +59,7 @@ export function roadMaterial(redraw: () => void, walking: boolean) {
       );
     s.fragmentShader =
       vary +
-      "uniform float guide,overhead,wet;uniform bool walking;uniform sampler2D stone;\n" +
+      "uniform vec2 phase;uniform float guide,overhead,wet;uniform bool walking;uniform sampler2D stone,slabs,pores;\n" +
       s.fragmentShader
         .replace(
           "#include <map_fragment>",
@@ -53,41 +68,84 @@ export function roadMaterial(redraw: () => void, walking: boolean) {
  bool foot=laneWidth<2.6;
  float side=x-edge;
  if(side>(foot?.16:laneWidth<4.5&&!walking?.45:1.95))discard;
- bool entry=(pathUV.x<0.?opening.x:opening.y)>.44;
- vec2 p=vMapUv;
+ float mouth=pathUV.x<0.?opening.x:opening.y;
+ // Let the kerb roll away from the road as it meets the intersecting street.
+ float bend=smoothstep(.015,.76,mouth);
+ float across=side;
+ if(!foot)side-=bend*bend*1.27;
+ bool entry=mouth>.69;
+ float edgeBlend=smoothstep(.14,.7,mouth);
+ bool paving=foot||(!entry&&side>=0.);
+ vec2 slabUV=pathUV/3.3;
+ vec2 p=vMapUv+phase;
  p.x+=.28*sin(p.y*.74)+.17*cos(p.y*.6);
  vec3 road=texture2D(map,p).rgb;
- vec3 patina=texture2D(map,vMapUv.yx*1.67).rgb;
+ vec3 patina=texture2D(map,vMapUv.yx*1.67+phase).rgb;
  float repairs=smoothstep(-.7,.76,sin(p.y*1.42)+.43*cos(p.x*17.));
- road=mix(road,patina,.12+.5*repairs)*vec3(1.16,1.27,1.39);
+ vec3 patches=texture2D(map,vMapUv*.31+vec2(.4,.7)).rgb;
+ float tone=clamp(.86+1.5*(patches.r-.12),.74,1.17);
+ road=mix(road,patina,.14+.44*repairs)*vec3(.96,1.04,1.12)*tone;
  float wheelPath=abs(abs(x-edge*.5)-.72);
- road*=.85+.15*smoothstep(.02,.4,wheelPath);
- vec3 paint=vec3(.78,.76,.69)*clamp(.68+patina.r*1.7,.43,1.);
+ road*=.78+.22*smoothstep(.04,.5,wheelPath);
+ float scuff=clamp(.64+patina.r*1.85+.24*(tone-.9),.59,1.);
+ road*=1.-.26*(1.-smoothstep(0.,.47,abs(side)))*scuff;
+ vec3 roadBase=road;
+ vec3 paint=vec3(.78,.76,.69)*scuff;
  float aa=clamp(fwidth(pathUV.x),.005,.18);
- if(!entry&&laneWidth>4.4)road=mix(road,paint,1.-smoothstep(.05,.057+aa,abs(side+.33)));
+ if(mouth<.12&&laneWidth>4.4)road=mix(road,paint,1.-smoothstep(.05,.057+aa,abs(side+.33)));
  if(!entry&&laneWidth>5.1&&(laneWidth>=7.4||mod(along,8.)<4.)){
-  vec3 center=laneWidth>=7.4?vec3(1.,.39,.039):paint;
+  vec3 center=laneWidth>=7.4?vec3(.94,.43,.077)*scuff:paint;
   road=mix(road,center,1.-smoothstep(.055,.058+aa,x));
  }
  if(!entry&&side>-.2) road*=.48+.52*smoothstep(0.,.2,-side);
- if(foot||(!entry&&side>=0.)){
+ // Rounded kerb ends and a narrow precast drain return around side streets.
+ float joint=min(fract(along/1.02),1.-fract(along/1.02));
+ float jointShade=.64+.36*smoothstep(.001,.01+aa*.36,joint);
+ if(!foot&&!entry&&side<0.&&side>-.245){
+    vec3 channel=vec3(.27,.27,.25)*tone*jointShade*scuff;
+    channel*=.41+.59*smoothstep(.01,.09,abs(side));
+    float slot=abs(mod(along,12.)-6.);
+    if(slot<.28 && abs(side+.123)<.10){
+      float slit=abs(fract(along*24.)-.5);
+      channel=mix(vec3(.016,.024,.029),channel*.69,smoothstep(.18,.34,slit));
+    }
+    road=mix(road,channel,smoothstep(-.245,-.228,side));
+ }
+ if(paving){
    road=texture2D(stone,pathUV/3.3).rgb*vec3(1.12,1.2,1.3);
    if(!foot){
-    if(side<.17)road=paint*.65;
-    else if(laneWidth>=5.&&abs(side-.72)<.12)road*=vec3(1.74,1.12,.32);
+    if(side<.17)road=paint*jointShade*.59*tone;
+    else if(side>1.62)road*=1.-.27*smoothstep(1.62,1.95,side);
+    else if(laneWidth>=5.&&mouth<.15&&abs(side-.72)<.12)road*=vec3(1.74,1.12,.32);
     road*=.68+.32*smoothstep(.16,.39,side);
    }
  }
- diffuseColor.rgb=road;
+ float lip=(foot?.16:laneWidth<4.5&&!walking?.45:1.95);
+ float feather=smoothstep(lip-(foot?.085:.16),lip,across);
+ diffuseColor.a*=1.-feather;
+ diffuseColor.rgb=mix(road,roadBase,edgeBlend*smoothstep(-.48,.1,across)*.58);
  `,
         )
         .replace(
           "#include <roughnessmap_fragment>",
           `
  #include <roughnessmap_fragment>
- roughnessFactor=mix(roughnessFactor,.19+.07*repairs,wet);
+ vec3 stoneARM=texture2D(pores,slabUV).rgb;
+ if(paving){roughnessFactor=stoneARM.g;diffuseColor.rgb*=stoneARM.r;}
+ roughnessFactor=mix(max(.46,roughnessFactor),.23+.1*repairs+.06*tone,wet);
  diffuseColor.rgb*=1.-.38*wet;
  `,
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `
+          vec3 grain=texture2D(normalMap,p).xyz*2.-1.;
+          vec3 slabN=texture2D(slabs,slabUV).xyz*2.-1.;
+          vec3 surfaceN=paving?slabN:grain;
+          surfaceN.xy*=normalScale*(1.-.56*wet);
+          if(!entry&&!foot)surfaceN.x+=sign(pathUV.x)*(.3*exp(-abs(side-.17)*66.)-.7*exp(-abs(side)*48.));
+          normal=normalize(tbn*surfaceN);
+        `,
         )
         .replace(
           "#include <opaque_fragment>",
@@ -101,6 +159,7 @@ export function roadMaterial(redraw: () => void, walking: boolean) {
  #include <opaque_fragment>
  `,
         );
+    groundContact(s);
   };
   return { m, overhead, guide };
 }

@@ -1,0 +1,766 @@
+import { bakeContact } from "./daylight";
+import { landRevision, vegetationAt } from "./relief";
+import * as T from "three";
+import { preparing, streetImage } from "./drive-assets";
+import { loadPlaces, points } from "./explore";
+import { packed } from "./locality";
+import { night } from "./light";
+import { props } from "./props";
+import { Batch } from "./palm";
+import { pedestrians } from "./pedestrians";
+import { arcade } from "./streetfront";
+import { lanternPaper } from "./lanterns";
+import { produce } from "./produce";
+import pages from "./wayside.json";
+type Row = [string, number, number, number?, number?];
+type V = [number, number, number];
+type Road = (t: number) => T.Vector3;
+type Ground = (x: number, z: number) => number;
+const unit = 69;
+// Reuse the same GPU buffers across legs and mode switches.
+let walkers: Promise<ArrayBuffer> | undefined;
+let shops: { x: number; z: number; kind: string }[] | undefined;
+let paper: T.Texture | undefined;
+const cache = new Map<string, Promise<Row[]>>();
+function streetPage(key: string) {
+  if (!cache.has(key)) {
+    cache.set(
+      key,
+      packed<Row[]>("wayside/" + key).catch(() => []),
+    );
+    if (cache.size > 8) cache.delete(cache.keys().next().value!);
+  }
+  return cache.get(key)!;
+}
+function clean(group: T.Group) {
+  group.traverse((obj) => {
+    if (obj instanceof T.Mesh) {
+      obj.geometry.dispose();
+      obj.material.dispose();
+      if (obj instanceof T.InstancedMesh) obj.dispose();
+    }
+  });
+  group.clear();
+}
+
+export function neighbourhood(
+  scene: T.Scene,
+  height: Ground,
+  redraw: () => void,
+) {
+  const root = new T.Group(),
+    fixed = new T.Group(),
+    market = new T.Group(),
+    moving = new T.Group(),
+    plants = new T.Group();
+  scene.add(root, plants);
+  root.scale.setScalar(1 / unit);
+  root.add(fixed, moving, market);
+  let dirty = true,
+    alive = true,
+    last = "",
+    previous: Road | undefined,
+    localRows: Row[] = [];
+  const refresh = () => {
+    if (alive) {
+      dirty = true;
+      redraw();
+    }
+  };
+  const trees = props(plants, "tree", refresh),
+    lamps = props(plants, "lamp", refresh);
+  let animate: ReturnType<typeof pedestrians> | undefined;
+  let fruit: Awaited<ReturnType<typeof produce>> | undefined;
+  const circle = document.createElement("canvas");
+  circle.width = circle.height = 48;
+  const ctx = circle.getContext("2d")!,
+    gradient = ctx.createRadialGradient(24, 24, 0, 24, 24, 24);
+  gradient.addColorStop(0, "#fff");
+  gradient.addColorStop(1, "#fff0");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 48, 48);
+  const contact = new T.MeshBasicMaterial({
+    map: new T.CanvasTexture(circle),
+    color: 0x201c22,
+    transparent: true,
+    depthWrite: false,
+  });
+  const people = Array.from({ length: 4 }, (_, i) =>
+    streetImage("kokusai/walker" + i + ".webp", "transparent", redraw),
+  );
+  const atlas = streetImage("kokusai/shops.webp", "#927a60", redraw);
+  walkers ??= fetch("./kokusai/walkers.bin").then((r) => {
+    if (!r.ok || !r.body) throw Error("walkers");
+    return new Response(
+      r.body.pipeThrough(new DecompressionStream("gzip")),
+    ).arrayBuffer();
+  });
+  preparing(
+    walkers
+      .then((data) => {
+        if (!alive) return;
+        animate = pedestrians(
+          moving,
+          () => 0,
+          () => 0,
+          () => false,
+          contact,
+          data,
+          people,
+        );
+        moving.children.at(-1)!.renderOrder = 12;
+        refresh();
+      })
+      .catch(() => {
+        walkers = undefined;
+      }),
+  );
+  preparing(
+    loadPlaces()
+      .then(() => {
+        shops ??= points
+          .filter((p) =>
+            [
+              "商店",
+              "飲食店",
+              "カフェ",
+              "パン屋",
+              "スーパー",
+              "学校",
+              "病院",
+              "公共施設",
+            ].includes(p.kind),
+          )
+          .map((p) => ({
+            x: (((180 + p.lon) / 360) * 2048 - 1752) * 256 * unit,
+            z:
+              ((1 - Math.asinh(Math.tan((p.lat * Math.PI) / 180)) / Math.PI) *
+                1024 -
+                868) *
+              256 *
+              unit,
+            kind: p.kind,
+          }));
+        refresh();
+      })
+      .catch(() => {}),
+  );
+  let pageRevision = 0;
+  let request = "",
+    fruitStarted = false;
+  function startMarket() {
+    if (fruitStarted) return;
+    fruitStarted = true;
+    produce(
+      async (path) => streetImage(path.slice(2), "#755641", redraw),
+      market,
+    )
+      .then((model) => {
+        if (!alive) {
+          clean(market);
+          return;
+        }
+        fruit = model;
+        refresh();
+      })
+      .catch(() => clean(market));
+  }
+  function requestPages(x: number, z: number) {
+    const ids: string[] = [];
+    for (
+      let i = Math.floor((x - 600) / 8832);
+      i <= Math.floor((x + 600) / 8832);
+      i++
+    )
+      for (
+        let j = Math.floor((z - 600) / 8832);
+        j <= Math.floor((z + 600) / 8832);
+        j++
+      ) {
+        const k = 3504 + i + "-" + (1736 + j);
+        if (pages.includes(k)) ids.push(k);
+      }
+    const key = ids.join(",");
+    if (request === key) return;
+    request = key;
+    preparing(Promise.all(ids.map(streetPage))).then((result) => {
+      if (request === key && alive) {
+        localRows = result.flat();
+        pageRevision++;
+        refresh();
+      }
+    });
+  }
+  let ox = 0,
+    oz = 0,
+    fronts = 0,
+    homes = 0;
+  const roots: number[] = [];
+  const walls: number[] = [],
+    obstacles: number[] = [];
+  function blocked(x: number, z: number, r: number) {
+    for (let j = 0; j < walls.length; j += 4) {
+      const a = walls[j],
+        b = walls[j + 1],
+        u = walls[j + 2] - a,
+        v = walls[j + 3] - b;
+      const t = T.MathUtils.clamp(
+        ((x - a) * u + (z - b) * v) / (u * u + v * v || 1),
+        0,
+        1,
+      );
+      if ((x - a - u * t) ** 2 + (z - b - v * t) ** 2 < r * r) return true;
+    }
+    for (let j = 0; j < obstacles.length; j += 2)
+      if ((x - obstacles[j]) ** 2 + (z - obstacles[j + 1]) ** 2 < r * r)
+        return true;
+    return false;
+  }
+  const ground = (x: number, z: number) =>
+    height((x + ox) / unit, (z + oz) / unit) * unit;
+  function detail(
+    revision: number,
+    local: Iterable<T.Mesh>,
+    more: Iterable<T.Mesh>,
+    cam: T.Camera,
+    canvas: HTMLCanvasElement,
+    at: Road,
+    length: number,
+    t: number,
+    g: T.BufferGeometry,
+    seconds: number,
+  ) {
+    const cx = cam.position.x * unit,
+      cz = cam.position.z * unit,
+      station = length * t;
+    requestPages(cx, cz);
+    const widths = g.getAttribute("roadWidth"),
+      count = widths.count / 2 - 1;
+    const key = [
+      revision,
+      landRevision,
+      Math.floor(cx / 42),
+      Math.floor(cz / 42),
+      (widths as T.BufferAttribute).version,
+    ].join(":");
+    const sample = (m: number) => {
+      const t = m / length,
+        p = at(t),
+        f = at(t + 1 / length)
+          .sub(at(t - 1 / length))
+          .normalize();
+      const k = T.MathUtils.clamp(Math.round(t * count), 0, count);
+      return {
+        x: p.x * unit - ox,
+        z: p.z * unit - oz,
+        dx: f.x,
+        dz: f.z,
+        y: g.userData.deck(t) * unit,
+        w: widths.getX(2 * k),
+        under: g.userData.under[k],
+      };
+    };
+    if (dirty || previous !== at || last !== key) {
+      dirty = false;
+      previous = at;
+      last = key;
+      ox = Math.round(cx);
+      oz = Math.round(cz);
+      root.position.set(ox / unit, 0, oz / unit);
+      clean(fixed);
+      trees.clear();
+      lamps.clear();
+      fruit?.reset();
+      walls.length = obstacles.length = fronts = homes = 0;
+      const trim = new Batch(),
+        barriers: number[] = [];
+      const boundary = (a: V, b: V) => {
+        walls.push(a[0], a[2], b[0], b[2]);
+        barriers.push(
+          (a[0] + ox) / unit,
+          (a[2] + oz) / unit,
+          (b[0] + ox) / unit,
+          (b[2] + oz) / unit,
+        );
+      };
+      fixed.userData.walkWalls = barriers;
+      const road: ReturnType<typeof sample>[] = [];
+      for (
+        let i = Math.max(0, Math.floor((station - 210) / 3));
+        i * 3 <= Math.min(length, station + 210);
+        i++
+      )
+        road.push(sample(i * 3));
+      if (!road.length) road.push(sample(station));
+      function nearest(x: number, z: number) {
+        let distance = Infinity,
+          p = road[0];
+        for (const q of road) {
+          const d = (x - q.x) ** 2 + (z - q.z) ** 2;
+          if (d < distance) {
+            p = q;
+            distance = d;
+          }
+        }
+        return { ...p, d: Math.sqrt(distance) };
+      }
+      const nearby = (shops ?? []).filter(
+        (p) => Math.abs(p.x - ox) < 170 && Math.abs(p.z - oz) < 170,
+      );
+      const used = new Set();
+      let retail: ReturnType<typeof arcade> | undefined;
+      const limit = innerWidth < 800 ? 78 : 103;
+      const buildings = [...local, ...more].flatMap((m) =>
+        (m.userData.footprints as number[][]).map((b) => ({
+          b,
+          x: m.position.x * unit - ox,
+          z: m.position.z * unit - oz,
+        })),
+      );
+      const near = buildings.filter(
+        ({ b, x, z }) =>
+          Math.hypot((b[1] * unit) / 128 + x, (b[2] * unit) / 128 + z) <
+          limit + 33,
+      );
+      for (const { b, x: dx, z: dz } of near) {
+        const ring: T.Vector2[] = [];
+        for (let j = 1; j < b.length; j += 2)
+          ring.push(
+            new T.Vector2(
+              dx + (b[j] * unit) / 128,
+              dz + (b[j + 1] * unit) / 128,
+            ),
+          );
+        const sign = T.ShapeUtils.isClockWise(ring) ? -1 : 1;
+        const base = ground(ring[0].x, ring[0].y);
+        const center = ring
+          .reduce((a, b) => a.add(b), new T.Vector2())
+          .multiplyScalar(1 / ring.length);
+        let best = -Infinity,
+          edge:
+            | {
+                x: number;
+                z: number;
+                w: number;
+                y: number;
+                angle: number;
+                clear: number;
+              }
+            | undefined;
+        for (let i = 0; i < ring.length; i++) {
+          const a = ring[i],
+            c = ring[(i + 1) % ring.length],
+            width = a.distanceTo(c);
+          walls.push(a.x, a.y, c.x, c.y);
+          if (width < 3.2 || width > 65) continue;
+          const x = (a.x + c.x) * 0.5,
+            z = (a.y + c.y) * 0.5;
+          if (x * x + z * z > limit * limit) continue;
+          const q = nearest(x, z);
+          if (q.under || q.d > 34 || q.d < q.w * 0.5 + 1.3) continue;
+          const nx = (sign * (c.y - a.y)) / width,
+            nz = (sign * (a.x - c.x)) / width;
+          const toward = ((q.x - x) * nx + (q.z - z) * nz) / q.d;
+          if (toward < 0.55) continue;
+          const score = width * 0.12 + toward * 10 - q.d;
+          if (score <= best) continue;
+          const w = Math.min(width - 0.12, 13);
+          const clear = Math.min(
+            ...[-0.5, 0, 0.5].map((f) => {
+              const k = nearest(x + nz * w * f, z - nx * w * f);
+              return k.d - k.w / 2 - (k.w < 2.6 ? 0.36 : 1.86);
+            }),
+          );
+          if (clear < 0.47) continue;
+          edge = { x, z, w, angle: Math.atan2(nx, nz), clear, y: ground(x, z) };
+          best = score;
+        }
+        if (!edge) continue;
+        const { x, z, w, angle, clear, y } = edge,
+          C = Math.cos(angle),
+          S = Math.sin(angle);
+        const pos = (u: number, v: number, k: number): V => [
+          x + C * u + S * k,
+          y + v,
+          z - S * u + C * k,
+        ];
+        const hash = Math.abs(Math.imul(b[1], 733) ^ Math.imul(b[2], 371));
+        const top = base + b[0] - y;
+        const poi = nearby
+          .map((p) => ({
+            p,
+            d: (p.x - ox - center.x) ** 2 + (p.z - oz - center.y) ** 2,
+          }))
+          .filter(({ d }) => d < Math.min(15, w * 0.5 + 5) ** 2)
+          .sort((a, b) => a.d - b.d)[0]?.p;
+        const slope = Math.abs(
+          ground(x + C * w * 0.5, z - S * w * 0.5) -
+            ground(x - C * w * 0.5, z + S * w * 0.5),
+        );
+        if (
+          poi &&
+          !used.has(poi) &&
+          !["学校", "病院", "公共施設"].includes(poi.kind) &&
+          top >= 3.02 &&
+          slope < 0.78 &&
+          fronts < 18
+        ) {
+          used.add(poi);
+          startMarket();
+          retail ??= arcade(
+            atlas,
+            fixed,
+            trim,
+            night,
+            (...args) => fruit?.arrange(...args),
+            boundary,
+            (s, x) => ground(x, -s) - 0.13,
+            (paper ??= lanternPaper()),
+          );
+          const types =
+            poi.kind === "飲食店"
+              ? [1, 3, 6]
+              : poi.kind === "商店" || poi.kind === "スーパー"
+                ? [2, 0, 7]
+                : [4, 5];
+          retail.fit(pos, angle, w, types[hash % types.length], clear);
+          trim.box(...pos(0, 3.09, 0.28), w, 0.15, 0.64, 0x55473d, angle);
+          fronts++;
+        } else if (homes < 66 && top > 2.9) {
+          homes++;
+          const shade = [0xede4d2, 0xc2c0b5, 0xc8d5db, 0xc7ae8a][hash % 4];
+          const box = (
+            u: number,
+            v: number,
+            k: number,
+            a: number,
+            b: number,
+            c: number,
+            color: number,
+          ) => trim.box(...pos(u, v, k), a, b, c, color, angle);
+          // Concrete drip edge, downpipe and split air conditioner with grille.
+          const pipe = w / 2 - 0.14;
+          box(pipe, top / 2, 0.09, 0.089, top, 0.09, shade);
+          box(0, top - 0.05, 0.23, w, 0.17, 0.49, shade);
+          const f = hash % 2 === 0 ? 1 : -1,
+            u = f * (w / 2 - 0.86),
+            v = top > 5.4 ? 3.9 : 2.21;
+          box(u, v, 0.22, 0.87, 0.59, 0.39, 0xe3ddcc);
+          box(u - 0.08, v, 0.423, 0.51, 0.48, 0.026, 0x464d53);
+          for (let l = -3; l <= 3; l++)
+            box(u - 0.08, v + l * 0.066, 0.442, 0.53, 0.017, 0.023, 0xc4c1b7);
+          if (top > 5.5 && clear > 0.92 && hash % 4 !== 0) {
+            const width = w * 0.56;
+            for (let j = 1; j <= Math.min(3, Math.round(top / 3.4) - 1); j++) {
+              const h = (top * j) / Math.round(top / 3.4);
+              box(0, h, 0.42, width, 0.17, 0.91, shade);
+              box(0, h + 1, 0.84, width, 0.06, 0.055, 0x42454a);
+              for (let i = 0; i <= Math.ceil(width / 0.42); i++)
+                box(
+                  width * (i / Math.ceil(width / 0.42) - 0.5),
+                  h + 0.53,
+                  0.84,
+                  0.03,
+                  0.96,
+                  0.032,
+                  0x626669,
+                );
+            }
+          }
+        }
+      }
+      retail?.finish();
+      const fixtures = landscape(
+        localRows,
+        ox,
+        oz,
+        ground,
+        nearest,
+        trim,
+        trees,
+        lamps,
+        obstacles,
+        fixed,
+        blocked,
+      );
+      const bases = obstacles.slice();
+      for (let i = 0; i < roots.length; i += 2)
+        bases.push(roots[i] - ox, roots[i + 1] - oz);
+      bakeContact(ox, oz, walls, bases);
+      trim.mesh(
+        new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }),
+        fixed,
+      );
+      Object.assign(canvas.dataset, {
+        streetHomes: String(homes),
+        streetShops: String(fronts),
+        streetObjects: String(fixtures),
+      });
+    }
+    fruit?.frame(oz - cz, cx - ox);
+    const n =
+      animate?.(station, seconds, (m, side, dir, id) => {
+        if (m < 1 || m > length - 1) return;
+        const p = sample(m);
+        if (
+          p.under ||
+          p.w >= 9 ||
+          (p.w >= 2.6 && p.w < 4.5 && !g.userData.walk)
+        )
+          return;
+        if (id % 3 === 1 || (p.w < 2.6 && id % 4 === 2)) return;
+        const walk = p.w < 2.6,
+          offset = side * (walk ? 0.69 : p.w / 2 + (dir > 0 ? 0.53 : 1.24));
+        const x = p.x + p.dz * offset,
+          z = p.z - p.dx * offset;
+        if (Math.hypot(cx - ox - x, cz - oz - z) < 1.32 || blocked(x, z, 0.5))
+          return;
+        if (homes + fronts < 3 && id % 3 !== 0 && !walk) return;
+        return { x, z, y: p.y + 0.01, yaw: Math.atan2(p.dx * dir, p.dz * dir) };
+      }) ?? 0;
+    canvas.dataset.streetPeople = String(n);
+  }
+  return {
+    detail,
+    roots,
+    get pageRevision() {
+      return pageRevision;
+    },
+    coastSide(p: T.Vector3, dir: T.Vector3) {
+      let best = 68 ** 2,
+        side = 0;
+      const x = p.x * unit,
+        z = p.z * unit;
+      for (const [k, a, b, c, d] of localRows) {
+        if (k !== "coast" || c === undefined || d === undefined) continue;
+        const dx = c - a,
+          dz = d - b;
+        const t = T.MathUtils.clamp(
+          ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1),
+          0,
+          1,
+        );
+        const u = a + dx * t - x,
+          v = b + dz * t - z,
+          dist = u * u + v * v;
+        if (dist >= best) continue;
+        best = dist;
+        const cross = u * dir.z - v * dir.x;
+        // Avoid adding features at crossings, bridges and route ends.
+        side =
+          Math.abs(cross) > Math.max(4, 0.61 * Math.sqrt(best)) &&
+          v * dx - u * dz > 0
+            ? Math.sign(cross)
+            : 0;
+      }
+      return side;
+    },
+    dispose() {
+      alive = false;
+      root.removeFromParent();
+      plants.removeFromParent();
+      trees.dispose();
+      lamps.dispose();
+      clean(fixed);
+      clean(market);
+      clean(moving);
+      contact.map?.dispose();
+      contact.dispose();
+    },
+  };
+}
+
+type Nearest = (
+  x: number,
+  z: number,
+) => { w: number; d: number; y: number; dx: number; dz: number };
+function landscape(
+  rows: Row[],
+  ox: number,
+  oz: number,
+  ground: Ground,
+  nearest: Nearest,
+  trim: Batch,
+  trees: ReturnType<typeof props>,
+  lamps: ReturnType<typeof props>,
+  obstacles: number[],
+  fixed: T.Group,
+  blocked: (x: number, z: number, r: number) => boolean,
+) {
+  let used = 0,
+    foliage = 0;
+  const foam = new Batch(),
+    hedges = new Batch();
+  const bush = (x: number, z: number, y: number, h: number) => {
+    if (foliage++ > 220) return;
+    for (const a of [0.57, 2.14]) {
+      const d = h * 0.6 * Math.sin(a),
+        k = h * 0.6 * Math.cos(a);
+      hedges.quad(
+        [x - d, y - 0.12, z - k],
+        [x + d, y - 0.12, z + k],
+        [x + d, y + h, z + k],
+        [x - d, y + h, z - k],
+        0xbed19f,
+      );
+    }
+  };
+  const tree = (x: number, z: number, h: number) => {
+    const p = nearest(x, z);
+    if (p.d < p.w / 2 + 0.42) return;
+    const y = p.d < p.w / 2 + 2 ? p.y : ground(x, z);
+    if (trees.place((x + ox) / unit, y / unit, (z + oz) / unit, h, x + ox)) {
+      obstacles.push(x, z);
+      used++;
+    }
+  };
+  for (const [k, X, Z, A, B] of rows) {
+    const x = X - ox,
+      z = Z - oz;
+    if (Math.abs(x) > 160 || Math.abs(z) > 160) continue;
+    const p = nearest(x, z);
+    if (A === undefined || B === undefined) {
+      if (p.d < p.w / 2 + 0.4) continue;
+      const y = p.d < p.w / 2 + 2 ? p.y : ground(x, z),
+        angle = Math.atan2(-p.dz, p.dx);
+      if (k === "tree") tree(x, z, 5.2 + 1.3 * Math.sin(X * 3));
+      if (
+        k === "light" &&
+        lamps.place(X / unit, y / unit, Z / unit, 5.8, angle)
+      )
+        used++;
+      if (k === "bench" && used < 80) {
+        const block = (
+          u: number,
+          v: number,
+          w: number,
+          a: number,
+          b: number,
+          d: number,
+          col: number,
+        ) =>
+          trim.box(
+            x + u * Math.cos(angle) + w * Math.sin(angle),
+            y + v,
+            z - u * Math.sin(angle) + w * Math.cos(angle),
+            a,
+            b,
+            d,
+            col,
+            angle,
+          );
+        for (let j = -2; j <= 2; j++)
+          block(0, 0.43, j * 0.09, 1.68, 0.063, 0.079, 0x94552c);
+        for (const s of [-0.64, 0.64]) {
+          block(s, 0.2, 0, 0.092, 0.43, 0.42, 0x535958);
+          block(s, 0.61, 0.21, 0.063, 0.59, 0.057, 0x535958);
+        }
+        for (let j = 0; j < 3; j++)
+          block(0, 0.63 + j * 0.111, 0.2, 1.68, 0.096, 0.054, 0x915330);
+        obstacles.push(x, z);
+        used++;
+      }
+      continue;
+    }
+    const dx = A - X,
+      dz = B - Z,
+      len = Math.hypot(dx, dz),
+      yaw = Math.atan2(-dz, dx);
+    if (k === "coast") {
+      // OSM coastline is directed with the water on its right. The narrow
+      // colour band fades to zero offshore and leaves bridges above it.
+      const a = (t: number, r: number): V => [
+        x + t * dx - (dz * r) / len,
+        0.08,
+        z + t * dz + (dx * r) / len,
+      ];
+      if (len < 95)
+        foam.quad(a(0, 0.08), a(1, 0.08), a(1, 12), a(0, 12), 0xffffff);
+      continue;
+    }
+    const steps = Math.ceil(
+      len / (k === "grove" ? 7 : k === "hedge" ? 0.84 : 2.25),
+    );
+    for (let j = 0; j < steps && used < 170; j++) {
+      const u = x + (dx * (j + 0.5)) / steps,
+        v = z + (dz * (j + 0.5)) / steps,
+        q = nearest(u, v);
+      if (q.d < q.w / 2 + 0.55 || Math.hypot(u, v) > 105) continue;
+      const y = q.d < q.w / 2 + 2 ? q.y : ground(u, v);
+      if (k === "grove") {
+        tree(u, v, 5.6);
+        continue;
+      }
+      if (k === "hedge") bush(u, v, y, 1.4 + 0.09 * Math.cos(u + ox));
+      else {
+        trim.box(u, y + 0.41, v, 0.111, 0.86, 0.106, 0x727c80, yaw);
+        for (const h of [0.56, 0.76])
+          trim.box(
+            u,
+            y + h,
+            v,
+            len / steps + 0.025,
+            0.16,
+            0.078,
+            0xc9ced1,
+            yaw,
+          );
+        trim.box(u, y + 0.89, v, 0.12, 0.09, 0.11, 0xe8ad39, yaw);
+      }
+      used++;
+    }
+  }
+  // Sample a stable world grid across the current route. Keep the exact
+  // OSM positions above first, then spend remaining instances on green areas.
+  for (let radius = 28; radius < 116; radius += 28) {
+    for (let i = Math.floor((ox - radius) / 9); i * 9 < ox + radius; i++)
+      for (let j = Math.floor((oz - radius) / 9); j * 9 < oz + radius; j++) {
+        const seed = Math.abs(
+          (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0,
+        );
+        const x = i * 9 + (seed % 5) - ox,
+          z = j * 9 + ((seed >> 4) & 3) - oz;
+        const dist = Math.max(Math.abs(x), Math.abs(z));
+        if (dist >= radius || dist < radius - 28) continue;
+        const cover = vegetationAt((x + ox) / unit, (z + oz) / unit);
+        if (!cover) continue;
+        const q = nearest(x, z);
+        if (q.d < q.w * 0.5 + 2 || q.d > 38 || blocked(x, z, 1.6)) continue;
+        const y = ground(x, z);
+        if (cover === 2 && seed % 3 !== 0) tree(x, z, 4.6 + (seed % 36) / 10);
+        if (cover === 2 || seed % 6 === 0) {
+          const h = 0.75 + (seed % 8) * 0.18;
+          for (let n = -1; n <= 1; n++)
+            bush(x + n * 0.84, z + n * 0.42, y, h * (1 - 0.15 * Math.abs(n)));
+        }
+      }
+  }
+  if (hedges.p.length)
+    hedges.mesh(
+      new T.MeshStandardMaterial({
+        map: streetImage("tree.webp", "transparent", () => {}),
+        vertexColors: true,
+        side: T.DoubleSide,
+        alphaTest: 0.48,
+      }),
+      fixed,
+    );
+  if (foam.p.length) {
+    const water = new T.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+      uniforms: { night },
+      vertexShader:
+        "varying vec2 loc;varying float offshore; void main(){loc=(modelMatrix*vec4(position,1.)).xz*69.;offshore=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+      fragmentShader: `uniform float night;varying float offshore;varying vec2 loc;
+   void main(){float d=offshore+.021*sin(loc.x*2.+loc.y)+.012*cos(loc.y*4.);
+   vec3 col=mix(vec3(.27,.82,.78),vec3(.06,.59,.68),smoothstep(.1,.78,d));
+   col+=vec3(.48)*(1.-smoothstep(.015,.061,abs(d-.059)));
+   gl_FragColor=vec4(col*(1.-.8*night),.88*(1.-smoothstep(.32,1.,offshore)));}`,
+    });
+    const surface = foam.mesh(water, fixed, false)!;
+    surface.renderOrder = 0;
+  }
+  return used;
+}

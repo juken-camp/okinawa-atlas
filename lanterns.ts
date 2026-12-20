@@ -3,11 +3,7 @@ import { Batch } from "./palm";
 type V = [number, number, number];
 
 // Cylindrical washi shades share one texture. Keep the ink dark when lit.
-export function lanterns(
-  parent: T.Group,
-  trim: Batch,
-  evening: { value: number },
-) {
+export function lanternPaper() {
   const canvas = document.createElement("canvas");
   canvas.width = 1024;
   canvas.height = 512;
@@ -35,6 +31,16 @@ export function lanterns(
       c.fillRect(x, y + 3, 256, 2);
     }
   });
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  return map;
+}
+export function lanterns(
+  parent: T.Group,
+  trim: Batch,
+  evening: { value: number },
+  map: T.Texture = lanternPaper(),
+) {
   const paper = new Batch();
   function place(
     at: (u: number, v: number, k: number) => V,
@@ -86,8 +92,6 @@ export function lanterns(
     trim.box(...at(side, 2.87, k / 2), 0.036, 0.042, k + 0.07, 0x372624, angle);
   }
   function finish() {
-    const map = new T.CanvasTexture(canvas);
-    map.colorSpace = T.SRGBColorSpace;
     const m = new T.MeshStandardMaterial({
       map,
       side: T.DoubleSide,

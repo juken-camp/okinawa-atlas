@@ -36,6 +36,9 @@ export function streetImage(
     img
       .decode()
       .then(() => {
+        // A stalled image may have already allocated an 8 x 8 fallback.
+        // Reallocate immutable WebGL storage before uploading the real size.
+        map.dispose();
         map.image = img;
         map.needsUpdate = true;
       })

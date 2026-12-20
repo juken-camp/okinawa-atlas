@@ -1,3 +1,6 @@
+import { groundContact } from "./daylight";
+import { streetGrid } from "./verge";
+import { bounds, overlaps, supplement } from "./infill";
 import { landColour } from "./relief";
 import { streetImage, preparing } from "./drive-assets";
 import { light as natural, night } from "./light";
@@ -107,7 +110,7 @@ function raster(features: Features, size: number) {
   return tex;
 }
 let doors: T.Texture | undefined;
-let concrete: T.Texture;
+let concrete: T.Texture, plasterNormals: T.Texture, mineral: T.Texture;
 let facadeMap: T.Texture | undefined;
 // Batched walls and triangulated roofs. Heights in the vector source include estimates.
 function city(
@@ -253,7 +256,9 @@ function city(
     ? new T.MeshStandardMaterial({
         vertexColors: true,
         side: T.DoubleSide,
-        roughness: 0.86,
+        roughness: 0.89,
+        normalMap: plasterNormals,
+        normalScale: new T.Vector2(0.54, 0.54),
         flatShading: true,
       })
     : new T.MeshBasicMaterial({
@@ -267,35 +272,57 @@ function city(
       shader.uniforms.tint = natural;
       shader.uniforms.night = night;
       shader.uniforms.entries = { value: doors };
+      shader.uniforms.mineral = { value: mineral };
       shader.uniforms.concrete = { value: concrete };
       shader.uniforms.atlas = { value: facadeMap };
       shader.vertexShader =
         "attribute vec3 elevationUV; varying vec3 facade; varying vec3 eyePos;\n" +
-        shader.vertexShader.replace(
-          "#include <begin_vertex>",
-          "#include <begin_vertex>\nfacade=elevationUV;eyePos=(modelViewMatrix*vec4(position,1.)).xyz;",
-        );
+        shader.vertexShader
+          .replace(
+            "#include <uv_vertex>",
+            `#include <uv_vertex>
+        vNormalMapUv=elevationUV.z<0.?position.xz*16.:elevationUV.xy*vec2(2.6,1.8)+fract(elevationUV.z*.414);`,
+          )
+          .replace(
+            "#include <begin_vertex>",
+            "#include <begin_vertex>\nfacade=elevationUV;eyePos=(modelViewMatrix*vec4(position,1.)).xyz;",
+          );
       shader.fragmentShader =
-        "uniform vec3 tint;uniform float night;uniform sampler2D concrete;uniform sampler2D entries; uniform sampler2D atlas; varying vec3 facade; varying vec3 eyePos;\n" +
+        "uniform vec3 tint;uniform float night;uniform sampler2D concrete,mineral;uniform sampler2D entries; uniform sampler2D atlas; varying vec3 facade; varying vec3 eyePos;\n" +
         shader.fragmentShader
           .replace(
             "#include <color_fragment>",
             `#include <color_fragment>
-        float glassMask=0.;if(facade.z>=0.){
+        vec3 minerals=texture2D(mineral,vNormalMapUv).rgb;
+        vec3 aging=texture2D(concrete,vNormalMapUv).rgb;
+        float glassMask=0.;
+        if(facade.z<0.) {
+          diffuseColor.rgb*=clamp(.74+1.27*(aging.r-.18),.53,1.);
+        }else{
           float panel=mod(floor(facade.z+.5),4.);
           vec2 origin=vec2(mod(panel,2.),floor(panel/2.))*.5;
           vec2 coord=origin+.008+.484*fract(facade.xy);
           vec3 wall=textureGrad(atlas,coord,dFdx(facade.xy)*.484,dFdy(facade.xy)*.484).rgb;
-          float entranceId=mod(floor(facade.z/12.),4.);
+          // Repeated windows need not imply repeated storefronts.
+          float seed=fract(floor(facade.z*.25)*.618034);
+          float entranceId=mod(floor(facade.z/12.)+floor(facade.x+.001),4.);
           vec2 doorUV=vec2(.005+.99*fract(facade.x),.755-.25*entranceId+.24*clamp(facade.y*2.,0.,1.));
           vec2 grad=facade.xy*vec2(.99,.48);
           vec3 entrance=textureGrad(entries,doorUV,dFdx(grad),dFdy(grad)).rgb;
           wall=mix(entrance,wall,smoothstep(.48,.5,facade.y));
-          float ao=.55+.45*smoothstep(-.05,.28,facade.y);
-          vec3 aging=texture2D(concrete,facade.xy*vec2(2.6,1.8)).rgb;
+          float ao=.39+.61*smoothstep(-.03,.24,facade.y);
           wall=mix(aging,wall,smoothstep(-.012,.012,facade.y));
-          float grime=clamp(1.05+1.24*(aging.r-.2),.72,1.22);
-          diffuseColor.rgb*=wall*ao*grime;
+          // Runoff beneath horizontal joints; splash and moss at the plinth.
+          vec2 spot=vec2(vNormalMapUv.x*2.32,vNormalMapUv.y*.36);
+          float streak=texture2D(concrete,spot).r;
+          float wash=smoothstep(.12,.37,streak+aging.r*.45);
+          float drip=pow(fract(facade.y*2.+.013),4.);
+          float grime=clamp(1.+1.6*(aging.r-.22),.69,1.12);
+          float splash=1.-smoothstep(-.04,.035+.094*wash,facade.y);
+          vec3 cement=mix(wall,vec3(dot(wall,vec3(.26,.62,.12))),.12+.42*seed);
+          cement*=mix(vec3(.74,.76,.64),vec3(1.),1.-splash);
+          cement*=1.-(.09+.29*wash)*drip;
+          diffuseColor.rgb*=cement*grime*ao*(.83+.17*minerals.r);
           // Mask blue glass, leaving pale concrete, mullions and signage dark.
           float pane=smoothstep(.04,.14,wall.b-wall.r)*(1.-smoothstep(.17,.36,wall.r));
           float lamp=fract(sin(dot(floor(facade.xy*vec2(3.,2.)),vec2(23.33,8.11))+facade.z)*213.);
@@ -311,12 +338,23 @@ function city(
           .replace(
             "#include <roughnessmap_fragment>",
             `#include <roughnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor,.19,glassMask);`,
+        roughnessFactor=mix(clamp(minerals.g,.62,.98),.13,glassMask);
+`,
+          )
+          .replace(
+            "#include <normal_fragment_maps>",
+            `
+        vec3 grain=texture2D(normalMap,vNormalMapUv).xyz*2.-1.;
+        grain.xy*=normalScale*(1.-glassMask);
+        normal=normalize(tbn*grain);`,
           );
     };
   }
   const mesh = new T.Mesh(g, mat);
-  if (tour) mesh.userData.walkWalls = walls;
+  if (tour) {
+    mesh.userData.walkWalls = walls;
+    mesh.userData.footprints = build;
+  }
   return mesh;
 }
 function block(
@@ -327,13 +365,9 @@ function block(
   height: Height,
   redraw: () => void,
 ) {
-  const subdivisions =
-    size === tourSize && left >= -512 && left < 0 && top >= 256 && top < 512
-      ? 320
-      : 64;
-  const g = new T.PlaneGeometry(128, 128, subdivisions, subdivisions);
-  g.rotateX(-Math.PI / 2);
-  g.translate(64, 0, 64);
+  const g = new T.PlaneGeometry(128, 128, 64, 64)
+    .rotateX(-Math.PI / 2)
+    .translate(64, 0, 64);
   const v = g.attributes.position;
   for (let i = 0; i < v.count; i++)
     v.setY(i, height(left + v.getX(i), top + v.getZ(i)));
@@ -347,6 +381,7 @@ function block(
   const land = size === tourSize ? landColour(left, top, redraw) : undefined;
   if (land)
     material.onBeforeCompile = (shader) => {
+      groundContact(shader);
       shader.uniforms.aerial = { value: land.tex };
       shader.uniforms.terrainDetail = { value: groundTexture(redraw) };
       shader.vertexShader =
@@ -363,7 +398,7 @@ function block(
           `#include <color_fragment>
       vec3 base=diffuseColor.rgb;
       float green=smoothstep(.04,.16,base.g-base.r);
-      float water=smoothstep(.08,.25,base.b-base.r);
+      float water=smoothstep(.147,.29,base.b-base.r);
       float pavement=smoothstep(.22,.41,base.r);
       vec2 xy=ground/4.;
       vec3 earth=swatch(xy,vec2(0.,0.));
@@ -371,16 +406,30 @@ function block(
       vec3 street=swatch(xy,vec2(0.,1.));
       vec3 tiles=swatch(xy,vec2(1.,0.));
       vec3 groundColor=mix(street,mix(tiles,earth,smoothstep(.025,.105,base.r-base.b)),pavement);
-      groundColor=mix(groundColor,lawn,green);
+      vec3 turf=mix(lawn,vec3(dot(lawn,vec3(.26,.62,.12))),.34);
+      groundColor=mix(groundColor,turf,green);
       vec4 gsi=texture2D(aerial,vMapUv);
-      vec3 local=pow(groundColor,vec3(2.2))*.78;
-      vec3 colour=mix(local,local*.17+gsi.rgb*1.18,gsi.a*(.65+.24*smoothstep(10.,75.,69./gl_FragCoord.w)));
-      diffuseColor.rgb=mix(colour,vec3(.025,.48,.6),water);`,
+      float depth=69./gl_FragCoord.w;
+      vec3 local=pow(groundColor,vec3(2.2))*.83;
+      // A z14 aerial pixel is larger than a car. Retain close surface contrast.
+      vec3 detail=swatch(xy.yx*.17,vec2(0.,1.));
+      float variation=clamp(.93+1.45*(detail.r-.27),.62,1.29);
+      local*=variation;
+      vec3 colour=mix(local,local*.22+gsi.rgb*1.06,gsi.a*(.26+.60*smoothstep(10.,84.,depth)));
+      // Avoid subpixel highlights and seams from repeating an entire sand
+      // texture on the lagoon. Dampen wavelets as the pixel footprint grows.
+      float chop=(detail.g-.28)*.065;
+      float ripples=(earth.r-.77)*(1.-smoothstep(.09,.54,length(fwidth(xy))));
+      vec3 waterColour=mix(vec3(.035,.48,.54),vec3(.04,.22,.37),smoothstep(8.,107.,depth));
+      waterColour+=vec3(.75,.89,1.)*clamp(chop+ripples*.31,-.026,.065);
+      diffuseColor.rgb=mix(colour,waterColour,water);`,
         );
     };
   const surface = new T.Mesh(g, material);
   surface.renderOrder = -3;
   surface.position.set(left, 0, top);
+  surface.receiveShadow = size === tourSize;
+  let gridKey = "";
   const buildings =
     features.build.length && size >= 768 && size !== tourSize
       ? city(features.build, left, top, height, size === tourSize)
@@ -388,12 +437,25 @@ function block(
   if (buildings) surface.add(buildings);
   return {
     surface,
+    refine(cam: T.Camera) {
+      const i = Math.round(cam.position.x / 2) * 2,
+        j = Math.round(cam.position.z / 2) * 2;
+      if (Math.abs(left + 64 - i) > 74 || Math.abs(top + 64 - j) > 74) return;
+      const key = i + ":" + j;
+      if (key === gridKey && surface.userData.leg === cam.userData.road.at)
+        return;
+      gridKey = key;
+      surface.userData.leg = cam.userData.road.at;
+      const grid = streetGrid(left, top, i, j, height, cam.userData.road);
+      surface.geometry.dispose();
+      surface.geometry = grid;
+    },
     size,
     buildings,
     dispose() {
       land?.dispose();
       surface.removeFromParent();
-      g.dispose();
+      surface.geometry.dispose();
       material.map?.dispose();
       material.dispose();
       buildings?.geometry.dispose();
@@ -426,14 +488,30 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     }
   }
   // Use small geographic batches so crossing a street doesn't rebuild a whole city.
+  const waitingBlocks = new Set<string>();
   const detail = new Map<string, Map<string, number[][]>>();
   const batches = new Map<string, ReturnType<typeof city>>();
+  const extra = supplement(redraw);
+  const added = new Map<string, ReturnType<typeof city>>();
+  let revision = 0;
+  function clearExtra() {
+    for (const m of added.values()) {
+      m.removeFromParent();
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+    added.clear();
+  }
   let lastCell = "";
   let lastBlock: unknown;
   function neighborhood(cam: T.Camera, active: boolean) {
     const x = Math.floor(cam.position.x / 4),
       z = Math.floor(cam.position.z / 4);
-    const center = active ? x + ":" + z : "off";
+    const more = active && !!cam.userData.infill;
+    extra.update(x, z, more);
+    const center = active
+      ? x + ":" + z + ":" + (more ? extra.version : "off")
+      : "off";
     const blocked = cam.userData.blocked;
     if (blocked !== lastBlock) {
       lastBlock = blocked;
@@ -447,6 +525,9 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     }
     if (center === lastCell) return;
     lastCell = center;
+    revision++;
+    clearExtra();
+    let outstanding = false;
     const keep = new Set<string>();
     if (active) {
       if (!facadeMap) {
@@ -455,7 +536,20 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
           "#817766",
           redraw,
         );
-        concrete.wrapS = concrete.wrapT = T.RepeatWrapping;
+        plasterNormals = streetImage(
+          "kokusai/concrete_wall_004nor_gl.webp",
+          "#8080ff",
+          redraw,
+          false,
+        );
+        mineral = streetImage(
+          "kokusai/concrete_wall_004arm.webp",
+          "#ffe300",
+          redraw,
+          false,
+        );
+        for (const tile of [concrete, plasterNormals, mineral])
+          tile.wrapS = tile.wrapT = T.RepeatWrapping;
         doors = streetImage("entrances.webp", "#acafa9", redraw);
         doors.colorSpace = T.SRGBColorSpace;
         doors.anisotropy = 4;
@@ -475,6 +569,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
           if (!detail.has(key)) {
             const cells = new Map<string, number[][]>();
             detail.set(key, cells);
+            waitingBlocks.add(key);
             preparing(
               fetch("./blocks/" + key + ".bin")
                 .then(async (r) => {
@@ -496,13 +591,17 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
                     if (!cells.has(tile)) cells.set(tile, []);
                     cells.get(tile)!.push(b);
                   }
+                  waitingBlocks.delete(key);
                   lastCell = "";
                 }),
             ).then(redraw);
             if (detail.size > 8) detail.delete(detail.keys().next().value!);
           }
           const rows = detail.get(key)?.get(id);
-          if (!rows) continue;
+          if (!rows) {
+            if (waitingBlocks.has(key)) outstanding = true;
+            continue;
+          }
           const mesh = city(
             rows.filter((b) => !blocked?.(b, u * 128, v * 128)),
             u * 128,
@@ -523,6 +622,29 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
         m.material.dispose();
         batches.delete(id);
       }
+    if (more && !outstanding) {
+      const existing = Array.from(batches.values()).flatMap((m) =>
+        bounds(m.userData.footprints, m.position.x, m.position.z),
+      );
+      for (const id of keep) {
+        const [i, j] = id.split(":").map(Number),
+          u = Math.floor(i / 4),
+          v = Math.floor(j / 4);
+        const rows = extra
+          .rows(u, v, id)
+          .filter(
+            (b) =>
+              !blocked?.(b, u * 16, v * 16) &&
+              !overlaps(bounds([b], u * 16, v * 16)[0], existing),
+          );
+        if (!rows.length) continue;
+        const mesh = city(rows, u * 16, v * 16, height, true);
+        mesh.receiveShadow = mesh.castShadow = true;
+        mesh.position.set(u * 16, 0, v * 16);
+        added.set(id, mesh);
+        scene.add(mesh);
+      }
+    }
   }
   let lastTour = "";
   return (
@@ -535,7 +657,19 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     imagery = false,
   ) => {
     neighborhood(cam, tour);
+    if (tour) {
+      const count = Array.from(added.values()).reduce(
+        (sum, m) => sum + m.userData.footprints.length,
+        0,
+      );
+      canvas.dataset.infill = String(count);
+      if (cam.userData.infill)
+        document.getElementById("extraBuildings")!.textContent =
+          "建物補完 ・ " + (extra.status === "入" ? "入" : extra.status);
+      cam.userData.roadside?.(revision, batches.values(), added.values());
+    }
     for (const b of loaded.values()) {
+      if (tour && b.size === tourSize) b.refine(cam);
       b.surface.material.depthWrite = !tour && !imagery;
       if (b.buildings) b.buildings.visible = !flat && !tour;
     }

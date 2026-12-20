@@ -1,3 +1,7 @@
+import { groundTexture } from "./materials";
+import { planter } from "./streetgarden";
+import { vegetationAt, landRevision } from "./relief";
+import { neighbourhood } from "./neighbourhood";
 import { coconut } from "./palm";
 import { streetImage } from "./drive-assets";
 import { props } from "./props";
@@ -12,6 +16,9 @@ export function scenery(
   height: (x: number, z: number) => number,
   redraw: () => void,
 ) {
+  // Queue before the warming gate. First shader compilation happens after it.
+  groundTexture(redraw);
+  const streets = neighbourhood(scene, height, redraw);
   const roads = junctions(scene, height, redraw),
     cars = traffic(scene, redraw);
   const group = new T.Group();
@@ -42,6 +49,11 @@ export function scenery(
     batches.push(mesh);
     return mesh;
   }
+  const flowers = planter(group);
+  flowers.count = 0;
+  batches.push(flowers);
+  let lastCover = -1,
+    lastPage = -1;
   const pole = batch(new T.CylinderGeometry(0.115, 0.19, 1, 8), 0x8a847a, 200);
   const cables = new T.LineSegments(
     new T.BufferGeometry(),
@@ -89,12 +101,6 @@ export function scenery(
   tree.colorSpace = T.SRGBColorSpace;
   const bush = batch(new T.PlaneGeometry(1, 1), 0xffffff, 550, tree);
   const crown = batch(new T.PlaneGeometry(1, 1), 0xffffff, 240, tree);
-  const shade = batch(new T.CircleGeometry(1, 16), 0x294735);
-  const shadow = shade.material as T.Material;
-  shade.renderOrder = 11;
-  shadow.transparent = true;
-  shadow.opacity = 0.23;
-  shadow.depthWrite = false;
   let seed = 4921;
   const model = coconut(() => (seed = (seed * 16807) % 2147483647) / 2147483647)
     .children[0] as T.Mesh;
@@ -121,6 +127,18 @@ export function scenery(
     obj.scale.set(w / 69, h / 69, d / 69);
     obj.rotation.set(pitch, yaw, 0, "YXZ");
     obj.updateMatrix();
+    if (m === palm) {
+      const seed = Math.sin(185 * x - 124 * z);
+      obj.scale.x *= 1 + 0.15 * seed;
+      obj.scale.z *= 1 - 0.09 * seed;
+      obj.rotation.z = 0.044 * seed;
+      obj.updateMatrix();
+      m.setColorAt(
+        m.count,
+        new T.Color(0.82 + 0.16 * seed, 0.88 + 0.1 * seed, 0.74 - 0.08 * seed),
+      );
+      m.instanceColor!.needsUpdate = true;
+    }
     m.setMatrixAt(m.count++, obj.matrix);
   }
   let previousNight = -1,
@@ -150,10 +168,20 @@ export function scenery(
       previousNight = night.value;
       last = -1;
     }
-    if (!changed && n === last && source === at) return;
+    if (
+      !changed &&
+      n === last &&
+      source === at &&
+      lastCover === landRevision &&
+      lastPage === streets.pageRevision
+    )
+      return;
+    lastCover = landRevision;
+    lastPage = streets.pageRevision;
     last = n;
     source = at;
     for (const mesh of batches) mesh.count = 0;
+    streets.roots.length = 0;
     trees.clear();
     lamps.clear();
     const here = at(t),
@@ -240,7 +268,52 @@ export function scenery(
           add(liner, p.x, y + 5.1 / 69, p.z, edge * 2 + 0.32, 0.37, 2.6, yaw);
           continue;
         }
-        if (width < 4.5) continue;
+        // Enhance separate footpaths without widening the path into a road.
+        // Use the inland verge on coastal walks. These are scenic props.
+        if (
+          width < 2.6 &&
+          geo.userData.walk &&
+          i % 4 === 0 &&
+          Math.abs(i * 2 - length * t) < 89
+        ) {
+          const coast = streets.coastSide(p, dir);
+          for (const s of [-1, 1]) {
+            if (coast === s) continue;
+            const x = p.x + dir.z * s * 0.045,
+              z = p.z - dir.x * s * 0.045;
+            const cover = vegetationAt(x, z);
+            if (
+              (!cover && !coast) ||
+              roads.mouths.has(i * 3 + s) ||
+              roads.controls.has(i)
+            )
+              continue;
+            const y = height(x, z);
+            if (Math.abs(y - roadY) > 0.022) continue;
+            streets.roots.push(x * 69, z * 69);
+            if (coast && i % 28 === 0) {
+              lamps.place(x, y, z, 4.3, yaw);
+            } else if ((i / 4 + s) % 3 === 0 || (coast && i % 8 === 0)) {
+              const h = 0.76 + 0.14 * Math.sin(i + s);
+              add(palm, x, y, z, h, h, h, i * 5.4);
+            } else if (i % 8 === 0 && cover === 2) {
+              trees.place(x, y, z, 4.6 + 0.39 * Math.sin(i), yaw + i);
+            } else {
+              add(flowers, x, y, z, 1.05, 1, 1.05, yaw);
+              add(wall, x, y, z, 1.3, 0.35, 1.4, yaw);
+              if (coast) {
+                for (const off of [-1.58, 1.58]) {
+                  const a = x + (dir.x * off) / 69,
+                    b = z + (dir.z * off) / 69;
+                  const floor = height(a, b);
+                  add(wall, a, floor, b, 1.3, 0.35, 1.68, yaw);
+                  add(flowers, a, floor, b, 1.05, 0.9, 1.35, yaw);
+                }
+              }
+            }
+          }
+        }
+        if (width < 4.5 || width >= 9) continue;
         const control = roads.controls.get(i);
         if (control === -1) {
           const y = roadY;
@@ -317,23 +390,18 @@ export function scenery(
           if ((i + side * 17 + 100) % 27 < 10) {
             const a = x + dir.z * side * 0.016,
               b = z - dir.x * side * 0.016;
-            add(wall, a, y + 0.001, b, 0.21, 0.5, 2.01, yaw);
-            for (const angle of [yaw + 0.98, yaw - 0.98])
-              add(bush, a, y + 0.008, b, 3.1, 1.55, 1, angle);
+            if (Math.abs(i * 2 - length * t) < 52) {
+              add(wall, a, y, b, 1.06, 0.36, 1.97, yaw);
+              add(flowers, a, y, b, 0.94, 1.12, 1.47, yaw);
+            } else {
+              add(wall, a, y + 0.001, b, 0.45, 0.5, 2.01, yaw);
+              for (const angle of [yaw + 0.98, yaw - 0.98])
+                add(bush, a, y + 0.008, b, 3.1, 1.55, 1, angle);
+            }
           }
           if ((i + (side === 1 ? 5 : 0)) % 10 !== 0) continue;
           const k = (i * 113 + 341) % 17;
-          add(
-            shade,
-            x + 0.014,
-            y + 0.002,
-            z + 0.011,
-            2,
-            1.25,
-            1,
-            yaw,
-            -Math.PI / 2,
-          );
+          streets.roots.push(x * 69, z * 69);
           if (k % 4 === 0 && lamps.place(x, y, z, 5.6, yaw)) continue;
           if (k % 4 === 0) {
             add(post, x, y + 3.1 / 69, z, 1, 6.2, 1);
@@ -376,8 +444,10 @@ export function scenery(
   }
   return {
     update,
+    detail: streets.detail,
     dispose() {
       alive = false;
+      streets.dispose();
       trees.dispose();
       lamps.dispose();
       cables.material.dispose();

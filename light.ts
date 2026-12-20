@@ -15,6 +15,9 @@ export function sky(
   const ambient = scene.children.find(
     (x) => x instanceof T.AmbientLight,
   ) as T.AmbientLight;
+  // Warm bounce off pale concrete below, cooler sky fill above.
+  const bounce = new T.HemisphereLight(0xe6efff, 0xf0be91, 0);
+  dome.material.toneMapped = false;
   const mode = document.querySelector("#weather") as HTMLSelectElement;
   const rainGeometry = new T.BufferGeometry();
   const drops = new Float32Array(450 * 6);
@@ -69,6 +72,9 @@ export function sky(
         `vec3 r=normalize(ray);
    float band=exp(-abs(r.y)*4.);
    float cloud=dot(outgoingLight,vec3(.25,.6,.15));
+   float midday=(1.-wet)*(1.-dusk)*(1.-night);
+   outgoingLight=mix(outgoingLight,mix(vec3(cloud),outgoingLight,.79),midday);
+   outgoingLight=mix(outgoingLight,vec3(.76,.85,.91),.51*midday*exp(-abs(r.y)*8.5));
    outgoingLight=mix(outgoingLight,vec3(.22,.28,.35)*(.38+cloud),wet);
    outgoingLight=mix(outgoingLight,vec3(1.,.22,.055)*(.6+cloud),band*dusk*.83);
    float sun=length(r-normalize(vec3(1.,.14,-.38)));
@@ -103,17 +109,17 @@ export function sky(
     dome.material.color.set(
       dark ? 0x112245 : sunset ? 0xffaf87 : r ? 0x8b99a9 : 0xffffff,
     );
-    scene.fog = new T.Fog(
-      dark ? 0x162642 : r ? 0x96aabc : sunset ? 0xf8c396 : 0xd9f3ff,
-      r ? 0.36 : 1.1,
-      r ? 3.5 : 8,
+    scene.fog = new T.FogExp2(
+      dark ? 0x162642 : r ? 0x96aabc : sunset ? 0xf8c396 : 0xc6d8e7,
+      r ? 0.59 : dark ? 0.36 : sunset ? 0.3 : 0.275,
     );
     scene.environmentIntensity = dark ? 0.12 : r ? 0.45 : sunset ? 0.65 : 0.9;
+    bounce.intensity = dark ? 0 : r ? 0.19 : sunset ? 0.37 : 0.77;
     if (!dark && !r) {
-      ambient.color.set(0xc1d7fc);
-      ambient.intensity = sunset ? 0.86 : 1.02;
-      scene.environmentIntensity = sunset ? 0.34 : 0.51;
-      sun.intensity = sunset ? 3.2 : 3.45;
+      ambient.color.set(0xcbd9f3);
+      ambient.intensity = sunset ? 0.39 : 0.34;
+      scene.environmentIntensity = sunset ? 0.29 : 0.39;
+      sun.intensity = sunset ? 3.2 : 3.83;
     }
 
     rain.visible = !!r;
@@ -133,7 +139,7 @@ export function sky(
       });
       sun.shadow.camera.updateProjectionMatrix();
       active = true;
-      scene.add(sun.target, beams, beams.target, rain);
+      scene.add(bounce, sun.target, beams, beams.target, rain);
       if (!hdr) {
         hdr = new HDRLoader().load(
           "./sky.hdr",
@@ -155,9 +161,10 @@ export function sky(
     frame(cam: T.Camera, now: number, playing: boolean, high: boolean) {
       const p = cam.position,
         dir = cam.getWorldDirection(new T.Vector3());
-      sun.target.position.copy(p);
+      // Keep the shadow budget on the visible street instead of behind us.
+      sun.target.position.copy(p).addScaledVector(dir, high ? 0 : 0.21);
       sun.position
-        .copy(p)
+        .copy(sun.target.position)
         .add(
           mode.value === "sunset"
             ? new T.Vector3(2.4, 1.1, -0.8)
@@ -182,7 +189,7 @@ export function sky(
     },
     stop() {
       active = false;
-      scene.remove(rain, sun.target, beams, beams.target);
+      scene.remove(bounce, rain, sun.target, beams, beams.target);
       scene.environment = null;
       scene.environmentIntensity = 1;
       sun.castShadow = false;
