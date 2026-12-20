@@ -1,3 +1,5 @@
+import { lanterns } from "./lanterns";
+import type { produce } from "./produce";
 import * as T from "three";
 import { Batch } from "./palm";
 type V = [number, number, number];
@@ -9,7 +11,11 @@ export function arcade(
   group: T.Group,
   props: Batch,
   evening: { value: number },
+  arrange: Awaited<ReturnType<typeof produce>>["arrange"],
+  boundary: (a: V, b: V) => void,
+  ground: (s: number) => number,
 ) {
+  const glow = lanterns(group, props, evening);
   const panels = new Batch(),
     shadow = new Batch(),
     fabric = new Batch();
@@ -17,7 +23,7 @@ export function arcade(
     0xb31f15, 0x233956, 0x007960, 0x962b22, 0x137d90, 0xede0c0, 0x582646,
     0x183870,
   ];
-  const counter = [0, 2, 4, 6, 7];
+  const counter = [0, 2, 6, 7];
   function fit(
     pos: (u: number, v: number, k: number) => V,
     angle: number,
@@ -85,7 +91,42 @@ export function arcade(
           type % 3 === 0 ? 0x512916 : 0x888986,
         );
       box(0, 2.32, 0.176, w, 0.072, 0.23, 0x453733);
-      box(0, 0.125, 0.245, w, 0.16, 0.45, 0x888581);
+      // Skirt continues below the varying DEM grade instead of floating.
+      box(0, -0.185, 0.245, w, 0.78, 0.45, 0x75695e);
+      box(0, 0.202, 0.245, w, 0.029, 0.474, 0xb8aa98);
+      boundary(at(l, 0, 0.48), at(r, 0, 0.48));
+      for (const d of [-1, 1]) {
+        const a = d < 0 ? l : r - 0.42;
+        face(
+          a,
+          a + 0.42,
+          0.216,
+          2.31,
+          0.321,
+          (a - l) / (r - l),
+          0.08,
+          (a + 0.42 - l) / (r - l),
+          0.75,
+        );
+        box(a + 0.21, 1.25, 0.184, 0.42, 2.12, 0.257, 0x503b30);
+      }
+      if (type === 1 || type === 3 || type === 6) {
+        const kind = type === 1 ? 1 : type === 3 ? 0 : 3;
+        for (const x of [l + 0.37, r - 0.37])
+          glow.place(at, angle, kind, x, Math.min(0.625, clearance));
+        if (type === 3 && w > 4)
+          for (const x of [-0.75, 0, 0.75]) glow.place(at, angle, 2, x, 0.42);
+      }
+      // Recessed display frames and real returns on both sides of an entry.
+      if (type === 5 || type === 4 || type === 7 || type === 1) {
+        const frame = type === 1 ? 0x452d23 : 0x625549;
+        for (const u of [-0.22, 0.22]) {
+          const xx = w * u;
+          box(xx, 1.27, 0.21, 0.075, 2.1, 0.25, frame);
+          box(xx + 0.045, 1.27, 0.32, 0.027, 2.1, 0.065, 0x987856);
+        }
+        box(0, 2.26, 0.24, w * 0.48, 0.082, 0.26, frame);
+      }
       const overhang = Math.min(clearance, 0.86 + 0.19 * (type % 3));
       if (counter.includes(type) && overhang > 0.56) {
         const side = type % 3 === 0 ? -1 : 1,
@@ -105,23 +146,38 @@ export function arcade(
           0.4,
         );
         box(center, 0.995, k * 0.48, size + 0.045, 0.055, k + 0.085, 0x856044);
-        for (let row = 0; row < 2; row++) {
-          for (let i = 0; i < 7; i++) {
-            const height = 0.14 + 0.12 * Math.sin(type * 3 + i) ** 2;
-            const x = center + (size * (i - 3)) / 7.2;
+        boundary(at(center - size / 2, 0, k), at(center + size / 2, 0, k));
+        if (type === 2 && k > 0.42) arrange(at, angle, center, size, k);
+        else {
+          // Sample the merchandise on the facade onto raised shelves.
+          for (let row = 0; row < 2; row++) {
+            const top = 1.03 + row * 0.18;
+            const z = k * (0.88 - row * 0.31);
             box(
-              x,
-              1.03 + height * 0.5 + row * 0.13,
-              k * (0.72 - row * 0.32),
-              size * 0.13,
-              height,
-              0.19,
-              [0xdb9e34, 0xc34527, 0xffca72, 0x78553c, 0x998956][
-                (i + type + row) % 5
-              ],
+              center,
+              top + 0.085,
+              z - 0.115,
+              size * 0.98,
+              0.17,
+              0.21,
+              0x7c4e28,
             );
+            face(
+              center - size * 0.49,
+              center + size * 0.49,
+              top,
+              top + 0.177,
+              z + 0.005,
+              0.08,
+              0.22 + row * 0.066,
+              0.42,
+              0.286 + row * 0.066,
+            );
+            box(center, top, z, size, 0.025, 0.04, 0xc39d6c);
           }
         }
+        for (const x of [center - size * 0.49, center + size * 0.49])
+          box(x, 0.62, k, 0.045, 0.86, 0.046, 0x815131);
       }
       if (type % 3 !== 1) {
         // Individual canvas strips, a hanging valance, and supports below the eaves.
@@ -149,16 +205,22 @@ export function arcade(
           box(x, 2.43, overhang / 2, 0.045, 0.045, overhang, 0x6e6560);
       }
       // AO at the foot of the display, sloped strips tucked against the wall.
+      const foot = (u: number, k: number): V => {
+        const p = at(u, 0, k);
+        p[1] = ground(-p[2]) + 0.153;
+        return p;
+      };
       shadow.quad(
-        at(l, 0.17, 0.08),
-        at(r, 0.17, 0.08),
-        at(r, 0.17, overhang + 1),
-        at(l, 0.17, overhang + 1),
+        foot(l, 0.08),
+        foot(r, 0.08),
+        foot(r, overhang + 1),
+        foot(l, overhang + 1),
         0xffffff,
       );
     }
   }
   function finish() {
+    glow.finish();
     const front = new T.MeshStandardMaterial({
       map: texture,
       vertexColors: true,
@@ -172,6 +234,7 @@ export function arcade(
         s.fragmentShader.replace(
           "#include <emissivemap_fragment>",
           `
+    diffuseColor.rgb*=.84+.16*smoothstep(.05,.2,fract(vMapUv.y*4.));
     float paper=dot(diffuseColor.rgb,vec3(.21,.72,.07));
     totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.76,.53)*(.14+evening*(.48+1.6*paper));
    `,

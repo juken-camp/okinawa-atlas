@@ -21,7 +21,20 @@ https://polyhaven.com/a/asphalt_02
 https://polyhaven.com/a/concrete_pavement
 https://polyhaven.com/a/concrete_wall_004
 https://polyhaven.com/a/kloppenheim_06_puresky
+https://polyhaven.com/a/food_lime_01
+https://polyhaven.com/a/food_apple_01
+https://polyhaven.com/a/food_lychee_01
+https://polyhaven.com/a/wicker_basket_01
 Reduced textures and geometry for web use.
+
+MakeHuman Community, CC0 https://creativecommons.org/publicdomain/zero/1.0/
+https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data
+https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html
+HM08 body, asian-male-young / asian-female-young targets, young_asian skin maps,
+low-poly eyes, brown material, eyebrow001, eyelashes01, short01, short04, bob01, ponytail01, male_casualsuit03/06,
+female_casualsuit01/02 and shoes02/05/06. Fitted and decimated with Blender.
+Copyright holders at release include Data Collection AB, Joel Palmius and Jonas Hauquier.
+歩行者は架空の人物です。歩行の動き、人数、衣服の色や配置は演出です。
 
 実証区間の補完と演出
 屋根と一部の上階壁面にPLATEAU配信の写真を使用。近景では窓・外壁素材を重ねています。

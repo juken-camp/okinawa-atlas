@@ -1,3 +1,4 @@
+import { produce } from "./produce";
 import { planter, covers } from "./streetgarden";
 import { streetReflection } from "./streetlight";
 import { pedestrians } from "./pedestrians";
@@ -32,18 +33,18 @@ function lettering() {
     "沖縄そば",
     "南国果実",
     "島の台所",
-    "海人料理",
+    "かりゆし",
+    "島のカフェ",
     "紅いも菓子",
-    "珈琲とパン",
     "やちむん",
+    "島みやげ",
+    "沖縄そば処",
+    "島の果物",
     "島唄ライブ",
-    "南風食堂",
+    "リゾート服",
+    "珈琲とパン",
+    "紅いも菓子",
     "琉球ガラス",
-    "海色雑貨",
-    "沖縄市場",
-    "塩ちんすこう",
-    "黒糖屋",
-    "琉球茶房",
   ];
   names.forEach((name, i) => {
     const x = (i % 2) * 512,
@@ -196,6 +197,9 @@ export async function districtScene(baking = false) {
     kei,
     taxi,
     probe,
+    people,
+    garments,
+    fruit,
   ] = await Promise.all([
     surface("asphalt_02"),
     surface("concrete_pavement"),
@@ -216,6 +220,13 @@ export async function districtScene(baking = false) {
     loader.loadAsync("./street/kei.glb"),
     loader.loadAsync("./street/taxi.glb"),
     baking ? null : texture(dir + "reflected.webp"),
+    read("walkers.bin").then((r) =>
+      new Response(
+        r.body!.pipeThrough(new DecompressionStream("gzip")),
+      ).arrayBuffer(),
+    ),
+    Promise.all([0, 1, 2, 3].map((i) => texture(dir + "walker" + i + ".webp"))),
+    produce(texture, buildings),
   ]);
   asphalt.color.setRGB(1.49, 1.6, 1.74);
   paving.color.setRGB(1.55, 1.6, 1.67);
@@ -779,7 +790,15 @@ export async function districtScene(baking = false) {
   };
   paint.mesh(chalk, root, false);
   const trim = new Batch();
-  const retail = arcade(shopAtlas, buildings, trim, afterDark);
+  const retail = arcade(
+    shopAtlas,
+    buildings,
+    trim,
+    afterDark,
+    fruit.arrange,
+    boundary,
+    profile,
+  );
   for (const [x, s, dx, ds, y, h] of data.walls) {
     const d = x < axis(s) ? 1 : -1,
       angle = -Math.atan(dx / ds) + (d === 1 ? Math.PI / 2 : -Math.PI / 2);
@@ -820,25 +839,31 @@ export async function districtScene(baking = false) {
         ((id % 2) + 1) / 2,
         1 - Math.floor(id / 2) / 8,
       );
+    const middleUnit = Math.floor(Math.max(0, Math.round(w / 6.2) - 1) * 0.5);
+    const title = ((style + middleUnit * 3) % 8) + 8 * (style >= 8 ? 1 : 0);
     text(
       pos(-size / 2, 3.08, 0.34),
       pos(size / 2, 3.08, 0.34),
       pos(size / 2, 3.97, 0.34),
       pos(-size / 2, 3.97, 0.34),
-      style,
+      title,
     );
     if (rand() > 0.23) {
       const u = d * (w / 2 - 0.41);
       block(u, 4.72, 0.8, 0.19, 0.93, 1.6, col);
-      const edge = u - d * 0.101;
-      const at = (k: number, v: number) => pos(edge, v, k);
-      text(
-        at(d === 1 ? 1.6 : 0, 4.31),
-        at(d === 1 ? 0 : 1.6, 4.31),
-        at(d === 1 ? 0 : 1.6, 5.13),
-        at(d === 1 ? 1.6 : 0, 5.13),
-        style,
-      );
+      // Printed on both sides. Reverse the texture across the back panel
+      // so the sign reads left-to-right from both ends of the street.
+      for (const side of [-1, 1]) {
+        const at = (k: number, v: number) => pos(u - d * side * 0.101, v, k);
+        const left = d * side === 1 ? 0 : 1.6;
+        text(
+          at(left, 4.31),
+          at(1.6 - left, 4.31),
+          at(1.6 - left, 5.13),
+          at(left, 5.13),
+          title,
+        );
+      }
     }
     for (let j = 0; j < Math.min(5, Math.floor((h - 5) / 3.3)); j++) {
       const v = 4.15 + 3.3 * j;
@@ -1057,7 +1082,15 @@ export async function districtScene(baking = false) {
       0xffffff,
     );
   }
-  const crowd = pedestrians(detail, axis, profile, clear, contact);
+  const crowd = pedestrians(
+    detail,
+    axis,
+    profile,
+    clear,
+    contact,
+    people,
+    garments,
+  );
   const ambient = contact.clone();
   ambient.opacity = 0.46;
   shade.mesh(ambient, detail, false);
@@ -1130,9 +1163,17 @@ export async function districtScene(baking = false) {
     groundAt(p: T.Vector3) {
       const local = root.worldToLocal(p.clone());
       const d = Math.abs(axis(-local.z) - local.x);
-      return (profile(-local.z) + (d > 4.3 && d < 9.8 ? 0.13 : 0)) / 69;
+      const t = -local.z;
+      const raised = (s: number) => (clear(Math.floor(s), 3.5) ? 1 : 0);
+      const curb = (raised(t - 0.2) + 2 * raised(t) + raised(t + 0.2)) * 0.25;
+      return (profile(t) + (d > 4.3 && d < 9.8 ? 0.13 * curb : 0)) / 69;
     },
-    frame(s: number, canvas: HTMLCanvasElement) {
+    frame(
+      s: number,
+      canvas: HTMLCanvasElement,
+      seconds: number,
+      onFoot: boolean,
+    ) {
       buildings.visible = canvas.dataset.hidePlateau !== "true";
       reflection.enabled.value = Number(buildings.visible);
       wallPhoto.value = Number(canvas.dataset.hideWallPhoto !== "true");
@@ -1178,19 +1219,27 @@ export async function districtScene(baking = false) {
           shrubs.setMatrixAt(shrubs.count++, beds[i]);
       });
       shrubs.instanceMatrix.needsUpdate = true;
-      canvas.dataset.pedestrians = String(crowd(s));
+      fruit.frame(s);
+      canvas.dataset.pedestrians = String(crowd(s, seconds));
+      canvas.dataset.marketItems = String(fruit.count());
+
       moving.forEach((m, i) => {
         // More than a car length between vehicles even at the tightest spacing.
         const leading = i >= 35;
         const t = leading
-          ? s + 23 + (i - 35) * 22 + 5 * Math.sin(s / 49 + i)
-          : ((i * (792 / 35) +
-              101 +
-              5.5 * Math.sin(i * 941) -
-              (s - 60) * 0.8 +
-              792) %
-              792) -
-            8;
+          ? onFoot
+            ? T.MathUtils.euclideanModulo(
+                seconds * 7.4 + 78 + (i - 35) * 44,
+                792,
+              )
+            : s + 23 + (i - 35) * 22 + 5 * Math.sin(s / 49 + i)
+          : T.MathUtils.euclideanModulo(
+              i * (792 / 35) +
+                101 +
+                5.5 * Math.sin(i * 941) -
+                seconds * (24 / 3.6),
+              792,
+            ) - 8;
         m.visible = Math.abs(t - s) < (innerWidth < 790 ? 61 : 85) && t < 690;
         m.position.set(
           axis(t) + (leading ? -1.89 : 1.83),

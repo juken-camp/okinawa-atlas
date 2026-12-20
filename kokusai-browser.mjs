@@ -75,6 +75,7 @@ try {
           "photoWalls",
           "totalPhotoWalls",
           "pedestrians",
+          "marketItems",
         ].map(
           (k) =>
             document.querySelector("canvas[data-plateau-features]").dataset[k],
@@ -105,6 +106,9 @@ try {
   );
   await act("seek", 3620);
   await shot(1);
+  const pilot = p.locator("canvas[data-plateau-features]");
+  assert.ok(Number(await pilot.getAttribute("data-market-items")) > 0);
+
   if (!mobile) {
     const drawn = () =>
       p.getAttribute("canvas[data-plateau-features]", "data-plateau-triangles");
@@ -148,6 +152,24 @@ try {
           .hidePlateau,
     );
   }
+  await act("seek", 3810);
+  await act("panorama");
+  const tour = p.locator("#tour");
+  await p.waitForFunction(
+    () => document.querySelector("#tour").dataset.streetTime === "22.860",
+  );
+  const time = await tour.getAttribute("data-street-time");
+  await p.locator("#switchMode").click();
+  await p.waitForSelector('#tour[data-mode=walk][data-offset="6.88"]');
+  assert.equal(await p.inputValue("#seek"), "3810");
+  assert.equal(await p.inputValue("#pace"), "4.8");
+  assert.equal(await tour.getAttribute("data-street-time"), time);
+  await shot("walk");
+  await p.locator("#switchMode").click();
+  await p.waitForSelector('#tour[data-mode=car][data-offset="1.78"]');
+  assert.equal(await p.inputValue("#seek"), "3810");
+  assert.equal(await p.inputValue("#pace"), "30");
+  await act("panorama");
   await act("seek", 7540);
   await shot(2);
   await act("panorama");

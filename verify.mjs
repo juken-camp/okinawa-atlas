@@ -556,3 +556,41 @@ test("通常経路用のBlender車両は塗装・灯具・立体形状を含む"
     assert.ok(asset.length < 190000);
   }
 });
+
+test("国際通りの歩行者4体の頂点・UV・三角形の整合性", () => {
+  const bytes = gunzipSync(readFileSync("public/kokusai/walkers.bin"));
+  let off = 0;
+  for (let i = 0; i < 4; i++) {
+    const n=bytes.readUInt32LE(off), count=bytes.readUInt32LE(off+4);
+    assert.ok(n>3000 && n < 7000 && count % 3 === 0);
+    off+=8;
+    const parts=new Set();
+    for(let j=0; j<n; j++,off+=12){
+      const height=bytes.readInt16LE(off+2)/10000;
+      assert.ok(height>-.05 && height<2.1);
+      assert.ok(bytes.readUInt16LE(off+6)>0 && bytes.readUInt16LE(off+8)>0);
+      const armWeight = bytes[off+10], part = bytes[off+11];
+      if (part === 3 || height < 0.48) {
+        assert.equal(armWeight, 0, "腕の動きで足元が変形しない");
+        assert.ok(Math.abs(bytes.readInt16LE(off+4)) < 2500, "足元の前後幅");
+      }
+      parts.add(part);
+    }
+    assert.equal(parts.size,7);
+    for(let j=0; j<count; j++,off+=2)assert.ok(bytes.readUInt16LE(off)<n);
+    assert.ok(readFileSync("public/kokusai/walker"+i+".webp").length>10000);
+  }
+  assert.equal(bytes.length,off);
+});
+
+test("軽量化後の果物・かごに元の画像を貼るUVが残っている", () => {
+  for(const name of ["food_lime_01","food_apple_01","food_lychee_01","wicker_basket_01"]){
+    const bytes=readFileSync("public/kokusai/"+name+".glb");
+    const doc=JSON.parse(bytes.toString("utf8",20,20+bytes.readUInt32LE(12)));
+    const part=doc.meshes[0].primitives[0];
+    const {POSITION,TEXCOORD_0}=part.attributes;
+    assert.equal(doc.accessors[TEXCOORD_0].count,doc.accessors[POSITION].count);
+    assert.ok(doc.accessors[part.indices].count <= 2400);
+    assert.ok(readFileSync("public/kokusai/"+name+".webp").length>5000);
+  }
+});

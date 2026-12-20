@@ -156,9 +156,9 @@ npm run build
 
 ## 国際通り 500 m の実証区間
 
-[比較画面](public/review/kokusai/index.html) は `/review/kokusai/` で確認できます。スライダーで改修前後、PLATEAUの有無、上階の壁面写真の合成前後、昼と夕暮れを比較できます。
+[比較画面](public/review/kokusai/index.html) は `/review/kokusai/` で確認できます。スライダーで歩行者や店先の改修前後、PLATEAUの有無、上階の壁面写真の合成前後、昼と夕暮れを比較できます。
 
-トップの「沖縄トリップ」から「国際通りをドライブ」を選ぶか、`/#kokusai` で起動します。松尾付近から牧志方面へ進む車の体験です。「風景のみ」で計器と操作パネルを隠せます。通常の経路探索・学校情報・ドライブは従来の広域データを使います。実証用のコード、モデル、航空写真の切り出しは選択時に読み込みます。走行案内や通行可否の確認には使えません。
+トップの「沖縄トリップ」から「国際通りをドライブ」を選ぶか、`/#kokusai` で起動します。松尾付近から牧志方面へ進みます。「徒歩へ」で同じ地点の歩道に移り、「車へ」で車線に戻ります。切り替え時に再生位置と一時停止状態を維持し、速度と所要時間の表示は選んだ移動手段に合わせて更新します。「風景のみ」で計器と操作パネルを隠せます。通常の経路探索・学校情報・ドライブは従来の広域データを使います。実証用のコード、モデル、航空写真の切り出しは選択時に読み込みます。走行案内や通行可否の確認には使えません。
 
 ### 描画方式を選んだ理由
 
@@ -175,7 +175,17 @@ npm run build
 
 比較資料は [Japan Guide の国際通り](https://www.japan-guide.com/e/e7114.html)、[那覇市国際通り商店街](https://naha-kokusaidori.okinawa/)、[ホテルコレクティブ](https://www.hotelcollective.jp/) の写真です。写真の再配布、テクスチャへの転用はしていません。撮影位置・時刻を一致させた測量精度の比較ではありません。街路の幅感、植栽、舗装、陰影、建物の有無を目視で確認しています。
 
-歩行者は6種類の体型・服装に10段階の歩行姿勢を用意し、インスタンスごとに歩幅と位相を変えて補間します。人物・車両は走行位置から求める演出です。巻き戻すと同じ状態に戻り、一時停止中は止まります。交通流の予測や実際の店舗検索には使えません。
+歩行者は MakeHuman のCC0素材をBlenderで4体に組み合わせ、各約7,850三角形に軽量化しています。12段階の歩行姿勢を補間し、足ごとの接地影と交互に振る腕を再現します。時刻は再生中の速度に合わせて進みます。人物と車両、店舗と商品は演出です。実在の店舗や交通状況を示すものではありません。
+
+歩道の中心は道路中心から左へ6.88mと仮定しました。散策時に店の前の段差や商品台をすり抜けにくいよう、壁面の当たり判定を広げています。果物と編みかごは Poly Haven のCC0素材を加工して使用。店先の提灯は立体の紙に文字を描き、夜間は内側から照らす表現です。スマホでは前後46mの歩行者を、全端末で前後41mの果物と編みかごをインスタンス描画します。
+
+### 歩行者・店先の素材の再作成
+
+コンパクト化した素材はリポジトリに含まれます。再生成する場合は Blender 4.3、ImageMagick、gltfpack（-kv 対応版）が必要です。作業フォルダを `../market` とした場合は次の手順です。
+
+1. [MakeHuman](https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data) の `3dobjs/base.obj` を `../market/base` に、`targets/macrodetails/` の `asian-male-young.target` と `asian-female-young.target` を `../market/` に保存します。[公式システム素材のCC0版](https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html)を `../market/pack/` に展開して `blender -b -t 2 --python-exit-code 1 -P scripts/walkers.py -- ../market` を実行します。
+2. [素材の出典](public/kokusai/credits.txt)にある Poly Haven の `food_lime_01`、`food_apple_01`、`food_lychee_01`、`wicker_basket_01` の1K glTF一式を `../market/素材名/` ごとに置きます。`python scripts/produce.py ../market` で画像の座標を保ったまま軽量化します。
+3. `node scripts/sidewalk.mjs` はテスト用のローカルサーバーにだけ固定カメラを追加し、同じ目の高さから5枚の比較画像を `/tmp/` に保存します。ファイル名の接頭辞は環境変数 `TAG` で変更できます。
 
 ### 再作成と検証
 

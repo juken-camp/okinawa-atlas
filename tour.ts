@@ -68,6 +68,16 @@ export function tour(
     el("routeStatus").textContent = "";
   }
   toggle.onclick = () => {
+    if (roam.active) return;
+    if (active && city) {
+      // Both lanes use the same surveyed station. Preserve progress and pause.
+      car = !car;
+      toggle.textContent = car ? "徒歩へ" : "車へ";
+      last = 0;
+      faceForward();
+      schedule();
+      return;
+    }
     const dest = goal();
     if (!active || !dest || switching) return;
     const pos = legs[leg].at(fraction),
@@ -341,6 +351,8 @@ export function tour(
   );
   dome.renderOrder = -10;
   const lighting = sky(scene, dome, schedule);
+  let streetTime = 0,
+    previousProgress = 0;
   let city: District | undefined,
     oldFactor = speed.value;
   el("panorama").onclick = () => {
@@ -391,6 +403,7 @@ export function tour(
   ) {
     stop();
     city = district;
+    streetTime = previousProgress = 0;
     warming = true;
     deadline = performance.now() + 12000;
     wake = window.setTimeout(schedule, 12050);
@@ -412,7 +425,7 @@ export function tour(
     destination = name;
     car = byCar;
     el("pilotSources").hidden = false;
-    toggle.hidden = !!bus || !!city;
+    toggle.hidden = !!bus;
     toggle.textContent = car ? "徒歩へ" : "車へ";
     high = false;
     lift = windowAngle = windowSide = cameraTime = 0;
@@ -489,7 +502,10 @@ export function tour(
   }
   el("play").onclick = () => {
     if (switching) cancelSwitch();
-    if (progress >= 1) progress = 0;
+    if (progress >= 1) {
+      progress = 0;
+      streetTime = previousProgress = 0;
+    }
     playing = !playing;
     if (playing) faceForward();
     last = 0;
@@ -511,6 +527,10 @@ export function tour(
   seek.oninput = () => {
     cancelSwitch();
     progress = Number(seek.value) / 10000;
+    if (city) {
+      previousProgress = progress;
+      streetTime = progress * durations()[0];
+    }
     last = 0;
     schedule();
   };
@@ -630,7 +650,9 @@ export function tour(
     const atIndex = fraction * (widths.count / 2 - 1);
     const offsets = l.ribbon.geometry.getAttribute("offsetM");
     const sideMeters = city
-      ? 1.78
+      ? car
+        ? 1.78
+        : 6.88
       : T.MathUtils.lerp(
           offsets.getX(Math.floor(atIndex) * 2),
           offsets.getX(Math.ceil(atIndex) * 2),
@@ -659,7 +681,7 @@ export function tour(
         i % 1,
       );
     };
-    const ground = roadAt(fraction);
+    const ground = city && !car ? city.groundAt(p) : roadAt(fraction);
     cam.aspect = w / h;
     cam.fov = T.MathUtils.lerp(w < h ? 83 : 62, 60, blend);
     cam.position.copy(p);
@@ -676,11 +698,14 @@ export function tour(
     const heading = Math.atan2(-dir.x, -dir.z);
     cam.rotation.set(
       T.MathUtils.lerp(
-        (city ? grade + 0.105 : grade + 0.041) + tilt,
+        (city ? grade + (car ? 0.105 : 0.093) : grade + 0.041) + tilt,
         -Math.PI / 2,
         blend,
       ),
-      heading + yaw + windowAngle * 1.32,
+      heading +
+        yaw +
+        windowAngle * 1.32 +
+        (city && !car && !roam.active ? 0.135 * (1 - blend) : 0),
       0,
       "YXZ",
     );
@@ -726,7 +751,12 @@ export function tour(
     cam.updateMatrixWorld();
     lighting.frame(cam, now, playing, high);
     if (city) {
-      city.frame(60 + fraction * 500, canvas);
+      // Advance background traffic in simulated seconds. Switching speed or
+      // stepping onto the sidewalk at rest should not teleport pedestrians.
+      streetTime += (progress - previousProgress) * total;
+      previousProgress = progress;
+      city.frame(60 + fraction * 500, canvas, streetTime, !car);
+      panel.dataset.streetTime = streetTime.toFixed(3);
       el("landmark").hidden = true;
     } else nearbySigns();
     legs.forEach((v, i) => (v.ribbon.visible = !city && i === leg));
@@ -803,7 +833,9 @@ export function tour(
           ? "車で街を進む"
           : "徒歩で街を進む";
     el("tripName").textContent = city
-      ? "那覇・国際通り　500 m 実証区間"
+      ? car
+        ? "那覇・国際通り　500 m 実証区間"
+        : "国際通りの歩道　500 m 実証区間"
       : trip
         ? leg === 1
           ? trip.line + "・" + trip.exit + "で下車"

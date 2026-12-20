@@ -48,8 +48,8 @@
       margin: 0 0 18px;
     }
     nav {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
       gap: 6px;
       margin: 22px 0 10px;
     }
@@ -71,18 +71,18 @@
       margin: 0;
     }
     nav button {
-      flex: 1 0 auto;
+      min-width: 0;
     }
     .full {
       border-radius: 14px;
     }
     #view {
       position: relative;
-      aspect-ratio: 1100/675;
+      aspect-ratio: 840/526;
       overflow: hidden;
       border-radius: 14px;
       background: #bad8df;
-      --cut: 45%;
+      --cut: 33%;
     }
     img {
       width: 100%;
@@ -160,6 +160,23 @@
     section img {
       border-radius: 12px;
     }
+    .closeups {
+      display: grid;
+      grid-template-columns: 2.3fr 1fr;
+      gap: 12px;
+    }
+    .closeups img {
+      border-radius: 12px;
+    }
+    @media (max-width: 540px) {
+      .closeups {
+        grid-template-columns: 1fr;
+      }
+      .closeups figure:last-child img {
+        max-width: 260px;
+        margin: auto;
+      }
+    }
     footer {
       margin-top: 22px;
       font-size: 13px;
@@ -169,7 +186,10 @@
       font-size: 21px;
       margin-top: 28px;
     }
-    @media (max-width: 600px) {
+    @media (max-width: 790px) {
+      nav {
+        grid-template-columns: repeat(3, 1fr);
+      }
       section {
         grid-template-columns: repeat(2, 1fr);
       }
@@ -195,48 +215,75 @@
   </header>
   <h1>那覇・国際通りの500m</h1>
   <p>
-    中央のつまみを左右に動かして、同じ地点で撮影したブラウザの描画を比較できます。
+    つまみを左右に動かすと、同じ場所と角度から撮影した３Ｄ画面を比較できます。走行画面の「徒歩へ」で、車を降りて歩道を進めます。
   </p>
   <nav aria-label="比較内容">
-    <button aria-pressed="true">街並み</button
+    <button aria-pressed="true">歩行者</button
+    ><button aria-pressed="false">店先</button
+    ><button aria-pressed="false">車窓</button
     ><button aria-pressed="false">建物形状</button
     ><button aria-pressed="false">壁面写真</button
     ><button aria-pressed="false">昼と夕暮れ</button>
   </nav>
   <figure>
     <div id="view">
-      <img id="rhs" src="on.webp" alt="改修後の国際通り" />
-      <img id="lhs" src="first.webp" alt="改修前の国際通り" />
+      <img id="rhs" src="walk.webp" alt="改修後の歩道" />
+      <img id="lhs" src="walk-before.webp" alt="改修前の歩道" />
       <b id="left">改修前</b><b id="right">改修後</b>
       <div id="handle"></div>
       <input
         type="range"
         min="0"
         max="100"
-        value="45"
+        value="33"
         aria-label="左側の画像を表示する割合"
       />
     </div>
     <figcaption id="caption" aria-live="polite">
-      出発から約181m。看板の下に商品台や日よけが並び、歩道には人が行き交います。車のガラスに映る建物にもご注目ください。
+      歩道から見た街並み。人物はMakeHumanの素材をBlenderで加工しました。服の柄、髪型や靴、足元に落ちる影を見比べてください。
     </figcaption>
   </figure>
+  <h2>歩道から見えるもの</h2>
+  <div class="closeups">
+    <figure>
+      <a href="shop.webp"
+        ><img
+          loading="lazy"
+          src="shop.webp"
+          alt="そば店の軒下に下がる左右の提灯と暖簾"
+      /></a>
+      <figcaption>
+        那覇の街並みをイメージした架空のそば店。歩道で一時停止して、画面をドラッグすると横を向けます。
+      </figcaption>
+    </figure>
+    <figure>
+      <a href="sidewalk.webp"
+        ><img
+          loading="lazy"
+          src="sidewalk.webp"
+          alt="スマートフォン幅で歩道を歩く画面"
+      /></a>
+      <figcaption>「車へ」で同じ地点から運転を再開できます。</figcaption>
+    </figure>
+  </div>
   <h2>スマートフォン幅での表示</h2>
   <section>
     <figure>
-      <img src="hud.webp" alt="車内からの視点" />
+      <a href="hud.webp"><img src="hud.webp" alt="車内からの視点" /></a>
       <figcaption>運転席</figcaption>
     </figure>
     <figure>
-      <img src="air.webp" alt="ホテル付近を上空から見る" />
+      <a href="air.webp"
+        ><img src="air.webp" alt="ホテル付近を上空から見る"
+      /></a>
       <figcaption>上空</figcaption>
     </figure>
     <figure>
-      <img src="night.webp" alt="夜のホテルと車道" />
+      <a href="night.webp"><img src="night.webp" alt="夜のホテルと車道" /></a>
       <figcaption>夜</figcaption>
     </figure>
     <figure>
-      <img src="rain.webp" alt="雨で濡れた路面" />
+      <a href="rain.webp"><img src="rain.webp" alt="雨で濡れた路面" /></a>
       <figcaption>雨</figcaption>
     </figure>
   </section>
@@ -270,7 +317,21 @@
     slider.oninput = () =>
       byId("view").style.setProperty("--cut", slider.value + "%");
     const modes = [
-      ["first", "on", "改修前", "改修後", byId("caption").textContent],
+      ["walk-before", "walk", "改修前", "改修後", byId("caption").textContent],
+      [
+        "market-before",
+        "market",
+        "改修前",
+        "改修後",
+        "そば店に立体の提灯を、果物店にかごと果物を置きました。お店や商品は演出で、現地の営業情報ではありません。",
+      ],
+      [
+        "first",
+        "on",
+        "初期版",
+        "現在",
+        "出発から約181mの車窓。店舗の外観や歩道の植栽、交通量、ガラスへの映り込みを調整しました。",
+      ],
       [
         "off",
         "on",
@@ -306,7 +367,8 @@
           byId("left").textContent = byId("lhs").alt = l;
           byId("right").textContent = byId("rhs").alt = r;
           byId("caption").textContent = n;
-          slider.value = 45;
+          byId("view").style.aspectRatio = i < 2 ? "840 / 526" : "1100 / 675";
+          slider.value = i === 0 ? 33 : 45;
           slider.oninput();
         }),
     );
