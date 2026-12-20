@@ -30,14 +30,14 @@ export const landing = `<div id="landing">
 <div class="seascape">
 <div class="copy">
 <div class="eyebrow">${wave} 高校入試・通学ガイド</div>
-<h2>この島で、<br><em>未来<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path fill="#ffaf47" d="M1 15Q86 -3 193 6L199 9 175 10 196 13Q128 8 4 19L23 14Z"/></svg></em>を見つける。</h2>
+<h2><em>地図<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path fill="#ffaf47" d="M1 15Q86 -3 193 6L199 9 175 10 196 13Q128 8 4 19L23 14Z"/></svg></em>から始める、<br>高校えらび。</h2>
 <p>沖縄の県立 <b>59</b> 校と私立 <b>11</b> 校を、<br>島を旅するように、3Dマップで探そう。</p>
 <button id="begin">${icon("map")}3Dマップで探す${icon("arrow")}</button>
 </div>
 <svg class="tide" viewBox="0 0 1440 60" preserveAspectRatio="none" aria-hidden="true"><path fill="#fffdf7" d="M0 34 Q275 -6 560 28T1100 27 T1500 34V60H0Z"/></svg>
 </div>
 <div class="isles">
-<div class="journeys"><button id="tripEntry"><span>▶</span><b>通学トリップ<small>高校までの道を体験</small></b>${icon("arrow")}</button><button id="travelEntry"><span>${icon("map")}</span><b>沖縄トリップ<small>好きな場所から自由に旅する</small></b>${icon("arrow")}</button></div>
+<div class="journeys"><button id="tripEntry"><span>▶</span><b>通学トリップ<small>高校までの道を体験</small></b>${icon("arrow")}</button><button id="travelEntry"><span>${icon("map")}</span><b style="font-family: Arial, &quot;Hiragino Sans&quot;, &quot;Noto Sans CJK JP&quot;, sans-serif">沖縄トリップ<small>好きな場所から自由に旅する</small></b>${icon("arrow")}</button></div>
 <div class="areaTitle"><h2>${icon("pin")}島から探す</h2><span>ISLANDS</span><div></div>${wave}</div>
 <div class="postcards">${cards.map(([jp, en, count], i) => `<button class="postcard area${i}" data-island="${i}"><span class="painting"></span><span class="caption"><small>${en}</small>${jp}<b>${count}校</b></span>${icon("arrow")}</button>`).join("")}</div>
 </div>
