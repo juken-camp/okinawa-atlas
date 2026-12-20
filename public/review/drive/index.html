@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>沖縄の街を歩く｜３Ｄマップの描画比較</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      max-width: 990px;
+      background: #f0f7f9;
+      color: #11354b;
+      font:
+        16px/1.75 system-ui,
+        sans-serif;
+      padding: 36px 16px;
+    }
+    header small {
+      letter-spacing: 0.16em;
+      color: #007271;
+      font-weight: 800;
+    }
+    h1 {
+      font-size: clamp(25px, 5vw, 43px);
+      margin: 8px 0;
+      line-height: 1.45;
+    }
+    p {
+      margin: 9px 0 18px;
+    }
+    a {
+      color: #006763;
+      font-weight: 700;
+    }
+    nav {
+      display: flex;
+      gap: 7px;
+      margin: 26px 0 12px;
+      flex-wrap: wrap;
+    }
+    button,
+    header a {
+      background: white;
+      color: #16455a;
+      font-weight: bold;
+      border: 1px solid #d4e6eb;
+      padding: 11px 15px;
+      border-radius: 28px;
+      font-size: 14px;
+      text-decoration: none;
+      display: inline-block;
+      cursor: pointer;
+    }
+    header a,
+    button[aria-pressed="true"] {
+      background: #006f70;
+      color: white;
+    }
+    article {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: 18px;
+    }
+    section {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 9px;
+      flex: 1 1 480px;
+      max-width: 640px;
+    }
+    figure {
+      margin: 0;
+      min-width: 0;
+    }
+    figcaption {
+      font-weight: 700;
+      margin-bottom: 6px;
+      font-size: 14px;
+    }
+    img {
+      display: block;
+      width: 100%;
+      border-radius: 12px;
+      box-shadow: 0 6px 26px #12395218;
+    }
+    aside {
+      flex: 1 1 235px;
+      padding: 21px 17px;
+      background: white;
+      border-radius: 18px;
+    }
+    h2 {
+      margin: 0;
+      color: #006964;
+      font-size: 21px;
+    }
+    footer {
+      margin-top: 38px;
+      border-top: 1px solid #c4d7db;
+      padding-top: 14px;
+      font-size: 13px;
+    }
+    footer a {
+      display: inline-block;
+      margin-right: 18px;
+    }
+  </style>
+  <header>
+    <small>OKINAWA　/　STREET TRIP</small>
+    <h1>沖縄の街を、目線の高さで。</h1>
+    <p>
+      県庁前駅から宜野座高校へ向かうルートを、スマホ幅のChromiumで撮影しました。画像をタップすると原寸で確認できます。
+    </p>
+    <a href="../../#naha">那覇で試す　→</a>
+    <a href="../../#kokusai">国際通り 500 m　→</a>
+  </header>
+  <nav aria-label="比較シーン">
+    <button aria-pressed="true">出発時</button><button>交差点</button
+    ><button>街路樹と路面</button><button>周辺を歩く</button>
+  </nav>
+  <article>
+    <section></section>
+    <aside aria-live="polite">
+      <h2></h2>
+      <p></p>
+      <a href="../kokusai/">PLATEAUの建物を比較する →</a>
+    </aside>
+  </article>
+  <figure style="margin-top: 34px">
+    <figcaption>PCでの通常ルート　牧志駅方面・てんぶす前付近</figcaption>
+    <a href="pc6-7100.webp"
+      ><img alt="道路の両側にビルが並ぶ那覇の走行イメージ" src="pc6-7100.webp"
+    /></a>
+  </figure>
+  <figure style="margin-top: 24px">
+    <figcaption>散策中に左を向いた景色　店舗の外観はイメージです</figcaption>
+    <a href="pc6-roam.webp"
+      ><img alt="操作パッドと店舗の窓や植栽" src="pc6-roam.webp"
+    /></a>
+  </figure>
+  <footer>
+    国土交通省 Project PLATEAU（那覇市）・国土地理院・© OpenStreetMap
+    contributors
+    のデータを加工。外観、植栽、車両と照明は演出です。撮影時の端末は実機のiPhoneとは異なります。運転案内には使用できません。
+    <p>
+      <a href="../../kokusai/credits.txt">素材と出典</a>Designed by JUKEN CAMP
+    </p>
+  </footer>
+  <script>
+    const scenes = [
+      [
+        "before-blocked",
+        "m6-blocked",
+        "修正前",
+        "修正後",
+        "画像の読み込み中",
+        "空・外壁・入口・地面・樹木の5つの画像の応答を保留しました。準備中は走行時計を止め、街の初回描画が済むと出発します。通信が長引く場合は12秒で代替表示に進みます。",
+      ],
+      [
+        "before-112",
+        "m6-112",
+        "修正前",
+        "修正後",
+        "出発から約560 m",
+        "道路の高さに急な変化があり、前方を別の路面が塞いでいた地点です。標高の急変を抑え、横道と走行面の高さをそろえました。",
+      ],
+      [
+        "before-630",
+        "m6-630",
+        "修正前",
+        "修正後",
+        "出発から約3.17 km",
+        "路面に光が当たる向きと素材の凹凸を反映しました。ヤシの葉や車の形状は演出です。",
+      ],
+      [
+        "m6-clear",
+        "m6-roam",
+        "風景のみ",
+        "散策中",
+        "経路から少し離れてみる",
+        "「周辺を歩く」で再生を一時停止し、半径35 mまで移動できます。左の丸をドラッグするか W・A・S・D で移動します。景色をドラッグして見回し、「経路に戻る」で元の位置へ戻れます。",
+      ],
+    ];
+    const tabs = document.querySelectorAll("button");
+    tabs.forEach(
+      (tab, i) =>
+        (tab.onclick = () => {
+          tabs.forEach((t) =>
+            t.setAttribute("aria-pressed", String(tab === t)),
+          );
+          const row = scenes[i];
+          document.querySelector("section").innerHTML = row
+            .slice(0, 2)
+            .map(
+              (name, j) =>
+                "<figure><figcaption>" +
+                row[2 + j] +
+                '</figcaption><a href="' +
+                name +
+                '.webp"><img width="393" style="height:auto" src="' +
+                name +
+                '.webp" alt="' +
+                row[4] +
+                " " +
+                row[j + 2] +
+                '"></a></figure>',
+            )
+            .join("");
+          document.querySelector("h2").textContent = row[4];
+          document.querySelector("aside p").textContent = row[5];
+        }),
+    );
+    tabs[0].click();
+  </script>
+</html>
