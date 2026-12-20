@@ -1,3 +1,7 @@
+import { planter, covers } from "./streetgarden";
+import { streetReflection } from "./streetlight";
+import { pedestrians } from "./pedestrians";
+import { arcade } from "./streetfront";
 import { Batch, coconut } from "./palm";
 // Coordinates in this scene are metres. +X is right of the street, -Z is towards Makishi.
 import * as T from "three";
@@ -72,7 +76,7 @@ async function read(file: string) {
   if (!r.ok || !r.body) throw Error(file);
   return r;
 }
-export async function districtScene() {
+export async function districtScene(baking = false) {
   const data: Data = await (await read("city.json")).json();
   const rows = new Uint16Array(
     await new Response(
@@ -140,11 +144,31 @@ export async function districtScene() {
           vec3 road=texture2D(map,roadUV+vec2(warp,0.)).rgb;
           vec3 grain=texture2D(map,roadUV.yx*1.82).rgb;
           float patches=smoothstep(-.8,.76,sin(roadUV.y*1.72)+.47*cos(roadUV.x*12.));
-          float tyres=cos(roadUV.x*11.2)*cos(roadUV.x*11.2);
-          diffuseColor.rgb*=mix(road,grain,.15+.5*patches)*(.89+.11*tyres);
+          float rim=abs(roadUV.x*6.65);
+          float tyres=smoothstep(.03,.46,abs(abs(rim-1.95)-.69));
+          float dither=.52*grain.r+.32*road.r;
+          float seam=abs(rim-3.38+.05*sin(roadUV.y*2.)+.14*dither);
+          float wear=1.-.33*(1.-smoothstep(.009,.032+fwidth(seam),seam));
+          wear*=1.-.43*smoothstep(3.4,4.34,rim);
+          road*=wear;grain*=wear;
+          diffuseColor.rgb*=mix(road,grain,.15+.5*patches)*(.82+.18*tyres);
         `,
         );
       }
+      if (name === "concrete_pavement")
+        s.fragmentShader = s.fragmentShader.replace(
+          "#include <map_fragment>",
+          `
+        vec2 p=vMapUv*vec2(8.,8.);
+        p.y+=mod(floor(p.x),2.)*.5;
+        float type=fract(sin(dot(floor(p),vec2(43.41,37.2)))*871.);
+        vec2 seam=min(fract(p),1.-fract(p));
+        float mortar=smoothstep(.002,.024+min(.16,fwidth(p.x)),min(seam.x,seam.y));
+        vec3 clay=mix(vec3(1.24,.65,.49),vec3(1.,1.,.94),smoothstep(.06,.31,type));
+        float ao=1.-.47*smoothstep(6.9,9.7,abs(vMapUv.x*3.));
+        diffuseColor.rgb*=texture2D(map,vMapUv).rgb*clay*(.7+.3*mortar)*ao*(.86+.26*type);
+      `,
+        );
       s.uniforms.wet = wet;
       s.fragmentShader =
         "uniform float wet;\n" +
@@ -158,25 +182,42 @@ export async function districtScene() {
   const tileIds = Array.from(
     new Set(data.buildings.filter((b) => b[3]).map((b) => b[1])),
   );
-  const [asphalt, paving, wall, photo, fronts, stores, tree, car, roofs] =
-    await Promise.all([
-      surface("asphalt_02"),
-      surface("concrete_pavement"),
-      surface("concrete_wall_004"),
-      texture(dir + "ortho.webp"),
-      texture("./facades.webp"),
-      texture("./entrances.webp"),
-      loader.loadAsync(dir + "tree.glb"),
-      loader.loadAsync(dir + "car.glb"),
-      Promise.all(
-        tileIds.map(async (id) => {
-          const t = await texture("./naha/" + id + ".webp");
-          t.flipY = false;
-          return t;
-        }),
-      ),
-    ]);
-  asphalt.color.setRGB(1.36, 1.46, 1.59);
+  const [
+    asphalt,
+    paving,
+    wall,
+    photo,
+    fronts,
+    stores,
+    tree,
+    car,
+    roofs,
+    shopAtlas,
+    kei,
+    taxi,
+    probe,
+  ] = await Promise.all([
+    surface("asphalt_02"),
+    surface("concrete_pavement"),
+    surface("concrete_wall_004"),
+    texture(dir + "ortho.webp"),
+    texture("./facades.webp"),
+    texture("./entrances.webp"),
+    loader.loadAsync(dir + "tree.glb"),
+    loader.loadAsync(dir + "car.glb"),
+    Promise.all(
+      tileIds.map(async (id) => {
+        const t = await texture("./naha/" + id + ".webp");
+        t.flipY = false;
+        return t;
+      }),
+    ),
+    texture(dir + "shops.webp"),
+    loader.loadAsync("./street/kei.glb"),
+    loader.loadAsync("./street/taxi.glb"),
+    baking ? null : texture(dir + "reflected.webp"),
+  ]);
+  asphalt.color.setRGB(1.49, 1.6, 1.74);
   paving.color.setRGB(1.55, 1.6, 1.67);
   photo.anisotropy = 8;
   const mat = (map: T.Texture | null = null, roughness = 0.74) =>
@@ -197,6 +238,11 @@ export async function districtScene() {
     store = new Batch(),
     plain = new Batch();
   const roofBatches = roofs.map(() => new Batch());
+  const elevations = roofs.map(() => ({
+    batch: new Batch(),
+    native: [] as number[],
+    material: mat(fronts, 0.6),
+  }));
   let index = 0;
   const walls = [
     0xeee9dc, 0xf2e3ca, 0xc9aaaa, 0xeae5de, 0xe6c9a5, 0xd6d5cf, 0xc7d7dc,
@@ -267,7 +313,7 @@ export async function districtScene() {
           continue;
         }
         // Tile each wall in metre space. Clip at storey boundaries, never stamp a whole facade per triangle.
-        type P = { p: V; u: number; h: number };
+        type P = { p: V; u: number; h: number; a: number; b: number };
         const slice = (poly: P[], h: number, above: boolean) => {
           const result: P[] = [];
           poly.forEach((v, i) => {
@@ -278,20 +324,33 @@ export async function districtScene() {
               result.push({
                 p: v.p.map((k, j) => mix(k, w.p[j], t)) as V,
                 u: mix(v.u, w.u, t),
+                a: mix(v.a, w.a, t),
+                b: mix(v.b, w.b, t),
                 h,
               });
             }
           });
           return result;
         };
-        const poly = points.map((p, i) => ({ p, u: u[i], h: alts[i] }));
+        const poly = points.map((p, i) => ({
+          p,
+          u: u[i],
+          h: alts[i],
+          a: rows[3 * count + index + i] / 65535,
+          b: rows[4 * count + index + i] / 65535,
+        }));
         const near = Math.abs(a[0] - axis(-a[2])) < 24;
 
         // Clip UV repeats by shader instead of tessellating long walls.
         const push = (list: P[], ground: boolean) => {
           for (let i = 2; i < list.length; i++) {
             const vs = [list[0], list[i - 1], list[i]];
-            const batch = ground ? store : front;
+            const source =
+              !ground && hasPhoto
+                ? elevations[tileIds.indexOf(tile)]
+                : undefined;
+            const batch = ground ? store : (source?.batch ?? front);
+            if (source) for (const v of vs) source.native.push(v.a, v.b);
             batch.tri(
               vs[0].p,
               vs[1].p,
@@ -313,10 +372,26 @@ export async function districtScene() {
   }
   // Keep lighting fixed to each window when the camera moves or the trip is paused.
   const afterDark = { value: 0 };
-  for (const m of [skyline, shop]) {
-    const facade = m === skyline;
-    m.customProgramCacheKey = () => (facade ? "wall" : "shop");
+  const wallPhoto = { value: 1 };
+  for (const m of [skyline, shop, ...elevations.map((row) => row.material)]) {
+    const source = roofs[elevations.findIndex((row) => row.material === m)];
+    const facade = m !== shop;
+    m.customProgramCacheKey = () =>
+      source ? "survey" : facade ? "wall" : "shop";
     m.onBeforeCompile = (s) => {
+      if (source) {
+        s.uniforms.survey = { value: source };
+        s.uniforms.wallPhoto = wallPhoto;
+        s.vertexShader =
+          "attribute vec2 photoUV;varying vec2 capture;\n" +
+          s.vertexShader.replace(
+            "#include <begin_vertex>",
+            "#include <begin_vertex>\ncapture=photoUV;",
+          );
+        s.fragmentShader =
+          "uniform float wallPhoto;uniform sampler2D survey;varying vec2 capture;\n" +
+          s.fragmentShader;
+      }
       s.uniforms.patina = { value: wall.map };
       s.uniforms.afterDark = afterDark;
       s.fragmentShader =
@@ -328,6 +403,21 @@ export async function districtScene() {
  vec2 fuv=fract(vMapUv)*.986+.007;
  vec2 st=${facade ? "(fuv+vec2(mod(tile,2.),floor(tile/2.)))*.5" : "vec2(fuv.x,(tile+fuv.y)*.25)"};
  vec4 facadeColor=textureGrad(map,st,dFdx(vMapUv)*.45,dFdy(vMapUv)*.45);
+ ${
+   source
+     ? `
+ // Retain the original UVs even where an elevation was cut at shop height.
+ // Oblique survey photos carry baked shadows; recover some exposure and
+ // transition from near detail to the native wall at street distance.
+ vec3 captured=texture2D(survey,capture).rgb;
+ float reliable=smoothstep(.012,.084,max(max(captured.r,captured.g),captured.b));
+ vec3 reflectance=min(captured*1.85,vec3(.90));
+ float farWall=smoothstep(17.,97.,length(vViewPosition)*69.);
+ vec3 paint=clamp(reflectance/(.04+dot(reflectance,vec3(.25,.65,.1))),.60,1.52);
+ facadeColor.rgb=mix(facadeColor.rgb,mix(facadeColor.rgb*paint,reflectance,reliable*(.12+farWall*.71)),wallPhoto);
+ `
+     : ""
+ }
  diffuseColor*=facadeColor;
  diffuseColor.rgb*=.68+.56*texture2D(patina,vMapUv*2.37).rgb;
  diffuseColor.rgb*=mix(vec3(.28,.33,.38),vec3(1.),smoothstep(0.,.15,fuv.y));
@@ -350,6 +440,21 @@ export async function districtScene() {
         submitted += m.geometry.attributes.position.count / 3;
       };
   };
+  let surveyed = 0,
+    drawnPhotos = 0;
+  for (const row of elevations) {
+    const mesh = row.batch.mesh(row.material, buildings);
+    if (!mesh) continue;
+    mesh.geometry.setAttribute(
+      "photoUV",
+      new T.Float32BufferAttribute(row.native, 2),
+    );
+    surveyed += row.native.length / 6;
+    mesh.onAfterRender = () => {
+      drawnPhotos += (wallPhoto.value * row.native.length) / 6;
+      submitted += row.native.length / 6;
+    };
+  }
   record(front.mesh(skyline, buildings));
   record(store.mesh(shop, buildings));
   record(shell.mesh(wall, buildings));
@@ -603,6 +708,17 @@ export async function districtScene() {
           );
       }
     }
+  const lenses = new T.InstancedMesh(
+    new T.CylinderGeometry(0.147, 0.147, 0.067, 20).rotateX(Math.PI / 2),
+    new T.MeshStandardMaterial({
+      color: 0x068661,
+      emissive: 0x00fcc0,
+      emissiveIntensity: 1.55,
+    }),
+    data.signals.length,
+  );
+  lenses.count = 0;
+  detail.add(lenses);
   for (const s of data.signals) {
     strip(paint, s - 3.3, s - 3, -3.7, -0.09, 0.033, 0xc4c2bc, 1);
     for (let x = -4; x < 4; x += 0.8)
@@ -612,6 +728,20 @@ export async function districtScene() {
     props.box(x, y + 3, -s, 0.15, 6, 0.15, 0x5e5a51);
     props.box(x + 1.7, y + 5.5, -s, 3.5, 0.1, 0.1, 0x585954);
     props.box(x + 2.9, y + 5.3, -s, 1.32, 0.51, 0.3, 0x2d3436);
+    lenses.setMatrixAt(
+      lenses.count++,
+      new T.Matrix4().setPosition(x + 2.48, y + 5.3, -s + 0.197),
+    );
+    for (let i = 0; i < 3; i++)
+      props.box(
+        x + 2.48 + i * 0.42,
+        y + 5.48,
+        -s + 0.23,
+        0.34,
+        0.037,
+        0.27,
+        0x212225,
+      );
     for (let i = 0; i < 3; i++)
       props.box(
         x + 2.48 + i * 0.42,
@@ -620,7 +750,7 @@ export async function districtScene() {
         0.27,
         0.27,
         0.05,
-        i ? 0x17191b : 0x48e5b2,
+        0x17191b,
       );
   }
   const landMat = mat(photo);
@@ -628,10 +758,31 @@ export async function districtScene() {
   ground.mesh(landMat, root, false);
   roads.mesh(asphalt, root, false);
   walk.mesh(paving, root, false);
-  paint.mesh(solid, root, false);
+  const chalk = solid.clone();
+  chalk.onBeforeCompile = (shader) => {
+    shader.uniforms.grit = { value: asphalt.map };
+    shader.fragmentShader =
+      "uniform sampler2D grit;varying vec2 streetMark;\n" +
+      shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+    vec3 gritColour=texture2D(grit,streetMark*.85).rgb;
+    diffuseColor.rgb*=clamp(.42+gritColour.r*3.4,.43,1.);
+   `,
+      );
+    shader.vertexShader =
+      "varying vec2 streetMark;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nstreetMark=uv;",
+      );
+  };
+  paint.mesh(chalk, root, false);
+  const trim = new Batch();
+  const retail = arcade(shopAtlas, buildings, trim, afterDark);
   for (const [x, s, dx, ds, y, h] of data.walls) {
     const d = x < axis(s) ? 1 : -1,
-      angle = Math.atan(dx / ds) + (d === 1 ? Math.PI / 2 : -Math.PI / 2);
+      angle = -Math.atan(dx / ds) + (d === 1 ? Math.PI / 2 : -Math.PI / 2);
     const w = Math.hypot(dx, ds) - 0.14;
     const pos = (u: number, v: number, k: number): V => [
       x + Math.cos(angle) * u + Math.sin(angle) * k,
@@ -647,12 +798,14 @@ export async function districtScene() {
       c: number,
       col: number,
     ) {
-      props.box(...pos(u, v, k), a, b, c, col, angle);
+      trim.box(...pos(u, v, k), a, b, c, col, angle);
     }
     const style = Math.floor(rand() * 16),
       size = Math.min(w, 7.5);
     const col = [0x355752, 0xaa351b, 0xe6dcc6, 0x423835, 0xc67d30][style % 5];
     const deep = 0.52 + rand() * 0.87;
+    const clearance = Math.abs(x - axis(s)) - Math.abs(dx) / 2 - 7.63;
+    retail.fit(pos, angle, w, style, clearance);
     block(0, 3.06, deep / 2, w, 0.18, deep, col);
     block(0, 3.52, 0.16, w, 0.94, 0.34, 0x45423b);
     const text = (a: V, b: V, c: V, d: V, id: number) =>
@@ -712,6 +865,7 @@ export async function districtScene() {
     }
     if (w > 5) block(w * 0.47, h * 0.49, 0.11, 0.1, h * 0.98, 0.12, 0x927e6a);
   }
+  retail.finish();
   const lampFaces = new Batch(),
     pools = new Batch();
   const lampMat = mat();
@@ -778,7 +932,8 @@ export async function districtScene() {
     ),
   );
   props.mesh(solid, detail);
-  signs.mesh(signMat, detail);
+  trim.mesh(solid, buildings);
+  signs.mesh(signMat, buildings);
   const moving: T.Group[] = [];
   function scaled(model: T.Group, size: number, byHeight: boolean) {
     const box = new T.Box3().setFromObject(model),
@@ -837,6 +992,13 @@ export async function districtScene() {
     }
   }
   planters.mesh(solid, detail);
+  const shrubs = planter(detail);
+  const beds = locations.map(([side, t], i) =>
+    new T.Matrix4()
+      .makeRotationY(i * 0.5)
+      .setPosition(axis(t) + side * 5.18, profile(t), -t),
+  );
+  covers(detail, axis, profile, clear);
   const instances: {
     obj: T.InstancedMesh;
     mats: T.Matrix4[];
@@ -895,6 +1057,7 @@ export async function districtScene() {
       0xffffff,
     );
   }
+  const crowd = pedestrians(detail, axis, profile, clear, contact);
   const ambient = contact.clone();
   ambient.opacity = 0.46;
   shade.mesh(ambient, detail, false);
@@ -914,14 +1077,26 @@ export async function districtScene() {
     blending: T.AdditiveBlending,
   });
   const lightPools = pools.mesh(poolMat, detail, false);
+  const reflection = streetReflection(root, probe, afterDark);
+  for (const m of [skyline, shop, ...elevations.map((row) => row.material)])
+    reflection.install(m, ".42*glazing", 0.84);
+  reflection.install(glass, ".48", 0.55);
+  reflection.install(asphalt, "rainFilm*.53", 1.45);
+  const tails = new Set<T.MeshStandardMaterial>();
   const headlamps = new Set<T.MeshStandardMaterial>();
   const colors = [0x92201b, 0xcac6bb, 0x17384d, 0x535350];
-  for (let i = 0; i < 15; i++) {
-    const auto = scaled(car.scene, 4.35, false);
+  for (let i = 0; i < 37; i++) {
+    const sports = i % 9 === 6,
+      cab = i % 3 === 0 || i % 7 === 4;
+    const auto = sports
+      ? scaled(car.scene, 4.35, false)
+      : scaled(cab ? taxi.scene : kei.scene, cab ? 4.48 : 3.39, false);
+    if (!sports) auto.rotation.y = Math.PI;
     auto.traverse((obj) => {
       if (!(obj instanceof T.Mesh)) return;
       obj.castShadow = obj.receiveShadow = true;
       const finish = obj.material as T.MeshPhysicalMaterial;
+      if (finish.name === "Tail") tails.add(finish);
       if (finish.name === "Headlight") headlamps.add(finish);
       if (finish.transmission) {
         finish.transmission = 0;
@@ -931,11 +1106,17 @@ export async function districtScene() {
       }
       if (finish.name.includes("Paint")) {
         obj.material = finish.clone();
-        obj.material.color.setHex(colors[i % 4]);
+        obj.material.color.setHex(!sports && cab ? 0xdedfd9 : colors[i % 4]);
+        reflection.install(obj.material, ".16", 1.1);
+      } else if (/glass|window/i.test(finish.name)) {
+        reflection.install(finish, ".59", 0.55);
       }
     });
     const mount = new T.Group();
-    const contactPlane = new T.Mesh(new T.PlaneGeometry(3.2, 5.95), contact);
+    const contactPlane = new T.Mesh(
+      new T.PlaneGeometry(sports ? 3.2 : 2.65, cab || sports ? 5.95 : 4.61),
+      contact,
+    );
     contactPlane.rotation.x = -Math.PI / 2;
     contactPlane.position.y = 0.024;
     mount.add(auto, contactPlane);
@@ -953,6 +1134,9 @@ export async function districtScene() {
     },
     frame(s: number, canvas: HTMLCanvasElement) {
       buildings.visible = canvas.dataset.hidePlateau !== "true";
+      reflection.enabled.value = Number(buildings.visible);
+      wallPhoto.value = Number(canvas.dataset.hideWallPhoto !== "true");
+      drawnPhotos = 0;
       submitted = 0;
       afterDark.value =
         night.value ||
@@ -964,6 +1148,10 @@ export async function districtScene() {
       lampMat.emissiveIntensity = afterDark.value * 2;
       if (lightPools) lightPools.visible = afterDark.value > 0;
       poolMat.opacity = afterDark.value * 0.34;
+      for (const m of tails) {
+        m.emissive.setHex(0xff1505);
+        m.emissiveIntensity = 0.13 + afterDark.value * 1.8 + wet.value * 0.45;
+      }
       for (const m of headlamps) {
         m.emissive.setHex(0xe2f2ff);
         m.emissiveIntensity = afterDark.value * 2.1 + wet.value * 0.56;
@@ -972,7 +1160,7 @@ export async function districtScene() {
         let j = 0;
         for (let i = 0; i < locations.length; i++) {
           if (
-            (i % 6 !== 2) === palm &&
+            (i % 9 !== 7) === palm &&
             Math.abs(locations[i][1] - s) < (innerWidth < 800 ? 85 : 132)
           )
             obj.setMatrixAt(j++, mats[i]);
@@ -980,19 +1168,47 @@ export async function districtScene() {
         obj.count = j;
         obj.instanceMatrix.needsUpdate = true;
       }
+      shrubs.count = 0;
+      locations.forEach(([, t], i) => {
+        if (
+          i % 4 !== 2 &&
+          Math.abs(t - s) < 65 &&
+          shrubs.count < shrubs.instanceMatrix.count
+        )
+          shrubs.setMatrixAt(shrubs.count++, beds[i]);
+      });
+      shrubs.instanceMatrix.needsUpdate = true;
+      canvas.dataset.pedestrians = String(crowd(s));
       moving.forEach((m, i) => {
-        const t = ((i * 52.8 + 84 - (s - 60) * 0.8 + 792) % 792) - 8;
-        m.visible = Math.abs(t - s) < 80 && t < 690;
-        m.position.set(axis(t) + 1.83, profile(t) + 0.017, -t);
+        // More than a car length between vehicles even at the tightest spacing.
+        const leading = i >= 35;
+        const t = leading
+          ? s + 23 + (i - 35) * 22 + 5 * Math.sin(s / 49 + i)
+          : ((i * (792 / 35) +
+              101 +
+              5.5 * Math.sin(i * 941) -
+              (s - 60) * 0.8 +
+              792) %
+              792) -
+            8;
+        m.visible = Math.abs(t - s) < (innerWidth < 790 ? 61 : 85) && t < 690;
+        m.position.set(
+          axis(t) + (leading ? -1.89 : 1.83),
+          profile(t) + 0.017,
+          -t,
+        );
+        m.rotation.order = "YXZ";
         m.rotation.set(
-          Math.atan((profile(t + 2) - profile(t - 2)) / 4),
-          Math.atan((axis(t - 2) - axis(t + 2)) / 4),
+          (leading ? -1 : 1) * Math.atan((profile(t + 2) - profile(t - 2)) / 4),
+          (leading ? Math.PI : 0) + Math.atan((axis(t - 2) - axis(t + 2)) / 4),
           0,
         );
       });
     },
     report(canvas: HTMLCanvasElement) {
       canvas.dataset.plateauTriangles = String(submitted);
+      canvas.dataset.photoWalls = String(drawnPhotos);
+      canvas.dataset.totalPhotoWalls = String(surveyed);
       canvas.dataset.plateauFeatures = String(uniqueBuildings);
     },
     dispose() {

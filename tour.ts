@@ -473,7 +473,7 @@ export function tour(
         if (o instanceof T.Light || o === dome || o instanceof T.LineSegments)
           o.layers.enable(1);
     el("notice").textContent = city
-      ? "建物はPLATEAU・OSM。外観や車は演出"
+      ? "建物はPLATEAU・OSM。店先・人・車は演出"
       : car
         ? "信号・車は演出です。運転案内には使えません"
         : bus

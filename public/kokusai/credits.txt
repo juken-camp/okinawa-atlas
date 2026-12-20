@@ -23,6 +23,12 @@ https://polyhaven.com/a/concrete_wall_004
 https://polyhaven.com/a/kloppenheim_06_puresky
 Reduced textures and geometry for web use.
 
+実証区間の補完と演出
+屋根と一部の上階壁面にPLATEAU配信の写真を使用。近景では窓・外壁素材を重ねています。
+shops.webp は生成した架空の店舗素材です。看板・商品・店名は現地の記録ではありません。
+reflected.webp は同区間のPLATEAU形状・写真と補完した店舗を描画した反射用画像です。
+軽自動車・タクシーは下記のBlenderモデルを共用。歩行者・交通・植え込み・路面設備は演出です。
+
 通常の経路再生・周辺散策
 那覇周辺の建物はProject PLATEAUの建物輪郭とOpenStreetMap等を加工。
 地表の色は国土地理院「全国最新写真（シームレス）」の収録地域を加工。

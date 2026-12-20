@@ -70,6 +70,12 @@
     figure {
       margin: 0;
     }
+    nav button {
+      flex: 1 0 auto;
+    }
+    .full {
+      border-radius: 14px;
+    }
     #view {
       position: relative;
       aspect-ratio: 1100/675;
@@ -176,7 +182,7 @@
       }
       nav button {
         font-size: 12px;
-        padding: 11px 9px;
+        padding: 11px 7px;
       }
       #view b {
         font-size: 11px;
@@ -192,15 +198,16 @@
     中央のつまみを左右に動かして、同じ地点で撮影したブラウザの描画を比較できます。
   </p>
   <nav aria-label="比較内容">
-    <button aria-pressed="true">建物データの検証</button
-    ><button aria-pressed="false">質感の改善</button
+    <button aria-pressed="true">街並み</button
+    ><button aria-pressed="false">建物形状</button
+    ><button aria-pressed="false">壁面写真</button
     ><button aria-pressed="false">昼と夕暮れ</button>
   </nav>
   <figure>
     <div id="view">
-      <img id="rhs" src="on.webp" alt="PLATEAUの建物を表示" />
-      <img id="lhs" src="off.webp" alt="PLATEAUの建物を非表示" />
-      <b id="left">建物なし</b><b id="right">建物あり</b>
+      <img id="rhs" src="on.webp" alt="改修後の国際通り" />
+      <img id="lhs" src="first.webp" alt="改修前の国際通り" />
+      <b id="left">改修前</b><b id="right">改修後</b>
       <div id="handle"></div>
       <input
         type="range"
@@ -211,7 +218,7 @@
       />
     </div>
     <figcaption id="caption" aria-live="polite">
-      出発から約181m。左はPLATEAUの建物だけを非表示にしています。店の看板や車、樹木などは別に描画しているため、左にも残ります。
+      出発から約181m。看板の下に商品台や日よけが並び、歩道には人が行き交います。車のガラスに映る建物にもご注目ください。
     </figcaption>
   </figure>
   <h2>スマートフォン幅での表示</h2>
@@ -233,11 +240,24 @@
       <figcaption>雨</figcaption>
     </figure>
   </section>
+  <h2>出発地点の風景</h2>
+  <figure>
+    <a href="start.webp"
+      ><img
+        loading="lazy"
+        class="full"
+        src="start.webp"
+        alt="両側の商店や植え込み、車の映り込みが見える出発地点の昼の様子"
+    /></a>
+    <figcaption>
+      松尾から牧志方面を望む運転席の高さで撮影。画像を開くと細部を確認できます。
+    </figcaption>
+  </figure>
   <footer>
     <p>
       国土交通省 PLATEAU（那覇市・2020年度）と国土地理院の標高・航空写真、©
       OpenStreetMap contributors
-      のデータを加工。建物の位置と形状に実データを使用し、外壁、店舗、街路設備、植栽、車両や照明を補っています。現在の実景や交通規制を保証するものではありません。
+      のデータを加工。建物の位置や形状、一部の壁面に実データを使用。店舗は生成画像を使った架空の外観です。看板、植栽、人物、車両や照明は演出です。現在の実景や交通規制を保証するものではありません。
     </p>
     <a href="https://www.japan-guide.com/e/e7114.html"
       >国際通りの実景写真（Japan Guide）</a
@@ -250,13 +270,20 @@
     slider.oninput = () =>
       byId("view").style.setProperty("--cut", slider.value + "%");
     const modes = [
-      ["off", "on", "建物なし", "建物あり", byId("caption").textContent],
+      ["first", "on", "改修前", "改修後", byId("caption").textContent],
       [
-        "first",
-        "start",
-        "初回描画",
-        "調整後",
-        "出発地点。道路の色とひび割れ、太陽光と影の強さ、歩道の植栽を調整しました。",
+        "off",
+        "on",
+        "PLATEAUなし",
+        "PLATEAUあり",
+        "出発から約181m。左ではPLATEAUの建物と付属の店先・看板、街並みの反射を非表示にしています。OSMから補った建物、街路樹、人や車は両方に残ります。",
+      ],
+      [
+        "plain",
+        "on",
+        "補完素材のみ",
+        "壁面写真を合成",
+        "同じ建物の形状で、上階の壁にPLATEAUの写真を重ねた効果を比べられます。右奥のビルの色や窓に注目してください。店先と反射用の画像は共通です。",
       ],
       [
         "day",

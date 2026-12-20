@@ -698,7 +698,7 @@ async function openPilot() {
     return;
   }
   show(
-    '<h2>国際通りをドライブ</h2><p role="status">那覇市の3D建物と街路を読み込んでいます…</p><p>PLATEAUの建物形状と地理院の航空写真を使用。外壁・看板・車や街路設備はイメージです。</p><div id="cityLoading"></div>',
+    '<h2>国際通りをドライブ</h2><p role="status">那覇市の3D建物と街路を読み込んでいます…</p><p>PLATEAUの建物形状・壁面写真と地理院の航空写真を使用。店先や人、車の動きは演出です。</p><div id="cityLoading"></div>',
   );
   const ticket = el("cityLoading");
   try {

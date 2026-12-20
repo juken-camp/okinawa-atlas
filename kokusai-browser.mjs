@@ -48,6 +48,20 @@ try {
       [id, value],
     );
   const shot = async (n) => {
+    const hidden = n === "off";
+    await p.waitForFunction(
+      ([hidden, noPhoto]) => {
+        const d = document.querySelector(
+          "canvas[data-plateau-features]",
+        ).dataset;
+        return (
+          +d.photoWalls > 0 === !(hidden || noPhoto) &&
+          +d.plateauTriangles > 0 === !hidden &&
+          +d.pedestrians > 0
+        );
+      },
+      [hidden, n === "plain"],
+    );
     await p.waitForTimeout(800);
     await p.screenshot({
       path: "/tmp/" + (mobile ? "m" : "d") + "-k" + n + ".png",
@@ -56,8 +70,15 @@ try {
       n,
       await p.evaluate(() => [
         seek.value,
-        document.querySelector("canvas[data-plateau-features]").dataset
-          .plateauTriangles,
+        ...[
+          "plateauTriangles",
+          "photoWalls",
+          "totalPhotoWalls",
+          "pedestrians",
+        ].map(
+          (k) =>
+            document.querySelector("canvas[data-plateau-features]").dataset[k],
+        ),
       ]),
     );
   };
@@ -85,6 +106,23 @@ try {
   await act("seek", 3620);
   await shot(1);
   if (!mobile) {
+    const drawn = () =>
+      p.getAttribute("canvas[data-plateau-features]", "data-plateau-triangles");
+    const count = await drawn();
+    await p.evaluate(
+      () =>
+        (document.querySelector(
+          "canvas[data-plateau-features]",
+        ).dataset.hideWallPhoto = "true"),
+    );
+    await act("seek", 3620);
+    await shot("plain");
+    assert.equal(await drawn(), count, "同一形状で壁面の写真だけを切替");
+    await p.evaluate(
+      () =>
+        delete document.querySelector("canvas[data-plateau-features]").dataset
+          .hideWallPhoto,
+    );
     await p.evaluate(
       () =>
         (document.querySelector(
@@ -98,6 +136,10 @@ try {
         "canvas[data-plateau-features]",
         "data-plateau-triangles",
       ),
+      "0",
+    );
+    assert.equal(
+      await p.getAttribute("canvas[data-plateau-features]", "data-photo-walls"),
       "0",
     );
     await p.evaluate(

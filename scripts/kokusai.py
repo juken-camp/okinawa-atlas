@@ -130,7 +130,7 @@ for i, t, p in rows:
             data["branches"].append(
                 [int(t.get("lanes", "1").split(";")[0] or 1), rounded(ls.coords)]
             )
-# Rigid PLATEAU buildings. Attribute each triangle to its source feature, retain original roof UV.
+# Rigid PLATEAU buildings. Attribute each triangle to its source feature, retain original roof and facade UV.
 triangles = []
 hulls = []
 for path in sorted(Path(sys.argv[2]).glob("*.b3dm")):

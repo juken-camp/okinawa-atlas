@@ -480,6 +480,34 @@ test("国際通りの建物ID・LOD2の面と写真タイルの対応", () => {
     assert.ok(Math.abs(x) < 175 && s > -160 && s < 750);
   }
 });
+test("国際通りの写真付き立面には面積を持つUVがある", () => {
+  const bytes = gunzipSync(readFileSync("public/kokusai/city.bin"));
+  const n = bytes.length / 12;
+  const axis = (channel, vertex) =>
+    bytes.readUInt16LE(2 * (channel * n + vertex));
+  let start = 0,
+    walls = 0,
+    mapped = 0;
+  for (const [, , count, photo] of pilot.buildings) {
+    if (photo) {
+      for (let i = start; i < start + count; i += 3) {
+        const heights = [axis(1, i), axis(1, i + 1), axis(1, i + 2)];
+        if (Math.max(...heights) - Math.min(...heights) < 300) continue;
+        walls++;
+        const du = (j) => axis(3, i + j) - axis(3, i);
+        const dv = (j) => axis(4, i + j) - axis(4, i);
+        if (Math.abs(du(1) * dv(2) - du(2) * dv(1)) > 1) mapped++;
+      }
+    }
+    start += count;
+  }
+  assert.ok(walls > 12000 && mapped / walls > 0.999);
+  const probe = readFileSync("public/kokusai/reflected.webp");
+  assert.equal(probe.toString("ascii", 8, 16), "WEBPVP8X");
+  assert.equal(probe.readUIntLE(24, 3) + 1, 4096);
+  assert.equal(probe.readUIntLE(27, 3) + 1, 512);
+  assert.ok(probe[20] & 16, "反射用の空抜きアルファ");
+});
 test("国際通りの走行位置と路面中心が全区間で一致する", () => {
   assert.equal(drive.length, 101);
   const [ox, oz] = pilot.origin,
