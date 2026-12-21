@@ -379,11 +379,15 @@ import education from "./education.json" with { type: "json" };
 
 test("地理院の航空写真を全70校の中心で利用できる", () => {
   const keys = new Set(ortho);
-  assert.equal(keys.size, 549);
+  assert.equal(keys.size, 664);
+  assert.equal(ortho.filter(k => k.startsWith("17/")).length,280);
   for (const s of schools) {
     const x = Math.floor(((s.lon + 180) / 360) * 16384);
     const y = Math.floor((1 - Math.asinh(Math.tan(s.lat * Math.PI / 180)) / Math.PI) * 8192);
     assert.ok(keys.has(`14/${x}/${y}`), s.name);
+    const u=Math.floor((s.lon+180)/360*131072);
+    const v=Math.floor((1-Math.asinh(Math.tan(s.lat*Math.PI/180))/Math.PI)*65536);
+    assert.ok(keys.has(`17/${u}/${v}`), s.name);
   }
   for (const key of keys) {
     const data = readFileSync(`public/ortho/${key}.jpg`);
@@ -717,4 +721,39 @@ test("海岸の砂浜は収録範囲内の地物で、北谷を含む", () => {
   const all = Object.values(shores).flat();
   assert.equal(all.length,835);
   assert.ok(all.every(p => p.length>=6 && p.length%2===0 && p.every(Number.isInteger)));
+});
+
+import { clearance, roofSite } from "./rooftop.ts";
+test("屋上設備は凹形状の外に出ず、細い屋根や小さな物置には載せない",()=>{
+  const ring = [[0,0],[17,0],[17,6],[7,6],[7,18],[0,18]].map(([x,y])=>({x,y}));
+  assert.equal(clearance(ring,10,10),0);
+  assert.equal(clearance(ring,3,3),3);
+  const fittings=new Set();
+  for(let seed=0;seed<200;seed++){
+    const p=roofSite(ring,7,seed);
+    if(!p)continue;
+    assert.deepEqual(p,roofSite(ring,7,seed));
+    fittings.add(p.kind);
+    const [r,h]=({solar:[2.16,.786],condenser:[1.19,1.458],reservoir:[1.07,1.955]})[p.kind];
+    assert.ok(clearance(ring,p.x,p.z) >= r*p.h/h+.64);
+  }
+  assert.equal(fittings.size,3);
+  const narrow=[{x:0,y:0},{x:50,y:0},{x:50,y:2},{x:0,y:2}];
+  assert.equal(roofSite(narrow,7,7),undefined);
+  assert.equal(roofSite(ring,2,0),undefined);
+});
+test("屋上用Blenderモデルは各1プリミティブで、頂点色、法線と床レベルを保持する",()=>{
+  for(const name of ["reservoir","solar","condenser"]){
+    const glb=readFileSync("public/street/"+name+".glb");
+    assert.equal(glb.readUInt32LE(8),glb.length);
+    const model=JSON.parse(glb.subarray(20,20+glb.readUInt32LE(12)));
+    assert.equal(model.meshes.length,1);
+    const [prim]=model.meshes[0].primitives;
+    assert.equal(model.meshes[0].primitives.length,1);
+    const pos=model.accessors[prim.attributes.POSITION];
+    assert.ok(Math.abs(pos.min[1])<.001);
+    assert.equal(model.accessors[prim.attributes.COLOR_0].count,pos.count);
+    assert.equal(model.accessors[prim.attributes.NORMAL].count,pos.count);
+    assert.ok(model.accessors[prim.indices].count<=1800);
+  }
 });

@@ -1,3 +1,4 @@
+import { roofSite } from "./rooftop";
 import { bakeContact } from "./daylight";
 import { landRevision, vegetationAt } from "./relief";
 import * as T from "three";
@@ -69,6 +70,11 @@ export function neighbourhood(
   };
   const trees = props(plants, "tree", refresh),
     lamps = props(plants, "lamp", refresh);
+  const roofProps = {
+    reservoir: props(plants, "street/reservoir", refresh),
+    condenser: props(plants, "street/condenser", refresh),
+    solar: props(plants, "street/solar", refresh),
+  };
   let animate: ReturnType<typeof pedestrians> | undefined;
   let fruit: Awaited<ReturnType<typeof produce>> | undefined;
   const circle = document.createElement("canvas");
@@ -270,6 +276,8 @@ export function neighbourhood(
       clean(fixed);
       trees.clear();
       lamps.clear();
+      for (const model of Object.values(roofProps)) model.clear();
+      let rooftops = 0;
       fruit?.reset();
       walls.length = obstacles.length = fronts = homes = 0;
       const trim = new Batch(),
@@ -323,6 +331,16 @@ export function neighbourhood(
           Math.hypot((b[1] * unit) / 128 + x, (b[2] * unit) / 128 + z) <
           limit + 33,
       );
+      // Allocate limited instance slots to nearby buildings first.
+      const metres = unit / 128;
+      const distance = ({ b, x, z }: (typeof near)[number]) =>
+        (b[1] * metres + x) ** 2 + (b[2] * metres + z) ** 2;
+      const sites = [] as {
+        ring: T.Vector2[];
+        y: number;
+        b: number[];
+        d: number;
+      }[];
       for (const { b, x: dx, z: dz } of near) {
         const ring: T.Vector2[] = [];
         for (let j = 1; j < b.length; j += 2)
@@ -334,6 +352,12 @@ export function neighbourhood(
           );
         const sign = T.ShapeUtils.isClockWise(ring) ? -1 : 1;
         const base = ground(ring[0].x, ring[0].y);
+        sites.push({
+          ring,
+          y: base + Math.max(2, Math.min(120, b[0])),
+          b,
+          d: distance({ b, x: dx, z: dz }),
+        });
         const center = ring
           .reduce((a, b) => a.add(b), new T.Vector2())
           .multiplyScalar(1 / ring.length);
@@ -487,6 +511,23 @@ export function neighbourhood(
       const bases = obstacles.slice();
       for (let i = 0; i < roots.length; i += 2)
         bases.push(roots[i] - ox, roots[i + 1] - oz);
+      for (const { ring, y, b } of sites.sort((a, b) => a.d - b.d)) {
+        if (rooftops >= (innerWidth < 800 ? 16 : 30)) break;
+        const seed = (Math.imul(b[1], 733) ^ Math.imul(b[2], 371)) >>> 0;
+        const site = roofSite(ring, b[0], seed);
+        if (!site) continue;
+        if (
+          roofProps[site.kind].place(
+            (site.x + ox) / unit,
+            y / unit,
+            (site.z + oz) / unit,
+            site.h,
+            site.yaw,
+          )
+        )
+          rooftops++;
+      }
+      canvas.dataset.rooftops = String(rooftops);
       const lots = blocks.flatMap((m) => (m.userData.lots || []) as number[][]);
       canvas.dataset.parking = String(bakeContact(ox, oz, walls, bases, lots));
       trim.mesh(
@@ -563,6 +604,7 @@ export function neighbourhood(
       plants.removeFromParent();
       trees.dispose();
       lamps.dispose();
+      for (const model of Object.values(roofProps)) model.dispose();
       clean(fixed);
       clean(market);
       clean(moving);

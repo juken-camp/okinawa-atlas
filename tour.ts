@@ -792,7 +792,7 @@ export function tour(
     if (lift !== Number(high) || windowAngle !== windowTarget) schedule();
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
-    lighting.frame(cam, now, playing, high);
+    lighting.frame(cam, now, playing, high, blend, ground);
     // Advance background traffic in simulated seconds. Switching speed or
     // stepping onto the sidewalk at rest should not teleport pedestrians.
     streetTime += (progress - previousProgress) * total;

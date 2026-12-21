@@ -62,3 +62,8 @@ https://maps.gsi.go.jp/development/ichiran.html
 建物の高さ、店舗、人物、車両、造園は推定または演出。店舗画像は国際通りの素材と共用。
 街路設備・街路樹・海岸線は © OpenStreetMap contributors を加工。public/wayside は ODbL 1.0。
 建物の読み込みに使用するライブラリの利用条件は /vector-LICENSE.txt を参照。
+
+通常ルートの屋上と外装
+国土地理院「全国最新写真（シームレス）」を加工して地表の色と屋根の明暗を補正。撮影時期は地点により異なります。
+コンクリートは Poly Haven の Concrete Wall 004（CC0）を加工。外壁の模様、ブラインド、屋根の仕上げと劣化は推定です。
+給水タンク、室外機、太陽光パネルは Blender で制作した演出用モデルで、実在の設備を示すものではありません。

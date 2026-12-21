@@ -158,11 +158,28 @@ export function sky(
       } else if (hdr.image?.data) scene.environment = hdr;
       apply();
     },
-    frame(cam: T.Camera, now: number, playing: boolean, high: boolean) {
+    frame(
+      cam: T.Camera,
+      now: number,
+      playing: boolean,
+      high: boolean,
+      lift: number,
+      deck: number,
+    ) {
       const p = cam.position,
         dir = cam.getWorldDirection(new T.Vector3());
       // Keep the shadow budget on the visible street instead of behind us.
-      sun.target.position.copy(p).addScaledVector(dir, high ? 0 : 0.21);
+      // Keep the light frustum on the road as the eye climbs 114 metres.
+      // Expand the same depth texture, preserving the ground-level texel size.
+      const radius = (street ? 0.49 : 0.56) + lift * (mobile ? 0.93 : 1.56);
+      const shadow = sun.shadow.camera;
+      if (shadow.right !== radius) {
+        shadow.left = shadow.bottom = -radius;
+        shadow.right = shadow.top = radius;
+        shadow.updateProjectionMatrix();
+      }
+      sun.target.position.copy(p).addScaledVector(dir, 0.21 * (1 - lift));
+      if (lift > 0) sun.target.position.y = deck + 0.024;
       sun.position
         .copy(sun.target.position)
         .add(
