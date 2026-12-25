@@ -80,7 +80,7 @@ def loft(mat, levels, r):
         p.use_smooth = True
 
 
-body = paint("Paint", 0xEEEEEA, 0.45, 0.24)
+body = paint("Paint", 0xDBDEDC, 0.32, 0.20)
 rubber = paint("Tyre", 0x19191C, 0.01, 0.72)
 glass = paint("Smoked glass", 0x233948, 0.51, 0.12)
 chrome = paint("Trim", 0xB3BAC1, 0.8, 0.21)
@@ -165,27 +165,46 @@ for taxi in (False, True):
             axles["AxleFront" if y > 0 else "AxleRear"].extend(
                 set(bpy.context.scene.objects) - before
             )
-        box(
-            rubber,
-            (s * (w - 0.277), L - 0.034, 0.683),
-            (0.425, 0.106, 0.18 if taxi else 0.28),
-            0.041,
-        )
-        for u in [0, 0.147]:
-            box(
-                lens,
-                (s * (w - 0.35 + u), L + 0.013, 0.70),
-                (0.13, 0.033, 0.113 if taxi else 0.18),
-                0.016,
-            )
-        box(amber, (s * (w - 0.108), L - 0.001, 0.682), (0.073, 0.041, 0.109), 0.019)
+        # Recessed optical units with a reflector lip, projectors and a
+        # wraparound corner indicator. Use existing car materials throughout.
+        x = s * (w - 0.277)
+        box(chrome, (x, L - .026, .676), (.447, .108, .19 if taxi else .265), .044)
+        box(rubber, (x, L + .018, .676), (.414, .032, .154 if taxi else .224), .023)
+        for u in (-.114, .027):
+            cx = x + s * u
+            for mat, rad, dy in [(chrome, .067, .038), (rubber, .051, .046), (lens, .034, .055)]:
+                B.mesh.primitive_cylinder_add(vertices=12, radius=rad, depth=.012,
+                    rotation=(pi/2, 0, 0), location=(cx,L+dy,.674))
+                finish(mat)
+        box(lens, (x, L+.036, .748 if taxi else .77), (.347,.017,.016), .004)
+        box(amber, (s*(w-.124), L+.024,.668), (.068,.035,.103), .015)
+        box(chrome, (s*(w-.063), L-.15,.671), (.036,.225,.166), .017)
+        # Glazing gasket and bonnet seams. Ground-level shadows under the sills.
+        box(rubber, (s*.347, b+.004,belt+.008), (.697,.04,.035),.007)
+        box(rubber, (s*w, -.06,.292), (.031,1.57,.042),.006)
+        if taxi:
+            box(chrome, (s*.64,1.45,belt-.001), (.016,.71,.017),.004)
+            box(rubber, (s*.643,1.45,belt+.006), (.009,.725,.01),0)
+            box(chrome, (s*.595,L-.014,.513), (.43,.071,.03), .009)
+        for yw in ([-1.31,1.33] if taxi else [-1.15,1.146]):
+            for i in range(11):
+                t=(i+.5)*pi/11
+                box(rubber,(s*(w+.003),yw+.337*cos(t),.315+.337*sin(t)),
+                    (.029,.102,.026),0,t-pi/2)
         box(rear, (s * (w - 0.16), -L + 0.028, 0.694), (0.228, 0.085, 0.234), 0.034)
         box(rubber, (s * (w - 0.22), L - 0.014, 0.38), (0.217, 0.062, 0.098), 0.025)
         box(lens, (s * (w - 0.22), L + 0.014, 0.38), (0.124, 0.021, 0.047), 0.009)
     box(rubber, (0, L - 0.016, 0.62), (0.775, 0.092, 0.324), 0.031)
+    box(chrome,(0,L+.019,.801),(.802,.055,.034),.011)
+    box(chrome,(0,L+.027,.477),(.76,.036,.018),.006)
+    for x in (-.377,.377):
+        box(chrome,(x,L+.033,.639),(.021,.028,.313),.005)
     for k in range(5):
         box(chrome, (0, L + 0.032, 0.51 + 0.056 * k), (0.761, 0.023, 0.013), 0.004)
     box(rubber, (0, L, 0.338), (0.84, 0.08, 0.132), 0.018)
+    for k in range(7):
+        box(rubber,((k-3)*.109,L+.046,.366),(.014,.015,.151),0)
+    box(chrome,(0,L+.045,.431),(.373,.047,.192),.01)
     box(stripe if taxi else amber, (0, L + 0.054, 0.432), (0.34, 0.034, 0.17), 0.007)
     for j in range(4):
         box(

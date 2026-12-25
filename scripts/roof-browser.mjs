@@ -56,6 +56,10 @@ try {
       }
       requestAnimationFrame(frame);
     });
+    const stripped =
+      process.env.NO_PLATEAU === "1"
+        ? await (await import("./plateau-control.mjs")).control(p)
+        : null;
     await p.goto((process.env.BASE || "http://localhost:4173") + "/#trip");
     await p.locator('[data-walk="' + parseInt(num) + '"]').click();
     await p.locator("#fitRoute").waitFor();
@@ -116,6 +120,10 @@ try {
         data.details.rooftops,
         data.details.streetPhoto,
         data.details.mapErrors,
+        data.details.roadAreas,
+        data.details.parked,
+        data.details.servicePoles,
+        stripped && [...stripped],
       );
       assert.equal(data.width, width);
       assert.equal(data.details.mapErrors, "0");
@@ -128,7 +136,27 @@ try {
             Number(data.details.streetPhoto) <= 9,
         );
       }
+      if (stripped) assert.ok(stripped.size > 0);
+      if (process.env.CHECK_ROADS === "1")
+        assert.ok(Number(data.details.roadAreas) > 0);
       assert.deepEqual(errors, []);
+      if (process.env.RAIN === "1" && mode === "street") {
+        await p.evaluate(() => {
+          weather.value = "rain";
+          weather.dispatchEvent(new Event("change"));
+        });
+        await p.waitForTimeout(1200);
+        await p.screenshot({
+          path: "/tmp/" + process.env.TAG + "-" + num + "-" + q + "-rain.png",
+          timeout: 120000,
+        });
+        assert.deepEqual(errors, []);
+        await p.evaluate(() => {
+          weather.value = "sun";
+          weather.dispatchEvent(new Event("change"));
+        });
+      }
+      if (process.env.GROUND === "1") break;
     }
     await p.evaluate(() => endTour.click());
     await p.close();

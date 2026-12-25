@@ -242,6 +242,7 @@ export function tour(
         1,
       ),
     );
+    g.setAttribute("crossingM",new T.BufferAttribute(new Float32Array((count+1)*2).fill(20),1));
     g.userData.under = new Uint8Array(count + 1);
     g.userData.fallback = car || index === 1 ? 5.8 : 2;
     g.setAttribute(

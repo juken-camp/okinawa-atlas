@@ -200,7 +200,8 @@ test("本島の地域別表示順は日本時間の日付に合わせて循環�
 });
 test("検索用タイトルと説明文をOGPに反映し、画面のサイト名を維持", () => {
   const html = readFileSync("index.html", "utf8");
-  const title = "沖縄の高校一覧｜地図で偏差値・倍率を比較｜沖縄の高校3Dマップ";
+  const title = "沖縄の高校3Dマップ｜県立・私立70校の一覧・地図・通学ルート";
+  assert.ok(html.includes('"@type":"WebSite"'));
   assert.ok(html.includes(`<title>${title}</title>`));
   assert.ok(html.includes(`property="og:title" content="${title}"`));
   const description = html.match(/<meta name="description" content="([^"]+)"/)[1];
@@ -756,4 +757,76 @@ test("屋上用Blenderモデルは各1プリミティブで、頂点色、法線
     assert.equal(model.accessors[prim.attributes.NORMAL].count,pos.count);
     assert.ok(model.accessors[prim.indices].count<=1800);
   }
+});
+
+import survey from "./scripts/plateau-audit.json" with { type: "json" };
+import areas from "./tran.json" with { type: "json" };
+import { lotRow } from "./parking.ts";
+test("PLATEAU原版との照合済み建物タイルと配信版が一致する",async()=>{
+ const {createHash}=await import("node:crypto");
+ let total=0;
+ for(const [key,audit] of Object.entries(survey)){
+  const data=readFileSync("public/blocks/"+key+".bin");
+  assert.equal(createHash("sha256").update(data).digest("hex"),audit.sha256);
+  const rows=JSON.parse(gunzipSync(data));
+  assert.ok(rows.length>=audit.rows);
+  assert.ok(rows.slice(0,audit.rows).every(b=>b.length>=7&&b[0]>=2));
+  total+=audit.rows;
+ }
+ assert.equal(total,63475);
+});
+test("那覇市の道路面が地図と同じ原点で復元できる",()=>{
+ assert.equal(areas.length,21);
+ let total=0;
+ for(const key of areas){
+  const [u,v]=key.split("-").map(Number);
+  const data=JSON.parse(gunzipSync(readFileSync("public/tran/"+key+".bin")));
+  for(const [a,b,c,d,rings] of data){
+   assert.ok(Math.abs((a+c)/2-(u-14016+.5)*22080)<20000);
+   assert.ok(Math.abs((b+d)/2-(v-6944+.5)*22080)<20000);
+   for(const ring of rings){
+    assert.ok(ring.length>=8&&ring.length%2===0);
+    assert.ok(ring.every((x,i)=>Number.isInteger(x)&&(i%2?b<=x&&x<=d:a<=x&&x<=c)));
+    assert.equal(ring[0],ring.at(-2));
+    assert.equal(ring[1],ring.at(-1));
+   }
+   total++;
+  }
+ }
+ assert.equal(total,31641);
+});
+test("駐車枠は平面駐車場内に収まり、狭い敷地と出口のない列は使わない",()=>{
+ const lot=[0,0,41,0,41,19,31,19,31,5,11,5,11,19,0,19];
+ const row=lotRow(lot);
+ assert.deepEqual(row,lotRow(lot));
+ assert.ok(row.bays.length>0);
+ for(const p of row.bays){
+  assert.ok(p.x<11||p.x>31);
+  assert.equal(p.z,3.05);
+ }
+ assert.equal(lotRow([0,0,20,0,20,6,0,6]).bays.length,0);
+ assert.equal(lotRow([0,0,20,0,20,7,0,7]).bays.length,0);
+});
+
+import {crossingDistance} from "./crossings.ts";
+import {serviceLines} from "./service-lines.ts";
+test("横断歩道の停止線は前後で車線を変え、信号だけの場所には描かない",()=>{
+ const controls=new Map([[9,-2],[29,-1],[47,-2]]);
+ assert.equal(crossingDistance(14,controls),-4);
+ assert.equal(crossingDistance(18,controls),0);
+ assert.equal(crossingDistance(21,controls),3);
+ assert.equal(crossingDistance(58,controls),20);
+ assert.equal(crossingDistance(85,controls),-9);
+});
+test("架線の補完では登録済み電柱の周辺、トンネル、建物を横切る区間を避ける",()=>{
+ const sites=Array.from({length:6},(_,n)=>({ring:[{x:10,y:n*16},{x:16,y:n*16},{x:16,y:n*16+7}],b:[8]}));
+ function count(known=[[],[]],under=0,clear=()=>true){
+  return serviceLines({box(){},quad(){}},32,64,m=>({x:0,z:m,y:0,w:6,dx:0,dz:1,under}),sites,known,0,0,clear,()=>false,[]);
+ }
+ assert.equal(count(),3);
+ assert.equal(count([[[1,1]],[]]),0);
+ assert.equal(count(undefined,1),0);
+ assert.equal(count(undefined,0,(x,z)=>z!==32),0);
+ sites.push({ring:[{x:-10,y:8},{x:2,y:8},{x:2,y:60},{x:-10,y:60}],b:[12]});
+ assert.equal(count(),0);
 });

@@ -1,3 +1,4 @@
+import { reflections } from "./skyline";
 import { preparing, streetImage } from "./drive-assets";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -27,6 +28,7 @@ function windscreen(
       glassTint: light,
       wet,
     });
+    reflections(s, refresh);
     s.vertexShader =
       "uniform mat4 glassModel; varying vec3 cabin;\n" +
       s.vertexShader.replace(
@@ -53,7 +55,7 @@ function windscreen(
      clouds=mix(clouds,vec3(.31,.45,.56),.37);
      clouds+=vec3(.07,.093,.11)*(1.-smoothstep(.015,.086,abs(cabin.y-1.395+.29*cabin.x)));
      outgoingLight*=mask;
-     outgoingLight+=mix(vec3(.056,.09,.12),clouds,smoothstep(-.08,.26,ray.y))*
+     outgoingLight+=cityReflection(vViewPosition,ray,mix(vec3(.056,.09,.12),clouds,smoothstep(-.08,.26,ray.y)))*
        glassTint*glassTint*glint*(1.-.65*wet)*(.77+.23*mask);
      #include <opaque_fragment>
     `,
@@ -152,13 +154,13 @@ export function props(group: T.Group, name: string, refresh: () => void) {
       transform.scale.setScalar(h / 69);
       transform.updateMatrix();
       const seed = Math.sin(x * 179 + z * 117);
-      if (name === "tree") {
+      if (name.endsWith("tree")) {
         transform.scale.x *= 1 + 0.115 * seed;
         transform.scale.z *= 1 - 0.085 * seed;
         transform.updateMatrix();
       }
       for (const { inst, base, hub } of parts) {
-        if (name === "tree" && inst.material.name.endsWith("leaves")) {
+        if (name.endsWith("tree") && inst.material.name.endsWith("leaves")) {
           inst.setColorAt(
             inst.count,
             new T.Color(

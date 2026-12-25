@@ -2,7 +2,7 @@
 Run buildings.py first. Requires DracoPy, numpy, shapely, pyproj.
 """
 
-import json, struct, gzip, sys
+import json, struct, gzip, sys, hashlib
 from pathlib import Path
 import DracoPy
 import numpy as np
@@ -99,10 +99,23 @@ for shape, h in items.values():
     )
     all_shapes.append(shape)
 print(len(items), len(all_shapes), flush=True)
+# In audit mode never overwrite a city tile. Check the complete ordered
+# prefix (including its heights) against a fresh decode of the source B3DMs.
+audit = "--audit" in sys.argv[2:]
+manifest = {}
 tree = STRtree(all_shapes)
 for (x, y), rows in tiles.items():
     file = Path(f"public/blocks/{x}-{y}.bin")
     osm = json.loads(gzip.decompress(file.read_bytes()))
+    if audit:
+        if osm[:len(rows)] != rows:
+            raise ValueError(f"{file}: PLATEAU prefix differs from the original tiles")
+        manifest[file.stem] = {
+            "rows": len(rows),
+            "sha256": hashlib.sha256(file.read_bytes()).hexdigest(),
+        }
+        print(file, len(rows), "verified", flush=True)
+        continue
     keep = []
     for row in osm:
         p = Polygon(np.array(row[1:]).reshape(-1, 2) + [x * 16384, y * 16384]).buffer(0)
@@ -111,4 +124,10 @@ for (x, y), rows in tiles.items():
     print(file, len(rows), len(osm), len(keep))
     file.write_bytes(
         gzip.compress(json.dumps(rows + keep, separators=(",", ":")).encode(), mtime=0)
+    )
+
+
+if audit:
+    Path("scripts/plateau-audit.json").write_text(
+        json.dumps(manifest, sort_keys=True, indent=2) + "\n"
     )

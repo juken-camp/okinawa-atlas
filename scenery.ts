@@ -1,3 +1,4 @@
+import { pedestrianPanel } from "./crossings";
 import { groundTexture } from "./materials";
 import { planter } from "./streetgarden";
 import { vegetationAt, landRevision } from "./relief";
@@ -82,12 +83,16 @@ export function scenery(
     })
     .catch(() => {});
   const trees = props(group, "tree", refresh),
+    broad = props(group, "kokusai/tree", refresh),
     lamps = props(group, "lamp", refresh);
   const post = batch(new T.CylinderGeometry(0.065, 0.095, 1, 7), 0x566a70);
   const bar = batch(new T.BoxGeometry(1, 1, 1), 0x516475);
   const lamp = batch(new T.BoxGeometry(1, 1, 1), 0xfff7d6);
 
-  const stripes = batch(new T.BoxGeometry(1, 1, 1), 0xf6f5e8, 700);
+  const signTexture = new T.CanvasTexture(pedestrianPanel());
+  signTexture.colorSpace = T.SRGBColorSpace;
+  const sign = batch(new T.PlaneGeometry(1, 1), 0xffffff, 24, signTexture);
+  sign.receiveShadow = false;
   const housing = batch(new T.BoxGeometry(1, 1, 1), 0x29363a);
   const lenses = batch(new T.CylinderGeometry(0.15, 0.15, 0.11, 18), 0x14282d);
   const green = batch(new T.CylinderGeometry(0.15, 0.15, 0.11, 18), 0x00ffdb);
@@ -152,6 +157,7 @@ export function scenery(
     high: boolean,
   ) {
     liner.visible = tube.visible = !high;
+    geo.userData.utilities = utilities;
     const changed = roads.update(at, length, t, geo);
     const widths = geo.getAttribute("roadWidth");
     const widthAt = (distance: number) =>
@@ -183,6 +189,7 @@ export function scenery(
     for (const mesh of batches) mesh.count = 0;
     streets.roots.length = 0;
     trees.clear();
+    broad.clear();
     lamps.clear();
     const here = at(t),
       wires: number[] = [];
@@ -297,7 +304,13 @@ export function scenery(
               const h = 0.76 + 0.14 * Math.sin(i + s);
               add(palm, x, y, z, h, h, h, i * 5.4);
             } else if (i % 8 === 0 && cover === 2) {
-              trees.place(x, y, z, 4.6 + 0.39 * Math.sin(i), yaw + i);
+              (i % 16 ? broad : trees).place(
+                x,
+                y,
+                z,
+                4.6 + 0.39 * Math.sin(i),
+                yaw + i,
+              );
             } else {
               add(flowers, x, y, z, 1.05, 1, 1.05, yaw);
               add(wall, x, y, z, 1.3, 0.35, 1.4, yaw);
@@ -365,20 +378,21 @@ export function scenery(
             signal(housing, 1.41 + j * 0.44, 5.12, -0.34, 0.37, 0.046, 0.33);
           }
         }
-        if (control === -2) {
-          for (let j = -6; j <= 6; j++) {
-            const dx = (j * 0.41) / 69;
-            add(
-              stripes,
-              p.x + dir.z * dx,
-              roadY + 0.001,
-              p.z - dir.x * dx,
-              0.225,
-              0.018,
-              2.65,
-              yaw,
-            );
-          }
+        if (control === -2 && !roads.mouths.has(i * 3 + 1)) {
+          const offset = (width * 0.5 + 1.44) / 69;
+          const x = p.x + dir.z * offset,
+            z = p.z - dir.x * offset;
+          add(post, x, roadY + 1.61 / 69, z, 0.58, 3.22, 0.58);
+          add(
+            sign,
+            x - dir.x * 0.0011,
+            roadY + 2.98 / 69,
+            z - dir.z * 0.0011,
+            0.68,
+            0.68,
+            1,
+            yaw + Math.PI,
+          );
         }
         for (const side of [-1, 1]) {
           if (geo.userData.walk && side === 1) continue;
@@ -429,7 +443,13 @@ export function scenery(
             const h = 4.4 + 0.12 * (k % 9);
             if (
               Math.abs(i * 2 - length * t) < 87 &&
-              trees.place(x, y, z, h, yaw + k)
+              (k % 2 ? broad : trees).place(
+                x,
+                y,
+                z,
+                h * (k % 2 ? 1.25 : 1.12),
+                yaw + k,
+              )
             )
               continue;
             for (const angle of [yaw, yaw + Math.PI / 2])
@@ -449,7 +469,9 @@ export function scenery(
       alive = false;
       streets.dispose();
       trees.dispose();
+      broad.dispose();
       lamps.dispose();
+      signTexture.dispose();
       cables.material.dispose();
       cables.geometry.dispose();
       roads.dispose();

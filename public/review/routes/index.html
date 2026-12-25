@@ -132,6 +132,20 @@
     .pair {
       position: relative;
     }
+    .compare {
+      scroll-margin-top: 18px;
+    }
+    .compare .switch label {
+      flex: 1;
+      font-size: 14px;
+    }
+    .compare:has(.extra:checked) .alt {
+      visibility: visible;
+    }
+    .compare:has(.extra:checked) .after {
+      visibility: hidden;
+    }
+    .alt,
     .before {
       position: absolute;
       inset: 0;
@@ -207,6 +221,157 @@
     <p>
       港から歩く道、南の島のドライブ、那覇のバスの車窓。ブラウザで撮った３Ｄ映像を同じ視点で比べられます。比較画像はタップで拡大できます。
     </p>
+    <div class="compare" id="crossing">
+      <div class="pair">
+        <a class="before" href="crossing-before.webp"
+          ><img
+            src="crossing-before.webp"
+            width="1152"
+            height="648"
+            alt="横断歩道から見える那覇（改修前）を拡大" /></a
+        ><a class="after" href="crossing-after.webp"
+          ><img
+            src="crossing-after.webp"
+            width="1152"
+            height="648"
+            alt="横断歩道から見える那覇（改修後）を拡大" /></a
+        ><a class="alt" href="crossing-alt.webp"
+          ><img
+            src="crossing-alt.webp"
+            width="1152"
+            height="648"
+            alt="横断歩道から見える那覇（雨の日）を拡大"
+        /></a>
+      </div>
+      <div>
+        <small>那覇市・北西 329°</small>
+        <h2>横断歩道から見える那覇</h2>
+        <div
+          class="switch"
+          role="radiogroup"
+          aria-label="横断歩道から見える那覇の比較"
+        >
+          <label><input type="radio" name="crossing" class="off" />改修前</label
+          ><label><input type="radio" name="crossing" checked />改修後</label
+          ><label
+            ><input type="radio" name="crossing" class="extra" />雨の日</label
+          >
+        </div>
+        <p>
+          車で波上宮へ向かう途中の同じ地点です。横断歩道と右手の駐車場はOpenStreetMap、ビルの輪郭と高さは主にPLATEAUが出典です。車や標識はイメージです。
+        </p>
+        <a href="../../#naminoue">県庁前駅から波上宮へ　›</a>
+      </div>
+    </div>
+    <div class="compare" id="survey">
+      <div class="pair">
+        <a class="before" href="survey-before.webp"
+          ><img
+            src="survey-before.webp"
+            width="1152"
+            height="648"
+            alt="街を形づくる建物（建物を除外）を拡大" /></a
+        ><a class="after" href="survey-after.webp"
+          ><img
+            src="survey-after.webp"
+            width="1152"
+            height="648"
+            alt="街を形づくる建物（通常表示）を拡大" /></a
+        ><a class="alt" href="survey-alt.webp"
+          ><img
+            src="survey-alt.webp"
+            width="1152"
+            height="648"
+            alt="街を形づくる建物（改修前）を拡大"
+        /></a>
+      </div>
+      <div>
+        <small>那覇市・北西 298°</small>
+        <h2>街を形づくる建物</h2>
+        <div
+          class="switch"
+          role="radiogroup"
+          aria-label="街を形づくる建物の比較"
+        >
+          <label
+            ><input type="radio" name="survey" class="off" />建物を除外</label
+          ><label><input type="radio" name="survey" checked />通常表示</label
+          ><label
+            ><input type="radio" name="survey" class="extra" />改修前</label
+          >
+        </div>
+        <p>
+          「建物を除外」では、那覇市のPLATEAU由来の建物だけをデータから外しました。道路の形や信号を目印に、ビルの輪郭と建物が落とす影を見比べてください。外壁は推定です。建物に応じて配置される設備も一緒に変わります。
+        </p>
+        <a href="../../#naminoue">県庁前駅から波上宮へ　›</a>
+      </div>
+    </div>
+    <div class="compare" id="island">
+      <div class="pair">
+        <a class="before" href="island-before.webp"
+          ><img
+            src="island-before.webp"
+            width="1152"
+            height="648"
+            alt="石垣の窓と電線（改修前）を拡大" /></a
+        ><a class="after" href="island-after.webp"
+          ><img
+            src="island-after.webp"
+            width="1152"
+            height="648"
+            alt="石垣の窓と電線（晴れ）を拡大" /></a
+        ><a class="alt" href="island-alt.webp"
+          ><img
+            src="island-alt.webp"
+            width="1152"
+            height="648"
+            alt="石垣の窓と電線（雨）を拡大"
+        /></a>
+      </div>
+      <div>
+        <small>石垣市・北東 50°</small>
+        <h2>石垣の窓と電線</h2>
+        <div class="switch" role="radiogroup" aria-label="石垣の窓と電線の比較">
+          <label><input type="radio" name="island" class="off" />改修前</label
+          ><label><input type="radio" name="island" checked />晴れ</label
+          ><label><input type="radio" name="island" class="extra" />雨</label>
+        </div>
+        <p>
+          正面の窓と奥の電線に注目してください。近くの建物の高さからガラスの映り込みを近似しています。電柱と架線は周辺の家や道路に合わせた推定です。
+        </p>
+        <a href="../../#ishigaki">美崎町からドライブ　›</a>
+      </div>
+    </div>
+    <div class="compare phone" id="squall">
+      <div class="pair">
+        <a class="before" href="squall-before.webp"
+          ><img
+            src="squall-before.webp"
+            width="393"
+            height="800"
+            alt="宮古島の通り雨（晴れ）を拡大" /></a
+        ><a class="after" href="squall-after.webp"
+          ><img
+            src="squall-after.webp"
+            width="393"
+            height="800"
+            alt="宮古島の通り雨（雨）を拡大"
+        /></a>
+      </div>
+      <div>
+        <small>宮古島市・北西 315°</small>
+        <h2>宮古島の通り雨</h2>
+        <div class="switch" role="radiogroup" aria-label="宮古島の通り雨の比較">
+          <label><input type="radio" name="squall" class="off" />晴れ</label
+          ><label><input type="radio" name="squall" checked />雨</label>
+        </div>
+        <p>
+          雨の路面に空と周りの建物が映ります。天気はトリップ画面で選べます。現地の気象情報とは連動していません。
+        </p>
+        <a href="../../#miyako">宮古神社からドライブ　›</a>
+      </div>
+    </div>
+    <h2>これまでの描画比較</h2>
     <div class="compare">
       <div class="pair">
         <a class="after" href="ishigaki-roof.webp"

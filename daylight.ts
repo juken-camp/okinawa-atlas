@@ -1,3 +1,5 @@
+import { drawSurvey, type Area } from "./road-areas";
+import { lotRow } from "./parking";
 import * as T from "three";
 
 // Local, plan-view approximation of occluded sky. Unlike screen-space AO,
@@ -12,6 +14,8 @@ export function bakeContact(
   walls: number[],
   trees: number[],
   lots: number[][],
+  areas: Area[],
+  park: (x: number, z: number, yaw: number, seed: number) => boolean,
 ) {
   if (!contact.value) {
     const c = document.createElement("canvas");
@@ -28,34 +32,23 @@ export function bakeContact(
   ctx.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
   ctx.fillStyle = "white";
   ctx.fillRect(-extent / 2, -extent / 2, extent, extent);
+  const surveyed = drawSurvey(ctx, areas, ox, oz);
+  const candidates: ReturnType<typeof lotRow>["bays"] = [];
   let visible = 0;
   for (const ring of lots) {
-    // OSM gives the boundary, not the stalls. Align illustrative 2.5 m bays
-    // along a long side, keeping a clear aisle between rows.
-    let longest = 0,
-      angle = 0,
-      index = 0;
-    let xmin = Infinity,
-      zmin = Infinity,
-      xmax = -Infinity,
-      zmax = -Infinity;
-    for (let i = 0; i < ring.length; i += 2) {
-      const x = ring[i] - ox,
-        z = ring[i + 1] - oz;
-      xmin = Math.min(xmin, x);
-      xmax = Math.max(xmax, x);
-      zmin = Math.min(zmin, z);
-      zmax = Math.max(zmax, z);
-      const j = (i + 2) % ring.length,
-        dx = ring[j] - ring[i],
-        dz = ring[j + 1] - ring[i + 1];
-      if (dx * dx + dz * dz > longest) {
-        longest = dx * dx + dz * dz;
-        angle = Math.atan2(dz, dx);
-        index = i;
-      }
-    }
-    if (xmin > 90 || xmax < -90 || zmin > 90 || zmax < -90) continue;
+    const row = lotRow(ring);
+    if (
+      row.xmin > ox + 90 ||
+      row.xmax < ox - 90 ||
+      row.zmin > oz + 90 ||
+      row.zmax < oz - 90
+    )
+      continue;
+    const xmin = row.xmin - ox,
+      xmax = row.xmax - ox,
+      zmin = row.zmin - oz,
+      zmax = row.zmax - oz;
+    candidates.push(...row.bays);
     visible++;
     ctx.save();
     ctx.beginPath();
@@ -65,25 +58,53 @@ export function bakeContact(
     ctx.clip();
     ctx.fillStyle = "#f00";
     ctx.fillRect(xmin, zmin, xmax - xmin, zmax - zmin);
-    if (longest > 55 && xmax - xmin > 6 && zmax - zmin > 6) {
-      const cx = (xmin + xmax) / 2,
-        cz = (zmin + zmax) / 2;
-      const heading =
-        (cx - ring[index] + ox) * -Math.sin(angle) +
-        (cz - ring[index + 1] + oz) * Math.cos(angle);
-      ctx.translate(ring[index] - ox, ring[index + 1] - oz);
-      ctx.rotate(angle);
-      ctx.scale(1, heading < 0 ? -1 : 1);
+    if (row.length > 7.42 && xmax - xmin > 6 && zmax - zmin > 6) {
+      ctx.translate(row.x - ox, row.z - oz);
+      ctx.rotate(row.angle);
+      ctx.scale(1, row.sign);
       ctx.lineWidth = 0.16;
       ctx.lineCap = "butt";
       ctx.strokeStyle = "#f0f";
       ctx.beginPath();
-      for (let x = 0.75; x < Math.sqrt(longest) - 0.35; x += 2.5) {
+      for (let x = 0.75; x < row.length - 0.35; x += 2.5) {
         ctx.moveTo(x, 0.65);
         ctx.lineTo(x, 5.45);
       }
       ctx.stroke();
     }
+    ctx.restore();
+  }
+  const distance = (p: { x: number; z: number }) =>
+    (p.x - ox) ** 2 + (p.z - oz) ** 2;
+  const occupied: typeof candidates = [];
+  for (const slot of candidates.sort((a, b) => distance(a) - distance(b))) {
+    if (
+      occupied.length >= (innerWidth < 800 ? 3 : 6) ||
+      distance(slot) > 65 ** 2
+    )
+      break;
+    const { x, z, yaw, seed } = slot;
+    if (
+      occupied.some(
+        (p) =>
+          Math.hypot(p.x - x, p.z - z) <
+          (Math.abs(Math.sin(yaw - p.yaw)) < 0.05 ? 2.4 : 4.4),
+      )
+    )
+      continue;
+    if (!park(x - ox, z - oz, yaw, seed)) continue;
+    occupied.push(slot);
+    // Bake occlusion on the terrain itself so the shadow follows the grade.
+    ctx.save();
+    ctx.translate(x - ox, z - oz);
+    ctx.rotate(-yaw);
+    ctx.scale(1.52, 2.65);
+    const shadow = ctx.createRadialGradient(0, 0, 0.27, 0, 0, 1);
+    shadow.addColorStop(0, "rgba(0,0,0,.84)");
+    shadow.addColorStop(0.58, "rgba(0,0,0,.53)");
+    shadow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = shadow;
+    ctx.fillRect(-1, -1, 2, 2);
     ctx.restore();
   }
   ctx.beginPath();
@@ -108,7 +129,7 @@ export function bakeContact(
     ctx.stroke();
   }
   contact.value.needsUpdate = true;
-  return visible;
+  return { visible, surveyed, parked: occupied.length };
 }
 
 export function groundContact(s: T.WebGLProgramParametersWithUniforms) {

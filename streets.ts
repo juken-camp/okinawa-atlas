@@ -1,3 +1,4 @@
+import { reflections } from "./skyline";
 import { packed } from "./locality";
 import { appearance, district } from "./frontage";
 import { groundContact } from "./daylight";
@@ -332,6 +333,7 @@ function city(
     g.computeVertexNormals();
     g.setAttribute("elevationUV", new T.Float32BufferAttribute(uv, 3));
     mat.onBeforeCompile = (shader) => {
+      reflections(shader, () => {});
       shader.uniforms.tint = natural;
       shader.uniforms.night = night;
       shader.uniforms.entries = { value: doors };
@@ -406,6 +408,25 @@ function city(
           vec3 wall=textureGrad(atlas,coord,dFdx(facade.xy)*slope,dFdy(facade.xy)*slope).rgb;
           // Repeated windows need not imply repeated storefronts.
           float seed=fract(floor(mod(packedFace,512.)*.25)*.618034);
+          // Jointed concrete parapets and tinted curtain walls.
+          vec2 moduleUV=fract(facade.xy*vec2(2.,2.));
+          vec2 seam=min(moduleUV,1.-moduleUV);
+          float revealAO=smoothstep(.0,.067,min(seam.x,seam.y));
+          if(panel<1.5 && seed>.44 && role<4.5){
+            float sill=seed>.78?.17:.29;
+            float mullion=abs(fract(moduleUV.x*3.+.5)-.5);
+            float opening=smoothstep(sill,sill+.013,moduleUV.y)*(1.-smoothstep(.88,.893,moduleUV.y));
+            float frame=(1.-smoothstep(.016,.043,mullion))*.75;
+            float slab=smoothstep(.04,.12,moduleUV.y);
+            float glass=fract((floor(facade.y*2.)+floor(facade.x*6.))*.382+seed);
+            vec3 cladding=mix(vec3(.21,.23,.238),vec3(.61,.605,.56),slab)*(.77+.23*revealAO);
+            vec3 glazing=mix(vec3(.019,.058,.095),vec3(.066,.171,.259),glass);
+            glazing*=.52+.48*smoothstep(.02,.22,.91-moduleUV.y);
+            wall=mix(cladding,mix(glazing,vec3(.28,.31,.3),frame),opening)*(.83+.66*aging.r);
+          }else if(panel>1.5 && seed>.49){
+            wall*=mix(vec3(.71,.75,.72),vec3(1.08,1.15,1.2),revealAO);
+            wall=mix(wall,vec3(dot(wall,vec3(.3,.6,.1))),.43);
+          }
           float entranceId=clamp(role-1.,0.,3.);
           float showDoor=step(.5,role)*step(abs(floor(facade.x)-floor(style/8.)),.1);
           vec2 doorUV=vec2(.005+.99*fract(facade.x),.755-.25*entranceId+.24*clamp(facade.y*2.,0.,1.));
@@ -419,19 +440,19 @@ function city(
             wall=vec3(.44,.46,.45)*(.76+.24*line)*(.78+aging.r);
             // Perforated breeze-block screens on a subset of stair returns.
             // Suppress subpixel holes instead of shimmering in the distance.
-            if(seed>.35) {
+            if(seed>.67) {
               vec2 bay=fract(facade.xy*vec2(1.,2.));
               vec2 edge=min(bay,1.-bay);
               float inset=smoothstep(.098,.115,min(edge.x,edge.y*.82));
-              vec2 pattern=facade.xy*vec2(6.,18.);
+              vec2 pattern=facade.xy*vec2(8.,24.);
               vec2 flower=abs(fract(pattern)-.5);
               float hole=length(flower-vec2(.196));
               float footprint=length(fwidth(pattern));
               float opening=mix(1.-smoothstep(.127,.185,hole),.35,smoothstep(.22,.68,footprint));
-              wall*=1.-inset*(.12+.74*opening);
+              wall*=1.-inset*(.08+.52*opening);
             }
           }
-          float ao=.39+.61*smoothstep(-.03,.24,facade.y);
+          float ao=.24+.76*smoothstep(-.03,.42,facade.y);
           wall=mix(aging,wall,smoothstep(-.012,.012,facade.y));
           // Runoff beneath horizontal joints; splash and moss at the plinth.
           vec2 spot=vec2(vNormalMapUv.x*2.32,vNormalMapUv.y*.36);
@@ -462,8 +483,11 @@ function city(
           float blind=step(.64,lamp)*smoothstep(1.38-lamp,1.41-lamp,reveal);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.302,.246),.62*blind*pane);
           float fresnel=.10+.38*grazing*grazing;
-          diffuseColor.rgb+=mix(vec3(.044,.065,.08),reflection,smoothstep(-.10,.33,ray.y))
-            *pane*fresnel*tint*tint*(1.-.71*night);
+          if(pane>.035){
+            vec3 outdoor=mix(vec3(.044,.065,.08),reflection,smoothstep(-.10,.33,ray.y));
+            if(length(eyePos)<.94)outdoor=cityReflection(-eyePos,ray,outdoor);
+            diffuseColor.rgb+=outdoor*pane*(fresnel+.16)*tint*tint*(1.-.71*night);
+          }
           float level=fract(floor(facade.y*2.)*.371+seed);
           diffuseColor.rgb*=.91+.12*level;
           float lit=smoothstep(.53,.8,lamp)*smoothstep(.46,.56,facade.y);
@@ -572,11 +596,17 @@ function block(
       // Bring back the markings on larger parking areas. Do not copy captured
       // vehicles or stale lane markings onto the 3D route itself.
       colour=mix(colour,local,asphalt*.68);
+      // Yellow in the shared mask denotes the PLATEAU right-of-way.
+      // The OSM centreline and the route ribbon are drawn over this layer.
+      float boundary=clamp((lot.g-lot.b)/max(.13,lot.r),0.,1.)*fade;
+      vec3 shoulder=vec3(.135,.14,.15)*variation*(.72+.56*street.r);
+      colour=mix(colour,shoulder,boundary*.89);
+      water*=1.-boundary;
       // Avoid subpixel highlights and seams from repeating an entire sand
       // texture on the lagoon. Dampen wavelets as the pixel footprint grows.
       float chop=(detail.g-.28)*.065;
       float ripples=(earth.r-.77)*(1.-smoothstep(.09,.54,length(fwidth(xy))));
-      vec3 waterColour=mix(vec3(.035,.48,.54),vec3(.04,.22,.37),smoothstep(8.,107.,depth));
+      vec3 waterColour=mix(vec3(.027,.236,.245),vec3(.063,.158,.215),smoothstep(8.,107.,depth));
       waterColour+=vec3(.75,.89,1.)*clamp(chop+ripples*.31,-.026,.065);
       diffuseColor.rgb=mix(colour,waterColour,water);`,
         );

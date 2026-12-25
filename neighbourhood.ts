@@ -1,3 +1,6 @@
+import { serviceLines } from "./service-lines";
+import { bakeSkyline } from "./skyline";
+import { roadSurvey } from "./road-areas";
 import { roofSite } from "./rooftop";
 import { bakeContact } from "./daylight";
 import { landRevision, vegetationAt } from "./relief";
@@ -70,6 +73,8 @@ export function neighbourhood(
   };
   const trees = props(plants, "tree", refresh),
     lamps = props(plants, "lamp", refresh);
+  const survey = roadSurvey(refresh);
+  const parkedCars = props(plants, "street/kei", refresh);
   const roofProps = {
     reservoir: props(plants, "street/reservoir", refresh),
     condenser: props(plants, "street/condenser", refresh),
@@ -240,6 +245,7 @@ export function neighbourhood(
       cz = cam.position.z * unit,
       station = length * t;
     requestPages(cx, cz);
+    const areas = survey(cx, cz);
     const widths = g.getAttribute("roadWidth"),
       count = widths.count / 2 - 1;
     const key = [
@@ -494,6 +500,7 @@ export function neighbourhood(
           }
         }
       }
+      bakeSkyline(ox, oz, ground(0, 0), sites);
       retail?.finish();
       const fixtures = landscape(
         localRows,
@@ -507,6 +514,21 @@ export function neighbourhood(
         obstacles,
         fixed,
         blocked,
+      );
+      canvas.dataset.servicePoles = String(
+        serviceLines(
+          trim,
+          station,
+          length,
+          sample,
+          sites,
+          g.userData.utilities ?? [[], []],
+          ox,
+          oz,
+          (x, z) => !blocked(x, z, 0.55),
+          g.userData.nearLane,
+          obstacles,
+        ),
       );
       const bases = obstacles.slice();
       for (let i = 0; i < roots.length; i += 2)
@@ -529,7 +551,58 @@ export function neighbourhood(
       }
       canvas.dataset.rooftops = String(rooftops);
       const lots = blocks.flatMap((m) => (m.userData.lots || []) as number[][]);
-      canvas.dataset.parking = String(bakeContact(ox, oz, walls, bases, lots));
+      parkedCars.clear();
+      const { visible, surveyed, parked } = bakeContact(
+        ox,
+        oz,
+        walls,
+        bases,
+        lots,
+        areas,
+        (x, z, yaw, seed) => {
+          const q = nearest(x, z);
+          if (
+            q.d < q.w * 0.5 + 4.5 ||
+            blocked(x, z, 2.28) ||
+            g.userData.nearLane?.((x + ox) / unit, (z + oz) / unit, 2.4)
+          )
+            return false;
+          const y = ground(x, z);
+          if (q.d < 15 && y - q.y > 0.07) return false;
+          const dx = Math.sin(yaw),
+            dz = Math.cos(yaw);
+          const pitch = Math.atan(
+            (ground(x - dx * 1.2, z - dz * 1.2) -
+              ground(x + dx * 1.2, z + dz * 1.2)) /
+              2.4,
+          );
+          if (
+            Math.abs(pitch) > 0.085 ||
+            Math.abs(ground(x + dz, z - dx) - ground(x - dz, z + dx)) > 0.115
+          )
+            return false;
+          const paint = [
+            0xf9f6f1, 0x475865, 0xbec6ca, 0xa63d32, 0x25547c, 0xebe5d4,
+          ][(seed >>> 6) % 6];
+          if (
+            !parkedCars.place(
+              (x + ox) / unit,
+              (y + 0.012) / unit,
+              (z + oz) / unit,
+              1.79,
+              yaw,
+              pitch,
+              paint,
+            )
+          )
+            return false;
+          obstacles.push(x, z);
+          return true;
+        },
+      );
+      canvas.dataset.parking = String(visible);
+      canvas.dataset.roadAreas = String(surveyed);
+      canvas.dataset.parked = String(parked);
       trim.mesh(
         new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }),
         fixed,
@@ -602,6 +675,7 @@ export function neighbourhood(
       alive = false;
       root.removeFromParent();
       plants.removeFromParent();
+      parkedCars.dispose();
       trees.dispose();
       lamps.dispose();
       for (const model of Object.values(roofProps)) model.dispose();

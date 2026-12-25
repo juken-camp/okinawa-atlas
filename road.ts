@@ -1,3 +1,4 @@
+import { reflections } from "./skyline";
 import * as T from "three";
 import { streetImage } from "./drive-assets";
 import { groundContact } from "./daylight";
@@ -29,8 +30,10 @@ export function roadMaterial(
   });
   const overhead = { value: 0 },
     guide = { value: 1 };
-  const vary = "varying vec2 pathUV,opening;varying float laneWidth,track;\n";
+  const vary =
+    "varying vec2 pathUV,opening;varying float laneWidth,track,crossing,crossDirection;\n";
   m.onBeforeCompile = (s) => {
+    reflections(s, redraw);
     Object.assign(s.uniforms, {
       wet,
       phase: {
@@ -48,12 +51,12 @@ export function roadMaterial(
     });
     s.vertexShader =
       vary +
-      "attribute float offsetM,roadWidth;attribute vec2 junction;\n" +
+      "attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
       s.vertexShader.replace(
         "#include <uv_vertex>",
         `
  #include <uv_vertex>
- pathUV=vec2((uv.x-.5)*13.6,uv.y);opening=junction;track=offsetM;laneWidth=roadWidth;
+ pathUV=vec2((uv.x-.5)*13.6,uv.y);opening=junction;track=offsetM;laneWidth=roadWidth;crossing=abs(crossingM);crossDirection=-sign(crossingM);
  vMapUv=pathUV/6.35;vNormalMapUv=vMapUv;vRoughnessMapUv=vMapUv;vAoMapUv=vMapUv;
  `,
       );
@@ -120,6 +123,22 @@ export function roadMaterial(
     road*=.68+.32*smoothstep(.16,.39,side);
    }
  }
+ // Worn paint follows slope, road width, wetness and shadows. Unlike
+ // white boxes above the deck the stripes never float over a gradient.
+ if(laneWidth>=4.5 && abs(crossing)<5.){
+   float dz=clamp(fwidth(pathUV.y),.004,.26);
+   float marks=1.-smoothstep(.214,.233+aa,abs(mod(pathUV.x+.45,.90)-.45));
+   marks*=1.-smoothstep(1.52,1.55+dz,abs(crossing));
+   float stop=1.-smoothstep(.154,.174+dz,abs(crossing-3.25));
+   if(pathUV.x*crossDirection>.06) marks=max(marks,stop);
+   marks*=1.-smoothstep(-.38,-.18,across);
+   paint*=.78+.22*smoothstep(.035,.145,patches.r);
+   road=mix(road,paint,marks);
+   if(paving&&abs(crossing)<1.42&&across>.22&&across<.62){
+     float dotGap=length(fract(pathUV*15.)-.5);
+     road=vec3(.56,.346,.045)*(.58+.42*smoothstep(.08,.27,dotGap));
+   }
+ }
  float lip=(foot?.16:laneWidth<4.5&&!walking?.45:1.95);
  float feather=smoothstep(lip-(foot?.085:.16),lip,across);
  diffuseColor.a*=1.-feather;
@@ -150,6 +169,12 @@ export function roadMaterial(
         .replace(
           "#include <opaque_fragment>",
           `
+ if(wet>.01&&!paving&&length(vViewPosition)<.94){
+    vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+    vec3 mirror=cityReflection(vViewPosition,ray,vec3(.217,.289,.347));
+    float incidence=1.-max(dot(normalize(vViewPosition),normal),0.);
+    outgoingLight=mix(outgoingLight,mirror,.39*wet*incidence*incidence*(.25+.75*repairs));
+ }
  float dist=abs(pathUV.x-track);
  float arrow=fract(along/7.+dist*.165);
  float width=mix(.085,.59,overhead);

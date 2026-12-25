@@ -67,3 +67,10 @@ https://maps.gsi.go.jp/development/ichiran.html
 国土地理院「全国最新写真（シームレス）」を加工して地表の色と屋根の明暗を補正。撮影時期は地点により異なります。
 コンクリートは Poly Haven の Concrete Wall 004（CC0）を加工。外壁の模様、ブラインド、屋根の仕上げと劣化は推定です。
 給水タンク、室外機、太陽光パネルは Blender で制作した演出用モデルで、実在の設備を示すものではありません。
+
+通常ルートの道路
+国土交通省 Project PLATEAU 那覇市 2020年度 交通（道路）モデル LOD1 の道路面を加工。public/tran は同モデル由来。
+https://api.plateauview.mlit.go.jp/datacatalog/mvt/47201-tran-lod1-2020/tilejson.json
+建物の高さにはPLATEAUの高さ属性またはメッシュからの算出値を含みます。
+道路中心線や駐車場外周は © OpenStreetMap contributors。車線、側溝、標識、横断歩道の塗装、駐車車両、電柱・電線の補完、ガラスの反射は演出です。
+通常ルートでも Poly Haven の Island Tree 02（CC0）を使用しています。

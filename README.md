@@ -125,6 +125,7 @@ public/blocks/*.bin は那覇市のPLATEAUと [Geofabrik 九州](https://downloa
 | 出典と利用条件 | 地域、精度と加工 | 使用箇所 |
 | --- | --- | --- |
 | [国土交通省 PLATEAU](https://www.mlit.go.jp/plateau/open-data/)・[利用規約](https://www.mlit.go.jp/plateau/site-policy/) | [公開カタログ](https://api.plateauview.mlit.go.jp/datacatalog/plateau-datasets)で確認できた沖縄県内の建物は那覇市2020年度。LOD1配信211タイルから63,475件の輪郭を抽出し、高さを属性値または形状から取得。座標は約54cm単位。重なるOSMの輪郭は除外 | 街中では統合後の244,826件を区画単位で読み込み。通常地図の那覇周辺4タイルでは面積と高さに応じて絞り、高さを強調 |
+| [那覇市の道路モデル](https://api.plateauview.mlit.go.jp/datacatalog/mvt/47201-tran-lod1-2020/tilejson.json) | PLATEAU 2020年度 tran:Road LOD1。ズーム14の21区画、28,620個の地物ID。10cm単位で格納。実測精度を意味しない | 通常トリップの道路外周。経路と車道にはOSMを使い、車線や路肩は推定 |
 | 同じ那覇市のLOD2配信 | 県庁前駅から牧志駅周辺の末端24タイル。4,320件、209,193三角形。21タイルにテクスチャあり。個々の建物の詳細度は異なる。建物単位でDEMに接地し、底部は地面との隙間を隠すために延長 | 拡大した航空表示。写真のない面は単色。街中の再生にはLOD1と共通の外壁素材を使用 |
 | [地理院タイル](https://maps.gsi.go.jp/development/ichiran.html)・[利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html) | 那覇周辺のDEM5A PNGのズーム15を2×2画素で平均し約9m間隔、標高10cm単位で格納。1,555,954標本。表示時は補間。地形の描画メッシュは縮尺により間引き | 詳細地形、経路、建物の高さの基準。欠測域と他地域には既存の広域標高を使用 |
 | 国土地理院 全国最新写真（シームレス） | 全70校の中心を含むズーム14と17、那覇中心部の15・16など計664枚収録。撮影時期・解像度は場所により異なる | 通常ルートは同梱写真を使用。「航空」選択時の未収録区画は国土地理院のサーバーにタイル番号を送信。失敗時は収録した親画像または通常地図に戻す |
@@ -144,6 +145,8 @@ python scripts/twin.py ../twin-cache
 python scripts/roofs.py ../twin-cache/detailed
 python scripts/buildings.py kyushu.osm.pbf
 python scripts/plateau.py ../twin-cache/data
+python scripts/plateau.py ../twin-cache/data --audit
+node scripts/naha-roads.mjs ../twin-cache/tran
 python scripts/overview.py
 python scripts/power.py kyushu.osm.pbf
 python scripts/roadside.py kyushu.osm.pbf
