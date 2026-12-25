@@ -6,7 +6,7 @@ const url =
   process.env.SITE_URL || "https://okinawa-map.jp/";
 const shareImage = url + "share-map.jpg?v=2";
 const shareAlt = "沖縄の高校３Ｄマップ｜県立・私立70校の地図と通学ルート";
-const title = "沖縄の高校一覧｜地図で偏差値・倍率を比較｜沖縄の高校3Dマップ";
+const title = "沖縄の高校3Dマップ｜県立・私立70校の一覧・地図・通学ルート";
 const description =
   "沖縄の高校70校を一覧と3D地図で探せます。県立59校の偏差値・内申点・志願倍率を学科別に比較。私立11校の課程や入学案内、各校の所在地、周辺の駅・バス停からの徒歩ルートと所要時間の目安も確認できます。";
 const photoCredits = photos.map(({school,author,pageUrl,license,licenseUrl})=>{
@@ -97,6 +97,7 @@ ${Object.entries({
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${description}">
 <script type="application/ld+json">${JSON.stringify(schema)}</script>
+<script type="application/ld+json">${JSON.stringify({"@context":"https://schema.org","@type":"WebSite",name:"沖縄の高校３Ｄマップ",alternateName:"沖縄高校マップ",url,inLanguage:"ja"})}</script>
 <link rel="preload" as="font" href="./display.ttf" crossorigin><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="./journey.css"></head><body class="welcome">
 ${topbar}${landing}<noscript><style>main,#landing,header{display:none}</style></noscript><main><div id="world"></div><div id="pickBar" hidden><button id="pickCancel">戻る</button><b id="pickLabel"></b><button id="pickDone">ここに決定</button></div><div id="pickPin" hidden></div><svg id="lines"></svg><div id="labels"></div>
 <aside><button aria-label="島選択へ戻る" id="islandStamp" class="area0"><span class="painting"></span><strong>沖縄本島</strong></button><button id="privateInfo"></button><div class="cap">県立の表示データ</div><div id="metrics"></div><div id="legend"></div><div id="display" role="group" aria-label="3Dの表示方法"><button aria-pressed="true"><svg class="icon" viewBox="0 0 24 24"><path d="M2 21h20M4 21V9l8-6 8 6v12M10 21v-6h4v6M11 10h2"/></svg>校舎</button><button aria-pressed="false"><svg class="icon" viewBox="0 0 24 24"><path d="M4 20v-7m7 7V4m7 16V9"/></svg>グラフ</button></div></aside>
