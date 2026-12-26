@@ -74,3 +74,14 @@ https://api.plateauview.mlit.go.jp/datacatalog/mvt/47201-tran-lod1-2020/tilejson
 建物の高さにはPLATEAUの高さ属性またはメッシュからの算出値を含みます。
 道路中心線や駐車場外周は © OpenStreetMap contributors。車線、側溝、標識、横断歩道の塗装、駐車車両、電柱・電線の補完、ガラスの反射は演出です。
 通常ルートでも Poly Haven の Island Tree 02（CC0）を使用しています。
+
+トリップの町名・通り名
+『国勢調査町丁・字等別境界データセット』（CODH作成）
+「令和2年国勢調査町丁・字等別境界データ」（e-Stat）を加工
+doi:10.20676/00000450 https://geoshape.ex.nii.ac.jp/ka/
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+統計上の境界を簡略化。番地や現住所を示すものではありません。
+通り名・道路線形 © OpenStreetMap contributors
+https://www.openstreetmap.org/copyright
+guide-roads.bin は ODbL 1.0 の派生データベースです。
+https://opendatacommons.org/licenses/odbl/1-0/

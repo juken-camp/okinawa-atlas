@@ -9,9 +9,11 @@ import { instruments, movable } from "./cockpit";
 import { corridor } from "./clearance";
 import { deck } from "./profile";
 import { roadMaterial } from "./road";
-import { points } from "./explore";
+import { points, loadPlaces, schoolPoint } from "./explore";
 import { scenery } from "./scenery";
-import { district } from "./locality";
+import { guide, type Street, type Town } from "./street-guide";
+import { schools } from "./motifs";
+import { district, packed } from "./locality";
 import * as T from "three";
 import type { Route } from "./foot";
 import type { Trip } from "./transit";
@@ -37,7 +39,8 @@ export function tour(
   panel.hidden = true;
   panel.innerHTML = `<div id="waitingStreet" role="status"><div><i></i><strong>出発地点の街並みを準備中</strong><span id="waitingName"></span></div></div><div id="look" tabindex="0" aria-label="ドラッグや矢印キーで見回す"></div>
  <div id="vehicle"><div class="wheel"></div><div class="busCabin" aria-hidden="true"><i class="windowSill"></i><i class="strap"></i><div class="busRail"><i>とまります</i></div></div></div>
- <div class="tripTop"><span id="cueIcon" aria-hidden="true"></span><div><b id="cueText"></b><div id="tripName"></div><div id="stage"></div></div><button id="switchMode">徒歩へ</button><button id="endTour">終了</button></div>
+ <div class="tripTop"><span id="cueIcon" aria-hidden="true"></span><div><b id="cueText"></b><div id="tripName"></div><div id="stage"></div></div><button id="switchMode">徒歩へ</button><button id="endTour">終了</button>
+ <button id="streetGuide" aria-haspopup="dialog" aria-controls="tripMap" hidden><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg><span><strong id="guideAddress"></strong><span id="guideNote"></span></span><span id="guideHeading"></span></button></div>
  <button id="panorama" hidden>風景のみ</button><span id="pCredit" hidden>PLATEAU · 国土地理院 · © OpenStreetMap contributors</span>
  <button id="windowView" hidden>左の車窓</button>
  <button id="mini" aria-label="周辺地図と全経路を開く" aria-haspopup="dialog" aria-controls="tripMap"><canvas width="220" height="220"></canvas><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 5h5v5m0-5-5 5m-5 0v5h5m-5 0 5-5"/></svg></button>
@@ -49,6 +52,20 @@ export function tour(
  <button id="view">上空</button></div>
  <div id="transfers" hidden><button id="board"></button><button id="alight"></button></div><div class="tourInfo"><span id="notice"></span><button id="extraBuildings" aria-pressed="false">建物補完 ・ 切</button></div><small>© OpenStreetMap contributors · 国土地理院 · PLATEAU <a id="pilotSources" href="./kokusai/credits.txt" target="_blank" rel="noopener" hidden>素材の出典</a></small></div>`;
   document.querySelector("main")!.append(panel);
+  const guideBar = el("streetGuide");
+  const street = guide();
+  let roadData: Promise<void> | undefined,
+    townData: Promise<void> | undefined,
+    placesData: Promise<void> | undefined;
+  guideBar.onclick = () => el("mini").click();
+  const top = panel.querySelector<HTMLElement>(".tripTop")!;
+  new ResizeObserver(() => {
+    if (top.offsetHeight && !panel.classList.contains("warming"))
+      panel.style.setProperty(
+        "--guide-end",
+        top.offsetTop + top.offsetHeight + 9 + "px",
+      );
+  }).observe(top);
   const extra = el("extraBuildings");
   extra.onclick = () => {
     if (
@@ -480,6 +497,28 @@ export function tour(
     if (!city) decor = scenery(scene, height, schedule);
     legs = (bus?.legs || [r]).map(prepare);
     mini.start(legs);
+    street.reset();
+    guideBar.hidden = true;
+    townData ??= packed<Town[]>("guide-towns")
+      .then(street.areas)
+      .then(schedule)
+      .catch(() => {
+        townData = undefined;
+      });
+    roadData ??= packed<Street[]>("guide-roads")
+      .then(street.roads)
+      .then(schedule)
+      .catch(() => {
+        roadData = undefined;
+      });
+    placesData ??= loadPlaces()
+      .then(() => {
+        street.landmarks([...schools.map((_, i) => schoolPoint(i)), ...points]);
+        schedule();
+      })
+      .catch(() => {
+        placesData = undefined;
+      });
     box = new T.Box3().setFromPoints(legs.flatMap((l) => l.points));
     landmarks = points
       .filter((p) =>
@@ -568,6 +607,7 @@ export function tour(
   };
   seek.oninput = () => {
     cancelSwitch();
+    street.reset();
     progress = Number(seek.value) / 10000;
     previousProgress = progress;
     streetTime = progress * durations().reduce((a, b) => a + b, 0);
@@ -839,7 +879,31 @@ export function tour(
       facing.copy(dir).applyAxisAngle(new T.Vector3(0, 1, 0), yaw);
     const bearing =
       ((Math.atan2(facing.x, -facing.z) * 180) / Math.PI + 360) % 360;
-    const location = district(unproject(p));
+    const here = unproject(roam.active ? cam.position : p);
+    const location = district(here);
+
+    const update = street.sample(
+      here,
+      () => {
+        // Route tangent, independent of free look, passenger windows and camera lift.
+        const delta = 2 / (l.length || 1);
+        const travel = l.at(fraction + delta).sub(l.at(fraction - delta));
+        return Math.atan2(travel.x, -travel.z);
+      },
+      roam.active ? "roam" : done ? "done" : mode,
+      location,
+      (meters) => unproject(l.at(fraction + meters / (l.length || 1))),
+      l.length * (1 - fraction),
+    );
+    if (update) {
+      guideBar.hidden = !update.address && !update.note;
+      el("guideAddress").textContent = update.address || "経路周辺";
+      el("guideNote").textContent = update.note;
+      el("guideHeading").textContent = done ? "到着" : update.compass + "へ";
+      if (roam.active)
+        panel.querySelector("#onFoot strong")!.textContent =
+          update.address || "周辺を散策";
+    }
     el("tripCompass").textContent =
       (l.ribbon.geometry.userData.under[Math.round(atIndex)]
         ? "トンネル"

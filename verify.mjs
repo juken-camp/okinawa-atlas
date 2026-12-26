@@ -865,3 +865,56 @@ test("経路地図の縮尺は緯度に追従し、経路上の文字だけを�
   assert.ok(intersects(15,0,15,12,14,10,19,15));
   assert.ok(!intersects(13,0,13,12,14,10,19,15));
 });
+
+import { guide, towns, streets, sights } from "./street-guide.ts";
+
+test("街の実況は全70校の町名と、沖縄本島・離島の実在する通りを照合できる", () => {
+  const layer = name => JSON.parse(gunzipSync(readFileSync("public/guide-" + name + ".bin")));
+  const areas = layer("towns");
+  const locate = towns(areas), street = streets(layer("roads"));
+  assert.equal(new Set(areas.map(t => t[0])).size, 40); // 渡名喜村には町名の付いた区域なし
+  for (const s of schools) {
+    const town = locate(s);
+    assert.ok(town?.name && s.address.includes(town.city), s.name);
+  }
+  for (const [lon, lat, dx, dy, city, label] of [
+    [127.693102, 26.217941, 0.93, 0.36, "那覇市", "国際通り"],
+    [127.75586, 26.367555, -0.08, -0.997, "嘉手納町", "国道58号"],
+    [123.8291615, 24.3985475, 0.668, 0.744, "竹富町", "県道215号白浜南風見線"],
+  ]) {
+    assert.equal(locate({lon, lat})?.city, city);
+    assert.equal(street({lon, lat}, dx, dy, false), label);
+  }
+});
+
+test("街の実況で交差する道や延長線を誤案内せず、歩道だけに並行道路の補足を付ける", () => {
+  const lookup = streets([["東西通り", [-1000,0,1000,0]],["南北通り", [0,-1000,0,1000]]]);
+  const p = {lon:0,lat:0};
+  assert.equal(lookup(p, 0, 1, false), "南北通り");
+  assert.equal(lookup(p, -1, 0, false), "東西通り");
+  assert.equal(lookup({lon:0,lat:0.00006}, 1, 0, false), "");
+  assert.equal(lookup({lon:0,lat:0.00006}, 1, 0, true), "東西通り沿い");
+  assert.equal(lookup({lon:0.00101,lat:0}, 1, 0, true), "");
+  assert.equal(lookup({lon:0,lat:0.0002}, 1, 0, true), "");
+  const nearby = sights([{name:"海浜公園",kind:"公園",lon:0.0004,lat:0}]);
+  assert.equal(nearby(p,0,1),"右手に海浜公園");
+  assert.equal(nearby(p,0,-1),"左手に海浜公園");
+});
+
+test("街の実況は町内の穴を除き、先の町名・シーク・散策・到着・データ未取得に対応する", () => {
+  const a = {lon:0,lat:0}, b = {lon:0.0008,lat:0};
+  const g = guide();
+  assert.equal(g.sample(a,()=>0,"car","那覇市",()=>a,100).address,"那覇市");
+  const outer = [-1000,-1000,1000,-1000,1000,1000,-1000,1000];
+  const inner = [-500,-500,500,-500,500,500,-500,500];
+  g.areas([["那覇市","外町",[outer,inner]],["那覇市","内町",[inner]]]);
+  g.roads([["東西通り", [-1000,0,1000,0]]]);
+  const at = (p,mode)=>g.sample(p,()=>Math.PI/2,mode,"",()=>b,100);
+  assert.deepEqual(at(a,"car"),{address:"那覇市 内町 ・ 東西通り",note:"この先は外町",compass:"東"});
+  assert.equal(at(a,"car"),undefined);
+  g.reset();
+  assert.ok(at(a,"car"));
+  assert.match(at(b,"car").address,/外町/);
+  assert.equal(at(a,"roam").address,"那覇市 内町");
+  assert.equal(at(a,"done").note,"目的地の周辺です");
+});

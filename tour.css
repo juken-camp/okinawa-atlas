@@ -1098,3 +1098,37 @@ body.touring header,
 @media(max-height:520px) and (min-width:540px){
  #tour #stroll{top:auto;left:auto;right:110px;bottom:14px;transform:none}
 }
+
+/* Place names are independent of where the camera is looking. */
+#tour .tripTop {flex-wrap:wrap}
+#tour #streetGuide {
+ flex:0 0 100%;min-width:0;display:flex;align-items:center;gap:9px;
+ text-align:left;color:#006961;background:#e3f5f2;border-radius:12px;
+ padding:6px 9px;min-height:50px;line-height:1.4;
+}
+#tour #streetGuide[hidden]{display:none}
+#streetGuide>svg {flex:none}
+#streetGuide>span:first-of-type{min-width:0;flex:1}
+#guideAddress,#guideNote {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#guideAddress{font-size:clamp(13px,3.45vw,15px);font-weight:750}
+#guideNote{font-size:12px;color:#274f62;font-weight:500;height:1.4em}
+#mapContext{display:block;font-size:13px;margin-top:3px;color:#007368;overflow-wrap:anywhere}
+#guideNote:empty{display:none}
+#guideHeading{font-size:12px;font-weight:700;white-space:nowrap}
+#guideHeading::after{content:" ›";font-size:16px}
+#onFoot strong,#mapTitle{overflow-wrap:anywhere}
+@media(min-height:521px) and (max-width:900px) {
+ #tour #mini,#tour #tripCompass,#tour #stroll,#tour:not(.panorama) #panorama{
+   top:max(var(--guide-end,150px),var(--hud-top,0px))
+ }
+ #tour #front,#tour #windowView{
+   top:calc(max(var(--guide-end,150px),var(--hud-top,0px)) + 46px)
+ }
+ #tour #stroll{left:50%;transform:translateX(-50%)}
+ #tour #tripCompass{display:none}
+}
+@media(max-height:520px){
+ #tour #streetGuide{padding:3px 8px;min-height:30px}
+ #guideAddress{font-size:12px}
+ #guideNote{font-size:11px}
+}

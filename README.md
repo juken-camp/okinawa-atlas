@@ -102,6 +102,15 @@ npm run preview
 
 プレビュー起動中に `node scripts/trip-map-browser.mjs 2m 4 busm` で那覇・石垣・首里高校へのバスの地図を検証できます。引数の m はタッチ画面、w は徒歩。環境変数 QUICK=1 で一時停止中の確認に限定できます。
 
+### 街の実況と町名の判定
+
+トリップの再生座標を使って端末内で町名・通り名・進行方向・周囲の目印を照合します。トリップに入ったときだけ静的な圧縮ファイルを読み込みます。外部の逆ジオコーディングや生成AIのAPIは使用しません。地名欄でも周辺地図を開けます。
+
+- [『国勢調査町丁・字等別境界データセット』（CODH作成）](https://geoshape.ex.nii.ac.jp/ka/)「令和2年国勢調査町丁・字等別境界データ」（e-Stat）を加工、doi:10.20676/00000450、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。県内41市町村の共有辺を簡略化し、名称のある陸地の区域を public/guide-towns.bin に収録。渡名喜村のように該当する町名がない場合は市町村名まで表示します。統計上の町丁・字で、境界上や埋立地では現住所と異なり得ます。
+- public/guide-roads.bin は [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) の道路名と線形の派生データベース（[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)）。経路に近く向きも一致する道路だけを表示。徒歩で約1.2〜12 m離れた候補は「沿い」を付けます。立体交差や並走路では誤差があります。
+- 公園・学校・駅などは施設の代表点を使い、左右は経路に沿った進行方向が基準です。先の町名は同じ区間内で徒歩は最大45 m、車とバスは最大100 m先の経路上を照合します。ほかに目印がないときは最大500 m先（徒歩は300 m先）の町名も距離付きで表示します。実際に視界に入ることや、通行可否は保証しません。
+- 再生成には Python 3 と osmium、shapely 2 が必要です。経路と同じ Geofabrik 九州データを用意して `python scripts/street-guide.py /path/to/kyushu.osm.pbf /tmp/codh-okinawa` を実行します。第2引数はCODHのTopoJSONキャッシュです。
+
 ## 沖縄トリップと街中の建物
 
 トップの「沖縄トリップ」または `#trip` で高校を経由せず出発地と目的地を決められます。検索・現在地・地図でのピン指定に対応します。地図での指定はタップまたはドラッグで赤いピンを合わせて決定します。経路がないときは「地点変更」で近くの道路や出入口を選び直してください。`#naha` は県庁前駅から牧志駅の例です。npm run preview 起動中に node travel-browser.mjs または DESKTOP=1 node travel-browser.mjs で確認できます。

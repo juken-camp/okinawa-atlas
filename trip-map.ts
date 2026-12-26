@@ -53,7 +53,7 @@ export function tripMap(
   const modal = document.createElement("dialog");
   modal.id = "tripMap";
   modal.setAttribute("aria-labelledby", "mapTitle");
-  modal.innerHTML = `<div class="mapHeader"><div><strong id="mapTitle">経路マップ</strong><span id="mapDescription"></span></div><button id="closeTripMap" aria-label="地図を閉じる" autofocus>✕</button></div>
+  modal.innerHTML = `<div class="mapHeader"><div><strong id="mapTitle">経路マップ</strong><span id="mapContext"></span><span id="mapDescription"></span></div><button id="closeTripMap" aria-label="地図を閉じる" autofocus>✕</button></div>
  <div class="mapPane"><canvas id="tripAtlas" aria-label="北が上の経路地図。ドラッグまたは矢印キーで移動" tabindex="0"></canvas>
  <div class="mapZoom"><button id="mapPlus" aria-label="地図を拡大">＋</button><button id="mapMinus" aria-label="地図を縮小">−</button></div></div>
  <div class="mapKeys"><span>通過済み</span><span id="onward">これから</span><span id="busKey" hidden>バス</span><span>目的地</span></div>
@@ -433,6 +433,12 @@ export function tripMap(
     if (!state) return;
     playing = pause();
     el("mapReturn").textContent = playing ? "再生に戻る" : "地図を閉じる";
+    el("mapTitle").textContent = el("guideAddress").textContent || "経路マップ";
+    const context = el("guideNote").textContent;
+    const direction = el("guideHeading").textContent;
+    el("mapContext").textContent =
+      (direction === "到着" ? "到着" : "進行方向　" + direction) +
+      (context ? "　" + context : "");
     el("mapDescription").textContent =
       el("remain").textContent + "　" + el("tripName").textContent;
     modal.showModal();
