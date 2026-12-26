@@ -289,3 +289,11 @@ REVIEW=1 SEEK=6720 node scripts/regions-browser.mjs 5
 - 樹皮の質感と法線、花と草は Poly Haven の CC0 素材です。出典は [素材一覧](public/kokusai/credits.txt)。同じ植栽を個別の地点へ手作業で配置する必要はありません。ヤシは3Dの幹と枝、低木・草花は Blender の Cycles で立体モデルを事前に描いた透過素材を斜めに組み合わせ、太陽方向による陰影を実行時に加えます。樹種・株ごとの形や位置は推定です。
 - 再生成は Blender 4.3、ImageMagick とネット接続のある環境で `blender -b --factory-startup -t 2 --python-exit-code 1 -P scripts/verge-assets.py -- /tmp/okinawa-plants`。キャッシュには原本を残します。ブラウザでは生成済み WebP だけを使います。
 - `instance-view.ts` は毎フレーム、カメラと太陽から見た範囲により、同じ形を複数配置する車体、樹木、人物等の描画対象を絞ります。画面の外から影だけ落とす木も残します。行列・車色・歩行アニメーションのデータは描画後に元へ戻し、再生位置や散策に影響を与えません。描画枚数は `scripts/roof-browser.mjs` で影を含めて数えます。
+
+### 土地被覆を使った通常ルートの地表
+
+- © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. [Zanaga et al. (2022), ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221)、[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。[公式配布案内](https://esa-worldcover.org/en/data-access)と指定表記、加工内容は[素材一覧](public/kokusai/credits.txt)を参照。
+- 収録地図の103区画それぞれに、元の分類値のまま地図に合わせて最近傍法で再標本化した 1024×1024 の8ビット配列を保存。Web メルカトルのズーム12単位、北から南、各行は西から東。衛星による推定であり、現地調査や各樹木の実測ではありません。ダウンロードは合計 2,000,713 バイトですが、ブラウザは表示区画の分だけ読みます。学校やユーザーの地点を外部に送りません。
+- `relief.ts` と `cover.ts` が樹林、低い植生、耕作地、裸地などの重みを処理。写真がある場所では地理院のズーム17の緑を参照。写真がないことと、緑が写っていないことを区別します。航空写真や衛星分類の欠測時も手元の他の地図データで表示します。建物、道路、駐車場と重なる植栽を抑制。日照に対応する近距離の立体モデルと、遠くで交差する樹冠と上空用の葉を使い分けます。遠くの木を横から見た形、木の密度、道路への張り出し等は不正確な場合があります。
+- ブラウザでは座標変換済みの同梱ファイルのみを利用。素材を再構築する場合は Python + GDAL と numpy で `python3 scripts/landcover.py /tmp/worldcover`、Blender で `blender -b --factory-startup -t 2 --python-exit-code 1 -P scripts/canopy.py -- /tmp/trees`、ImageMagick で `node scripts/soil-assets.mjs /tmp/soils` を実行します。元の GeoTIFF はチェックサムを検証します。
+- Chromium での比較に `CHECK_COVER=1 TAG=habitat node scripts/roof-browser.mjs 7:5600 6:6100 3 1m:7000` を使用。テスト中だけ土地被覆の応答を空にした比較は `NO_COVER=1 TAG=missing GROUND=1 node scripts/roof-browser.mjs 7:5600`。カメラ直下の分類値と、周辺の景観用に配置した樹冠や草むらの数は別の値です。

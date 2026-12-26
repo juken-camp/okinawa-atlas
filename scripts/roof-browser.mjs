@@ -56,6 +56,9 @@ try {
       }
       requestAnimationFrame(frame);
     });
+    if (process.env.NO_COVER === "1") {
+      await p.route("**/land/*.bin", (route) => route.fulfill({ status: 204 }));
+    }
     const stripped =
       process.env.NO_PLATEAU === "1"
         ? await (await import("./plateau-control.mjs")).control(p)
@@ -123,8 +126,25 @@ try {
         data.details.roadAreas,
         data.details.parked,
         data.details.servicePoles,
+        {
+          cover: data.details.worldCover,
+          trees: data.details.canopy,
+          grass: data.details.sprigs,
+        },
         stripped && [...stripped],
       );
+      if (process.env.NO_COVER === "1")
+        assert.equal(data.details.worldCover, "0");
+      if (process.env.CHECK_COVER === "1") {
+        assert.ok(
+          Number(data.details.worldCover) > 0,
+          "WorldCover tile loaded",
+        );
+        assert.ok(
+          Number(data.details.canopy) >= 0 && Number(data.details.sprigs) >= 0,
+          "foliage statistics",
+        );
+      }
       assert.equal(data.width, width);
       assert.equal(data.details.mapErrors, "0");
       assert.ok(data.stats.triangles > 0);

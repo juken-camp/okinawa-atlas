@@ -974,7 +974,11 @@ body.touring header,
 #tour.panorama > :not(#look, #panorama, #pCredit) {
   display: none !important;
 }
+#tour.pilot .coverBy {display:none}
 #pCredit {
+  max-width: calc(100% - 16px);
+  line-height: 1.35;
+  text-align:right;
   position: absolute;
   bottom: calc(env(safe-area-inset-bottom) + 6px);
   right: 8px;

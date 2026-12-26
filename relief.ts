@@ -1,4 +1,12 @@
 import * as T from "three";
+import {
+  coverCell,
+  coverKey,
+  coverPixels,
+  coverSize,
+  habitat,
+  photoCover,
+} from "./cover";
 import ortho from "./ortho.json";
 import { preparing } from "./drive-assets";
 
@@ -13,6 +21,39 @@ export function landColour(x: number, z: number, refresh: () => void) {
   tex.colorSpace = T.SRGBColorSpace;
   const maskKey = x / 128 + ":" + z / 128;
   let alive = true;
+  const surface = { value: null as T.DataTexture | null };
+  const mask: Field = {};
+  masks.set(maskKey, mask);
+  const key = coverKey(x / 128, z / 128);
+  preparing(
+    (async () => {
+      const file = await fetch("./land/" + key + ".bin");
+      if (!file.ok || !file.body || !alive) return;
+      const raw = new Uint8Array(
+        await new Response(
+          file.body.pipeThrough(new DecompressionStream("gzip")),
+        ).arrayBuffer(),
+      );
+      if (!alive) return;
+      const layer = new T.DataTexture(
+        coverPixels(raw),
+        coverSize,
+        coverSize,
+        T.RGBAFormat,
+        T.UnsignedShort4444Type,
+      );
+      layer.generateMipmaps = true;
+      layer.magFilter = T.LinearFilter;
+      layer.minFilter = T.LinearMipmapLinearFilter;
+      layer.needsUpdate = true;
+      surface.value = layer;
+      mask.world = raw;
+      landRevision++;
+      refresh();
+    })().catch(() => {
+      /* Continue with OSM and local GSI imagery. */
+    }),
+  );
   const work: Promise<void>[] = [];
   for (let i = 0; i < 4; i++)
     for (let j = 0; j < 4; j++) {
@@ -29,47 +70,51 @@ export function landColour(x: number, z: number, refresh: () => void) {
   if (work.length)
     preparing(Promise.allSettled(work)).then(() => {
       if (alive) {
-        classify(ctx, maskKey);
+        mask.coarse = photoCover(ctx.getImageData(0, 0, 1024, 1024).data);
+        landRevision++;
         tex.needsUpdate = true;
         refresh();
       }
     });
   return {
     tex,
+    surface,
     dispose() {
-      masks.delete(maskKey);
+      if (masks.get(maskKey) === mask) masks.delete(maskKey);
+      surface.value?.dispose();
       alive = false;
       tex.dispose();
     },
   };
 }
 
-// A single z14 pixel covers roughly 8.6 m. Treat greenness as a land-cover
-// hint, not an inventory of individual trees. Unknown photographs yield zero.
-const masks = new Map<string, Uint8Array>();
+// Resolve hierarchy locally, including negative map coordinates on other islands.
+type Field = { coarse?: Uint8Array; world?: Uint8Array };
+const masks = new Map<string, Field>();
+let localGreen: Uint8Array | undefined;
 export let landRevision = 0;
-export function vegetationAt(x: number, z: number) {
-  const i = Math.floor(x / 128),
-    j = Math.floor(z / 128);
-  return (
-    masks.get(i + ":" + j)?.[
-      Math.floor((x - i * 128) * 8) + 1024 * Math.floor((z - j * 128) * 8)
-    ] ?? 0
-  );
+const fieldAt = (x: number, z: number) =>
+  masks.get(Math.floor(x / 128) + ":" + Math.floor(z / 128));
+export function coverAt(x: number, z: number) {
+  return fieldAt(x, z)?.world?.[coverCell(x, z)] ?? 0;
 }
-function classify(ctx: CanvasRenderingContext2D, key: string) {
-  const pixels = ctx.getImageData(0, 0, 1024, 1024).data;
-  const cover = new Uint8Array(1024 * 1024);
-  for (let k = 0; k < cover.length; k++) {
-    const i = k * 4,
-      r = pixels[i],
-      g = pixels[i + 1],
-      b = pixels[i + 2];
-    if (pixels[i + 3] && g > 42 && g > r + 4 && g > b + 7 && g < 180)
-      cover[k] = g < 123 ? 2 : 1;
-  }
-  masks.set(key, cover);
-  landRevision++;
+export function vegetationAt(x: number, z: number) {
+  const field = fieldAt(x, z),
+    index = coverCell(x, z);
+  if (!field) return 0;
+  const key = field.world?.[index] ?? 0,
+    coarse = field.coarse?.[index] ?? 255;
+  const u = Math.floor((x - streetPhoto.photoOrigin.value.x) * 64);
+  const v = Math.floor((z - streetPhoto.photoOrigin.value.y) * 64);
+  const detail =
+    localGreen && u >= 0 && v >= 0 && u < 768 && v < 768
+      ? localGreen[u + v * 768]
+      : 255;
+  return habitat(
+    key,
+    coarse === 255 ? 0 : coarse,
+    detail === 255 ? -1 : detail,
+  );
 }
 
 // Local z17 photography, independent of the user's optional remote map layer.
@@ -95,6 +140,7 @@ export function updateStreetPhoto(
       cached.clear();
       streetPhoto.detailPhoto.value?.dispose();
       streetPhoto.detailPhoto.value = null;
+      localGreen = undefined;
     }
     return 0;
   }
@@ -126,6 +172,7 @@ export function updateStreetPhoto(
     if (!coverage) {
       streetPhoto.detailPhoto.value?.dispose();
       streetPhoto.detailPhoto.value = null;
+      localGreen = undefined;
     } else {
       if (!streetPhoto.detailPhoto.value) {
         const c = document.createElement("canvas");
@@ -142,9 +189,11 @@ export function updateStreetPhoto(
         value: { img, u, v },
       } of loaded)
         ctx.drawImage(img, u * 256, v * 256, 256, 256);
+      localGreen = photoCover(ctx.getImageData(0, 0, 768, 768).data);
       streetPhoto.photoOrigin.value.set(i * 4, j * 4);
       tex.needsUpdate = true;
     }
+    landRevision++;
     redraw();
   });
   return coverage;

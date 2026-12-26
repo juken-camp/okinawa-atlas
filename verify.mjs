@@ -977,3 +977,82 @@ test("街路の描画を視界と日影に絞り、向きを変えても車色�
   assert.equal(batch.castShadow, true);
   assert.deepEqual(ids(), [0, 1, 2, 3, 4]);
 });
+
+import {
+  coverCell,
+  coverKey,
+  coverCount,
+  coverPixels,
+  habitat,
+  photoCover,
+  protectedLand,
+} from "./cover.ts";
+test("全103区画の衛星分類を道路と同じ地図座標で参照、境界と負座標に対応", () => {
+  assert.equal(coverCell(0, 0), 0);
+  assert.equal(coverCell(-0.001, -0.001), coverCount - 1);
+  assert.equal(coverCell(-128, 128), 0);
+  assert.equal(coverKey(-14, 1), "3490-1737");
+  const codes = new Set([0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95, 100]);
+  let n = 0;
+  for (const key of index) {
+    const pixels = gunzipSync(readFileSync("public/land/" + key + ".bin"));
+    assert.equal(pixels.length, coverCount);
+    for (const code of new Set(pixels)) assert.ok(codes.has(code));
+    if (key === "3490-1737") {
+      const focus = coverCell(
+        (3490.248965071034 - 3504) * 128,
+        (1737.162984666826 - 1736) * 128,
+      );
+      assert.equal(focus, 166 * 1024 + 254);
+      const weights = coverPixels(pixels);
+      assert.equal(weights.length, coverCount);
+      for (const [category, rgba] of [
+        [10, 0xf000],
+        [30, 0x0f00],
+        [40, 0x00f0],
+        [50, 0],
+        [80, 0],
+      ])
+        assert.equal(weights[pixels.indexOf(category)], rgba);
+    }
+    n++;
+  }
+  assert.equal(n, 103);
+  assert.throws(() => coverPixels(new Uint8Array(12)));
+});
+test("航空写真の欠測と植生なしを分け、水面や舗装を畑や林にしない", () => {
+  assert.deepEqual(
+    [
+      ...photoCover(
+        new Uint8ClampedArray([
+          0, 0, 0, 0, 150, 147, 144, 255, 74, 99, 48, 255, 113, 142, 96, 255,
+        ]),
+      ),
+    ],
+    [255, 0, 2, 1],
+  );
+  assert.equal(habitat(10, 0, -1), 2);
+  assert.equal(habitat(10, 1, 0), 0);
+  assert.equal(habitat(40, 0, -1), 3);
+  assert.equal(habitat(80, 2, 2), 0);
+  assert.equal(habitat(50, 1, 2), 2);
+  assert.equal(habitat(0, 0, -1), 0);
+});
+test("植生の配置判定が建物の内部、駐車場の縁、道路面を除外し、中庭は残す", () => {
+  const no = protectedLand();
+  no.add(
+    [
+      [-32, -26, 45, -26, 45, 56, -32, 56],
+      [-17, -13, 14, -13, 14, 10, -17, 10],
+    ],
+    0.8,
+  );
+  no.add([[88, 33, 98, 33, 90, 59]], 1);
+  assert.ok(no.contains(30, 30));
+  assert.ok(no.contains(-22, 0));
+  assert.ok(!no.contains(0, 0));
+  assert.ok(no.contains(45.45, 45));
+  assert.ok(!no.contains(46.45, 45));
+  assert.ok(no.contains(89, 41));
+  assert.ok(!no.contains(98, 52));
+});

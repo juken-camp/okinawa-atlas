@@ -1,0 +1,122 @@
+// Z12 tiles of WorldCover. Stored as the original class numbers, not an
+// invented material index. Both raster and CPU users address the pixel centre
+// by the same projected position. World units start at tile (3504,1736).
+export const coverSize = 1024;
+export const coverCount = coverSize * coverSize;
+export const coverKey = (u: number, v: number) => 3504 + u + "-" + (1736 + v);
+export function coverCell(x: number, z: number) {
+  return (Math.floor(x * 8) & 1023) + coverSize * (Math.floor(z * 8) & 1023);
+}
+
+// Independent weights avoid interpolating numeric class IDs across a field
+// edge. RGBA4444 for WebGL 2 uses 2 MiB per tile before mipmaps.
+const swatches = new Uint16Array(256);
+swatches[10] = swatches[95] = 0xf000; // canopy / mangroves
+swatches[20] = swatches[30] = swatches[90] = 0x0f00; // low vegetation
+swatches[40] = 0x00f0; // crop
+swatches[60] = 0x000f; // bare / sparse
+export function coverPixels(src: Uint8Array) {
+  if (src.length !== coverCount) throw Error("土地被覆のサイズが不正です");
+  const out = new Uint16Array(coverCount);
+  for (let i = 0; i < coverCount; i++) out[i] = swatches[src[i]];
+  return out;
+}
+
+// Return 0 for paved, unknown and open water. Priority goes to the finer
+// green signal only where a photograph is actually available. A red or
+// harvested cropland pixel is not a prompt to add trees or green shoots.
+export function habitat(code: number, coarse: number, detail: number) {
+  if (code === 80) return 0;
+  if (detail === 0) return 0;
+  if (code === 40) return 3;
+  if (code === 10 || code === 95) return 2;
+  if (code === 20 || code === 30 || code === 90) return 1;
+  return detail < 0 ? coarse : detail;
+}
+
+// 255 = missing photograph. Zero is a real photograph with no usable green.
+export function photoCover(pixels: Uint8ClampedArray) {
+  const out = new Uint8Array(pixels.length / 4);
+  for (let k = 0; k < out.length; k++) {
+    const i = k * 4,
+      r = pixels[i],
+      g = pixels[i + 1],
+      b = pixels[i + 2];
+    if (!pixels[i + 3]) out[k] = 255;
+    else if (g > 38 && g > r + 4 && g > b + 7 && g < 184)
+      out[k] = g < 118 ? 2 : 1;
+  }
+  return out;
+}
+
+// Local spatial bins protect *interiors* as well as walls. A test against
+// the nearest edge alone lets trees emerge through roofs on wide buildings.
+export function protectedLand() {
+  type Shape = { rings: number[][]; padding: number };
+  const grid = new Map<number, Shape[]>();
+  const bin = (n: number) => Math.floor(n / 16);
+  function add(rings: number[][], padding = 0) {
+    let x0 = Infinity,
+      x1 = -Infinity,
+      z0 = Infinity,
+      z1 = -Infinity;
+    for (const ring of rings) {
+      for (let i = 0; i < ring.length; i += 2) {
+        x0 = Math.min(x0, ring[i]);
+        x1 = Math.max(x1, ring[i]);
+        z0 = Math.min(z0, ring[i + 1]);
+        z1 = Math.max(z1, ring[i + 1]);
+      }
+    }
+    const shape = { rings, padding };
+    for (
+      let x = Math.max(-12, bin(x0 - padding));
+      x <= Math.min(11, bin(x1 + padding));
+      x++
+    )
+      for (
+        let z = Math.max(-12, bin(z0 - padding));
+        z <= Math.min(11, bin(z1 + padding));
+        z++
+      ) {
+        const k = x * 32 + z;
+        let cell = grid.get(k);
+        if (!cell) grid.set(k, (cell = []));
+        cell.push(shape);
+      }
+  }
+  function contains(x: number, z: number) {
+    const cell = grid.get(bin(x) * 32 + bin(z));
+    if (!cell) return false;
+    for (const { rings, padding } of cell) {
+      let inside = false;
+      for (const ring of rings) {
+        for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+          const u = ring[j],
+            v = ring[j + 1],
+            dx = ring[i] - u,
+            dz = ring[i + 1] - v;
+          if (v > z !== ring[i + 1] > z && x < u + (dx * (z - v)) / dz)
+            inside = !inside;
+          if (padding) {
+            const t = Math.min(
+              1,
+              Math.max(
+                0,
+                ((x - u) * dx + (z - v) * dz) / (dx * dx + dz * dz || 1),
+              ),
+            );
+            if (
+              (x - u - t * dx) ** 2 + (z - v - t * dz) ** 2 <
+              padding * padding
+            )
+              return true;
+          }
+        }
+      }
+      if (inside) return true;
+    }
+    return false;
+  }
+  return { add, contains };
+}

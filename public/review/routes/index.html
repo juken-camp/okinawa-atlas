@@ -221,6 +221,42 @@
     <p>
       港から歩く道、南の島のドライブ、那覇のバスの車窓。ブラウザで撮った３Ｄ映像を同じ視点で比べられます。比較画像はタップで拡大できます。
     </p>
+    <div class="compare" id="land">
+      <div class="pair">
+        <a class="before" href="land-before.webp"><img src="land-before.webp" width="1152" height="648" alt="土地被覆を反映する前の兼城港からの道" /></a>
+        <a class="after" href="land-after.webp"><img src="land-after.webp" width="1152" height="648" alt="久米島の道路脇に広がる樹林を衛星分類から描いた画面" /></a>
+        <a class="alt" href="land-none.webp"><img src="land-none.webp" width="1152" height="648" alt="衛星分類だけを除いて同じ場所を描いた対照画像" /></a>
+      </div>
+      <div>
+        <small>久米島町・南東 145°</small>
+        <h2>林の間を抜けて博物館へ</h2>
+        <div class="switch" role="radiogroup" aria-label="久米島の土地被覆を比較">
+          <label><input type="radio" name="land" class="off" />改修前</label>
+          <label><input type="radio" name="land" checked />改修後</label>
+          <label><input type="radio" name="land" class="extra" />衛星なし</label>
+        </div>
+        <p>兼城港から久米島博物館までの道のりの56%地点です。衛星画像で林と推定された場所に木を配置しました。木の種類、高さ、一本ずつの位置は演出です。</p>
+        <p>「衛星なし」は改修後と同じ描画で ESA WorldCover の分類だけを外した検証画像です。国土地理院の航空写真や道路は残しています。</p>
+        <a href="../../#kume">久米島を旅する　›</a>
+      </div>
+    </div>
+    <div class="compare" id="garden">
+      <div class="pair">
+        <a class="before" href="garden-before.webp"><img src="garden-before.webp" width="1152" height="648" alt="名護の花壇とヤシの改修前" /></a>
+        <a class="after" href="garden-after.webp"><img src="garden-after.webp" width="1152" height="648" alt="樹皮の凹凸や花壇の葉に光が当たる名護の道路" /></a>
+      </div>
+      <div>
+        <small>名護市・北東 32°</small>
+        <h2>ヤシの木陰と足もとの花</h2>
+        <div class="switch" role="radiogroup" aria-label="名護の路肩の比較">
+          <label><input type="radio" name="garden" class="off" />改修前</label>
+          <label><input type="radio" name="garden" checked />改修後</label>
+        </div>
+        <p>左手前の幹や、花壇の縁に注目してください。ヤシの樹皮に凹凸を加え、Blenderで描いた草花を重ねました。花壇や樹種は現地の景観を想像するための表現です。</p>
+        <a href="../../#nago">名護市役所から博物館へ　›</a>
+      </div>
+    </div>
+    <p><small>© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium · <a href="../../kokusai/credits.txt">加工内容と出典</a></small></p>
     <div class="compare phone" id="map">
       <div class="pair">
         <a class="before" href="route-here.webp"

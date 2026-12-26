@@ -93,3 +93,23 @@ https://polyhaven.com/a/periwinkle_plant
 https://polyhaven.com/a/shrub_04
 https://polyhaven.com/a/grass_bermuda_01
 樹皮は色と法線を縮小加工。草花は元の立体モデルと透過素材を Blender Cycles で描画し、交差する複数の曲面に使用。
+
+通常ルートの樹林・草地・耕作地など
+© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium
+https://esa-worldcover.org/en/data-access
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+Zanaga, D., Van De Kerchove, R., Daems, D., De Keersmaecker, W., Brockmann, C., Kirches, G., Wevers, J., Cartus, O., Santoro, M., Fritz, S., Lesiv, M., Herold, M., Tsendbazar, N.E., Xu, P., Ramoino, F., Arino, O., 2022. ESA WorldCover 10 m 2021 v200. https://doi.org/10.5281/zenodo.7254221
+2021年の衛星画像の約10 m分類を、沖縄の収録範囲で座標変換・再標本化しました。
+地理院の航空写真から緑の範囲を推定し、樹木の個体・高さ・種類・畝や土の表現は補完しています。現況調査や現地の樹木台帳ではありません。
+樹木の立体素材および中遠景用にレンダリングした樹木は Poly Haven、CC0 https://polyhaven.com/license
+https://polyhaven.com/a/island_tree_01
+https://polyhaven.com/a/island_tree_02
+https://polyhaven.com/a/island_tree_03
+
+地面の色・凹凸・粗さと隙間の陰影
+Poly Haven、CC0 https://polyhaven.com/license
+https://polyhaven.com/a/concrete_floor_damaged_01
+https://polyhaven.com/a/gravel_ground_01
+https://polyhaven.com/a/leafy_grass
+https://polyhaven.com/a/grass_path_3
+素材を縮小・統合し、地表の用途や天候に応じて表示。舗装の種類や傷み方は現地の記録ではありません。

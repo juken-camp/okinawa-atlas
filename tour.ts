@@ -41,7 +41,7 @@ export function tour(
  <div id="vehicle"><div class="wheel"></div><div class="busCabin" aria-hidden="true"><i class="windowSill"></i><i class="strap"></i><div class="busRail"><i>とまります</i></div></div></div>
  <div class="tripTop"><span id="cueIcon" aria-hidden="true"></span><div><b id="cueText"></b><div id="tripName"></div><div id="stage"></div></div><button id="switchMode">徒歩へ</button><button id="endTour">終了</button>
  <button id="streetGuide" aria-haspopup="dialog" aria-controls="tripMap" hidden><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg><span><strong id="guideAddress"></strong><span id="guideNote"></span></span><span id="guideHeading"></span></button></div>
- <button id="panorama" hidden>風景のみ</button><span id="pCredit" hidden>PLATEAU · 国土地理院 · © OpenStreetMap contributors</span>
+ <button id="panorama" hidden>風景のみ</button><span id="pCredit" hidden>PLATEAU · 国土地理院<span class="coverBy"> · © ESA WorldCover 2021</span> · © OpenStreetMap contributors</span>
  <button id="windowView" hidden>左の車窓</button>
  <button id="mini" aria-label="周辺地図と全経路を開く" aria-haspopup="dialog" aria-controls="tripMap"><canvas width="220" height="220"></canvas><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 5h5v5m0-5-5 5m-5 0v5h5m-5 0 5-5"/></svg></button>
  <div id="landmark" hidden></div><div id="tripCompass"></div><button id="front">正面へ</button>
@@ -50,7 +50,7 @@ export function tour(
  <div class="playRow"><button id="play"></button><label><span id="paceLabel">徒歩</span> <input id="pace" type="number" min="1" max="12" step=".1" value="4.8"> km/h</label>
  <select id="speed" aria-label="再生速度"><option value="1">等速</option><option value="2">2倍</option><option value="5" selected>5倍</option><option value="10">10倍</option><option value="30">30倍</option><option value="60">60倍</option><option value="0">全体を1分</option></select>
  <button id="view">上空</button></div>
- <div id="transfers" hidden><button id="board"></button><button id="alight"></button></div><div class="tourInfo"><span id="notice"></span><button id="extraBuildings" aria-pressed="false">建物補完 ・ 切</button></div><small>© OpenStreetMap contributors · 国土地理院 · PLATEAU <a id="pilotSources" href="./kokusai/credits.txt" target="_blank" rel="noopener" hidden>素材の出典</a></small></div>`;
+ <div id="transfers" hidden><button id="board"></button><button id="alight"></button></div><div class="tourInfo"><span id="notice"></span><button id="extraBuildings" aria-pressed="false">建物補完 ・ 切</button></div><small>© OpenStreetMap contributors · 国土地理院 · PLATEAU<span class="coverBy"> · © ESA WorldCover 2021</span> <a id="pilotSources" href="./kokusai/credits.txt" target="_blank" rel="noopener" hidden>出典詳細</a></small></div>`;
   document.querySelector("main")!.append(panel);
   const guideBar = el("streetGuide");
   const street = guide();

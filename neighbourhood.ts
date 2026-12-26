@@ -3,7 +3,9 @@ import { bakeSkyline } from "./skyline";
 import { roadSurvey } from "./road-areas";
 import { roofSite } from "./rooftop";
 import { bakeContact } from "./daylight";
-import { landRevision, vegetationAt } from "./relief";
+import { landRevision } from "./relief";
+import { protectedLand } from "./cover";
+import { wildPlants } from "./wild";
 import * as T from "three";
 import { preparing, streetImage } from "./drive-assets";
 import { loadPlaces, points } from "./explore";
@@ -71,6 +73,8 @@ export function neighbourhood(
       redraw();
     }
   };
+  for (const name of ["grove", "foliage"])
+    streetImage("street/" + name + ".webp", "transparent", redraw);
   const trees = props(plants, "tree", refresh),
     lamps = props(plants, "lamp", refresh);
   const survey = roadSurvey(refresh);
@@ -502,6 +506,26 @@ export function neighbourhood(
       }
       bakeSkyline(ox, oz, ground(0, 0), sites);
       retail?.finish();
+      const lots = blocks.flatMap((m) => (m.userData.lots || []) as number[][]);
+      const reserved = protectedLand();
+      for (const { b, x, z } of buildings) {
+        if (
+          Math.abs(b[1] * metres + x) > 260 ||
+          Math.abs(b[2] * metres + z) > 260
+        )
+          continue;
+        const ring = [];
+        for (let i = 1; i < b.length; i += 2)
+          ring.push(x + b[i] * metres, z + b[i + 1] * metres);
+        reserved.add([ring], 1.45);
+      }
+      for (const lot of lots)
+        reserved.add([lot.map((n, k) => n - (k % 2 ? oz : ox))], 0.6);
+      for (const area of areas)
+        reserved.add(
+          area[4].map((ring) => ring.map((n, k) => n / 10 - (k % 2 ? oz : ox))),
+          0.55,
+        );
       const fixtures = landscape(
         localRows,
         ox,
@@ -515,6 +539,32 @@ export function neighbourhood(
         fixed,
         blocked,
       );
+      const wild = wildPlants(
+        ox,
+        oz,
+        fixed,
+        ground,
+        nearest,
+        (x, z) =>
+          reserved.contains(x, z) ||
+          !!g.userData.nearLane?.((x + ox) / unit, (z + oz) / unit, 1.2),
+        blocked,
+        (x, z, h) => {
+          const ok = trees.place(
+            (x + ox) / unit,
+            ground(x, z) / unit,
+            (z + oz) / unit,
+            h,
+            x + ox,
+          );
+          if (ok) obstacles.push(x, z);
+          return ok;
+        },
+        obstacles,
+        redraw,
+      );
+      canvas.dataset.canopy = String(wild.trees);
+      canvas.dataset.sprigs = String(wild.low);
       canvas.dataset.servicePoles = String(
         serviceLines(
           trim,
@@ -550,7 +600,7 @@ export function neighbourhood(
           rooftops++;
       }
       canvas.dataset.rooftops = String(rooftops);
-      const lots = blocks.flatMap((m) => (m.userData.lots || []) as number[][]);
+
       parkedCars.clear();
       const { visible, surveyed, parked } = bakeContact(
         ox,
@@ -827,31 +877,6 @@ function landscape(
       }
       used++;
     }
-  }
-  // Sample a stable world grid across the current route. Keep the exact
-  // OSM positions above first, then spend remaining instances on green areas.
-  for (let radius = 28; radius < 116; radius += 28) {
-    for (let i = Math.floor((ox - radius) / 9); i * 9 < ox + radius; i++)
-      for (let j = Math.floor((oz - radius) / 9); j * 9 < oz + radius; j++) {
-        const seed = Math.abs(
-          (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0,
-        );
-        const x = i * 9 + (seed % 5) - ox,
-          z = j * 9 + ((seed >> 4) & 3) - oz;
-        const dist = Math.max(Math.abs(x), Math.abs(z));
-        if (dist >= radius || dist < radius - 28) continue;
-        const cover = vegetationAt((x + ox) / unit, (z + oz) / unit);
-        if (!cover) continue;
-        const q = nearest(x, z);
-        if (q.d < q.w * 0.5 + 2 || q.d > 38 || blocked(x, z, 1.6)) continue;
-        const y = ground(x, z);
-        if (cover === 2 && seed % 3 !== 0) tree(x, z, 4.6 + (seed % 36) / 10);
-        if (cover === 2 || seed % 6 === 0) {
-          const h = 0.75 + (seed % 8) * 0.18;
-          for (let n = -1; n <= 1; n++)
-            bush(x + n * 0.84, z + n * 0.42, y, h * (1 - 0.15 * Math.abs(n)));
-        }
-      }
   }
   if (hedges.p.length)
     hedges.mesh(

@@ -4,10 +4,10 @@ import { appearance, district } from "./frontage";
 import { groundContact } from "./daylight";
 import { streetGrid } from "./verge";
 import { bounds, overlaps, supplement } from "./infill";
-import { landColour, streetPhoto, updateStreetPhoto } from "./relief";
+import { landColour, streetPhoto, updateStreetPhoto, coverAt } from "./relief";
 import { streetImage, preparing } from "./drive-assets";
 import { light as natural, night, wet } from "./light";
-import { swatch, groundTexture } from "./materials";
+import { swatch, groundTexture, soilTextures, soilSamples, soilResponse, soilNormals } from "./materials";
 import * as T from "three";
 import index from "./map-index.json";
 type Features = { data: Record<string, number[][]>; build: number[][] };
@@ -614,17 +614,21 @@ function block(
   for (let i = 0; i < v.count; i++)
     v.setY(i, height(left + v.getX(i), top + v.getZ(i)));
   g.computeVertexNormals();
-  const material = new T.MeshLambertMaterial({
+  const SurfaceMaterial = size === tourSize ? T.MeshStandardMaterial : T.MeshLambertMaterial;
+  const material = new SurfaceMaterial({
     map: raster(features, size),
     color: size === tourSize ? 0xd3d7cf : 0xffffff,
     depthWrite: size !== tourSize,
     transparent: true,
   });
   const land = size === tourSize ? landColour(left, top, redraw) : undefined;
+  const soil = land && soilTextures(redraw);
   if (land)
     material.onBeforeCompile = (shader) => {
       groundContact(shader);
       Object.assign(shader.uniforms, streetPhoto);
+      Object.assign(shader.uniforms,soil,{wet});
+      shader.uniforms.biome = land.surface;
       shader.uniforms.aerial = { value: land.tex };
       shader.uniforms.terrainDetail = { value: groundTexture(redraw) };
       shader.vertexShader =
@@ -634,8 +638,8 @@ function block(
           "#include <begin_vertex>\nground=position.xz*69.;photoUV=((modelMatrix*vec4(position,1.)).xz-photoOrigin)/12.;",
         );
       shader.fragmentShader =
-        swatch +
-        "uniform sampler2D aerial,detailPhoto; varying vec2 ground,photoUV;\n" +
+        swatch + soilSamples +
+        "uniform sampler2D aerial,detailPhoto,biome; varying vec2 ground,photoUV;\n" +
         shader.fragmentShader.replace(
           "#include <color_fragment>",
           `#include <color_fragment>
@@ -656,7 +660,27 @@ function block(
       float coverage=smoothstep(.4,.95,detailed.a)*(1.-smoothstep(.43,.49,max(edge.x,edge.y)));
       gsi=mix(gsi,detailed,coverage);
       float plants=smoothstep(.009,.057,gsi.g-max(gsi.r,gsi.b))*gsi.a;
-      groundColor=mix(groundColor,turf,max(green,plants*pavement));
+      // Weights, not interpolated category numbers. Preserve the mapped
+      // road surface, beach outlines and parking paint above the 10 m grid.
+      vec4 field=texture2D(biome,vec2(vMapUv.x,1.-vMapUv.y));
+      float mappedSand=smoothstep(.149,.207,base.r-base.b)*(1.-green);
+      vec3 noise=swatch(xy*.219+vec2(.3,.1),vec2(0.,1.));
+      float soilPatch=clamp(.38+noise.r*1.9,.53,1.38);
+      float activity=pavement*(1.-mappedSand)*(1.-water);
+      float growth=activity*(1.-.75*coverage*(1.-plants));
+      float wood=field.r*growth;
+      float grass=max(green,max(plants*pavement,field.g*growth));
+      vec3 limestone=mix(tiles*.89,earth*.84,.52);
+      groundColor=mix(groundColor,limestone,field.a*activity);
+      groundColor=mix(groundColor,turf*vec3(1.05,.89,1.07)*soilPatch,grass);
+      // Differentiate tilled ground and scrub at oblique angles. Suppress
+      // furrows beyond their image-space sampling limit.
+      float row=dot(ground,vec2(.8,.6))*.86;
+      float till=sin(row*6.283+noise.g*1.16)*(1.-smoothstep(.17,.53,fwidth(row)));
+      vec3 fieldColour=mix(earth*vec3(.68,.53,.45),turf*vec3(1.,.96,.85),clamp(.48+till*.18+plants*.42,.17,1.));
+      groundColor=mix(groundColor,fieldColour*soilPatch,field.b*activity);
+      vec3 leafLitter=mix(earth*vec3(.34,.29,.20),turf*vec3(.70,.71,.76),.51);
+      groundColor=mix(groundColor,leafLitter*soilPatch,wood);
       // Street contact RGB encodes attenuation, parking surface and paint.
       // Read in the same projection as the terrain, never a second flat deck.
       vec3 lot=texture2D(streetContact,contactUV).rgb;
@@ -672,6 +696,8 @@ function block(
       local*=variation;
       vec3 colour=mix(local,local*.22+gsi.rgb*1.06,gsi.a*(.26+.60*smoothstep(10.,84.,depth)));
       colour=mix(colour,local*.13+gsi.rgb*.88,coverage*.6*smoothstep(20.,100.,depth));
+      // Retain the canopy shadow instead of baking a second bright crown.
+      colour*=1.-.3*wood;
       // Bring back the markings on larger parking areas. Do not copy captured
       // vehicles or stale lane markings onto the 3D route itself.
       colour=mix(colour,local,asphalt*.68);
@@ -681,6 +707,7 @@ function block(
       vec3 shoulder=vec3(.135,.14,.15)*variation*(.72+.56*street.r);
       colour=mix(colour,shoulder,boundary*.89);
       water*=1.-boundary;
+      ${soilResponse}
       // Avoid subpixel highlights and seams from repeating an entire sand
       // texture on the lagoon. Dampen wavelets as the pixel footprint grows.
       float chop=(detail.g-.28)*.065;
@@ -688,7 +715,7 @@ function block(
       vec3 waterColour=mix(vec3(.027,.236,.245),vec3(.063,.158,.215),smoothstep(8.,107.,depth));
       waterColour+=vec3(.75,.89,1.)*clamp(chop+ripples*.31,-.026,.065);
       diffuseColor.rgb=mix(colour,waterColour,water);`,
-        );
+        ).replace("#include <normal_fragment_begin>",soilNormals);
     };
   const surface = new T.Mesh(g, material);
   surface.renderOrder = -3;
@@ -941,6 +968,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     canvas.dataset.streetPhoto = String(
       updateStreetPhoto(cam.position.x, cam.position.z, tour, redraw),
     );
+    if (tour) canvas.dataset.worldCover = String(coverAt(cam.position.x, cam.position.z));
     neighborhood(cam, tour);
     if (tour) {
       const count = Array.from(added.values()).reduce(
