@@ -1,3 +1,12 @@
+import {
+  crossWidth,
+  laneCount,
+  laneOffset,
+  ONE_WAY,
+  UNPAVED,
+  NO_WALK,
+  SIDEWALK,
+} from "./street-profile";
 import { crossingDistance } from "./crossings";
 import { preparing, streetImage } from "./drive-assets";
 import { wet } from "./light";
@@ -43,13 +52,13 @@ export function junctions(
   sideRoad.onBeforeCompile = (s) => {
     s.uniforms.wet = wet;
     s.vertexShader =
-      "attribute vec4 carriage;varying vec4 strip;\n" +
+      "attribute vec4 carriage;attribute vec3 markings;varying vec3 paintBits;varying vec4 strip;\n" +
       s.vertexShader.replace(
         "#include <uv_vertex>",
-        "#include <uv_vertex>\nvMapUv=position.xz*(69./6.35);vNormalMapUv=vMapUv;strip=carriage;",
+        "#include <uv_vertex>\nvMapUv=position.xz*(69./6.35);vNormalMapUv=vMapUv;strip=carriage;paintBits=markings;",
       );
     s.fragmentShader =
-      "uniform float wet;varying vec4 strip;\n" +
+      "uniform float wet;varying vec3 paintBits;varying vec4 strip;\n" +
       s.fragmentShader
         .replace(
           "#include <map_fragment>",
@@ -60,17 +69,23 @@ export function junctions(
         float gap=smoothstep(.14,1.25,strip.w);
         float grit=clamp(.47+aggregate.r*2.8,.47,.99);
         vec3 base=mix(diffuseColor.rgb,aggregate,.33)*vec3(.90,.97,1.04);
-        float wheels=abs(abs(across-halfRoad*.5)-.7);
+        float n=paintBits.x;
+        float space=2.*halfRoad/n;
+        float centreDist=abs(mod(strip.x+halfRoad,space)-.5*space);
+        float wheels=abs(centreDist-.7);
         base*=.85+.15*smoothstep(.04,.51,wheels);
         // Keep the mapped intersections open. Empty service alleys retain
         // worn gutters but do not receive through-road lane markings.
         float outer=1.-smoothstep(.052,.063+aa,abs(edge-.35));
-        float middle=1.-smoothstep(.046,.065+aa,across);
-        float dash=step(4.,mod(strip.y,8.));
-        float paint=halfRoad>=2.5?outer:0.;
-        if(halfRoad>=3.) paint=max(paint,middle*(halfRoad>=3.95?1.:dash));
-        vec3 enamel=halfRoad>=3.95&&across<.25?vec3(.86,.39,.055):vec3(.75,.745,.69);
-        base=mix(base,enamel,grit*paint*gap);
+        float middle=1.-smoothstep(.046,.065+aa,abs(centreDist-.5*space));
+        float dash=1.-smoothstep(1.92,2.02+min(.55,fwidth(strip.y)),abs(mod(strip.y+2.,8.)-4.));
+        bool centre=paintBits.y<.5 && mod(n,2.)<.5 && across<space*.46;
+        bool amber=centre && halfRoad>=3.7;
+        float paint=halfRoad>=2.5||(paintBits.y>.5&&halfRoad>1.97)?outer:0.;
+        if(n>1.5&&edge>.5&&halfRoad>2.2) paint=max(paint,middle*(amber?1.:dash));
+        vec3 enamel=amber?vec3(.86,.39,.055):vec3(.75,.745,.69);
+        if(paintBits.z>.5)base=mix(base,vec3(.37,.295,.215)*grit,.61);
+        else base=mix(base,enamel,grit*paint*gap);
         float joints=abs(fract(strip.y*.94)-.5);
         float occlusion=.46+.54*smoothstep(.0,.22,edge);
         vec3 drain=vec3(.27,.27,.26)*occlusion*grit*(.66+.34*smoothstep(0.,.02+aa,joints));
@@ -100,12 +115,12 @@ export function junctions(
         response.body.pipeThrough(new DecompressionStream("gzip")),
       ).json();
       if (disposed) return;
-      for (const [k, a, b, c = a, d = b] of rows) {
+      for (const [k, a, b, c = a, d = b, flags = 0] of rows) {
         const x = u * 128 + a / 128,
           z = v * 128 + b / 128,
           X = u * 128 + c / 128,
           Z = v * 128 + d / 128;
-        const row = [k, x, z, X, Z];
+        const row = [k, x, z, X, Z, flags];
         for (let i = Math.floor(Math.min(x, X)); i <= Math.max(x, X); i++)
           for (let j = Math.floor(Math.min(z, Z)); j <= Math.max(z, Z); j++) {
             const cell = key(i, j);
@@ -190,11 +205,11 @@ export function junctions(
     const nodes = new Map<string, number[]>();
     const node = (a: number, b: number) =>
       Math.round(a * 128) + ":" + Math.round(b * 128);
-    for (const [k, x, z, X, Z] of near) {
+    for (const [k, x, z, X, Z, bits] of near) {
       if (k <= 0 || k > 10) continue;
       for (const id of [node(x, z), node(X, Z)]) {
         const widths = nodes.get(id) ?? [];
-        widths.push(k);
+        widths.push(crossWidth(k, bits));
         nodes.set(id, widths);
       }
     }
@@ -202,9 +217,10 @@ export function junctions(
       const widths = nodes.get(node(x, z))!;
       return widths.length > 2 ? Math.max(...widths) * 0.5 + 0.27 : -0.95;
     };
-    const strips: number[] = [];
+    const strips: number[] = [],
+      markings: number[] = [];
     for (const row of near) {
-      const [k, x, z, X, Z] = row,
+      const [k, x, z, X, Z, bits] = row,
         dx = X - x,
         dz = Z - z,
         len = Math.hypot(dx, dz);
@@ -222,7 +238,11 @@ export function junctions(
         grid.get(cell)!.push(row);
       }
       if (k < 0 || k > 10) continue;
-      const w = k / 138,
+      const width = crossWidth(k, bits),
+        oneWay = Number(!!(bits & ONE_WAY)),
+        unpaved = Number(!!(bits & UNPAVED)),
+        lanes = Math.min(4, laneCount(bits) || (oneWay && width < 5 ? 1 : 2));
+      const w = width / 138,
         ax = (dz / len) * w,
         az = (-dx / len) * w;
       const count = Math.ceil(len * 9);
@@ -255,10 +275,11 @@ export function junctions(
         const [a, h, b] = prevPoint,
           [c, H, d] = cur;
         const stripe = (side: number, m: number) => {
+          markings.push(lanes, oneWay, unpaved);
           strips.push(
-            side * k * 0.5,
+            side * width * 0.5,
             phase + m,
-            k * 0.5,
+            width * 0.5,
             Math.min(
               m - lead,
               len * 69 - m - tail,
@@ -309,11 +330,16 @@ export function junctions(
       "carriage",
       new T.Float32BufferAttribute(strips, 4),
     );
+    surface.geometry.setAttribute(
+      "markings",
+      new T.Float32BufferAttribute(markings, 3),
+    );
     geo.userData.nearLane = (x: number, z: number, radius: number) => {
       for (let i = -1; i <= 1; i++)
         for (let j = -1; j <= 1; j++)
-          for (const [k, u, v, U, V] of grid.get(key(x * 5 + i, z * 5 + j)) ??
-            []) {
+          for (const [k, u, v, U, V, bits] of grid.get(
+            key(x * 5 + i, z * 5 + j),
+          ) ?? []) {
             if (k <= 0 || k > 10) continue;
             const dx = U - u,
               dz = V - v;
@@ -324,7 +350,7 @@ export function junctions(
             );
             if (
               Math.hypot(x - u - t * dx, z - v - t * dz) * 69 <
-              k / 2 + radius
+              crossWidth(k, bits) / 2 + radius
             )
               return true;
           }
@@ -333,6 +359,8 @@ export function junctions(
     const attr = geo.getAttribute("junction"),
       count = attr.count / 2 - 1;
     const widths = geo.getAttribute("roadWidth");
+    const info = geo.getAttribute("streetInfo");
+    const tags: Uint16Array = geo.userData.tags;
     let lastLight = -100,
       lastCross = -100;
     for (
@@ -345,13 +373,14 @@ export function junctions(
           .sub(at((n - 1) / count))
           .normalize(),
         meter = (n / count) * length;
-      let match = geo.userData.fallback,
+      let flags = 0,
+        match = geo.userData.fallback,
         nearest = 0.021;
       let left = 0,
         right = 0;
       for (let i = -1; i <= 1; i++)
         for (let j = -1; j <= 1; j++)
-          for (const [k, x, z, X, Z] of grid.get(
+          for (const [k, x, z, X, Z, profile] of grid.get(
             key(pos.x * 5 + i, pos.z * 5 + j),
           ) || []) {
             const dx = X - x,
@@ -385,6 +414,7 @@ export function junctions(
               if (error < nearest) {
                 nearest = error;
                 match = k;
+                flags = profile;
               }
             }
             if (k > 10 || cross < 0.32) continue;
@@ -396,7 +426,10 @@ export function junctions(
                 0,
                 1,
               );
-              if (Math.hypot(a - q * dx, b - q * dz) < k / 138 + 0.019) {
+              if (
+                Math.hypot(a - q * dx, b - q * dz) <
+                crossWidth(k, profile) / 138 + 0.019
+              ) {
                 if (side > 0) left = 1;
                 else right = 1;
                 for (let h = -1; h <= 1; h++)
@@ -405,7 +438,16 @@ export function junctions(
             }
           }
       geo.userData.under[n] = match > 10 ? 1 : 0;
-      match %= 10;
+      match = crossWidth(match % 10, flags);
+      tags[n] = flags;
+      for (let k = 2 * n; k <= 2 * n + 1; k++)
+        info.setXYZW(
+          k,
+          laneCount(flags),
+          Number(!!(flags & ONE_WAY)),
+          flags & NO_WALK ? 1 : flags & SIDEWALK ? -1 : 0,
+          Number(!!(flags & UNPAVED)),
+        );
       widths.setX(n * 2, match);
       widths.setX(n * 2 + 1, match);
       attr.setXY(n * 2, right, left);
@@ -423,7 +465,18 @@ export function junctions(
       cross.setX(n * 2, diff);
       cross.setX(n * 2 + 1, diff);
       const width = widths.getX(n * 2);
-      let offset = Math.min(1.17, width * 0.21);
+      let offset = 0;
+      if (!geo.userData.walk) {
+        // Limit a sudden lateral jump at the end of a divided carriageway.
+        let weight = 0;
+        for (let k = -4; k <= 4; k++) {
+          const j = T.MathUtils.clamp(n + k, first, end);
+          const w = 5 - Math.abs(k);
+          offset += w * laneOffset(widths.getX(2 * j), tags[j]);
+          weight += w;
+        }
+        offset = Math.min(offset / weight, Math.max(0, width * 0.5 - 0.85));
+      }
       if (geo.userData.walk) {
         // Smooth width changes at intersections where OSM changes road class.
         let sum = 0;
@@ -439,6 +492,7 @@ export function junctions(
       offsets.setX(2 * n, offset);
       offsets.setX(2 * n + 1, offset);
     }
+    info.needsUpdate = true;
     cross.needsUpdate = true;
     offsets.needsUpdate = true;
     widths.needsUpdate = true;

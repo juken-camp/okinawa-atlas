@@ -134,8 +134,10 @@ export function props(group: T.Group, name: string, refresh: () => void) {
           inst.material.emissive.setHex(0xddeeff);
           inst.material.emissiveIntensity = night.value ? 1.8 : 0.09;
         }
-        if (name === "lamp" && inst.material.name.includes("bulb"))
-          inst.material.emissive.setScalar(night.value ? 2 : 0.2);
+        if (inst.material.name === "LED panel") {
+          inst.material.emissive.setHex(0xffedca);
+          inst.material.emissiveIntensity = night.value ? 2.8 : 0.09;
+        }
       }
     },
     place(

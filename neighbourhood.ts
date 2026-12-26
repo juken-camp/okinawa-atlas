@@ -1,3 +1,5 @@
+import { bridgeRails } from "./bridge";
+import { BRIDGE } from "./street-profile";
 import { plotWalls } from "./plot-wall";
 import { nearPlots } from "./plot-layer";
 import { serviceLines } from "./service-lines";
@@ -78,7 +80,7 @@ export function neighbourhood(
   for (const name of ["grove", "foliage"])
     streetImage("street/" + name + ".webp", "transparent", redraw);
   const trees = props(plants, "tree", refresh),
-    lamps = props(plants, "lamp", refresh);
+    lamps = props(plants, "street/road-lamp", refresh);
   const survey = roadSurvey(refresh);
   const parkedCars = props(plants, "street/kei", refresh);
   const roofProps = {
@@ -163,6 +165,11 @@ export function neighbourhood(
       .catch(() => {}),
   );
   const terrain = nearPlots(refresh);
+  let localPlots: ReturnType<typeof terrain.update> | undefined;
+  let noFixtures: ReturnType<typeof protectedLand> | undefined;
+  let localBuildings: { u: number; v: number }[] = [];
+  const lampsNear: { u: number; v: number }[] = [];
+
   let pageRevision = 0;
   let request = "",
     fruitStarted = false;
@@ -277,6 +284,7 @@ export function neighbourhood(
         y: g.userData.deck(t) * unit,
         w: widths.getX(2 * k),
         under: g.userData.under[k],
+        tags: g.userData.tags[k] as number,
       };
     };
     if (dirty || previous !== at || last !== key) {
@@ -530,6 +538,22 @@ export function neighbourhood(
           0.55,
         );
       const parcels = terrain.update(ox, oz, localRows);
+      localPlots = parcels;
+      noFixtures = reserved;
+      localBuildings = sites.map((s) => ({ u: s.ring[0].x, v: s.ring[0].y }));
+      lampsNear.length = 0;
+      for (const [kind, u, v] of localRows)
+        if (
+          kind === "light" &&
+          Math.abs(u - ox) < 220 &&
+          Math.abs(v - oz) < 220
+        )
+          lampsNear.push({ u: u - ox, v: v - oz });
+      pageRevision++;
+      redraw();
+      canvas.dataset.bridgeSpans = String(
+        bridgeRails(trim, sample, station, length, !!g.userData.walk, boundary),
+      );
       canvas.dataset.shore = String(parcels.edges);
       canvas.dataset.plots = String(parcels.surfaces);
       const fence = plotWalls(
@@ -694,6 +718,7 @@ export function neighbourhood(
         const p = sample(m);
         if (
           p.under ||
+          !!(p.tags & BRIDGE) ||
           p.w >= 9 ||
           (p.w >= 2.6 && p.w < 4.5 && !g.userData.walk)
         )
@@ -715,6 +740,27 @@ export function neighbourhood(
     roots,
     get pageRevision() {
       return pageRevision;
+    },
+    verge(x: number, z: number, dx: number, dz: number) {
+      const u = x * unit - ox,
+        v = z * unit - oz;
+      let density = 0;
+      for (const point of localBuildings)
+        if ((point.u - u) ** 2 + (point.v - v) ** 2 < 48 ** 2 && ++density >= 4)
+          break;
+      return {
+        density,
+        plot:
+          localPlots?.at(u + dx * 6, v + dz * 6) ||
+          localPlots?.at(u + dx * 12, v + dz * 12) ||
+          0,
+        sea: localPlots?.water(u, v),
+        lamp: lampsNear.some((p) => (p.u - u) ** 2 + (p.v - v) ** 2 < 18 ** 2),
+        reserved:
+          Math.abs(u) < 182 &&
+          Math.abs(v) < 182 &&
+          !!noFixtures?.contains(u, v),
+      };
     },
     coastSide(p: T.Vector3, dir: T.Vector3) {
       let best = 68 ** 2,
@@ -766,7 +812,15 @@ export function neighbourhood(
 type Nearest = (
   x: number,
   z: number,
-) => { w: number; d: number; y: number; dx: number; dz: number };
+) => {
+  w: number;
+  d: number;
+  y: number;
+  dx: number;
+  dz: number;
+  x: number;
+  z: number;
+};
 function landscape(
   rows: Row[],
   ox: number,
@@ -818,7 +872,14 @@ function landscape(
       if (k === "tree") tree(x, z, 5.2 + 1.3 * Math.sin(X * 3));
       if (
         k === "light" &&
-        lamps.place(X / unit, y / unit, Z / unit, 5.8, angle)
+        lamps.place(
+          X / unit,
+          y / unit,
+          Z / unit,
+          7.64,
+          Math.atan2(p.dx, p.dz) +
+            (p.dz * (x - p.x) - p.dx * (z - p.z) > 0 ? Math.PI : 0),
+        )
       )
         used++;
       if (k === "bench" && used < 80) {

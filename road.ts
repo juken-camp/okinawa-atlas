@@ -1,3 +1,4 @@
+import { roadSpan } from "./street-profile";
 import { reflections } from "./skyline";
 import * as T from "three";
 import { streetImage } from "./drive-assets";
@@ -31,7 +32,7 @@ export function roadMaterial(
   const overhead = { value: 0 },
     guide = { value: 1 };
   const vary =
-    "varying vec2 pathUV,opening;varying float laneWidth,track,crossing,crossDirection;\n";
+    "varying vec4 profile;varying vec2 pathUV,opening;varying float laneWidth,track,crossing,crossDirection;\n";
   m.onBeforeCompile = (s) => {
     reflections(s, redraw);
     Object.assign(s.uniforms, {
@@ -51,12 +52,12 @@ export function roadMaterial(
     });
     s.vertexShader =
       vary +
-      "attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
+      "attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
       s.vertexShader.replace(
         "#include <uv_vertex>",
         `
  #include <uv_vertex>
- pathUV=vec2((uv.x-.5)*13.6,uv.y);opening=junction;track=offsetM;laneWidth=roadWidth;crossing=abs(crossingM);crossDirection=-sign(crossingM);
+ profile=streetInfo;pathUV=vec2((uv.x-.5)*${roadSpan.toFixed(1)},uv.y);opening=junction;track=offsetM;laneWidth=roadWidth;crossing=abs(crossingM);crossDirection=-sign(crossingM);
  vMapUv=pathUV/6.35;vNormalMapUv=vMapUv;vRoughnessMapUv=vMapUv;vAoMapUv=vMapUv;
  `,
       );
@@ -70,7 +71,10 @@ export function roadMaterial(
  float x=abs(pathUV.x),edge=laneWidth*.5,along=pathUV.y;
  bool foot=laneWidth<2.6;
  float side=x-edge;
- if(side>(foot?.16:laneWidth<4.5&&!walking?.45:1.95))discard;
+ bool softRoad=profile.w>.5;
+ bool shoulderOnly=profile.z>.5||softRoad;
+ float lip=foot?.16:shoulderOnly?(walking?1.29:.64):laneWidth<4.5&&!walking&&profile.z>-.5?.45:1.95;
+ if(side>lip)discard;
  float mouth=pathUV.x<0.?opening.x:opening.y;
  // Let the kerb roll away from the road as it meets the intersecting street.
  float bend=smoothstep(.015,.76,mouth);
@@ -88,18 +92,31 @@ export function roadMaterial(
  vec3 patches=texture2D(map,vMapUv*.31+vec2(.4,.7)).rgb;
  float tone=clamp(.86+1.5*(patches.r-.12),.74,1.17);
  road=mix(road,patina,.14+.44*repairs)*vec3(.96,1.04,1.12)*tone;
- float wheelPath=abs(abs(x-edge*.5)-.72);
+ float lanes=floor(profile.x+.5);
+ bool oneWay=profile.y>.5;
+ float n=(lanes>.5?min(lanes,4.):(oneWay&&laneWidth<5.?1.:2.));
+ float laneSpace=laneWidth/n;
+ float fromLaneCentre=abs(mod(pathUV.x+edge,laneSpace)-laneSpace*.5);
+ float wheelPath=abs(fromLaneCentre-.72);
  road*=.78+.22*smoothstep(.04,.5,wheelPath);
  float scuff=clamp(.64+patina.r*1.85+.24*(tone-.9),.59,1.);
  road*=1.-.26*(1.-smoothstep(0.,.47,abs(side)))*scuff;
  vec3 roadBase=road;
  vec3 paint=vec3(.78,.76,.69)*scuff;
  float aa=clamp(fwidth(pathUV.x),.005,.18);
- if(mouth<.12&&laneWidth>4.4)road=mix(road,paint,1.-smoothstep(.05,.057+aa,abs(side+.33)));
- if(!entry&&laneWidth>5.1&&(laneWidth>=7.4||mod(along,8.)<4.)){
-  vec3 center=laneWidth>=7.4?vec3(.94,.43,.077)*scuff:paint;
-  road=mix(road,center,1.-smoothstep(.055,.058+aa,x));
+ if(!softRoad&&mouth<.12&&(laneWidth>4.4||(oneWay&&laneWidth>3.94)))road=mix(road,paint,1.-smoothstep(.05,.057+aa,abs(side+.33)));
+ // Keep single lanes clear. White broken lines separate traffic on
+ // divided roads. The paint and the use of an odd centre lane are inferred.
+ if(!entry&&!softRoad&&laneWidth>4.4&&n>1.5&&side<-.5){
+   float stripe=abs(fromLaneCentre-laneSpace*.5);
+   float center=(!oneWay&&mod(n,2.)<.5&&x<laneSpace*.46)?1.:0.;
+   float amber=center*step(7.4,laneWidth);
+   float alongAA=min(.55,fwidth(along));
+   float dash=1.-smoothstep(1.92,2.02+alongAA,abs(mod(along+2.,8.)-4.));
+   float pigment=max(amber,dash)*(1.-smoothstep(.052,.062+aa,stripe));
+   road=mix(road,mix(paint,vec3(.91,.42,.072)*scuff,amber),pigment);
  }
+ if(softRoad)road=mix(road,vec3(.37,.295,.215)*tone*(.7+patina.r),.61);
  if(!entry&&side>-.2) road*=.48+.52*smoothstep(0.,.2,-side);
  // Rounded kerb ends and a narrow precast drain return around side streets.
  float joint=min(fract(along/1.02),1.-fract(along/1.02));
@@ -117,7 +134,8 @@ export function roadMaterial(
  if(paving){
    road=texture2D(stone,pathUV/3.3).rgb*vec3(1.12,1.2,1.3);
    if(!foot){
-    if(side<.17)road=paint*jointShade*.59*tone;
+    if(shoulderOnly)road=mix(roadBase*.73,road*vec3(.59,.53,.39),.45*scuff);
+    else if(side<.17)road=paint*jointShade*.59*tone;
     else if(side>1.62)road*=1.-.27*smoothstep(1.62,1.95,side);
     else if(laneWidth>=5.&&mouth<.15&&abs(side-.72)<.12)road*=vec3(1.74,1.12,.32);
     road*=.68+.32*smoothstep(.16,.39,side);
@@ -125,12 +143,12 @@ export function roadMaterial(
  }
  // Worn paint follows slope, road width, wetness and shadows. Unlike
  // white boxes above the deck the stripes never float over a gradient.
- if(laneWidth>=4.5 && abs(crossing)<5.){
+ if(!softRoad&&laneWidth>=4.5 && abs(crossing)<5.){
    float dz=clamp(fwidth(pathUV.y),.004,.26);
    float marks=1.-smoothstep(.214,.233+aa,abs(mod(pathUV.x+.45,.90)-.45));
    marks*=1.-smoothstep(1.52,1.55+dz,abs(crossing));
    float stop=1.-smoothstep(.154,.174+dz,abs(crossing-3.25));
-   if(pathUV.x*crossDirection>.06) marks=max(marks,stop);
+   if(oneWay?crossDirection>.0:pathUV.x*crossDirection>.06) marks=max(marks,stop);
    marks*=1.-smoothstep(-.38,-.18,across);
    paint*=.78+.22*smoothstep(.035,.145,patches.r);
    road=mix(road,paint,marks);
@@ -139,7 +157,7 @@ export function roadMaterial(
      road=vec3(.56,.346,.045)*(.58+.42*smoothstep(.08,.27,dotGap));
    }
  }
- float lip=(foot?.16:laneWidth<4.5&&!walking?.45:1.95);
+
  float feather=smoothstep(lip-(foot?.085:.16),lip,across);
  diffuseColor.a*=1.-feather;
  diffuseColor.rgb=mix(road,roadBase,edgeBlend*smoothstep(-.48,.1,across)*.58);

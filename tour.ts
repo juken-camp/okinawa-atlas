@@ -1,3 +1,4 @@
+import { roadSpan } from "./street-profile";
 import { tripMap } from "./trip-map";
 import { stroll } from "./roam";
 import { assetsPending, streetImage, dashboard } from "./drive-assets";
@@ -253,7 +254,7 @@ export function tour(
         v = at((i + 1) / count)
           .sub(at((i - 1) / count))
           .normalize()
-          .multiplyScalar(6.8 / 69);
+          .multiplyScalar(roadSpan / 138);
       // Cut a level road cross-section through sloping terrain.
       const y = height(p.x, p.z) + 0.002;
       uv.push(0, (i * route.length) / count, 1, (i * route.length) / count);
@@ -279,6 +280,11 @@ export function tour(
       new T.BufferAttribute(new Float32Array((count + 1) * 2).fill(20), 1),
     );
     g.userData.under = new Uint8Array(count + 1);
+    g.userData.tags = new Uint16Array(count + 1);
+    g.setAttribute(
+      "streetInfo",
+      new T.BufferAttribute(new Uint8Array((count + 1) * 8), 4),
+    );
     g.userData.fallback = car || index === 1 ? 5.8 : 2;
     g.setAttribute(
       "roadWidth",
@@ -755,6 +761,12 @@ export function tour(
     const widths = l.ribbon.geometry.getAttribute("roadWidth");
     const atIndex = fraction * (widths.count / 2 - 1);
     const offsets = l.ribbon.geometry.getAttribute("offsetM");
+    const roadData = l.ribbon.geometry.userData;
+    canvas.dataset.oncoming = String(roadData.oncoming ?? 0);
+    canvas.dataset.roadTags = String(roadData.tags[Math.round(atIndex)]);
+    canvas.dataset.lighting = String(roadData.roadLights ?? 0);
+    canvas.dataset.flowers = String(roadData.planters ?? 0);
+    canvas.dataset.roadMetres = widths.getX(Math.round(atIndex) * 2).toFixed(2);
     const sideMeters = city
       ? car
         ? 1.78

@@ -351,18 +351,79 @@ test("街中の建物データと沖縄トリップの入口",()=>{
  assert.match(html,/id="pickDone"/);
 });
 
-test("街中の分岐と信号・横断地点のタイル",()=>{
+import {
+  BRIDGE,ONE_WAY,DARK,LIT,NO_WALK,UNPAVED,laneCount,crossWidth,laneOffset,
+  vergeKind,vergePlan,allowOncoming,roadSpan
+} from "./street-profile.ts";
+test("街中の分岐・信号・橋・一方通行・車線・街灯の区間情報",()=>{
  const counts=[0,0,0];
+ const styling=[0,0,0,0,0];
  for(const key of index){
    const rows=JSON.parse(gunzipSync(readFileSync("public/lanes/"+key+".bin")));
    for(const row of rows){
-     const k=row[0];
+     const k=row[0],tags=row[5]||0;
      assert.ok(row.every(Number.isInteger));
-     assert.ok(k>0&&k<20&&k%10>=3?row.length===5:(k===-1||k===-2)&&row.length===3);
+     assert.ok(k>0&&k<20&&k%10>=3?row.length===5||row.length===6:(k===-1||k===-2)&&row.length===3);
      counts[k>0?0:-k]++;
+     if(tags){
+       assert.ok(tags<1024&&tags>0);
+       assert.ok(!((tags&LIT)&&(tags&DARK)));
+       assert.ok(crossWidth(k%10,tags)+2*1.95<=roadSpan);
+       styling[0]++;
+       if(tags&BRIDGE)styling[1]++;
+       if(tags&ONE_WAY)styling[2]++;
+       if(laneCount(tags))styling[3]++;
+       if(tags&LIT)styling[4]++;
+     }
    }
  }
  assert.ok(counts[0]>590000&&counts[1]>8000&&counts[2]>5000);
+ assert.equal(counts.reduce((a,b)=>a+b),608405);
+ assert.deepEqual(styling,[123649,5200,34601,111552,12427]);
+});
+test("車線数から表示幅を見積もり、一方通行と狭い車道では対向車を出さない",()=>{
+ assert.equal(crossWidth(2,0),2);
+ assert.equal(crossWidth(5,0),5);
+ assert.equal(crossWidth(8,32|ONE_WAY),4.22);
+ assert.ok(crossWidth(6,128)>11.5);
+ assert.equal(laneCount(68),2);
+ assert.equal(laneOffset(4.22,34),0);
+ assert.equal(laneOffset(12,128),1.5);
+ assert.equal(allowOncoming(5,0),true);
+ assert.equal(allowOncoming(8,ONE_WAY),false);
+ assert.equal(allowOncoming(8,71),false);
+ assert.equal(allowOncoming(5,32),false);
+ assert.equal(allowOncoming(4.3,0),false);
+});
+test("植栽と灯具を橋、林、歩道なし、消灯区間に応じて抑制",()=>{
+ assert.equal(vergeKind(8,BRIDGE,1,2,9),"bridge");
+ assert.equal(vergeKind(8,0,3,0,8),"rural");
+ assert.equal(vergeKind(6,0,6,2,5),"park");
+ assert.equal(vergeKind(6,UNPAVED,1,1,8),"narrow");
+ assert.equal(vergeKind(7,NO_WALK,0,0,5),"narrow");
+ assert.equal(vergeKind(7,LIT,0,0,8),"urban");
+ let lights=0,beds=0;
+ for(let i=0;i<100;i++)for(const side of [-1,1]){
+   for(const kind of ["bridge","rural","narrow"]){
+      const p=vergePlan(kind,DARK,8,side,i,128);
+      assert.ok(!p.bed&&!p.tree&&!p.light);
+   }
+   const p=vergePlan("urban",LIT,7,side,i,128);
+   if(p.light)lights++;
+   if(p.bed)beds++;
+   assert.equal(vergePlan("urban",DARK,7,side,i,128).light,false);
+ }
+ assert.ok(lights>=4&&lights<=6&&beds>0&&beds<24);
+});
+test("Blender製道路灯は金属・照明の2材質、1,500三角形以内",()=>{
+ const model=readFileSync("public/street/road-lamp.glb");
+ const json=JSON.parse(model.toString("utf8",20,20+model.readUInt32LE(12)));
+ assert.deepEqual(json.materials.map(m=>m.name),["Zinc","LED panel"]);
+ const shapes=json.meshes.flatMap(m=>m.primitives);
+ assert.equal(shapes.length,2);
+ const tris=shapes.reduce((n,s)=>n+json.accessors[s.indices].count/3,0);
+ assert.ok(tris>=500&&tris<1500);
+ assert.ok(model.length<30000);
 });
 
 import {corridor} from "./clearance.ts";

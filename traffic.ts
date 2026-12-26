@@ -1,3 +1,4 @@
+import { allowOncoming, laneOffset } from "./street-profile";
 import { props } from "./props";
 import { light, night, wet } from "./light";
 import * as T from "three";
@@ -92,12 +93,14 @@ export function traffic(scene: T.Scene, redraw: () => void) {
     length: number,
     t: number,
     widthAt: (d: number) => number,
+    tagsAt: (d: number) => number,
     deck: (t: number) => number,
   ) {
     kei.clear();
     taxi.clear();
     for (const mesh of meshes) mesh.count = 0;
     lamps.material.color.setScalar(night.value ? 1.6 : wet.value ? 1 : 0.76);
+    let oncoming = 0;
     const cursor = t * length;
     const period = 78,
       travel = cursor * 0.72;
@@ -107,7 +110,15 @@ export function traffic(scene: T.Scene, redraw: () => void) {
       n++
     ) {
       const m = n * period - travel + Math.sin(n * 33) * 21;
-      if (m < 3 || m > length - 3 || widthAt(m) < 5) continue;
+      if (
+        m < 3 ||
+        m > length - 3 ||
+        !allowOncoming(widthAt(m), tagsAt(m)) ||
+        !allowOncoming(widthAt(m - 2.4), tagsAt(m - 2.4)) ||
+        !allowOncoming(widthAt(m + 2.4), tagsAt(m + 2.4))
+      )
+        continue;
+      oncoming++;
       const p = at(m / length),
         dir = at((m + 2) / length)
           .sub(at((m - 2) / length))
@@ -117,7 +128,7 @@ export function traffic(scene: T.Scene, redraw: () => void) {
         pitch = Math.atan(
           ((deck((m + 2) / length) - deck((m - 2) / length)) * 69) / 4,
         );
-      const lane = Math.min(1.66, widthAt(m) * 0.245);
+      const lane = Math.max(1.17, laneOffset(widthAt(m), tagsAt(m)));
 
       function part(
         c: number,
@@ -198,6 +209,7 @@ export function traffic(scene: T.Scene, redraw: () => void) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
+    return oncoming;
   }
   return {
     update,

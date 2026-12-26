@@ -139,6 +139,12 @@ try {
           walls: data.details.plotWalls,
           fences: data.details.plotFences,
           shore: data.details.shore,
+          tags: data.details.roadTags,
+          roadWidth: data.details.roadMetres,
+          spans: data.details.bridgeSpans,
+          flowers: data.details.flowers,
+          lighting: data.details.lighting,
+          oncoming: data.details.oncoming,
         },
         stripped && [...stripped],
       );
@@ -165,6 +171,13 @@ try {
       assert.equal(data.width, width);
       assert.equal(data.details.mapErrors, "0");
       assert.ok(data.stats.triangles > 0);
+      if (process.env.CHECK_BRIDGE === "1") {
+        assert.ok(
+          Number(data.details.roadTags) & 1 &&
+            Number(data.details.bridgeSpans) > 0,
+          "bridge at camera",
+        );
+      }
       if (process.env.CHECK_ROOFS === "1") {
         const count = Number(data.details.rooftops);
         assert.ok(count > 0 && count <= (mobile ? 16 : 30));

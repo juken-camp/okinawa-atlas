@@ -1,3 +1,4 @@
+import { BRIDGE } from "./street-profile.ts";
 import type { Batch } from "./palm";
 import { clearance } from "./rooftop.ts";
 import type { Vector2 } from "three";
@@ -10,6 +11,7 @@ type Location = {
   dz: number;
   w: number;
   under: number;
+  tags?: number;
 };
 type Post = { x: number; z: number; y: number; a: number; m: number };
 type V = [number, number, number];
@@ -116,7 +118,7 @@ export function serviceLines(
     m += 32
   ) {
     const p = sample(m);
-    if (p.under || p.w < 4.5 || p.w > 7) {
+    if (p.under || (p.tags ?? 0) & BRIDGE || p.w < 4.5 || p.w > 7) {
       previous = undefined;
       continue;
     }

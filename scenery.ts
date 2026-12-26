@@ -1,3 +1,13 @@
+import {
+  BRIDGE,
+  DARK,
+  NO_WALK,
+  SIDEWALK,
+  UNPAVED,
+  LIT,
+  vergeKind,
+  vergePlan,
+} from "./street-profile";
 import { pedestrianPanel } from "./crossings";
 import { groundTexture } from "./materials";
 import { border, planter } from "./streetgarden";
@@ -84,10 +94,9 @@ export function scenery(
     .catch(() => {});
   const trees = props(group, "tree", refresh),
     broad = props(group, "kokusai/tree", refresh),
-    lamps = props(group, "lamp", refresh);
+    lamps = props(group, "street/road-lamp", refresh);
   const post = batch(new T.CylinderGeometry(0.065, 0.095, 1, 7), 0x566a70);
   const bar = batch(new T.BoxGeometry(1, 1, 1), 0x516475);
-  const lamp = batch(new T.BoxGeometry(1, 1, 1), 0xfff7d6);
 
   const signTexture = new T.CanvasTexture(pedestrianPanel());
   signTexture.colorSpace = T.SRGBColorSpace;
@@ -172,7 +181,16 @@ export function scenery(
     const widths = geo.getAttribute("roadWidth");
     const widthAt = (distance: number) =>
       widths.getX(2 * Math.round((distance / length) * (widths.count / 2 - 1)));
-    cars.update(at, length, t, widthAt, geo.userData.deck);
+    const tagsAt = (m: number): number =>
+      geo.userData.tags[Math.round((m / length) * (widths.count / 2 - 1))] || 0;
+    geo.userData.oncoming = cars.update(
+      at,
+      length,
+      t,
+      widthAt,
+      tagsAt,
+      geo.userData.deck,
+    );
     const n = Math.floor((length * t) / 20);
     (crown.material as T.MeshBasicMaterial).color.setRGB(
       ...light.value.toArray(),
@@ -238,6 +256,15 @@ export function scenery(
       "position",
       new T.Float32BufferAttribute(wires, 3),
     );
+    // Stable block rhythms for this route. Never sprout a planter in an
+    // intersection, on a bridge, on an explicitly unlit road or in open sea.
+    const start = at(0);
+    const roadSeed = Math.abs(
+      (Math.round(start.x * 69) * 17) ^ Math.round(start.z * 69),
+    );
+    let planters = 0,
+      roadLights = 0,
+      saplings = 0;
     if (length > 0)
       for (
         let i = Math.max(0, n * 10 - 95);
@@ -250,6 +277,7 @@ export function scenery(
           yaw = Math.atan2(dir.x, dir.z);
         if (dir.lengthSq() < 1e-9) continue;
         dir.normalize();
+        const profile = tagsAt(i * 2);
         const width = widthAt(i * 2),
           roadY = geo.userData.deck((i * 2) / length);
         if (
@@ -289,6 +317,7 @@ export function scenery(
         // Use the inland verge on coastal walks. These are scenic props.
         if (
           width < 2.6 &&
+          !(profile & BRIDGE) &&
           geo.userData.walk &&
           i % 4 === 0 &&
           Math.abs(i * 2 - length * t) < 89
@@ -308,8 +337,9 @@ export function scenery(
             const y = height(x, z);
             if (Math.abs(y - roadY) > 0.022) continue;
             streets.roots.push(x * 69, z * 69);
-            if (coast && i % 28 === 0) {
-              lamps.place(x, y, z, 4.3, yaw);
+            if (coast && i % 28 === 0 && !(profile & DARK)) {
+              if (lamps.place(x, y, z, 4.85, yaw + (s > 0 ? Math.PI : 0)))
+                roadLights++;
             } else if ((i / 4 + s) % 3 === 0 || (coast && i % 8 === 0)) {
               const h = 0.76 + 0.14 * Math.sin(i + s);
               add(palm, x, y, z, h, h, h, i * 5.4);
@@ -336,7 +366,8 @@ export function scenery(
             }
           }
         }
-        if (width < 4.5 || width >= 9) continue;
+        if (width < 4.5 && (width < 2.6 || !(profile & (LIT | SIDEWALK))))
+          continue;
         const control = roads.controls.get(i);
         if (control === -1) {
           const y = roadY;
@@ -362,30 +393,34 @@ export function scenery(
               pitch,
             );
           }
-          signal(
-            post,
-            geo.userData.walk ? width / 2 + 1.78 : 4.32,
-            3,
-            0,
-            1.45,
-            6,
-            1.45,
-          );
-          signal(bar, 2.7, 5.43, 0, 3.4, 0.124, 0.124);
-          signal(bar, 1.41, 5.12, 0, 0.094, 0.65, 0.09);
-          signal(housing, 1.41, 4.94, -0.12, 1.41, 0.53, 0.22);
+          const support = width * 0.5 + 1.56;
+          const centre = Math.max(1.22, Math.min(3.35, width * 0.231));
+          const beam = support - centre + 0.8;
+          signal(post, support, 3.02, 0, 1.32, 6.12, 1.32);
+          signal(bar, support - beam * 0.5 + 0.12, 5.49, 0, beam, 0.124, 0.124);
+          signal(bar, support - beam * 0.5 + 0.12, 5.86, 0, beam, 0.068, 0.074);
+          signal(bar, centre, 5.46, 0, 0.084, 0.86, 0.087);
+          signal(housing, centre, 4.97, -0.12, 1.32, 0.49, 0.145);
           for (let j = -1; j <= 1; j++) {
             signal(
               j === 1 ? green : lenses,
-              1.41 + j * 0.44,
-              4.94,
-              -0.26,
-              1,
-              1,
-              1,
+              centre + j * 0.44,
+              4.97,
+              -0.218,
+              0.92,
+              0.74,
+              0.92,
               Math.PI / 2,
             );
-            signal(housing, 1.41 + j * 0.44, 5.12, -0.34, 0.37, 0.046, 0.33);
+            signal(
+              housing,
+              centre + j * 0.44,
+              5.142,
+              -0.299,
+              0.34,
+              0.038,
+              0.239,
+            );
           }
         }
         if (control === -2 && !roads.mouths.has(i * 3 + 1)) {
@@ -406,56 +441,63 @@ export function scenery(
         }
         for (const side of [-1, 1]) {
           if (geo.userData.walk && side === 1) continue;
-          const x = p.x + (dir.z * side * (width / 2 + 1.43)) / 69,
-            z = p.z - (dir.x * side * (width / 2 + 1.43)) / 69,
+          const offset =
+            width * 0.5 +
+            (profile & (UNPAVED | NO_WALK) ||
+            (width < 4.5 && !(profile & SIDEWALK))
+              ? 0.38
+              : 1.43);
+          const x = p.x + (dir.z * side * offset) / 69,
+            z = p.z - (dir.x * side * offset) / 69,
             y = roadY;
 
           if (roads.mouths.has(i * 3 + side) || control) continue;
-          if ((i + side * 17 + 100) % 27 < 10) {
-            const a = x + dir.z * side * 0.016,
-              b = z - dir.x * side * 0.016;
-            if (Math.abs(i * 2 - length * t) < 78) {
-              streets.roots.push(a * 69, b * 69);
-              const grade = -Math.atan(
-                (geo.userData.deck(Math.min(1, (i * 2 + 1) / length)) -
-                  geo.userData.deck((i * 2 - 1) / length)) *
-                  34.5,
-              );
-              add(wall, a, y, b, 1.06, 0.36, 1.97, yaw, grade);
-              add(flowers, a, y, b, 0.99, 1.12, 1.49, yaw, grade);
-            } else {
-              add(wall, a, y + 0.001, b, 0.45, 0.5, 2.01, yaw);
-              for (const angle of [yaw + 0.98, yaw - 0.98])
-                add(bush, a, y + 0.008, b, 3.1, 1.55, 1, angle);
+          const sx = dir.z * side,
+            sz = -dir.x * side;
+          const edge = streets.verge(x, z, sx, sz);
+          const cover = vegetationAt(
+            x + (sx * 8) / 69,
+            z + (sz * 8) / 69,
+            edge.plot,
+          );
+          const kind = vergeKind(
+            width,
+            profile,
+            edge.plot,
+            cover,
+            edge.density,
+          );
+          const plan = vergePlan(kind, profile, width, side, i, roadSeed);
+          if (kind !== "bridge" && edge.sea) continue;
+          const away = Math.abs(i * 2 - length * t);
+          if (plan.light && !edge.lamp && away < 152) {
+            // Street lamps have their overhang along local +X. Aim inward.
+            const h = width >= 7.4 ? 8.7 : kind === "park" ? 5.6 : 7.64;
+            if (lamps.place(x, y, z, h, yaw + (side === 1 ? Math.PI : 0))) {
+              streets.roots.push(x * 69, z * 69);
+              roadLights++;
             }
           }
-          if ((i + (side === 1 ? 5 : 0)) % 10 !== 0) continue;
-          const k = (i * 113 + 341) % 17;
+          if (kind === "bridge" || edge.reserved || away > 125) continue;
+          if (plan.bed && away < 82) {
+            const a = x + sx * 0.016,
+              b = z + sz * 0.016;
+            if (geo.userData.nearLane?.(a, b, 0.87)) continue;
+            streets.roots.push(a * 69, b * 69);
+            const grade = -Math.atan(
+              (geo.userData.deck(Math.min(1, (i * 2 + 1) / length)) -
+                geo.userData.deck(Math.max(0, (i * 2 - 1) / length))) *
+                34.5,
+            );
+            add(wall, a, y, b, 1.04, 0.36, 1.98, yaw, grade);
+            add(flowers, a, y, b, 0.96, 1.06, 1.48, yaw, grade);
+            planters++;
+          }
+          if (!plan.tree || geo.userData.nearLane?.(x, z, 0.36)) continue;
+          const k = (i * 113 + 341 + roadSeed + side * 2) % 17;
           streets.roots.push(x * 69, z * 69);
-          if (k % 4 === 0 && lamps.place(x, y, z, 5.6, yaw)) continue;
-          if (k % 4 === 0) {
-            add(post, x, y + 3.1 / 69, z, 1, 6.2, 1);
-            add(
-              bar,
-              x - dir.z * side * 0.01,
-              y + 6.2 / 69,
-              z + dir.x * side * 0.01,
-              1.6,
-              0.1,
-              0.13,
-              yaw,
-            );
-            add(
-              lamp,
-              x - dir.z * side * 0.019,
-              y + 6.1 / 69,
-              z + dir.x * side * 0.019,
-              0.72,
-              0.14,
-              0.38,
-              yaw,
-            );
-          } else if (k % 3 === 0) {
+          saplings++;
+          if (k % 3 === 0) {
             const h = 4.4 + 0.12 * (k % 9);
             if (
               Math.abs(i * 2 - length * t) < 87 &&
@@ -476,6 +518,7 @@ export function scenery(
           } else add(bush, x, y + 0.006, z, 1.45, 1.36, 1, yaw);
         }
       }
+    Object.assign(geo.userData, { planters, roadLights, saplings });
     for (const mesh of batches) mesh.instanceMatrix.needsUpdate = true;
   }
   return {
