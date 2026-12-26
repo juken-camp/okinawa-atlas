@@ -820,7 +820,6 @@ body.touring header,
 #tour #mini, #tour #tripCompass {
   top: max(calc(94px + env(safe-area-inset-top)),var(--hud-top,0px));
 }
-#tour #mini {width:clamp(63px,15vw,88px);border-radius:16px}
 #tour #tripCompass {padding:7px 11px;font-size:11px}
 #tour #front, #tour #windowView {
   position: absolute;
@@ -1049,3 +1048,53 @@ body.touring header,
 #tour .tourInfo #notice {margin:0;text-align:left;}
 #tour .tourInfo #extraBuildings {flex:none; margin:0; padding-inline:9px;}
 #tour .compact .tourInfo {display:none}
+
+/* Heading-up during playback, north-up in the expanded route map. */
+#tour #mini {
+ width:clamp(90px,27vw,138px); aspect-ratio:1; padding:0; overflow:hidden;
+ background:#d5eded; border:3px solid #fff; border-radius:19px;
+ box-shadow:0 3px 15px #092f5052; touch-action:manipulation;
+}
+#mini canvas {width:100%;height:100%;display:block}
+#mini svg {position:absolute;bottom:3px;right:3px;width:21%;height:21%;border-radius:8px;background:#fff;color:#043954;box-shadow:0 1px 6px #1d608536}
+@media(max-height:520px){#tour #mini{width:min(14vw,92px);left:1.6%;border-radius:13px}}
+@media(max-width:360px){#tour #stroll{padding:9px;font-size:12px}}
+#tripMap {
+ width:min(94vw,685px);height:min(88dvh,735px);max-height:94dvh;max-width:none;
+ padding:0;overflow:hidden;background:white;color:#073752;border-radius:22px;
+}
+#tripMap[open] {display:flex; flex-direction:column}
+#tripMap::backdrop{background:#05243688;backdrop-filter:blur(5px)}
+#tripMap button{color:#06405a;border-radius:14px;min-width:44px;min-height:44px;background:#edf6f7;font-size:14px;touch-action:manipulation}
+#tripMap button:disabled{opacity:.38}
+#tripMap button:focus-visible,#tripAtlas:focus-visible{outline:3px solid #007e90;outline-offset:-3px}
+.mapHeader,.mapActions,.mapKeys{display:flex;align-items:center;gap:8px;padding:12px 15px}
+.mapHeader{justify-content:space-between}
+.mapHeader>div{min-width:0}
+#mapTitle{font-size:17px}
+#mapDescription{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#486073;margin-top:3px}
+.mapPane{flex:1;min-height:0;position:relative}
+#tripAtlas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#tripAtlas:active{cursor:grabbing}
+.mapZoom{position:absolute;top:50%;right:9px;transform:translateY(-50%);box-shadow:0 2px 9px #09345128;border-radius:14px;overflow:hidden}
+#tripMap .mapZoom button{background:white;border-radius:0;font-size:21px}
+#mapPlus{border-bottom:1px solid #dfe9ed}
+.mapKeys{font-size:12px;justify-content:center;gap:12px;flex-wrap:wrap;padding:10px 4px 0}
+.mapKeys span::before{content:"";display:inline-block;width:15px;height:4px;vertical-align:middle;margin-right:4px;border-radius:6px;background:#78909f}
+.mapKeys #onward::before{background:#1265ea}
+.mapKeys #busKey::before{background:#df6a08}
+.mapKeys span:last-child::before{width:9px;height:9px;background:#d4374b}
+.mapActions{padding:10px}
+.mapActions button{flex:1;white-space:nowrap}
+#tripMap button[aria-pressed=true]{color:#006464;background:#d8f3ef;box-shadow:inset 0 0 0 1px #00767b}
+#tripMap #mapReturn{color:white;background:#007375;flex:1.2}
+#tripMap small{text-align:center;margin:0 0 9px;font-size:10px;color:#465b6b}
+@media(max-height:520px){
+ #tripMap{height:94dvh}
+ .mapHeader,.mapActions{padding:4px 10px}
+ .mapKeys{padding:4px 0 0}
+ #tripMap small{margin-bottom:2px}
+}
+@media(max-height:520px) and (min-width:540px){
+ #tour #stroll{top:auto;left:auto;right:110px;bottom:14px;transform:none}
+}

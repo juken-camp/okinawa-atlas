@@ -1197,7 +1197,8 @@ async function init() {
   const scale = document.createElement("div");
   scale.id = "scale";
   el("world").append(scale);
-  player = tour(scene, project, height, schedule, () =>
+  const overviewImages = terrain.map((m) => m.material.map!.image as HTMLImageElement);
+  player = tour(scene, project, height, schedule, overviewImages, () =>
     target
       ? {
           area: areaOf(target),

@@ -41,7 +41,11 @@ export function traffic(scene: T.Scene, redraw: () => void) {
       "varying vec2 footprint;\n" +
       s.fragmentShader.replace(
         "#include <opaque_fragment>",
-        "diffuseColor.a*=1.-smoothstep(.32,1.,length(footprint));\n#include <opaque_fragment>",
+        `// Two penumbras: broad underbody shadow and darker tyre contact.
+        vec2 d=abs(footprint);
+        float body=1.-smoothstep(.55,1.,length(d*vec2(.99,1.02)));
+        float tyre=1.-smoothstep(.028,.156,length((d-vec2(.55,.43))*vec2(1.,1.55)));
+        diffuseColor.a*=max(.94*body,tyre);\n#include <opaque_fragment>`,
       );
   };
   shadows.material.opacity = 0.79;

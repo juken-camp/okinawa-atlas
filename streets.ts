@@ -43,22 +43,55 @@ const roads: [string, string, number, string?][] = [
   ["rail", "#7f879f", 2.4],
   ["mono", "#736d9c", 2.8],
 ];
+const lineBounds = new WeakMap<number[], number[]>();
 export function paint(
   { data, build }: Features,
   size: number,
   tileSize = size,
   x = 0,
   y = 0,
+  target?: HTMLCanvasElement,
 ) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = tileSize;
+  const inset = !!target;
+  const canvas = target ?? document.createElement("canvas");
+  if (!inset) canvas.width = canvas.height = tileSize;
   const c = canvas.getContext("2d")!;
-  c.fillStyle = size === tourSize ? "#ecece8" : "#fffbed";
-  c.fillRect(0, 0, size, size);
+  c.fillStyle = inset ? "#e6ede9" : size === tourSize ? "#ecece8" : "#fffbed";
+  c.fillRect(0, 0, tileSize, tileSize);
   const scale = size / 4096;
+  // Inset pixels cover only a small part of the 8.8 km square tile.
+  const pad = 12 + 16 / scale;
+  const x0 = x / scale - pad,
+    z0 = y / scale - pad,
+    x1 = (x + tileSize) / scale + pad,
+    z1 = (y + tileSize) / scale + pad;
   function trace(lines: number[][], factor = 1, offset = 0) {
     c.beginPath();
     for (const line of lines) {
+      if (inset) {
+        let bounds = lineBounds.get(line);
+        if (!bounds) {
+          let a = Infinity,
+            b = Infinity,
+            d = -Infinity,
+            e = -Infinity;
+          for (let i = offset; i < line.length; i += 2) {
+            a = Math.min(a, line[i]);
+            b = Math.min(b, line[i + 1]);
+            d = Math.max(d, line[i]);
+            e = Math.max(e, line[i + 1]);
+          }
+          bounds = [a * factor, b * factor, d * factor, e * factor];
+          lineBounds.set(line, bounds);
+        }
+        if (
+          bounds[2] < x0 ||
+          bounds[3] < z0 ||
+          bounds[0] > x1 ||
+          bounds[1] > z1
+        )
+          continue;
+      }
       c.moveTo(line[offset] * factor, line[offset + 1] * factor);
       for (let i = offset + 2; i < line.length; i += 2)
         c.lineTo(line[i] * factor, line[i + 1] * factor);
@@ -69,6 +102,7 @@ export function paint(
   for (const [k, col] of Object.entries(areas)) {
     if (!data[k]) continue;
     c.fillStyle =
+      !inset &&
       size === tourSize &&
       [
         "residential",
@@ -80,13 +114,15 @@ export function paint(
         "hospital",
       ].includes(k)
         ? "#e4e6e4"
-        : col;
+        : inset && k === "residential"
+          ? "#e6ede9"
+          : col;
     trace(data[k]);
     c.fill();
   }
   if (size >= 768) {
     trace(build, 0.25, 1);
-    c.fillStyle = "#dadcda";
+    c.fillStyle = inset ? "#cedbd8" : "#dadcda";
     c.fill();
   }
   c.lineJoin = c.lineCap = "round";
@@ -97,12 +133,16 @@ export function paint(
       (k === "local" && size < 768)
     )
       continue;
-    const street = size === tourSize && !["mono", "rail", "river"].includes(k);
-    const w = width * (street ? 1.4 : 1.55 / scale ** 0.68);
+    const street =
+      !inset && size === tourSize && !["mono", "rail", "river"].includes(k);
+    const w =
+      width *
+      (inset ? 2.15 / scale ** 0.66 : street ? 1.4 : 1.55 / scale ** 0.68);
     trace(data[k], ["local", "lane", "mono"].includes(k) ? 0.25 : 1);
     if (edge) {
       c.lineWidth = w + 1.8 / scale;
-      c.strokeStyle = street ? "#e9e7e1" : edge;
+      c.strokeStyle =
+        inset && width < 3.5 ? "#bfcece" : street ? "#e9e7e1" : edge;
       c.stroke();
     }
     c.lineWidth = w;
@@ -412,11 +452,14 @@ function city(
           vec2 moduleUV=fract(facade.xy*vec2(2.,2.));
           vec2 seam=min(moduleUV,1.-moduleUV);
           float revealAO=smoothstep(.0,.067,min(seam.x,seam.y));
-          if(panel<1.5 && seed>.44 && role<4.5){
+          float glazingArea=0.;
+          bool curtain=panel<1.5 && seed>.44 && role<4.5;
+          if(curtain){
             float sill=seed>.78?.17:.29;
             float mullion=abs(fract(moduleUV.x*3.+.5)-.5);
             float opening=smoothstep(sill,sill+.013,moduleUV.y)*(1.-smoothstep(.88,.893,moduleUV.y));
             float frame=(1.-smoothstep(.016,.043,mullion))*.75;
+            glazingArea=opening*(1.-frame);
             float slab=smoothstep(.04,.12,moduleUV.y);
             float glass=fract((floor(facade.y*2.)+floor(facade.x*6.))*.382+seed);
             vec3 cladding=mix(vec3(.21,.23,.238),vec3(.61,.605,.56),slab)*(.77+.23*revealAO);
@@ -472,7 +515,11 @@ function city(
           diffuseColor.rgb*=cement*grime*ao*(.83+.17*minerals.r);
           // Mask blue glass, leaving pale concrete, mullions and signage dark.
           float pane=smoothstep(.04,.14,wall.b-wall.r)*(1.-smoothstep(.17,.36,wall.r));
-          float lamp=fract(sin(dot(floor(facade.xy*vec2(3.,2.)),vec2(23.33,8.11))+facade.z)*213.);
+          float hasEntry=showDoor*(1.-smoothstep(.48,.5,facade.y));
+          if(curtain)pane=mix(glazingArea,pane,hasEntry);
+          vec2 bayCount=vec2(curtain?2.:3.,2.);
+          vec2 bayIndex=floor(facade.xy*bayCount);
+          float lamp=fract(sin(dot(bayIndex,vec2(23.33,8.11))+facade.z)*213.);
           vec3 normalWall=normalize(cross(dFdx(eyePos),dFdy(eyePos)));
           float grazing=1.-min(1.,abs(dot(normalWall,normalize(eyePos))));
           // Reproject the same sky as the cabin glass. Vary blind heights by
@@ -481,11 +528,43 @@ function city(
           vec3 reflection=texture2D(glazing,equirectUv(ray)*vec2(4.,3.4)+vec2(.3,-1.7)).rgb;
           float reveal=fract(facade.y*2.);
           float blind=step(.64,lamp)*smoothstep(1.38-lamp,1.41-lamp,reveal);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.302,.246),.62*blind*pane);
+          // Recessed rooms in window space. Intersect a view ray with the
+          // side, back and ceiling planes; the sill and glazing stay outside.
+          // No added geometry, textures or view-dependent changes to occupancy.
+          vec2 roomUV=fract(facade.xy*bayCount);
+          float footprint=length(fwidth(facade.xy*bayCount));
+          float nearby=(1.-smoothstep(.63,1.12,length(eyePos)))*(1.-hasEntry);
+          float roomLight=1.;
+          if(pane>.055 && nearby>.01){
+            vec3 inward=normalize(eyePos);
+            vec3 up=viewMatrix[1].xyz;
+            vec2 drift=vec2(dot(inward,cross(up,normalWall)),dot(inward,up))/max(.09,1.-grazing);
+            drift*=vec2(curtain?.72:1.03,.96);
+            vec2 travel=(step(vec2(0.),drift)-roomUV)/(drift+sign(drift)*.0001+vec2(.00001));
+            travel=mix(vec2(8.),travel,step(vec2(.0001),abs(drift)));
+            float depth=clamp(min(travel.x,travel.y),0.,1.);
+            vec2 hit=roomUV+drift*depth;
+            float ceiling=smoothstep(.97,1.,hit.y);
+            float edge=min(hit.x,1.-hit.x);
+            float side=1.-smoothstep(0.,.04,edge);
+            float shade=(.45+.55*lamp)*(.84-.48*depth);
+            vec3 room=mix(vec3(.045,.063,.077),vec3(.27,.226,.170),lamp)*shade;
+            room+=vec3(.046,.042,.036)*side*(1.-depth);
+            room+=vec3(.094,.093,.083)*ceiling;
+            float panelLight=(1.-smoothstep(.09,.14,abs(depth-.53)))*(1.-smoothstep(.11,.18,abs(hit.x-.5)))*ceiling;
+            roomLight=.58+.65*(1.-depth)+1.38*panelLight;
+            room+=vec3(.26,.24,.21)*panelLight*step(.45,lamp);
+            // Blind slats disappear before their pitch falls below one pixel.
+            float slat=cos(138.23*reveal)*(1.-smoothstep(.01,.026,footprint));
+            vec3 fabric=vec3(.29,.284,.247)*(.87+.13*slat)*(.66+.34*lamp);
+            room=mix(room,fabric,blind*.89);
+            diffuseColor.rgb=mix(diffuseColor.rgb,room,pane*nearby*(curtain?.87:.62));
+          }
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.302,.246),.62*blind*pane*(1.-nearby));
           float fresnel=.10+.38*grazing*grazing;
           if(pane>.035){
             vec3 outdoor=mix(vec3(.044,.065,.08),reflection,smoothstep(-.10,.33,ray.y));
-            if(length(eyePos)<.94)outdoor=cityReflection(-eyePos,ray,outdoor);
+            if(length(eyePos)<1.12)outdoor=mix(outdoor,cityReflection(-eyePos,ray,outdoor),1.-smoothstep(.77,1.12,length(eyePos)));
             diffuseColor.rgb+=outdoor*pane*(fresnel+.16)*tint*tint*(1.-.71*night);
           }
           float level=fract(floor(facade.y*2.)*.371+seed);
@@ -493,7 +572,7 @@ function city(
           float lit=smoothstep(.53,.8,lamp)*smoothstep(.46,.56,facade.y);
           glassMask=pane;
           diffuseColor.rgb*=1.-.39*lamp*pane;
-          totalEmissiveRadiance+=vec3(.74,.38,.14)*night*pane*(.05+lit)*(.48+wall.g);
+          totalEmissiveRadiance+=vec3(.74,.38,.14)*night*pane*(.05+lit*roomLight)*(.48+wall.g);
         }`,
           )
           .replace(
@@ -649,30 +728,44 @@ function block(
     },
   };
 }
+// One decoded vector source for the terrain and the route inset.
+const source = new Map<string, Features>();
+const waiting = new Map<string, Promise<void>>();
+const failed = new Set<string>();
+async function load(key: string) {
+  try {
+    const res = await fetch("./map/" + key + ".bin");
+    if (!res.ok || !res.body) throw Error("map " + key);
+    const stream = res.body.pipeThrough(new DecompressionStream("gzip"));
+    source.set(key, await new Response(stream).json());
+    if (source.size > 36) source.delete(source.keys().next().value!);
+  } catch {
+    failed.add(key);
+  } finally {
+    waiting.delete(key);
+  }
+}
+
+export function cachedFeatures(key: string) {
+  return source.get(key);
+}
+
+export async function mapFeatures(key: string) {
+  if (!source.has(key) && !failed.has(key)) {
+    if (!waiting.has(key)) waiting.set(key, load(key));
+    await waiting.get(key);
+  }
+  return source.get(key);
+}
+
 export function streets(scene: T.Scene, height: Height, redraw: () => void) {
   const loaded = new Map<string, ReturnType<typeof block>>();
-  const source = new Map<string, Features>();
-  const waiting = new Map<string, Promise<void>>();
-  const failed = new Set<string>();
   const cells = index.map((key) => {
     const [a, b] = key.split("-").map(Number);
     return { key, left: (a - 3504) * 128, top: (b - 1736) * 128 };
   });
   let timer = 0,
     task = 0;
-  async function load(key: string) {
-    try {
-      const res = await fetch("./map/" + key + ".bin");
-      if (!res.ok || !res.body) throw Error("map " + key);
-      const stream = res.body.pipeThrough(new DecompressionStream("gzip"));
-      source.set(key, await new Response(stream).json());
-      if (source.size > 36) source.delete(source.keys().next().value!);
-    } catch {
-      failed.add(key);
-    } finally {
-      waiting.delete(key);
-    }
-  }
   // Use small geographic batches so crossing a street doesn't rebuild a whole city.
   const waitingBlocks = new Set<string>();
   type Cell = { rows: number[][]; lots: number[][] };
@@ -950,13 +1043,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
         if (ticket !== task) return;
         for (let start = 0; start < updates.length; start += 5) {
           const batch = updates.slice(start, start + 5);
-          await Promise.all(
-            batch.map(({ key }) => {
-              if (source.has(key)) return;
-              if (!waiting.has(key)) waiting.set(key, load(key));
-              return waiting.get(key);
-            }),
-          );
+          await Promise.all(batch.map(({ key }) => mapFeatures(key)));
           if (task !== ticket) return;
           for (const { key, left, top } of batch) {
             const features = source.get(key);

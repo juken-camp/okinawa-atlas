@@ -1,3 +1,4 @@
+import { tripMap } from "./trip-map";
 import { stroll } from "./roam";
 import { assetsPending, streetImage, dashboard } from "./drive-assets";
 import type { districtScene } from "./kokusai";
@@ -26,6 +27,7 @@ export function tour(
   project: (lon: number, lat: number) => T.Vector3,
   height: (x: number, z: number) => number,
   schedule: () => void,
+  terrain: HTMLImageElement[],
   goal: () =>
     | { area: number; to: { lon: number; lat: number; campus: boolean } }
     | undefined,
@@ -38,7 +40,7 @@ export function tour(
  <div class="tripTop"><span id="cueIcon" aria-hidden="true"></span><div><b id="cueText"></b><div id="tripName"></div><div id="stage"></div></div><button id="switchMode">徒歩へ</button><button id="endTour">終了</button></div>
  <button id="panorama" hidden>風景のみ</button><span id="pCredit" hidden>PLATEAU · 国土地理院 · © OpenStreetMap contributors</span>
  <button id="windowView" hidden>左の車窓</button>
- <canvas id="mini" width="240" height="240" aria-label="経路と現在の位置"></canvas>
+ <button id="mini" aria-label="周辺地図と全経路を開く" aria-haspopup="dialog" aria-controls="tripMap"><canvas width="220" height="220"></canvas><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 5h5v5m0-5-5 5m-5 0v5h5m-5 0 5-5"/></svg></button>
  <div id="landmark" hidden></div><div id="tripCompass"></div><button id="front">正面へ</button>
  <div class="cockpit"><div id="tripTools"><button id="moveControls" aria-label="操作パネルを移動。ドラッグまたはタップ">⠿ 移動</button><div id="lookTip"></div><select id="weather" aria-label="時間帯・天候の演出"><option value="sun">☀ 昼</option><option value="sunset">夕暮れ</option><option value="night">夜</option><option value="rain">雨</option></select><button id="fold" aria-expanded="true" aria-label="操作をたたむ">⌄</button></div><span id="routeStatus" role="status"></span><div><b id="remain"></b><span id="clock"></span></div>
  <input id="seek" type="range" aria-label="再生位置" min="0" max="10000" value="0">
@@ -148,7 +150,20 @@ export function tour(
   const seek = el("seek") as HTMLInputElement,
     pace = el("pace") as HTMLInputElement,
     speed = el("speed") as HTMLSelectElement;
-  const mini = (el("mini") as HTMLCanvasElement).getContext("2d")!;
+  const mini = tripMap(
+    project,
+    terrain,
+    () => {
+      const resume = playing;
+      pause();
+      return resume;
+    },
+    () => {
+      playing = true;
+      last = 0;
+      schedule();
+    },
+  );
   const cam = new T.PerspectiveCamera(68, 1, 0.002, 12);
   const roam = stroll(
     panel,
@@ -242,7 +257,10 @@ export function tour(
         1,
       ),
     );
-    g.setAttribute("crossingM",new T.BufferAttribute(new Float32Array((count+1)*2).fill(20),1));
+    g.setAttribute(
+      "crossingM",
+      new T.BufferAttribute(new Float32Array((count + 1) * 2).fill(20), 1),
+    );
     g.userData.under = new Uint8Array(count + 1);
     g.userData.fallback = car || index === 1 ? 5.8 : 2;
     g.setAttribute(
@@ -267,6 +285,7 @@ export function tour(
       at,
       size,
       points,
+      lengths,
       ribbon,
       road,
       length: route.length,
@@ -411,6 +430,7 @@ export function tour(
       l.ribbon.geometry.dispose();
       l.ribbon.material.dispose();
     }
+    mini.stop();
     legs = [];
     schedule();
   }
@@ -459,6 +479,7 @@ export function tour(
     extra.hidden = !!city;
     if (!city) decor = scenery(scene, height, schedule);
     legs = (bus?.legs || [r]).map(prepare);
+    mini.start(legs);
     box = new T.Box3().setFromPoints(legs.flatMap((l) => l.points));
     landmarks = points
       .filter((p) =>
@@ -600,7 +621,8 @@ export function tour(
     if (active && document.hidden) pause();
   });
   document.addEventListener("keydown", (e) => {
-    if (active && e.key === "Escape") roam.active ? roam.leave() : stop();
+    if (active && !mini.open && e.key === "Escape")
+      roam.active ? roam.leave() : stop();
   });
   function frame(now: number, w: number, h: number, canvas: HTMLCanvasElement) {
     const times = durations(),
@@ -903,32 +925,19 @@ export function tour(
       "倍";
     seek.value = String(Math.round(progress * 10000));
     el("play").textContent = done ? "再び" : playing ? "一時停止" : "再生";
-    const center = box.getCenter(new T.Vector3()),
-      size = box.getSize(new T.Vector3()),
-      k = 194 / Math.max(size.x, size.z, 0.01);
-    mini.clearRect(0, 0, 240, 240);
-    const x = (v: T.Vector3) => 120 + (v.x - center.x) * k,
-      y = (v: T.Vector3) => 120 + (v.z - center.z) * k;
-    for (const [i, v] of legs.entries()) {
-      mini.beginPath();
-      mini.lineWidth = 7;
-      mini.strokeStyle = i === 1 ? "#f78b22" : "#1976de";
-      for (const pt of v.points) mini.lineTo(x(pt), y(pt));
-      mini.stroke();
-    }
-    mini.fillStyle = "#f14949";
-    mini.beginPath();
-    mini.moveTo(x(p) + facing.x * 37, y(p) + facing.z * 37);
-    mini.lineTo(x(p) - facing.z * 12, y(p) + facing.x * 12);
-    mini.lineTo(x(p) + facing.z * 12, y(p) - facing.x * 12);
-    mini.fill();
-    mini.beginPath();
-    mini.arc(x(p), y(p), 13, 0, Math.PI * 2);
-    mini.fillStyle = "#e64052";
-    mini.fill();
-    mini.strokeStyle = "white";
-    mini.lineWidth = 4;
-    mini.stroke();
+    if (!panel.classList.contains("panorama") && !roam.active)
+      mini.frame(
+        {
+          at: p,
+          heading: Math.atan2(dir.x, -dir.z),
+          look: (bearing * Math.PI) / 180,
+          leg,
+          fraction,
+          walking: mode === "walk",
+        },
+        now,
+        playing,
+      );
     last = warming ? 0 : now;
     if (playing && !warming) schedule();
     return cam;

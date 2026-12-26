@@ -221,6 +221,50 @@
     <p>
       港から歩く道、南の島のドライブ、那覇のバスの車窓。ブラウザで撮った３Ｄ映像を同じ視点で比べられます。比較画像はタップで拡大できます。
     </p>
+    <div class="compare phone" id="map">
+      <div class="pair">
+        <a class="before" href="route-here.webp"
+          ><img
+            src="route-here.webp"
+            width="393"
+            height="800"
+            alt="那覇商業高校や久米公園の周辺地図を拡大"
+        /></a>
+        <a class="after" href="route-hud.webp"
+          ><img
+            src="route-hud.webp"
+            width="393"
+            height="800"
+            alt="左上にミニマップを表示した那覇の交差点を拡大"
+        /></a>
+        <a class="alt" href="route-all.webp"
+          ><img
+            src="route-all.webp"
+            width="393"
+            height="800"
+            alt="県庁前駅から波上宮までの全経路を拡大"
+        /></a>
+      </div>
+      <div>
+        <small>那覇市・県庁前駅から波上宮へ</small>
+        <h2>交差点の先を地図で確認</h2>
+        <div
+          class="switch"
+          role="radiogroup"
+          aria-label="同じ地点での地図の見え方"
+        >
+          <label><input type="radio" name="map" class="off" />周辺地図</label>
+          <label><input type="radio" name="map" checked />車内</label>
+          <label><input type="radio" name="map" class="extra" />全経路</label>
+        </div>
+        <p>
+          左上の地図は進行方向が上です。矢印の右手に久米公園があります。地図をタップすると一時停止。北を上にして、周囲の街並みや目的地までの道を確認できます。
+        </p>
+        <p><a href="../../#naminoue">このルートを試す　›</a></p>
+        <p><a href="route-bus.webp">バスの乗り降りを地図で見る</a></p>
+        <a href="route-old.webp">変更前の画面を見る</a>
+      </div>
+    </div>
     <div class="compare" id="crossing">
       <div class="pair">
         <a class="before" href="crossing-before.webp"

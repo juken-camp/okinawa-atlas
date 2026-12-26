@@ -830,3 +830,38 @@ test("架線の補完では登録済み電柱の周辺、トンネル、建物�
  sites.push({ring:[{x:-10,y:8},{x:2,y:8},{x:2,y:60},{x:-10,y:60}],b:[12]});
  assert.equal(count(),0);
 });
+
+import { transform as mapTransform, fitRoute, scaleBar, intersects } from "./inset-view.ts";
+test("ミニマップは方位が変わっても進行方向を上、右折方向を右に保つ", () => {
+  const center = { x: -432, z: 256 };
+  for (const angle of [0, Math.PI / 2, Math.PI, -Math.PI / 2, 5.93]) {
+    const toScreen = mapTransform(center, 20, angle, 55, 66);
+    const step = (a) => toScreen({ x: center.x + Math.sin(a), z: center.z - Math.cos(a) });
+    assert.deepEqual(toScreen(center), { x: 55, y: 66 });
+    assert.ok(Math.abs(step(angle).x - 55) < 1e-8 && Math.abs(step(angle).y - 46) < 1e-8);
+    assert.ok(Math.abs(step(angle + Math.PI/2).x - 75) < 1e-8 && Math.abs(step(angle + Math.PI/2).y - 66) < 1e-8);
+  }
+});
+test("全経路は南北・東西・極短経路を縦横いずれの画面でも枠内に収める", () => {
+  for (const [w,h] of [[364,512],[654,248]]) {
+    for (const [x,z] of [[0,800],[1300,0],[-127,8],[0,0],[.001,.03]]) {
+      const track = [{x:0,z:0},{x,z}];
+      const focus = fitRoute(track,w,h);
+      assert.ok(Number.isFinite(focus.scale));
+      const project = mapTransform(focus,focus.scale,0,w/2,h/2);
+      for (const p of track.map(project)) {
+        assert.ok(p.x >= 44 && p.x <= w-74 && p.y >= 49 && p.y <= h-49);
+      }
+    }
+  }
+});
+test("経路地図の縮尺は緯度に追従し、経路上の文字だけを避ける", () => {
+  const naha = scaleBar(40, 485, 85);
+  assert.equal(naha.label, "100 m");
+  assert.ok(naha.width > 57 && naha.width < 60);
+  assert.ok(scaleBar(40, 1900, 85).width < naha.width);
+  assert.ok(intersects(0,0,20,20,9,9,12,12));
+  assert.ok(!intersects(0,0,20,20,2,13,5,16));
+  assert.ok(intersects(15,0,15,12,14,10,19,15));
+  assert.ok(!intersects(13,0,13,12,14,10,19,15));
+});
