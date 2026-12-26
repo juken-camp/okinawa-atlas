@@ -297,3 +297,12 @@ REVIEW=1 SEEK=6720 node scripts/regions-browser.mjs 5
 - `relief.ts` と `cover.ts` が樹林、低い植生、耕作地、裸地などの重みを処理。写真がある場所では地理院のズーム17の緑を参照。写真がないことと、緑が写っていないことを区別します。航空写真や衛星分類の欠測時も手元の他の地図データで表示します。建物、道路、駐車場と重なる植栽を抑制。日照に対応する近距離の立体モデルと、遠くで交差する樹冠と上空用の葉を使い分けます。遠くの木を横から見た形、木の密度、道路への張り出し等は不正確な場合があります。
 - ブラウザでは座標変換済みの同梱ファイルのみを利用。素材を再構築する場合は Python + GDAL と numpy で `python3 scripts/landcover.py /tmp/worldcover`、Blender で `blender -b --factory-startup -t 2 --python-exit-code 1 -P scripts/canopy.py -- /tmp/trees`、ImageMagick で `node scripts/soil-assets.mjs /tmp/soils` を実行します。元の GeoTIFF はチェックサムを検証します。
 - Chromium での比較に `CHECK_COVER=1 TAG=habitat node scripts/roof-browser.mjs 7:5600 6:6100 3 1m:7000` を使用。テスト中だけ土地被覆の応答を空にした比較は `NO_COVER=1 TAG=missing GROUND=1 node scripts/roof-browser.mjs 7:5600`。カメラ直下の分類値と、周辺の景観用に配置した樹冠や草むらの数は別の値です。
+
+### トリップの土地利用と街路の境界
+
+- 地理院のズーム17写真では日陰で青みがかった葉の色と近隣4点の明暗差を使い、衛星分類や地図から植生が見込める場所を補います。`node scripts/photo-audit.mjs` で収録分を検証できます（ImageMagick 6）。衛星分類との一致度で、実地調査による精度評価ではありません。
+- 海岸線は `public/wayside` の OSM の向きに従い、近傍に符号付き距離を投影します。海岸の色や波打ち際は地表の一部として描き、地面を透かして別の海面が見えるのを防ぎます。潮位や水深は再現していません。
+
+- `public/plots/*.bin` は [Geofabrik 九州版](https://download.geofabrik.de/asia/japan/kyushu.html) 2026-12-17 21:20 UTC を加工した独立の派生データベースです。© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。`python scripts/parcels.py /path/to/kyushu.osm.pbf` で再作成できます（pyosmium、Shapely 2）。103区画、gzip JSON。`[種別, 高さdm（0なら不明）, 外周または線, ...内周]`。座標はズーム12タイルの北西から右・下向きに1/16384刻み。区画で切り分けた後の面と線の数を数えます。
+- 周囲384 m四方だけを端末でラスタ化し、草木の配置と地表材質が同じ境界を参照します。地図の区画の外では ESA、国土地理院の写真による推定を使用します。塀の線に沿って地形に馴染ませ、道路にかかる部分は省略します。登録高さがあれば表示範囲で利用し、欠損時は塀1.34 m、擁壁1.08 m、フェンス1.62 mを仮定します。寸法や工法、個々の植物は実測を保証しません。
+- 表示検証は `TAG=mapped CHECK_WALLS=1 GROUND=1 node scripts/roof-browser.mjs 1:4300 7:3000`、同一視点の比較には `NO_PLOTS=1` を使います。

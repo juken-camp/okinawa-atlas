@@ -31,11 +31,17 @@ export function habitat(code: number, coarse: number, detail: number) {
   if (code === 40) return 3;
   if (code === 10 || code === 95) return 2;
   if (code === 20 || code === 30 || code === 90) return 1;
+  // Weak green in deep shade is useful only with an independent habitat
+  // signal. Blue roofs, water or shadowed asphalt cannot start a new grove.
+  if (detail === 3) return 0;
   return detail < 0 ? coarse : detail;
 }
 
 // 255 = missing photograph. Zero is a real photograph with no usable green.
-export function photoCover(pixels: Uint8ClampedArray) {
+// 3 means a weak vegetation candidate in a shaded *fine* photograph.
+// Use excess green plus neighbourhood texture. Do not treat the same offset
+// in the much coarser z14 image as leaves, or walk across missing pixels.
+export function photoCover(pixels: Uint8ClampedArray, width = 0) {
   const out = new Uint8Array(pixels.length / 4);
   for (let k = 0; k < out.length; k++) {
     const i = k * 4,
@@ -45,6 +51,29 @@ export function photoCover(pixels: Uint8ClampedArray) {
     if (!pixels[i + 3]) out[k] = 255;
     else if (g > 38 && g > r + 4 && g > b + 7 && g < 184)
       out[k] = g < 118 ? 2 : 1;
+    else if (
+      width &&
+      g > 30 &&
+      g < 137 &&
+      g > r + 7 &&
+      g > b - 8 &&
+      2 * g - r - b >= 13 &&
+      k >= 2 * width &&
+      k < out.length - 2 * width &&
+      k % width >= 2 &&
+      k % width < width - 2
+    ) {
+      let agrees = 0,
+        variation = 0;
+      for (let j = 0; j < 4; j++) {
+        const n = i + (j < 2 ? 8 : 8 * width) * (j % 2 === 0 ? 1 : -1);
+        if (!pixels[n + 3]) continue;
+        const v = pixels[n + 1];
+        if (2 * v - pixels[n] - pixels[n + 2] > 10) agrees++;
+        variation = Math.max(variation, Math.abs(g - v));
+      }
+      if (agrees >= 3 && variation > 7) out[k] = 3;
+    }
   }
   return out;
 }

@@ -1,3 +1,5 @@
+import { shoreRange } from "./coast";
+import { plotUniforms, plotUV } from "./plot-layer";
 import { reflections } from "./skyline";
 import { packed } from "./locality";
 import { appearance, district } from "./frontage";
@@ -627,19 +629,19 @@ function block(
     material.onBeforeCompile = (shader) => {
       groundContact(shader);
       Object.assign(shader.uniforms, streetPhoto);
-      Object.assign(shader.uniforms,soil,{wet});
+      Object.assign(shader.uniforms,soil,plotUniforms,{wet});
       shader.uniforms.biome = land.surface;
       shader.uniforms.aerial = { value: land.tex };
       shader.uniforms.terrainDetail = { value: groundTexture(redraw) };
       shader.vertexShader =
-        "varying vec2 ground,photoUV;uniform vec2 photoOrigin;\n" +
+        "varying vec2 ground,photoUV,parcelUV;uniform vec2 photoOrigin,plotOrigin;\n" +
         shader.vertexShader.replace(
           "#include <begin_vertex>",
-          "#include <begin_vertex>\nground=position.xz*69.;photoUV=((modelMatrix*vec4(position,1.)).xz-photoOrigin)/12.;",
+          "#include <begin_vertex>\nground=position.xz*69.;photoUV=((modelMatrix*vec4(position,1.)).xz-photoOrigin)/12.;parcelUV="+plotUV+";",
         );
       shader.fragmentShader =
         swatch + soilSamples +
-        "uniform sampler2D aerial,detailPhoto,biome; varying vec2 ground,photoUV;\n" +
+        "uniform sampler2D aerial,detailPhoto,biome,localPlots,shore; varying vec2 ground,photoUV,parcelUV;\n" +
         shader.fragmentShader.replace(
           "#include <color_fragment>",
           `#include <color_fragment>
@@ -663,13 +665,32 @@ function block(
       // Weights, not interpolated category numbers. Preserve the mapped
       // road surface, beach outlines and parking paint above the 10 m grid.
       vec4 field=texture2D(biome,vec2(vMapUv.x,1.-vMapUv.y));
+      // Sharper OSM rings over the coarser habitat. Filter continuous
+      // weights, not a class number, so the seams don't grow a false forest.
+      vec4 parcel=texture2D(localPlots,parcelUV);
+      vec2 limit=abs(parcelUV-.5);
+      float within=1.-smoothstep(.39,.49,max(limit.x,limit.y));
+      // Keep the shoreline on the visible ground. A sea-level quad with
+      // no terrain depth used to show cyan streaks through hillside streets.
+      vec2 coast=texture2D(shore,parcelUV).rg;
+      float tideCoverage=within*smoothstep(.015,.34,coast.g);
+      float shoreM=(coast.r*2.-1.)*(1.-coast.g)*${shoreRange}.;
+      float seaSide=smoothstep(-.48,.48,shoreM);
+      water=mix(water,seaSide,tideCoverage);
+      float sealed=smoothstep(1.04,1.91,parcel.g+parcel.b);
+      parcel.gb=max(vec2(0.),parcel.gb-sealed);
+      float mapped=within*min(1.,dot(parcel,vec4(1.))+sealed);
+      field=clamp(field*(1.-mapped)+parcel*within,0.,1.);
       float mappedSand=smoothstep(.149,.207,base.r-base.b)*(1.-green);
       vec3 noise=swatch(xy*.219+vec2(.3,.1),vec2(0.,1.));
       float soilPatch=clamp(.38+noise.r*1.9,.53,1.38);
       float activity=pavement*(1.-mappedSand)*(1.-water);
-      float growth=activity*(1.-.75*coverage*(1.-plants));
+      float excess=2.*gsi.g-gsi.r-gsi.b;
+      float shaded=field.r*smoothstep(.008,.038,excess)*(1.-smoothstep(.19,.36,gsi.g))*gsi.a;
+      float growth=activity*(1.-.75*coverage*(1.-max(plants,shaded)));
       float wood=field.r*growth;
-      float grass=max(green,max(plants*pavement,field.g*growth));
+      float grass=max(max(green,plants*pavement)*(1.-mapped),field.g*growth);
+      groundColor=mix(groundColor,street*1.14,sealed*activity*within);
       vec3 limestone=mix(tiles*.89,earth*.84,.52);
       groundColor=mix(groundColor,limestone,field.a*activity);
       groundColor=mix(groundColor,turf*vec3(1.05,.89,1.07)*soilPatch,grass);
@@ -714,6 +735,11 @@ function block(
       float ripples=(earth.r-.77)*(1.-smoothstep(.09,.54,length(fwidth(xy))));
       vec3 waterColour=mix(vec3(.027,.236,.245),vec3(.063,.158,.215),smoothstep(8.,107.,depth));
       waterColour+=vec3(.75,.89,1.)*clamp(chop+ripples*.31,-.026,.065);
+      float lagoon=tideCoverage*(1.-smoothstep(0.,19.,shoreM));
+      waterColour=mix(waterColour,vec3(.059,.318,.317),lagoon*.6);
+      float runUp=abs(shoreM-.74-.43*chop-.23*clamp(ripples*4.,-1.,1.));
+      float spray=1.-smoothstep(.045,.61+min(fwidth(shoreM),.6),runUp);
+      waterColour+=spray*lagoon*mix(.038,.31,mappedSand)*(.67+.54*noise.g);
       diffuseColor.rgb=mix(colour,waterColour,water);`,
         ).replace("#include <normal_fragment_begin>",soilNormals);
     };

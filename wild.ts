@@ -1,3 +1,4 @@
+import { roadGrade } from "./verge";
 import * as T from "three";
 import { streetImage } from "./drive-assets";
 import { Batch } from "./palm";
@@ -53,6 +54,7 @@ export function wildPlants(
   fixed: T.Group,
   ground: (x: number, z: number) => number,
   nearest: Line,
+  plot: (x: number, z: number) => number,
   reserved: (x: number, z: number) => boolean,
   objectAt: (x: number, z: number, r: number) => boolean,
   mature: (x: number, z: number, h: number) => boolean,
@@ -177,7 +179,7 @@ export function wildPlants(
         z = Z - oz,
         d = x * x + z * z;
       if (d > extent * extent) continue;
-      const cover = vegetationAt(X / 69, Z / 69);
+      const cover = vegetationAt(X / 69, Z / 69, plot(x, z));
       if (!cover || (cover !== 2 && d > 97 * 97) || reserved(x, z)) continue;
       candidates.push({ x, z, d, seed, cover });
     }
@@ -189,16 +191,8 @@ export function wildPlants(
       continue;
     // Same grade transition as streetGrid; keep the plant rooted when the
     // road is cut through a hill.
-    const deck = q.y - 0.124;
     const level = ground(x, z);
-    const y = Math.min(
-      level,
-      T.MathUtils.lerp(
-        deck,
-        level,
-        T.MathUtils.smoothstep((q.d / 69) ** 2, 0.014, 0.0576),
-      ),
-    );
+    const y = roadGrade(level, q);
     if (cover === 2 && trees < maxTrees) {
       const h = 4.1 + ((seed >>> 13) % 50) * 0.123;
       if (
@@ -230,7 +224,7 @@ export function wildPlants(
         const u = x + 2.2 * Math.cos(a),
           v = z + 1.6 * Math.sin(a);
         if (
-          vegetationAt((u + ox) / 69, (v + oz) / 69) !== cover ||
+          vegetationAt((u + ox) / 69, (v + oz) / 69, plot(u, v)) !== cover ||
           reserved(u, v)
         )
           continue;

@@ -17,7 +17,7 @@ try {
       hasTouch: mobile,
       reducedMotion: "reduce",
     });
-    p.setDefaultTimeout(210000);
+    p.setDefaultTimeout(300000);
     p.on("pageerror", (e) => errors.push(e.message));
     p.on("console", (m) => {
       if (m.type() === "error") {
@@ -56,6 +56,11 @@ try {
       }
       requestAnimationFrame(frame);
     });
+    if (process.env.NO_PLOTS === "1") {
+      await p.route("**/plots/*.bin", (route) =>
+        route.fulfill({ status: 204 }),
+      );
+    }
     if (process.env.NO_COVER === "1") {
       await p.route("**/land/*.bin", (route) => route.fulfill({ status: 204 }));
     }
@@ -106,7 +111,7 @@ try {
           "-" +
           mode +
           ".png",
-        timeout: 120000,
+        timeout: 300000,
       });
       const data = await p.evaluate(() => ({
         width: document.documentElement.scrollWidth,
@@ -130,6 +135,10 @@ try {
           cover: data.details.worldCover,
           trees: data.details.canopy,
           grass: data.details.sprigs,
+          plots: data.details.plots,
+          walls: data.details.plotWalls,
+          fences: data.details.plotFences,
+          shore: data.details.shore,
         },
         stripped && [...stripped],
       );
@@ -145,6 +154,14 @@ try {
           "foliage statistics",
         );
       }
+      if (process.env.NO_PLOTS === "1") {
+        assert.equal(data.details.plots, "0");
+        assert.equal(data.details.plotWalls, "0");
+      }
+      if (process.env.CHECK_PLOTS === "1")
+        assert.ok(Number(data.details.plots) > 0, "local land-use polygons");
+      if (process.env.CHECK_WALLS === "1")
+        assert.ok(Number(data.details.plotWalls) > 0, "mapped barriers");
       assert.equal(data.width, width);
       assert.equal(data.details.mapErrors, "0");
       assert.ok(data.stats.triangles > 0);
@@ -168,7 +185,7 @@ try {
         await p.waitForTimeout(1200);
         await p.screenshot({
           path: "/tmp/" + process.env.TAG + "-" + num + "-" + q + "-rain.png",
-          timeout: 120000,
+          timeout: 300000,
         });
         assert.deepEqual(errors, []);
         await p.evaluate(() => {

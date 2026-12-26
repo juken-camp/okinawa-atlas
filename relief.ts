@@ -1,3 +1,4 @@
+import { plotHabitat } from "./plots";
 import * as T from "three";
 import {
   coverCell,
@@ -98,22 +99,22 @@ const fieldAt = (x: number, z: number) =>
 export function coverAt(x: number, z: number) {
   return fieldAt(x, z)?.world?.[coverCell(x, z)] ?? 0;
 }
-export function vegetationAt(x: number, z: number) {
+export function vegetationAt(x: number, z: number, plot = 0) {
   const field = fieldAt(x, z),
     index = coverCell(x, z);
-  if (!field) return 0;
-  const key = field.world?.[index] ?? 0,
-    coarse = field.coarse?.[index] ?? 255;
+  const key = field?.world?.[index] ?? 0,
+    coarse = field?.coarse?.[index] ?? 255;
   const u = Math.floor((x - streetPhoto.photoOrigin.value.x) * 64);
   const v = Math.floor((z - streetPhoto.photoOrigin.value.y) * 64);
   const detail =
     localGreen && u >= 0 && v >= 0 && u < 768 && v < 768
       ? localGreen[u + v * 768]
       : 255;
-  return habitat(
-    key,
-    coarse === 255 ? 0 : coarse,
-    detail === 255 ? -1 : detail,
+  return plotHabitat(
+    plot,
+    habitat(key, coarse === 255 ? 0 : coarse, detail === 255 ? -1 : detail),
+    key === 80,
+    detail,
   );
 }
 
@@ -189,7 +190,7 @@ export function updateStreetPhoto(
         value: { img, u, v },
       } of loaded)
         ctx.drawImage(img, u * 256, v * 256, 256, 256);
-      localGreen = photoCover(ctx.getImageData(0, 0, 768, 768).data);
+      localGreen = photoCover(ctx.getImageData(0, 0, 768, 768).data, 768);
       streetPhoto.photoOrigin.value.set(i * 4, j * 4);
       tex.needsUpdate = true;
     }

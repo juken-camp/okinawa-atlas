@@ -1,3 +1,5 @@
+import { plotWalls } from "./plot-wall";
+import { nearPlots } from "./plot-layer";
 import { serviceLines } from "./service-lines";
 import { bakeSkyline } from "./skyline";
 import { roadSurvey } from "./road-areas";
@@ -160,6 +162,7 @@ export function neighbourhood(
       })
       .catch(() => {}),
   );
+  const terrain = nearPlots(refresh);
   let pageRevision = 0;
   let request = "",
     fruitStarted = false;
@@ -526,6 +529,25 @@ export function neighbourhood(
           area[4].map((ring) => ring.map((n, k) => n / 10 - (k % 2 ? oz : ox))),
           0.55,
         );
+      const parcels = terrain.update(ox, oz, localRows);
+      canvas.dataset.shore = String(parcels.edges);
+      canvas.dataset.plots = String(parcels.surfaces);
+      const fence = plotWalls(
+        parcels.walls,
+        ox,
+        oz,
+        ground,
+        nearest,
+        (x, z) =>
+          !!g.userData.nearLane?.((x + ox) / unit, (z + oz) / unit, 0.4),
+        boundary,
+        fixed,
+        trim,
+        redraw,
+      );
+      canvas.dataset.plotWalls = String(fence.drawn);
+      canvas.dataset.plotFences = String(fence.fences);
+      canvas.dataset.plotHeights = String(fence.tagged);
       const fixtures = landscape(
         localRows,
         ox,
@@ -545,7 +567,9 @@ export function neighbourhood(
         fixed,
         ground,
         nearest,
+        parcels.at,
         (x, z) =>
+          parcels.water(x, z) ||
           reserved.contains(x, z) ||
           !!g.userData.nearLane?.((x + ox) / unit, (z + oz) / unit, 1.2),
         blocked,
@@ -725,6 +749,7 @@ export function neighbourhood(
       alive = false;
       root.removeFromParent();
       plants.removeFromParent();
+      terrain.dispose();
       parkedCars.dispose();
       trees.dispose();
       lamps.dispose();
@@ -757,8 +782,7 @@ function landscape(
 ) {
   let used = 0,
     foliage = 0;
-  const foam = new Batch(),
-    hedges = new Batch();
+  const hedges = new Batch();
   const bush = (x: number, z: number, y: number, h: number) => {
     if (foliage++ > 220) return;
     for (const a of [0.57, 2.14]) {
@@ -834,18 +858,7 @@ function landscape(
       dz = B - Z,
       len = Math.hypot(dx, dz),
       yaw = Math.atan2(-dz, dx);
-    if (k === "coast") {
-      // OSM coastline is directed with the water on its right. The narrow
-      // colour band fades to zero offshore and leaves bridges above it.
-      const a = (t: number, r: number): V => [
-        x + t * dx - (dz * r) / len,
-        0.08,
-        z + t * dz + (dx * r) / len,
-      ];
-      if (len < 95)
-        foam.quad(a(0, 0.08), a(1, 0.08), a(1, 12), a(0, 12), 0xffffff);
-      continue;
-    }
+    if (k === "coast") continue; // projected by coastField on the terrain
     const steps = Math.ceil(
       len / (k === "grove" ? 7 : k === "hedge" ? 0.84 : 2.25),
     );
@@ -888,22 +901,5 @@ function landscape(
       }),
       fixed,
     );
-  if (foam.p.length) {
-    const water = new T.ShaderMaterial({
-      transparent: true,
-      depthWrite: false,
-      side: T.DoubleSide,
-      uniforms: { night },
-      vertexShader:
-        "varying vec2 loc;varying float offshore; void main(){loc=(modelMatrix*vec4(position,1.)).xz*69.;offshore=uv.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-      fragmentShader: `uniform float night;varying float offshore;varying vec2 loc;
-   void main(){float d=offshore+.021*sin(loc.x*2.+loc.y)+.012*cos(loc.y*4.);
-   vec3 col=mix(vec3(.27,.82,.78),vec3(.06,.59,.68),smoothstep(.1,.78,d));
-   col+=vec3(.48)*(1.-smoothstep(.015,.061,abs(d-.059)));
-   gl_FragColor=vec4(col*(1.-.8*night),.88*(1.-smoothstep(.32,1.,offshore)));}`,
-    });
-    const surface = foam.mesh(water, fixed, false)!;
-    surface.renderOrder = 0;
-  }
   return used;
 }

@@ -113,3 +113,11 @@ https://polyhaven.com/a/gravel_ground_01
 https://polyhaven.com/a/leafy_grass
 https://polyhaven.com/a/grass_path_3
 素材を縮小・統合し、地表の用途や天候に応じて表示。舗装の種類や傷み方は現地の記録ではありません。
+
+道路沿いの土地利用・塀・擁壁・フェンス
+© OpenStreetMap contributors https://www.openstreetmap.org/copyright
+Geofabrik 九州版 2026-12-17 https://download.geofabrik.de/asia/japan/kyushu.html を加工
+public/plots/*.bin は Open Database License 1.0 の派生データベースです。
+https://opendatacommons.org/licenses/odbl/1-0/
+https://github.com/juken-camp/okinawa-atlas/tree/main/public/plots
+区画と線は地図由来。材質、地面の仕上げ、植生、塀の構造、未記録の高さは推定です。

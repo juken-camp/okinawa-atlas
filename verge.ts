@@ -75,3 +75,16 @@ export function streetGrid(
   g.computeVertexNormals();
   return g;
 }
+
+// The same route cut used for the ground grid, evaluated in metres for
+// the roots, wall footings and fences placed on top of it.
+export function roadGrade(level: number, near: { d: number; y: number }) {
+  return Math.min(
+    level,
+    T.MathUtils.lerp(
+      near.y - 0.0018 * 69,
+      level,
+      T.MathUtils.smoothstep((near.d / 69) ** 2, 0.014, 0.0576),
+    ),
+  );
+}

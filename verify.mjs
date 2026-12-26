@@ -1056,3 +1056,107 @@ test("植生の配置判定が建物の内部、駐車場の縁、道路面を�
   assert.ok(no.contains(89, 41));
   assert.ok(!no.contains(98, 52));
 });
+
+import {
+  decodePlots, plotSize, paintPlots, plotPixels, plotCell,
+  plotsInRange, plotHabitat, wallInterval
+} from "./plots.ts";
+
+test("OSM 土地利用・塀は全103区画で独立して展開でき、座標範囲と形状が正しい", () => {
+  const counts = new Array(13).fill(0);
+  let holes=0,measured=0;
+  for (const id of index) {
+    const rows=JSON.parse(gunzipSync(readFileSync("public/plots/"+id+".bin")));
+    for (const [kind,h,...parts] of rows) {
+      assert.ok(kind>=1 && kind<=12 && Number.isInteger(kind));
+      assert.ok(h>=0 && Number.isInteger(h));
+      if(kind>=10 && h>0) measured++;
+      counts[kind]++;
+      assert.ok(parts.length>0);
+      holes+=parts.length-1;
+      for(const ring of parts){
+        assert.ok(ring.length%2===0 && ring.length>=(kind<10 ? 6:4));
+        assert.ok(ring.every(n=>Number.isInteger(n)&&n>=0&&n<=16384));
+      }
+    }
+  }
+  assert.deepEqual(counts,[0,7176,4518,12175,656,1604,3508,623,469,1216,3484,1073,763]);
+  assert.ok(holes>0 && measured>0);
+});
+test("敷地の中庭、重なる舗装面、隣接タイルでも地面と植生の判断が一致",()=>{
+  const west=decodePlots("3503-1736",[
+    [9,0,[16374,50,16384,50,16384,60,16374,60]],
+    [1,0,[16256,0,16384,0,16384,128,16256,128],[16280,20,16300,20,16300,110,16280,110]]
+  ]);
+  const east=decodePlots("3504-1736",[
+    [3,0,[0,0,100,0,100,128,0,128]],
+    [12,18,[0,0,0,128]],
+  ]);
+  const {land,walls}=plotsInRange([west,east],0,0);
+  assert.equal(walls.length,1);
+  assert.equal(walls[0].bottom,69);
+  assert.equal(walls[0].height,1.8);
+  const cells=new Uint8Array(plotSize**2);
+  const pixels=new Uint16Array(cells.length);
+  paintPlots(cells,land,0,0);
+  plotPixels(cells,pixels);
+  assert.equal(plotCell(cells,-58,22),1);
+  assert.equal(plotCell(cells,-50,22),0);
+  assert.equal(plotCell(cells,-2,30),9);
+  assert.equal(plotCell(cells,-.1,20),1);
+  assert.equal(plotCell(cells,0,20),3);
+  assert.equal(plotCell(cells,55,20),0);
+  assert.equal(plotCell(pixels,-.1,20),0xf000);
+  assert.equal(plotCell(pixels,0,20),0x00f0);
+  assert.equal(plotCell(pixels,-2,30),0x0ff0);
+  paintPlots(cells,land,24,9);
+  assert.equal(plotCell(cells,-26,21),9);
+  assert.equal(plotCell(cells,39,20),0);
+  assert.equal(plotCell(cells,-999,20),0);
+  assert.equal(plotsInRange([west,east],510,0).land.length,0);
+});
+test("耕地は樹林に化けず、運動場・工事用地・非緑地の写真と水面には生やさない",()=>{
+  assert.equal(plotHabitat(3,2,false,-1),3);
+  assert.equal(plotHabitat(1,0,false,-1),2);
+  assert.equal(plotHabitat(1,2,true,2),0);
+  assert.equal(plotHabitat(1,2,false,0),0);
+  for(const id of [4,7,8,9])assert.equal(plotHabitat(id,2,false,2),0);
+  assert.equal(plotHabitat(0,1,false,1),1);
+});
+test("長い塀を現在地の近くで切り出しても支柱の間隔が変わらない",()=>{
+  assert.deepEqual(wallInterval(-500,0,500,0,100),[.4,.6]);
+  assert.deepEqual(wallInterval(30,-200,30,200,100),[.25,.75]);
+  assert.deepEqual(wallInterval(15,-20,5,15,100),[0,1]);
+  assert.equal(wallInterval(120,0,120,110,100),undefined);
+  assert.equal(wallInterval(0,0,0,0,100),undefined);
+});
+
+test("日陰の葉は周りの色むらと植生の根拠がある時だけ使い、海・道路には使わない",()=>{
+  const px=new Uint8ClampedArray(7*7*4);
+  for(let i=0;i<49;i++)px.set([45,63,65,255],4*i);
+  const key=3*7+3;
+  assert.equal(photoCover(px,7)[key],0);
+  px.set([55,78,77,255],4*(key+2));
+  assert.equal(photoCover(px)[key],0);
+  assert.equal(photoCover(px,7)[key],3);
+  assert.equal(habitat(10,0,3),2);
+  assert.equal(habitat(50,0,3),0);
+  assert.equal(habitat(80,2,3),0);
+  assert.equal(plotHabitat(9,2,false,3),0);
+  px.fill(0,4*(key+2));
+  assert.equal(photoCover(px,7)[key],0);
+});
+import { coastField,seaAt } from "./coast.ts";
+test("海岸の向きと入江に応じた波打ち際を地表だけに描き、移動後に残さない",()=>{
+  const field=new Uint8Array(128*128*2);
+  const rows=[["coast",-55,0,55,0],["coast",55,11,-55,11],["tree",0,0]];
+  assert.equal(coastField(field,128,128,rows,0,0),2);
+  assert.ok(!seaAt(field,128,128,2,-1));
+  assert.ok(seaAt(field,128,128,2,1));
+  assert.ok(seaAt(field,128,128,2,9));
+  assert.ok(!seaAt(field,128,128,2,13));
+  coastField(field,128,128,rows,40,33);
+  assert.ok(seaAt(field,128,128,-38,-32));
+  assert.equal(coastField(field,128,128,rows,340,230),0);
+  assert.ok(!field.some(Boolean));
+});
