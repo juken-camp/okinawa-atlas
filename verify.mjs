@@ -918,3 +918,62 @@ test("街の実況は町内の穴を除き、先の町名・シーク・散策�
   assert.equal(at(a,"roam").address,"那覇市 内町");
   assert.equal(at(a,"done").note,"目的地の周辺です");
 });
+
+import * as THREE from "three";
+import { instanceView } from "./instance-view.ts";
+test("街路の描画を視界と日影に絞り、向きを変えても車色や歩行の位相を維持", () => {
+  const root = new THREE.Scene();
+  const sun = new THREE.DirectionalLight();
+  sun.position.set(0, 10, 0);
+  sun.castShadow = true;
+  root.add(sun, sun.target);
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 50);
+  const geometry = new THREE.SphereGeometry(0.2, 16, 16);
+  const batch = new THREE.InstancedMesh(
+    geometry,
+    new THREE.MeshBasicMaterial(),
+    5,
+  );
+  batch.castShadow = true;
+  batch.frustumCulled = false;
+  root.add(batch);
+  const positions = [80, 2, -16, -3, 3];
+  const actor = new THREE.Mesh(geometry);
+  positions.forEach((z, i) => {
+    batch.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, 0, z));
+    batch.setColorAt(i, new THREE.Color(i, 0, 1));
+    actor.morphTargetInfluences = [i / 8, 1 - i / 8];
+    batch.setMorphAt(i, actor);
+  });
+  const matrices = batch.instanceMatrix.array,
+    colors = batch.instanceColor.array,
+    weights = batch.morphTexture.image.data;
+  root.updateMatrixWorld();
+  const clip = instanceView();
+  const ids = () =>
+    Array.from({ length: batch.count }, (_, k) => {
+      const i = batch.instanceColor.array[k * 3];
+      assert.equal(batch.morphTexture.image.data[k * 3 + 1], i / 8);
+      assert.equal(batch.instanceMatrix.array[k * 16 + 14], positions[i]);
+      return i;
+    }).sort();
+  clip.start(root, camera, sun);
+  assert.deepEqual(ids(), [2, 3]);
+  batch.onBeforeShadow();
+  assert.deepEqual(ids(), [1, 2, 3, 4]);
+  batch.onAfterShadow();
+  assert.deepEqual(ids(), [2, 3]);
+  clip.restore();
+  assert.equal(batch.instanceMatrix.array, matrices);
+  assert.equal(batch.instanceColor.array, colors);
+  assert.equal(batch.morphTexture.image.data, weights);
+  assert.deepEqual(ids(), [0, 1, 2, 3, 4]);
+  sun.castShadow = false;
+  camera.rotateY(Math.PI);
+  camera.updateMatrixWorld();
+  clip.start(root, camera, sun);
+  assert.deepEqual(ids(), [1, 4]);
+  clip.restore();
+  assert.equal(batch.castShadow, true);
+  assert.deepEqual(ids(), [0, 1, 2, 3, 4]);
+});

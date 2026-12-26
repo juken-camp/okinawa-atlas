@@ -1,6 +1,6 @@
 import { pedestrianPanel } from "./crossings";
 import { groundTexture } from "./materials";
-import { planter } from "./streetgarden";
+import { border, planter } from "./streetgarden";
 import { vegetationAt, landRevision } from "./relief";
 import { neighbourhood } from "./neighbourhood";
 import { coconut } from "./palm";
@@ -50,7 +50,7 @@ export function scenery(
     batches.push(mesh);
     return mesh;
   }
-  const flowers = planter(group);
+  const flowers = planter(group, redraw);
   flowers.count = 0;
   batches.push(flowers);
   let lastCover = -1,
@@ -100,15 +100,18 @@ export function scenery(
   const liner = batch(new T.BoxGeometry(1, 1, 1), 0x525c62, 850);
   const tube = batch(new T.BoxGeometry(1, 1, 1), 0xffedce, 150);
   (tube.material as T.MeshLambertMaterial).emissive.setHex(0xffe3ab);
-  const wall = batch(new T.BoxGeometry(1, 1, 1), 0x77766f, 300);
+  const wall = border(group, redraw);
+  batches.push(wall);
 
   const tree = streetImage("tree.webp", "transparent", refresh);
   tree.colorSpace = T.SRGBColorSpace;
   const bush = batch(new T.PlaneGeometry(1, 1), 0xffffff, 550, tree);
   const crown = batch(new T.PlaneGeometry(1, 1), 0xffffff, 240, tree);
   let seed = 4921;
-  const model = coconut(() => (seed = (seed * 16807) % 2147483647) / 2147483647)
-    .children[0] as T.Mesh;
+  const model = coconut(
+    () => (seed = (seed * 16807) % 2147483647) / 2147483647,
+    redraw,
+  ).children[0] as T.Mesh;
   const palm = new T.InstancedMesh(model.geometry, model.material, 48);
   palm.count = 0;
   palm.frustumCulled = false;
@@ -132,6 +135,13 @@ export function scenery(
     obj.scale.set(w / 69, h / 69, d / 69);
     obj.rotation.set(pitch, yaw, 0, "YXZ");
     obj.updateMatrix();
+    if (m === flowers) {
+      const v = Math.sin(x * 113 + z * 73);
+      obj.scale.y *= 1 + 0.19 * v;
+      obj.rotation.y += v * 0.065 + (v > 0 ? Math.PI : 0);
+      if (v > 0) obj.rotation.x *= -1;
+      obj.updateMatrix();
+    }
     if (m === palm) {
       const seed = Math.sin(185 * x - 124 * z);
       obj.scale.x *= 1 + 0.15 * seed;
@@ -404,9 +414,15 @@ export function scenery(
           if ((i + side * 17 + 100) % 27 < 10) {
             const a = x + dir.z * side * 0.016,
               b = z - dir.x * side * 0.016;
-            if (Math.abs(i * 2 - length * t) < 52) {
-              add(wall, a, y, b, 1.06, 0.36, 1.97, yaw);
-              add(flowers, a, y, b, 0.94, 1.12, 1.47, yaw);
+            if (Math.abs(i * 2 - length * t) < 78) {
+              streets.roots.push(a * 69, b * 69);
+              const grade = -Math.atan(
+                (geo.userData.deck(Math.min(1, (i * 2 + 1) / length)) -
+                  geo.userData.deck((i * 2 - 1) / length)) *
+                  34.5,
+              );
+              add(wall, a, y, b, 1.06, 0.36, 1.97, yaw, grade);
+              add(flowers, a, y, b, 0.99, 1.12, 1.49, yaw, grade);
             } else {
               add(wall, a, y + 0.001, b, 0.45, 0.5, 2.01, yaw);
               for (const angle of [yaw + 0.98, yaw - 0.98])

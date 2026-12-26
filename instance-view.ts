@@ -1,0 +1,153 @@
+// Three culls a whole InstancedMesh at once. Our dynamic street batches span
+// both sides of the camera. Compact them for a frame without modifying the
+// simulation (including the per-person row of facial / walking morph weights).
+import * as T from "three";
+
+type Batch = ReturnType<typeof staging>;
+function staging(mesh: T.InstancedMesh) {
+  const size = mesh.instanceMatrix.count;
+  const saved = {
+    mesh,
+    count: mesh.count,
+    casts: mesh.castShadow,
+    eye: 0,
+    depth: 0,
+    matrices: new Float32Array(16 * size) as Float32Array,
+    colors: new Float32Array(3 * size) as Float32Array,
+    poses: new Float32Array(0) as Float32Array,
+    flags: new Uint8Array(size),
+    before: mesh.onBeforeShadow,
+    after: mesh.onAfterShadow,
+    forLight: () => {
+      mesh.count = saved.depth;
+    },
+    forEye: () => {
+      mesh.count = saved.eye;
+    },
+  };
+  return saved;
+}
+
+function exchange(b: Batch) {
+  const mesh = b.mesh;
+  const a = mesh.instanceMatrix;
+  [a.array, b.matrices] = [b.matrices, a.array as Float32Array];
+  a.needsUpdate = true;
+  const c = mesh.instanceColor;
+  if (c) {
+    [c.array, b.colors] = [b.colors, c.array as Float32Array];
+    c.needsUpdate = true;
+  }
+  const t = mesh.morphTexture;
+  if (t) {
+    const image = t.image as unknown as { data: Float32Array };
+    [image.data, b.poses] = [b.poses, image.data];
+    t.needsUpdate = true;
+  }
+}
+
+export function instanceView() {
+  const buffers = new WeakMap<T.InstancedMesh, Batch>();
+  const active: Batch[] = [];
+  const cameraVolume = new T.Frustum(),
+    matrix = new T.Matrix4(),
+    bound = new T.Sphere();
+  // Called from Scene.onBeforeRender, after Three updated world matrices.
+  function start(scene: T.Scene, camera: T.Camera, sun: T.DirectionalLight) {
+    cameraVolume.setFromProjectionMatrix(
+      matrix.multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse,
+      ),
+    );
+    if (sun.castShadow) sun.shadow.updateMatrices(sun);
+    const lightVolume = sun.shadow.getFrustum();
+    scene.traverseVisible((mesh) => {
+      if (
+        !(mesh instanceof T.InstancedMesh) ||
+        mesh.frustumCulled ||
+        !mesh.count ||
+        !mesh.layers.test(camera.layers) ||
+        mesh.onBeforeShadow !== T.Object3D.prototype.onBeforeShadow ||
+        mesh.onAfterShadow !== T.Object3D.prototype.onAfterShadow
+      )
+        return;
+      const g = mesh.geometry;
+      if ((g.index?.count ?? g.attributes.position.count) * mesh.count < 1500)
+        return;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      let b = buffers.get(mesh);
+      if (!b) {
+        b = staging(mesh);
+        buffers.set(mesh, b);
+      }
+      const shadow = sun.castShadow && mesh.castShadow;
+      let both = 0,
+        eyeOnly = 0,
+        lightOnly = 0;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        bound
+          .copy(g.boundingSphere!)
+          .applyMatrix4(matrix)
+          .applyMatrix4(mesh.matrixWorld);
+        bound.radius += 0.003; // tolerance for moving foliage
+        const bits =
+          +cameraVolume.intersectsSphere(bound) +
+          (shadow && lightVolume.intersectsSphere(bound) ? 2 : 0);
+        b.flags[i] = bits;
+        if (bits === 3) both++;
+        else if (bits === 1) eyeOnly++;
+        else if (bits === 2) lightOnly++;
+      }
+      if (both === mesh.count || (!shadow && eyeOnly === mesh.count)) return;
+      b.count = mesh.count;
+      b.casts = mesh.castShadow;
+      active.push(b);
+      // Three uploads one set of instance data for both passes. The smaller
+      // pass uses a prefix. The other draws the union, losing no offscreen
+      // casters. Keep each class stable to prevent depth ties from flickering.
+      const eyeFirst = eyeOnly <= lightOnly;
+      const union = both + eyeOnly + lightOnly;
+      b.eye = eyeFirst ? both + eyeOnly : union;
+      b.depth = eyeFirst ? union : both + lightOnly;
+      mesh.castShadow = !!(both + lightOnly);
+      mesh.onBeforeShadow = b.forLight;
+      mesh.onAfterShadow = b.forEye;
+      let common = 0,
+        eye = both + (eyeFirst ? 0 : lightOnly),
+        light = both + (eyeFirst ? eyeOnly : 0);
+      const morph = mesh.morphTexture?.image as
+        { width: number; data: Float32Array } | undefined;
+      if (morph && b.poses.length !== morph.data.length)
+        b.poses = new Float32Array(morph.data.length);
+      for (let i = 0; i < b.count; i++) {
+        const bits = b.flags[i];
+        if (!bits) continue;
+        const out = bits === 3 ? common++ : bits === 1 ? eye++ : light++;
+        for (let j = 0; j < 16; j++)
+          b.matrices[out * 16 + j] = mesh.instanceMatrix.array[i * 16 + j];
+        if (mesh.instanceColor)
+          for (let j = 0; j < 3; j++)
+            b.colors[out * 3 + j] = mesh.instanceColor.array[i * 3 + j];
+        if (morph)
+          for (let j = 0; j < morph.width; j++)
+            b.poses[out * morph.width + j] = morph.data[i * morph.width + j];
+      }
+      exchange(b);
+      mesh.count = b.eye;
+    });
+  }
+  function restore() {
+    for (const b of active) {
+      const mesh = b.mesh;
+      exchange(b);
+      mesh.count = b.count;
+      mesh.castShadow = b.casts;
+      mesh.onBeforeShadow = b.before;
+      mesh.onAfterShadow = b.after;
+    }
+    active.length = 0;
+  }
+  return { start, restore };
+}

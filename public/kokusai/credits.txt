@@ -85,3 +85,11 @@ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 https://www.openstreetmap.org/copyright
 guide-roads.bin は ODbL 1.0 の派生データベースです。
 https://opendatacommons.org/licenses/odbl/1-0/
+
+街路の植栽（配置・種類は景観表現）
+Poly Haven、CC0 https://polyhaven.com/license
+https://polyhaven.com/a/palm_tree_bark
+https://polyhaven.com/a/periwinkle_plant
+https://polyhaven.com/a/shrub_04
+https://polyhaven.com/a/grass_bermuda_01
+樹皮は色と法線を縮小加工。草花は元の立体モデルと透過素材を Blender Cycles で描画し、交差する複数の曲面に使用。

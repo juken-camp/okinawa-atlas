@@ -1,3 +1,4 @@
+import { instanceView } from "./instance-view";
 import { aerial, nahaTerrain, inNahaCore } from "./twin";
 import { planner, samples } from "./travel";
 import { tour } from "./tour";
@@ -1159,6 +1160,10 @@ async function init() {
   const sun = new T.DirectionalLight(0xffffff, 1.3);
   sun.position.set(-5, 7, -4);
   scene.add(sun);
+  const clip = instanceView();
+  scene.onBeforeRender = (_, root, camera) => {
+    if (player?.active) clip.start(root, camera, sun);
+  };
   const overlay = new T.Scene();
   overlay.add(new T.AmbientLight(0xffffff, 1.92));
   const keyLight = new T.DirectionalLight(0xfff7e9, 2.14);
@@ -1391,7 +1396,11 @@ async function init() {
       renderer.autoClear = true;
       renderer.toneMapping = T.NeutralToneMapping;
       renderer.toneMappingExposure = 1.08;
-      renderer.render(scene, eye);
+      try {
+        renderer.render(scene, eye);
+      } finally {
+        clip.restore();
+      }
       renderer.toneMapping = T.NoToneMapping;
       renderer.toneMappingExposure = 1;
       player.painted();

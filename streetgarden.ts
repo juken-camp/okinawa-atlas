@@ -1,71 +1,157 @@
 import * as T from "three";
 import { Batch } from "./palm";
+import { streetImage } from "./drive-assets";
 type Point = [number, number, number];
 
-// A single shared planting bed. Individual folded leaves catch the sun on
-// one side and shade on the other. Both species and planting are decorative.
-export function planter(group: T.Group) {
+// Interleave small crowns, rather than one camera-facing sprite. Cycles
+// bakes the occlusion of each cluster from CC0 meshes in verge-assets.py.
+// Normal and sun shadows still respond to the street and time of day.
+export function planter(group: T.Group, redraw = () => {}) {
   const bed = new Batch();
-  const greens = [
-    0x465921, 0x59772d, 0x7f9f2b, 0x496019, 0x8fab31, 0x294421, 0x73942c,
-  ];
-  for (let i = 0; i < 22; i++) {
-    const t = i * 2.4;
-    const x = 0.45 * Math.cos(t),
-      z = 0.53 * Math.sin(t);
-    const h = 0.33 + 0.106 * Math.cos(3.71 * i);
-    for (let j = 0; j < 10; j++) {
-      const a = 2.4 * j + t,
-        c = Math.cos(a),
-        s = Math.sin(a);
-      const base: Point = [x, 0.12, z];
-      const point = (u: number, b: number, height: number): Point => [
-        x + c * u - s * b,
-        0.18 + height,
-        z + s * u + c * b,
-      ];
-      const left = point(0.105, -0.045, h * 0.71),
-        right = point(0.105, 0.045, h * 0.73),
-        mid = point(0.1, 0, h * 0.64);
-      const tip = point(
-        0.19 + 0.07 * Math.cos(j * 3),
-        0,
-        h * (0.66 + j * 0.046),
-      );
-      const g = greens[(i + j * 3) % greens.length];
-      bed.tri(base, left, mid, 0x2e4213);
-      bed.tri(mid, right, base, 0x426014);
-      bed.tri(left, tip, mid, g);
-      bed.tri(mid, tip, right, greens[(i + j * 3 + 2) % greens.length]);
+  function fan(
+    u: number,
+    v: number,
+    w: number,
+    h: number,
+    angle: number,
+    tile: number,
+    base: number,
+    tilt: number,
+  ) {
+    const ex = Math.cos(angle),
+      ez = Math.sin(angle);
+    const corner = (a: number, t: number): Point => [
+      u + a * w * ex - ez * t * tilt,
+      base + t * h,
+      v + a * w * ez + ex * t * tilt,
+    ];
+    const x = (tile % 2) * 0.5,
+      y = tile < 2 ? 0.5 : 0;
+    // Crop empty margins within each tile, retaining a transparent gutter.
+    const low = [0.06, 0.3, 0.02, 0.06][tile],
+      high = [0.94, 0.74, 0.98, 0.91][tile];
+    const tint = tile === 1 ? 0xc0ec99 : tile === 3 ? 0xc0e77f : 0xffffff;
+    bed.quad(
+      corner(-0.5, 0),
+      corner(0.5, 0),
+      corner(0.5, 1),
+      corner(-0.5, 1),
+      tint,
+      x + 0.003,
+      y + 0.5 * low,
+      x + 0.497,
+      y + high * 0.5,
+    );
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = 2.4 * i,
+      u = ((i % 2) - 0.5) * 0.45 + 0.03 * Math.cos(a),
+      v = (Math.floor(i / 2) - 1) * 0.41 + 0.03 * Math.sin(a);
+    const height = 0.28 + 0.056 * Math.cos(3.71 * i);
+    for (const d of [a, a + 1.6]) {
+      fan(u, v, 0.7, height, d, 1, 0.15, 0.088);
+      fan(u, v, 0.56, 0.175, d + 0.8, 3, 0.145, 0.12);
     }
-    if (i % 4 !== 0) continue;
-    for (let j = 0; j < 5; j++) {
-      const p = (u: number, a: number, b: number): Point => [
-        x + u * Math.cos(a),
-        h + 0.19 + b,
-        z + u * Math.sin(a),
-      ];
-      const a = j * Math.PI * 0.4;
-      bed.quad(
-        p(0, 0, -0.048),
-        p(0.058, a - 0.79, 0),
-        p(0.076, a, 0.013),
-        p(0.058, a + 0.79, 0),
-        j % 2 ? 0xe22215 : 0xf43912,
-      );
+    if (i === 0 || i === 3 || i === 5) {
+      fan(u, v, 0.49, 0.36 + height * 0.45, a + 0.6, 0, 0.155, -0.08);
+      fan(u, v, 0.5, 0.37 + height * 0.45, a + 2.1, 0, 0.15, 0.06);
+      fan(u, v - 0.16, 0.4, 0.06, 0, 2, 0.34 + height * 0.41, 0.36);
     }
   }
   const m = new T.MeshStandardMaterial({
-    roughness: 0.76,
+    map: streetImage("street/foliage.webp", "transparent", redraw),
+    roughness: 0.85,
     side: T.DoubleSide,
     vertexColors: true,
+    alphaTest: 0.37,
+    alphaToCoverage: true,
   });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader =
+      "varying vec2 leaf;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
+      #include <begin_vertex>
+      leaf.x=position.y;
+      leaf.y=.5;
+      #ifdef USE_INSTANCING
+      leaf.y=fract(sin(dot(instanceMatrix[3].xz,vec2(23.25,16.2)))*73.);
+      #endif
+    `,
+      );
+    s.fragmentShader =
+      "varying vec2 leaf;\n" +
+      s.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
+        #include <color_fragment>
+        diffuseColor.rgb*=mix(vec3(.34,.42,.26),vec3(1.13,1.19,1.),smoothstep(.16,.46,leaf.x));
+        if(diffuseColor.r>diffuseColor.g*1.65 && leaf.y<.48){
+          diffuseColor.rgb=mix(vec3(.1,.24,.034),vec3(.81,.7,.53),step(.32,leaf.y)) * max(.1,diffuseColor.r);
+        }
+      `,
+        )
+        .replace(
+          "#include <normal_fragment_begin>",
+          `
+        #include <normal_fragment_begin>
+        normal=normalize(normal*.33+viewMatrix[1].xyz);
+      `,
+        );
+  };
   const sample = bed.mesh(m, new T.Group())!;
   const plants = new T.InstancedMesh(sample.geometry, m, 128);
-  plants.receiveShadow = true;
+  plants.receiveShadow = plants.castShadow = true;
   plants.frustumCulled = false;
   group.add(plants);
   return plants;
+}
+
+export function border(group: T.Group, redraw: () => void) {
+  const base = new Batch();
+  base.box(0, -0.04, 0, 0.98, 0.87, 0.99, 0x90867b);
+  base.box(0, 0.38, 0, 0.99, 0.07, 1, 0x635546);
+  for (const side of [-1, 1]) {
+    base.box(side * 0.46, 0.43, 0, 0.08, 0.14, 1, 0xbab2a4);
+    base.box(0, 0.43, side * 0.48, 0.85, 0.14, 0.04, 0xafa598);
+  }
+  const m = new T.MeshStandardMaterial({
+    vertexColors: true,
+    map: streetImage(
+      "kokusai/concrete_wall_004Diffuse.webp",
+      "#c6c2b9",
+      redraw,
+    ),
+    roughness: 0.94,
+  });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader =
+      "varying float soil;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
+      #include <begin_vertex>
+      soil=smoothstep(.02,.42,position.y);
+    `,
+      );
+    s.fragmentShader =
+      "varying float soil;\n" +
+      s.fragmentShader.replace(
+        "#include <color_fragment>",
+        `
+      #include <color_fragment>
+      diffuseColor.rgb*=mix(.68,1.57,soil);
+    `,
+      );
+  };
+  const box = base.mesh(m, new T.Group())!;
+  const inst = new T.InstancedMesh(box.geometry, m, 240);
+  inst.frustumCulled = false;
+  inst.receiveShadow = true;
+  group.add(inst);
+  return inst;
 }
 
 // Recessed grooves and cast iron ribs. Geometry aligned with the road grade.

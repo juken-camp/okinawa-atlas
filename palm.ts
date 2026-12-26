@@ -1,3 +1,4 @@
+import { streetImage } from "./drive-assets";
 import * as T from "three";
 type V = [number, number, number];
 const white = new T.Color();
@@ -51,78 +52,152 @@ export class Batch {
     return mesh;
   }
 }
-// No surveyed species or crowns. A metre-scale procedural coconut palm complements
-// the scanned tree model at the tighter planting positions along the shopping street.
-export function coconut(random: () => number) {
+// Decorative planting, never a survey of the species at this position.
+// One instanced material for textured trunks and folded pinnae (negative V).
+export function coconut(random: () => number, redraw = () => {}) {
   const tree = new T.Group(),
     b = new Batch();
-  function trunk(h: number, a: number, w: number): V {
-    return [
-      0.16 * Math.sin(h * 0.62) + w * Math.cos(a),
-      h,
-      0.035 * h + w * Math.sin(a),
-    ];
-  }
-  for (let k = 0; k < 38; k++)
-    for (let i = 0; i < 10; i++) {
-      const a = (i * Math.PI) / 5,
-        c = a + Math.PI / 5,
-        h = k * 0.125,
-        r = 0.195 - k * 0.0017;
-      const tint = k > 33 ? 0x807946 : k % 3 ? 0x917b65 : 0x88705a;
+  const sides = 16,
+    stages = 20;
+  const stem = (h: number, a: number, r: number): V => [
+    0.15 * Math.sin(h * 0.62) + r * Math.cos(a),
+    h,
+    0.033 * h + r * Math.sin(a),
+  ];
+  const radius = (h: number) =>
+    0.172 -
+    0.008 * h +
+    0.089 * Math.exp(-6 * Math.max(h, 0)) +
+    0.04 * T.MathUtils.smoothstep(h, 4.14, 4.57);
+  for (let k = 0; k < stages; k++) {
+    const low = k === 0 ? -0.18 : (k - 1) * 0.25,
+      high = k * 0.25;
+    const color =
+      k < 2 ? 0x767064 : k < 4 ? 0xb9b6a7 : k > 16 ? 0x8f8651 : 0xc6beaa;
+    for (let i = 0; i < sides; i++) {
+      const a = (i * 2 * Math.PI) / sides,
+        c = ((i + 1) * 2 * Math.PI) / sides;
       b.quad(
-        trunk(h, c, r),
-        trunk(h, a, r),
-        trunk(h + 0.125, a, r * 0.93),
-        trunk(h + 0.125, c, r * 0.93),
-        tint,
+        stem(low, c, radius(low)),
+        stem(low, a, radius(low)),
+        stem(high, a, radius(high)),
+        stem(high, c, radius(high)),
+        color,
+        (i + 1) / sides,
+        0.2 + low * 0.49,
+        i / sides,
+        0.2 + high * 0.49,
       );
     }
-  for (let j = 0; j < 21; j++) {
-    const a = j * 2.4,
+  }
+  const trunkVertices = b.p.length / 3;
+  for (let j = 0; j < 24; j++) {
+    const a = j * 2.4 + 0.26 * random(),
       x = Math.cos(a),
       z = Math.sin(a),
-      tier = j / 21;
-    const reach = 1.75 + Math.sin(tier * 3) * 1.35,
-      up = 1.52 + tier * 2.82;
+      tier = j / 24;
+    const reach = 1.08 + 1.92 * Math.sin(tier * 2.85) + random() * 0.41;
+    const curl = 2.72 + 0.72 * random(),
+      up = 0.6 + tier * 4.85 + random() * 0.69;
+    const lean = (random() - 0.5) * 0.68;
     function leaf(t: number, w = 0, v = 0): V {
+      const r = t * reach * (1.18 - 0.18 * t),
+        s = w + lean * t * t;
       return [
-        x * t * reach - z * w,
-        4.55 + t * (up - 3.12 * t) + v,
-        0.16 + z * t * reach + x * w,
+        x * r - z * s,
+        4.5 + t * (up - curl * t) + v,
+        0.15 + z * r + x * s,
       ];
     }
-    const palette = [
-      0x44591e, 0x47691c, 0x607c29, 0x334d14, 0x5b7619, 0x263f18, 0x849337,
-    ];
-    for (let k = 0; k < 26; k++) {
-      const t = k / 26;
+    const dry = j <= 2;
+    const palette = dry
+      ? [0x847043, 0x705336, 0x998251, 0x947c47]
+      : [0x3c6130, 0x507a28, 0x658738, 0x415f21, 0x587438, 0x31501b, 0x919937];
+    const uv = [0, -1, 1, -1, 1, -1];
+    for (let i = 0; i < 12; i++) {
+      const t = i / 12,
+        u = (i + 1) / 12,
+        r = 0.06 - 0.052 * t;
       b.quad(
-        leaf(t, -0.025),
-        leaf(t, 0.025),
-        leaf(t + 0.041, 0.025),
-        leaf(t + 0.041, -0.025),
-        0x777636,
+        leaf(t, -r),
+        leaf(t, r),
+        leaf(u, r - 0.004),
+        leaf(u, -r + 0.004),
+        dry ? 0x765328 : 0x878441,
+        0,
+        -1,
+        1,
+        -1,
       );
-      for (const d of [-1, 1]) {
-        const w = (0.24 + Math.sin(t * 3.1) * 0.38) * (0.74 + random() * 0.32);
-        const col = palette[Math.floor(random() * palette.length)];
-        const root = leaf(t),
-          mid = leaf(t + 0.06, d * w * 0.6, -w * 0.17),
-          end = leaf(t + 0.137, w * d, -w * (0.48 + random() * 0.5));
-        const other = leaf(t + 0.092, d * w * 0.6, -w * 0.17);
-        b.quad(root, leaf(t + 0.033), other, mid, col);
-        b.tri(mid, other, end, col);
-      }
     }
+    const count = 23;
+    for (const d of [-1, 1])
+      for (let k = 1; k < count; k++) {
+        const t = (k + 0.32 * random()) / count;
+        if (random() < 0.028) continue;
+        const width =
+          (0.055 + 0.53 * Math.pow(Math.sin(t * 3.14), 0.75)) *
+          (0.84 + 0.24 * random());
+        const col = palette[Math.floor(random() * palette.length)];
+        const advance = 0.08 + 0.073 * t;
+        const down = 0.43 + 0.83 * random();
+        const mid = leaf(t + advance * 0.38, d * width * 0.51, -width * 0.23);
+        const tip = leaf(t + advance, d * width, -width * down);
+        const far = leaf(
+          t + advance * 0.38 + 0.032,
+          d * width * 0.56,
+          -width * 0.19,
+        );
+        const root = leaf(t),
+          next = leaf(t + 0.042);
+        b.tri(root, next, far, col, uv);
+        b.tri(root, far, mid, col, uv);
+        b.tri(mid, far, tip, col, uv);
+      }
   }
-  b.mesh(
-    new T.MeshStandardMaterial({
-      vertexColors: true,
-      side: T.DoubleSide,
-      roughness: 0.78,
-    }),
-    tree,
+  const bark = streetImage("street/bark.webp", "#c7ad8b", redraw);
+  const normal = streetImage(
+    "street/bark-normal.webp",
+    "#8080ff",
+    redraw,
+    false,
   );
+  for (const map of [bark, normal]) map.wrapS = map.wrapT = T.RepeatWrapping;
+  const material = new T.MeshStandardMaterial({
+    vertexColors: true,
+    side: T.DoubleSide,
+    roughness: 0.8,
+    map: bark,
+    normalMap: normal,
+    normalScale: new T.Vector2(0.73, 0.73),
+  });
+  material.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        "#include <map_fragment>",
+        `
+        if(vMapUv.y>=0.){
+          #include <map_fragment>
+        }
+      `,
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        `
+        if(vMapUv.y>=0.){
+          #include <normal_fragment_maps>
+        } else {
+          // Thin leaf blades also transmit some skylight from above.
+          normal=normalize(normal+viewMatrix[1].xyz*.41);
+        }
+      `,
+      );
+  };
+  const mesh = b.mesh(material, tree)!;
+  const normals = mesh.geometry.getAttribute("normal");
+  for (let i = 0; i < trunkVertices; i++) {
+    const angle = b.uv[i * 2] * Math.PI * 2;
+    normals.setXYZ(i, Math.cos(angle), 0.02, Math.sin(angle));
+  }
   return tree;
 }

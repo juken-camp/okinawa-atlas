@@ -283,3 +283,9 @@ npm run check && npm test && npm run build
 # 別の端末で npm run preview を起動後
 REVIEW=1 SEEK=6720 node scripts/regions-browser.mjs 5
 ```
+
+### 街路の植栽と描画範囲
+
+- 樹皮の質感と法線、花と草は Poly Haven の CC0 素材です。出典は [素材一覧](public/kokusai/credits.txt)。同じ植栽を個別の地点へ手作業で配置する必要はありません。ヤシは3Dの幹と枝、低木・草花は Blender の Cycles で立体モデルを事前に描いた透過素材を斜めに組み合わせ、太陽方向による陰影を実行時に加えます。樹種・株ごとの形や位置は推定です。
+- 再生成は Blender 4.3、ImageMagick とネット接続のある環境で `blender -b --factory-startup -t 2 --python-exit-code 1 -P scripts/verge-assets.py -- /tmp/okinawa-plants`。キャッシュには原本を残します。ブラウザでは生成済み WebP だけを使います。
+- `instance-view.ts` は毎フレーム、カメラと太陽から見た範囲により、同じ形を複数配置する車体、樹木、人物等の描画対象を絞ります。画面の外から影だけ落とす木も残します。行列・車色・歩行アニメーションのデータは描画後に元へ戻し、再生位置や散策に影響を与えません。描画枚数は `scripts/roof-browser.mjs` で影を含めて数えます。
