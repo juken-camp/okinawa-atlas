@@ -2553,9 +2553,9 @@
     "private": {
       "track": "全日制",
       "phone": "098-897-3300",
-      "url": "https://www.okinawa-shigaku.jp/greeting.php",
-      "label": "私学協会の学校紹介",
-      "note": "高校からの募集の有無や出願条件は学校へ直接お問い合わせください。"
+      "url": "https://www.catholic-okinawa.ed.jp/junior-and-senior-highschool/entrance-exam/",
+      "label": "高校入試情報",
+      "note": "中学・高校共通の入試ページです。「高校募集要項」で募集の条件と試験日を確認できます。"
     }
   },
   {
@@ -2641,9 +2641,9 @@
     "height": 4.46,
     "courses": [],
     "private": {
-      "track": "広域通信制",
+      "track": "狭域通信制",
       "phone": "098-835-0298",
-      "url": "https://www.pref.okinawa.lg.jp/kyoiku/gakko/1009425/1018925.html",
+      "url": "https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/008/452/202609_03.pdf#page=4",
       "label": "県の学校一覧",
       "note": "最新の募集状況や出願方法は学校へ直接お問い合わせください。"
     }
@@ -2661,6 +2661,21 @@
       "url": "https://mizuho-msc.com/admission/",
       "label": "入学案内",
       "note": "新入学・転入学・編入学の出願方法を確認しましょう。"
+    }
+  },
+  {
+    "name": "沖縄中央",
+    "address": "沖縄県宮古島市伊良部前里添1079-1",
+    "lon": 125.1889678,
+    "lat": 24.8340022,
+    "height": 51.48,
+    "courses": [],
+    "private": {
+      "track": "広域通信制",
+      "phone": "0980-79-8166",
+      "url": "https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/008/452/202609_03.pdf#page=4",
+      "label": "県の高校一覧",
+      "note": "伊良部島の旧伊良部高校跡にある本校です。スクーリングの会場や日程は学校に確認してください。"
     }
   }
 ]

@@ -1,0 +1,738 @@
+{
+  "開邦": {
+    "slug": "kaiho",
+    "kana": "かいほう",
+    "postal": "901-1105",
+    "phone": "098-889-1715",
+    "url": "https://kaiho-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 689
+    }
+  },
+  "那覇国際": {
+    "slug": "nahakok",
+    "kana": "なはこくさい",
+    "postal": "900-0005",
+    "phone": "098-860-5931",
+    "url": "https://www.nahakokusai-h.open.ed.jp/",
+    "exam": "https://www.nahakokusai-h.open.ed.jp/2026/11/post-137.html",
+    "enrollment": {
+      "全日制": 1073
+    }
+  },
+  "那覇": {
+    "slug": "naha",
+    "kana": "なは",
+    "postal": "900-0014",
+    "phone": "098-867-1623",
+    "url": "https://naha-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 1194
+    }
+  },
+  "首里": {
+    "slug": "shuri",
+    "kana": "しゅり",
+    "postal": "903-0816",
+    "phone": "098-885-0028",
+    "url": "https://shuri-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 1197
+    }
+  },
+  "首里東": {
+    "slug": "shurihigashi",
+    "kana": "しゅりひがし",
+    "postal": "903-0804",
+    "phone": "098-886-1578",
+    "url": "https://www.shurihigashi-h.open.ed.jp/",
+    "exam": "https://www.shurihigashi-h.open.ed.jp/2026/10/9.html",
+    "enrollment": {
+      "全日制": 676
+    }
+  },
+  "那覇西": {
+    "slug": "nahanishi",
+    "kana": "なはにし",
+    "postal": "901-0155",
+    "phone": "098-858-8274",
+    "url": "https://www.nahanishi-h.open.ed.jp/",
+    "exam": "https://www.nahanishi-h.open.ed.jp/post-12.html",
+    "enrollment": {
+      "全日制": 1071
+    }
+  },
+  "小禄": {
+    "slug": "oroku",
+    "kana": "おろく",
+    "postal": "901-0151",
+    "phone": "098-857-0481",
+    "url": "https://www.oroku-h.open.ed.jp/",
+    "exam": "https://www.oroku-h.open.ed.jp/2026/10/9-1.html",
+    "enrollment": {
+      "全日制": 1068
+    }
+  },
+  "真和志": {
+    "slug": "mawashi",
+    "kana": "まわし",
+    "postal": "902-0072",
+    "phone": "098-833-0810",
+    "url": "https://www.mawashi-h.open.ed.jp/",
+    "exam": "https://www.mawashi-h.open.ed.jp/post-3.html",
+    "enrollment": {
+      "全日制": 438
+    }
+  },
+  "泊": {
+    "slug": "tomari",
+    "kana": "とまり",
+    "postal": "900-0012",
+    "phone": "098-868-1237",
+    "url": "https://tomari-h-hs.note.jp/",
+    "enrollment": {
+      "定時制": 469,
+      "通信制": 926
+    }
+  },
+  "豊見城": {
+    "slug": "tomishiro",
+    "kana": "とみしろ",
+    "postal": "901-0201",
+    "phone": "098-850-5551",
+    "url": "https://tomishiro-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 932
+    }
+  },
+  "豊見城南": {
+    "slug": "tomiminami",
+    "kana": "とみしろみなみ",
+    "postal": "901-0223",
+    "phone": "098-850-1950",
+    "url": "https://tominan-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 432
+    }
+  },
+  "南風原": {
+    "slug": "haebaru",
+    "kana": "はえばる",
+    "postal": "901-1117",
+    "phone": "098-889-4618",
+    "url": "https://www.haebaru-h.open.ed.jp/",
+    "exam": "https://www.haebaru-h.open.ed.jp/post-2.html",
+    "enrollment": {
+      "全日制": 729
+    }
+  },
+  "那覇商業": {
+    "slug": "nahasho",
+    "kana": "なはしょうぎょう",
+    "postal": "900-0032",
+    "phone": "098-866-6555",
+    "url": "https://naha-ch-hs.note.jp/",
+    "enrollment": {
+      "全日制": 937,
+      "定時制": 14
+    }
+  },
+  "南部商業": {
+    "slug": "nanbusho",
+    "kana": "なんぶしょうぎょう",
+    "postal": "901-0411",
+    "phone": "098-998-2401",
+    "url": "https://nanbu-ch-hs.note.jp/",
+    "enrollment": {
+      "全日制": 395
+    }
+  },
+  "那覇工業": {
+    "slug": "nahako",
+    "kana": "なはこうぎょう",
+    "postal": "901-2122",
+    "phone": "098-877-6144",
+    "url": "https://www.naha-th.open.ed.jp/",
+    "exam": "https://www.naha-th.open.ed.jp/post.html",
+    "enrollment": {
+      "全日制": 505,
+      "定時制": 79
+    }
+  },
+  "沖縄工業": {
+    "slug": "okiko",
+    "kana": "おきなわこうぎょう",
+    "postal": "902-0062",
+    "phone": "098-832-3831",
+    "url": "https://okinawa-th-hs.note.jp/",
+    "enrollment": {
+      "全日制": 918
+    }
+  },
+  "球陽": {
+    "slug": "kyuyo",
+    "kana": "きゅうよう",
+    "postal": "904-0035",
+    "phone": "098-933-9301",
+    "url": "https://kyuyo-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 835
+    }
+  },
+  "普天間": {
+    "slug": "futenma",
+    "kana": "ふてんま",
+    "postal": "901-2202",
+    "phone": "098-892-3354",
+    "url": "https://www.futenma-h.open.ed.jp/",
+    "exam": "https://www.futenma-h.open.ed.jp/2026/10/post-58.html",
+    "enrollment": {
+      "全日制": 1071
+    }
+  },
+  "宜野湾": {
+    "slug": "ginowan",
+    "kana": "ぎのわん",
+    "postal": "901-2224",
+    "phone": "098-897-1020",
+    "url": "https://ginowan-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 719,
+      "通信制": 243
+    }
+  },
+  "浦添": {
+    "slug": "urasoe",
+    "kana": "うらそえ",
+    "postal": "901-2121",
+    "phone": "098-877-4970",
+    "url": "https://urasoe-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 1067
+    }
+  },
+  "陽明": {
+    "slug": "yomei",
+    "kana": "ようめい",
+    "postal": "901-2113",
+    "phone": "098-879-3062",
+    "url": "https://yomei-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 700
+    }
+  },
+  "西原": {
+    "slug": "nishihara",
+    "kana": "にしはら",
+    "postal": "903-0117",
+    "phone": "098-945-5418",
+    "url": "https://nishihara-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 931
+    }
+  },
+  "北中城": {
+    "slug": "kitanaka",
+    "kana": "きたなかぐすく",
+    "postal": "901-2302",
+    "phone": "098-935-3377",
+    "url": "https://kitanaka-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 811
+    }
+  },
+  "北谷": {
+    "slug": "chatan",
+    "kana": "ちゃたん",
+    "postal": "904-0103",
+    "phone": "098-936-1010",
+    "url": "https://chatan-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 601
+    }
+  },
+  "浦添商業": {
+    "slug": "urasho",
+    "kana": "うらそえしょうぎょう",
+    "postal": "901-2132",
+    "phone": "098-877-5844",
+    "url": "https://www.urasoe-ch.open.ed.jp/",
+    "exam": "https://www.urasoe-ch.open.ed.jp/post.html",
+    "enrollment": {
+      "全日制": 626
+    }
+  },
+  "中部商業": {
+    "slug": "chubusho",
+    "kana": "ちゅうぶしょうぎょう",
+    "postal": "901-2214",
+    "phone": "098-898-4888",
+    "url": "https://chubu-ch-hs.note.jp/",
+    "enrollment": {
+      "全日制": 587
+    }
+  },
+  "浦添工業": {
+    "slug": "urako",
+    "kana": "うらそえこうぎょう",
+    "postal": "901-2111",
+    "phone": "098-879-5992",
+    "url": "https://www.urasoe-th.open.ed.jp/",
+    "exam": "https://www.urasoe-th.open.ed.jp/post.html",
+    "enrollment": {
+      "全日制": 752
+    }
+  },
+  "辺土名": {
+    "slug": "hentona",
+    "kana": "へんとな",
+    "postal": "905-1304",
+    "phone": "0980-44-3103",
+    "url": "https://hentona-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 130
+    }
+  },
+  "北山": {
+    "slug": "hokuzan",
+    "kana": "ほくざん",
+    "postal": "905-0424",
+    "phone": "0980-56-2401",
+    "url": "https://hokuzan-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 308
+    }
+  },
+  "本部": {
+    "slug": "motobu",
+    "kana": "もとぶ",
+    "postal": "905-0214",
+    "phone": "0980-47-2418",
+    "url": "https://www.motobu-h.open.ed.jp/",
+    "exam": "https://www.motobu-h.open.ed.jp/post.html",
+    "enrollment": {
+      "全日制": 117
+    }
+  },
+  "名護": {
+    "slug": "nago",
+    "kana": "なご",
+    "postal": "905-0018",
+    "phone": "0980-52-2615",
+    "url": "https://nago-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 959
+    }
+  },
+  "宜野座": {
+    "slug": "ginoza",
+    "kana": "ぎのざ",
+    "postal": "904-1302",
+    "phone": "098-968-8311",
+    "url": "https://ginoza-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 250
+    }
+  },
+  "北部農林": {
+    "slug": "hokuno",
+    "kana": "ほくぶのうりん",
+    "postal": "905-0006",
+    "phone": "0980-52-2634",
+    "url": "https://hokubu-ah-hs.note.jp/",
+    "enrollment": {
+      "全日制": 356,
+      "定時制": 57
+    }
+  },
+  "名護商工": {
+    "slug": "nagosho",
+    "kana": "なごしょうこう",
+    "postal": "905-0019",
+    "phone": "0980-52-3278",
+    "url": "https://nago-th-hs.note.jp/",
+    "enrollment": {
+      "全日制": 514
+    }
+  },
+  "石川": {
+    "slug": "ishikawa",
+    "kana": "いしかわ",
+    "postal": "904-1115",
+    "phone": "098-964-2006",
+    "url": "https://ishikawa-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 354
+    }
+  },
+  "前原": {
+    "slug": "maehara",
+    "kana": "まえはら",
+    "postal": "904-2213",
+    "phone": "098-973-3249",
+    "url": "https://www.maehara-h.open.ed.jp/",
+    "exam": "https://www.maehara-h.open.ed.jp/post-9.html",
+    "enrollment": {
+      "全日制": 952
+    }
+  },
+  "与勝": {
+    "slug": "yokatsu",
+    "kana": "よかつ",
+    "postal": "904-2312",
+    "phone": "098-978-5230",
+    "url": "https://yokatsu-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 377
+    }
+  },
+  "読谷": {
+    "slug": "yomitan",
+    "kana": "よみたん",
+    "postal": "904-0303",
+    "phone": "098-956-2157",
+    "url": "https://yomitan-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 948
+    }
+  },
+  "嘉手納": {
+    "slug": "kadena",
+    "kana": "かでな",
+    "postal": "904-0202",
+    "phone": "098-956-3336",
+    "url": "https://www.kadena-h.open.ed.jp/",
+    "enrollment": {
+      "全日制": 473
+    }
+  },
+  "具志川": {
+    "slug": "gushikawa",
+    "kana": "ぐしかわ",
+    "postal": "904-2236",
+    "phone": "098-973-1213",
+    "url": "https://gushikawa-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 713
+    }
+  },
+  "美里": {
+    "slug": "misato",
+    "kana": "みさと",
+    "postal": "904-2151",
+    "phone": "098-938-5145",
+    "url": "https://misato-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 503
+    }
+  },
+  "コザ": {
+    "slug": "koza",
+    "kana": "こざ",
+    "postal": "904-0011",
+    "phone": "098-937-3563",
+    "url": "https://koza-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 1079,
+      "定時制": 156
+    }
+  },
+  "中部農林": {
+    "slug": "chubuno",
+    "kana": "ちゅうぶのうりん",
+    "postal": "904-2213",
+    "phone": "098-973-3578",
+    "url": "https://chubu-ah-hs.note.jp/",
+    "enrollment": {
+      "全日制": 535,
+      "定時制": 94
+    }
+  },
+  "美来工科": {
+    "slug": "miraikoka",
+    "kana": "みらいこうか",
+    "postal": "904-0001",
+    "phone": "098-937-5451",
+    "url": "https://mirai-th-hs.note.jp/",
+    "enrollment": {
+      "全日制": 895
+    }
+  },
+  "美里工業": {
+    "slug": "misatoko",
+    "kana": "みさとこうぎょう",
+    "postal": "904-2172",
+    "phone": "098-937-5848",
+    "url": "https://misato-th-hs.note.jp/",
+    "enrollment": {
+      "全日制": 625
+    }
+  },
+  "具志川商業": {
+    "slug": "gushisho",
+    "kana": "ぐしかわしょうぎょう",
+    "postal": "904-2215",
+    "phone": "098-972-3287",
+    "url": "https://gushikawa-ch-hs.note.jp/",
+    "enrollment": {
+      "全日制": 584
+    }
+  },
+  "向陽": {
+    "slug": "koyo",
+    "kana": "こうよう",
+    "postal": "901-0511",
+    "phone": "098-998-9324",
+    "url": "https://koyo-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 700
+    }
+  },
+  "知念": {
+    "slug": "chinen",
+    "kana": "ちねん",
+    "postal": "901-1303",
+    "phone": "098-946-2207",
+    "url": "https://chinen-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 951
+    }
+  },
+  "糸満": {
+    "slug": "itoman",
+    "kana": "いとまん",
+    "postal": "901-0361",
+    "phone": "098-994-2012",
+    "url": "https://www.itoman-h.open.ed.jp/",
+    "exam": "https://www.itoman-h.open.ed.jp/post-3.html",
+    "enrollment": {
+      "全日制": 950
+    }
+  },
+  "久米島": {
+    "slug": "kumejima",
+    "kana": "くめじま",
+    "postal": "901-3121",
+    "phone": "098-985-2233",
+    "url": "https://www.kumejima-h.open.ed.jp/",
+    "exam": "https://www.kumejima-h.open.ed.jp/admission.html",
+    "enrollment": {
+      "全日制": 179
+    }
+  },
+  "南部農林": {
+    "slug": "nanbuno",
+    "kana": "なんぶのうりん",
+    "postal": "901-0203",
+    "phone": "098-850-6006",
+    "url": "https://www.nanbu-ah.open.ed.jp/",
+    "exam": "https://www.nanbu-ah.open.ed.jp/2026/11/post-86.html",
+    "enrollment": {
+      "全日制": 539
+    }
+  },
+  "南部工業": {
+    "slug": "nanbuko",
+    "kana": "なんぶこうぎょう",
+    "postal": "901-0402",
+    "phone": "098-998-2313",
+    "url": "https://www.nanbu-th.open.ed.jp/",
+    "exam": "https://www.nanbu-th.open.ed.jp/2026/10/post-40.html",
+    "enrollment": {
+      "全日制": 250
+    }
+  },
+  "沖縄水産": {
+    "slug": "okisui",
+    "kana": "おきなわすいさん",
+    "postal": "901-0305",
+    "phone": "098-994-3483",
+    "url": "https://okisui-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 764
+    }
+  },
+  "宮古": {
+    "slug": "miyako",
+    "kana": "みやこ",
+    "postal": "906-0012",
+    "phone": "0980-72-2118",
+    "url": "https://miyako-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 686
+    }
+  },
+  "八重山": {
+    "slug": "yaeyama",
+    "kana": "やえやま",
+    "postal": "907-0004",
+    "phone": "0980-82-3972",
+    "url": "https://www.yaeyama-h.open.ed.jp/",
+    "exam": "https://www.yaeyama-h.open.ed.jp/post-11.html",
+    "enrollment": {
+      "全日制": 623
+    }
+  },
+  "八重山農林": {
+    "slug": "yaeno",
+    "kana": "やえやまのうりん",
+    "postal": "907-0022",
+    "phone": "0980-82-3955",
+    "url": "https://yaeyama-ah-hs.note.jp/",
+    "enrollment": {
+      "全日制": 320
+    }
+  },
+  "宮古工業": {
+    "slug": "miyakoko",
+    "kana": "みやここうぎょう",
+    "postal": "906-0007",
+    "phone": "0980-72-3185",
+    "url": "https://miyako-th-hs.note.jp/",
+    "enrollment": {
+      "全日制": 162
+    }
+  },
+  "八重山商工": {
+    "slug": "yaesho",
+    "kana": "やえやましょうこう",
+    "postal": "907-0002",
+    "phone": "0980-82-3892",
+    "url": "https://yaeyama-th-hs.note.jp/",
+    "enrollment": {
+      "全日制": 407,
+      "定時制": 58
+    }
+  },
+  "宮古総合実業": {
+    "slug": "miyasou",
+    "kana": "みやこそうごうじつぎょう",
+    "postal": "906-0013",
+    "phone": "0980-72-2249",
+    "url": "https://miyasou-h-hs.note.jp/",
+    "enrollment": {
+      "全日制": 457
+    }
+  },
+  "沖縄尚学": {
+    "slug": "okisho",
+    "kana": "おきなわしょうがく",
+    "postal": "902-0075",
+    "phone": "098-832-1767",
+    "url": "https://www.okisho.ed.jp/exam/description/",
+    "enrollment": {
+      "全日制": 1066
+    }
+  },
+  "興南": {
+    "slug": "konan",
+    "kana": "こうなん",
+    "postal": "902-0061",
+    "phone": "098-884-3292",
+    "url": "https://konan-h.ed.jp/admissions-information/high-school/",
+    "enrollment": {
+      "全日制": 1150
+    }
+  },
+  "昭和薬科大学附属": {
+    "slug": "showayakka",
+    "kana": "しょうわやっかだいがくふぞく",
+    "postal": "901-2112",
+    "phone": "098-870-1852",
+    "url": "https://www.showayakka-jh.ed.jp/faq/",
+    "enrollment": {
+      "全日制": 619
+    }
+  },
+  "沖縄カトリック": {
+    "slug": "catholic",
+    "kana": "おきなわかとりっく",
+    "postal": "901-2215",
+    "phone": "098-897-3300",
+    "url": "https://www.catholic-okinawa.ed.jp/junior-and-senior-highschool/entrance-exam/",
+    "enrollment": {
+      "全日制": 201
+    }
+  },
+  "仙台育英学園沖縄": {
+    "slug": "sendaiikuei",
+    "kana": "せんだいいくえいがくえんおきなわ",
+    "postal": "904-0021",
+    "phone": "098-930-4111",
+    "url": "https://www.sendaiikuei.ed.jp/okinawa/admission/summary/",
+    "enrollment": {
+      "全日制": 98
+    }
+  },
+  "エナジックスポーツ高等学院": {
+    "slug": "enagic",
+    "kana": "えなじっくすぽーつこうとうがくいん",
+    "postal": "905-2266",
+    "phone": "0980-45-9022",
+    "url": "https://www.oshiro.ed.jp/enagicsports-hs/admission/10284/",
+    "enrollment": {
+      "全日制": 95,
+      "通信制": 8
+    }
+  },
+  "八洲学園大学国際": {
+    "slug": "yashima",
+    "kana": "やしまがくえんだいがくこくさい",
+    "postal": "905-0207",
+    "phone": "0980-51-7711",
+    "url": "https://www.yashima.ac.jp/okinawa/outline/prospectus.html",
+    "enrollment": {
+      "通信制": 1362
+    }
+  },
+  "ヒューマンキャンパス": {
+    "slug": "human",
+    "kana": "ひゅーまんきゃんぱす",
+    "postal": "905-2264",
+    "phone": "0980-45-9113",
+    "url": "https://www.hchs.ed.jp/guide/",
+    "enrollment": {
+      "通信制": 2189
+    }
+  },
+  "N": {
+    "slug": "n",
+    "kana": "えぬ",
+    "postal": "904-2421",
+    "phone": "098-983-1677",
+    "url": "https://nnn.ed.jp/admission/",
+    "enrollment": {
+      "通信制": 19073
+    }
+  },
+  "つくば開成国際": {
+    "slug": "tsukuba",
+    "kana": "つくばかいせいこくさい",
+    "postal": "900-0022",
+    "phone": "098-835-0298",
+    "url": "https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/008/452/202609_03.pdf#page=4",
+    "enrollment": {
+      "通信制": 289
+    }
+  },
+  "瑞穂MSC": {
+    "slug": "mizuho",
+    "kana": "みずほえむえすしー",
+    "postal": "907-0014",
+    "phone": "0980-87-6678",
+    "url": "https://mizuho-msc.com/admission/",
+    "enrollment": {
+      "通信制": 748
+    }
+  },
+  "沖縄中央": {
+    "slug": "okinawachuo",
+    "kana": "おきなわちゅうおう",
+    "postal": "906-0501",
+    "phone": "0980-79-8166",
+    "url": "https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/008/452/202609_03.pdf#page=4",
+    "enrollment": {
+      "通信制": 294
+    }
+  }
+}

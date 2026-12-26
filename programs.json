@@ -1,0 +1,1478 @@
+{
+  "kaiho-g": {
+    "no": 38,
+    "track": "全日制",
+    "subject": "学術探究科",
+    "course": null,
+    "ratio": "4:6",
+    "frame": "○",
+    "general25": 0.93
+  },
+  "kaiho-art-music": {
+    "no": 39,
+    "track": "全日制",
+    "subject": "芸術科",
+    "course": "音楽",
+    "ratio": "4:6",
+    "frame": "○",
+    "general25": 0.85
+  },
+  "kaiho-art-art": {
+    "no": 40,
+    "track": "全日制",
+    "subject": "芸術科",
+    "course": "美術",
+    "ratio": "4:6",
+    "frame": "○",
+    "general25": 0.85
+  },
+  "nahakok-f": {
+    "no": 32,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "4:6",
+    "frame": "○",
+    "general25": 1.12
+  },
+  "nahakok-k": {
+    "no": 33,
+    "track": "全日制",
+    "subject": "国際科",
+    "course": null,
+    "ratio": "4:6",
+    "frame": "○",
+    "general25": 1.33
+  },
+  "naha-f": {
+    "no": 41,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "4.5:5.5",
+    "frame": "○",
+    "general25": 1.02
+  },
+  "shuri-f": {
+    "no": 35,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "4:6",
+    "frame": "○",
+    "general25": 1.13
+  },
+  "shuri-sen": {
+    "no": 36,
+    "track": "全日制",
+    "subject": "染織デザイン科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.23
+  },
+  "shurihigashi-f": {
+    "no": 37,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "4.5:5.5",
+    "frame": "×",
+    "general25": 1.05
+  },
+  "nahanishi-f": {
+    "no": 48,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "○",
+    "general25": 1.13
+  },
+  "nahanishi-jin": {
+    "no": 49,
+    "track": "全日制",
+    "subject": "国際人文科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "○",
+    "general25": 1.1
+  },
+  "nahanishi-tai": {
+    "no": 50,
+    "track": "全日制",
+    "subject": "体育科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "○",
+    "general25": 1.2
+  },
+  "oroku-f": {
+    "no": 45,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "普通",
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 1.06
+  },
+  "oroku-gei": {
+    "no": 47,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "芸術教養",
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 0.95
+  },
+  "oroku-biz": {
+    "no": 46,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "情報ビジネス",
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 1.05
+  },
+  "mawashi-f": {
+    "no": 42,
+    "track": "全日制",
+    "subject": "総合学科",
+    "course": "みらいデザイン",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": null
+  },
+  "mawashi-arts": {
+    "no": 43,
+    "track": "全日制",
+    "subject": "総合学科",
+    "course": "クリエイティブアーツ",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": null
+  },
+  "mawashi-fuku": {
+    "no": 44,
+    "track": "全日制",
+    "subject": "みらい福祉",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.53
+  },
+  "tomari-am": {
+    "no": 163,
+    "track": "定時制",
+    "subject": "普通科",
+    "course": "午前部",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.72
+  },
+  "tomari-night": {
+    "no": 164,
+    "track": "定時制",
+    "subject": "普通科",
+    "course": "夜間部",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": null
+  },
+  "tomishiro-f": {
+    "no": 51,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 1.2
+  },
+  "tomiminami-f": {
+    "no": 52,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "普通",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.96
+  },
+  "tomiminami-t": {
+    "no": 53,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "特進",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.4
+  },
+  "haebaru-fs": {
+    "no": 54,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "普通総合",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.58
+  },
+  "haebaru-kyodo": {
+    "no": 55,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "郷土文化",
+    "ratio": "5:5",
+    "frame": "○",
+    "general25": 0.83
+  },
+  "haebaru-biz": {
+    "no": 56,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "教養ビジネス",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.5
+  },
+  "nahasho-sho": {
+    "no": 147,
+    "track": "全日制",
+    "subject": "商業科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 1.17
+  },
+  "nahasho-joho": {
+    "no": 148,
+    "track": "全日制",
+    "subject": "情報処理科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 1.05
+  },
+  "nahasho-kokukei": {
+    "no": 149,
+    "track": "全日制",
+    "subject": "国際経済科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 1.08
+  },
+  "nanbusho-ryu": {
+    "no": 150,
+    "track": "全日制",
+    "subject": "流通クリエイト科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "○",
+    "general25": 0.58
+  },
+  "nanbusho-digi": {
+    "no": 152,
+    "track": "全日制",
+    "subject": "デジタルクリエイト科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "○",
+    "general25": 0.98
+  },
+  "nanbusho-office": {
+    "no": 151,
+    "track": "全日制",
+    "subject": "オフィスクリエイト科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "○",
+    "general25": 0.7
+  },
+  "nanbusho-kanko": {
+    "no": 153,
+    "track": "全日制",
+    "subject": "観光クリエイト科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "○",
+    "general25": 1.18
+  },
+  "nahako-kikai": {
+    "no": 103,
+    "track": "全日制",
+    "subject": "機械科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.9
+  },
+  "nahako-jidosha": {
+    "no": 104,
+    "track": "全日制",
+    "subject": "自動車科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.15
+  },
+  "nahako-denki": {
+    "no": 105,
+    "track": "全日制",
+    "subject": "電気科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.7
+  },
+  "nahako-graphic": {
+    "no": 106,
+    "track": "全日制",
+    "subject": "グラフィックアーツ科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.85
+  },
+  "nahako-fuku": {
+    "no": 107,
+    "track": "全日制",
+    "subject": "服飾デザイン科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.55
+  },
+  "nahako-night-kikai": {
+    "no": 108,
+    "track": "定時制",
+    "subject": "機械科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": null
+  },
+  "nahako-night-denki": {
+    "no": 109,
+    "track": "定時制",
+    "subject": "電気科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": null
+  },
+  "okiko-johoden": {
+    "no": 111,
+    "track": "全日制",
+    "subject": "情報電子科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.86
+  },
+  "okiko-denshiki": {
+    "no": 110,
+    "track": "全日制",
+    "subject": "電子機械科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.04
+  },
+  "okiko-kenchiku": {
+    "no": 112,
+    "track": "全日制",
+    "subject": "建築科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.18
+  },
+  "okiko-doboku": {
+    "no": 113,
+    "track": "全日制",
+    "subject": "土木科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.28
+  },
+  "okiko-kagaku": {
+    "no": 114,
+    "track": "全日制",
+    "subject": "工業化学科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.5
+  },
+  "okiko-seikatsu": {
+    "no": 115,
+    "track": "全日制",
+    "subject": "生活情報科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.1
+  },
+  "kyuyo-bunri": {
+    "no": 22,
+    "track": "全日制",
+    "subject": "文理探究科",
+    "course": null,
+    "ratio": "4:6",
+    "frame": "○",
+    "general25": 0.93
+  },
+  "futenma-f": {
+    "no": 25,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "4.5:5.5",
+    "frame": "○",
+    "general25": 1.09
+  },
+  "ginowan-f": {
+    "no": 28,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "普通",
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 1.23
+  },
+  "ginowan-joho": {
+    "no": 26,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "情報処理",
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 1.43
+  },
+  "ginowan-spo": {
+    "no": 27,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "スポーツ・健康",
+    "ratio": "5:5",
+    "frame": "○",
+    "general25": 1.05
+  },
+  "urasoe-f": {
+    "no": 31,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 0.99
+  },
+  "yomei-sogo": {
+    "no": 34,
+    "track": "全日制",
+    "subject": "総合学科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.15
+  },
+  "nishihara-kenko": {
+    "no": 29,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "健康科学",
+    "ratio": "5:5",
+    "frame": "○",
+    "general25": 0.85
+  },
+  "nishihara-bunri": {
+    "no": 30,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "文理",
+    "ratio": "5:5",
+    "frame": "○",
+    "general25": 1.08
+  },
+  "kitanaka-f": {
+    "no": 24,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.98
+  },
+  "chatan-f": {
+    "no": 23,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.54
+  },
+  "urasho-kigyo": {
+    "no": 144,
+    "track": "全日制",
+    "subject": "企業システム科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 0.64
+  },
+  "urasho-it": {
+    "no": 145,
+    "track": "全日制",
+    "subject": "ITビジネス科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 0.35
+  },
+  "urasho-kanko": {
+    "no": 146,
+    "track": "全日制",
+    "subject": "国際観光科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 0.45
+  },
+  "chubusho-sogo": {
+    "no": 140,
+    "track": "全日制",
+    "subject": "総合ビジネス科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.74
+  },
+  "chubusho-joho": {
+    "no": 141,
+    "track": "全日制",
+    "subject": "情報ビジネス科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.4
+  },
+  "chubusho-kokusai": {
+    "no": 142,
+    "track": "全日制",
+    "subject": "国際ビジネス科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.65
+  },
+  "chubusho-spo": {
+    "no": 143,
+    "track": "全日制",
+    "subject": "生涯スポーツ科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "○",
+    "general25": 0.4
+  },
+  "urako-chori": {
+    "no": 102,
+    "track": "全日制",
+    "subject": "調理科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.88
+  },
+  "urako-design": {
+    "no": 101,
+    "track": "全日制",
+    "subject": "デザイン科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.94
+  },
+  "urako-johogi": {
+    "no": 98,
+    "track": "全日制",
+    "subject": "情報技術科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.05
+  },
+  "urako-interior": {
+    "no": 100,
+    "track": "全日制",
+    "subject": "インテリア科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.54
+  },
+  "urako-kenchiku": {
+    "no": 99,
+    "track": "全日制",
+    "subject": "建築科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.05
+  },
+  "hentona-f": {
+    "no": 1,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.2
+  },
+  "hentona-env": {
+    "no": 2,
+    "track": "全日制",
+    "subject": "自然環境科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1
+  },
+  "hokuzan-f": {
+    "no": 3,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 0.73
+  },
+  "hokuzan-ri": {
+    "no": 4,
+    "track": "全日制",
+    "subject": "理数科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 0.33
+  },
+  "motobu-sj": {
+    "no": 5,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "進学・情報",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.6
+  },
+  "motobu-sf": {
+    "no": 6,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "スポーツ・保育福祉",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.45
+  },
+  "nago-f": {
+    "no": 7,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "4.5:5.5",
+    "frame": "◎",
+    "general25": 1.18
+  },
+  "nago-fr": {
+    "no": 8,
+    "track": "全日制",
+    "subject": "フロンティア科",
+    "course": null,
+    "ratio": "4.5:5.5",
+    "frame": "×",
+    "general25": 1.41
+  },
+  "ginoza-f": {
+    "no": 9,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 0.65
+  },
+  "hokuno-agritech": {
+    "no": 67,
+    "track": "全日制",
+    "subject": "アグリテクノ科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": null
+  },
+  "hokuno-resource-design": {
+    "no": 68,
+    "track": "全日制",
+    "subject": "地域資源デザイン科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": null
+  },
+  "hokuno-food-create": {
+    "no": 69,
+    "track": "全日制",
+    "subject": "食品クリエイト科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": null
+  },
+  "hokuno-life-create": {
+    "no": 70,
+    "track": "全日制",
+    "subject": "ライフ創造科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": null
+  },
+  "hokuno-night-agri": {
+    "no": 71,
+    "track": "定時制",
+    "subject": "農業科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": null
+  },
+  "nagosho-km": {
+    "no": 123,
+    "track": "全日制",
+    "subject": "工業技術科",
+    "course": "機械",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.98
+  },
+  "nagosho-kd": {
+    "no": 124,
+    "track": "全日制",
+    "subject": "工業技術科",
+    "course": "電気",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.98
+  },
+  "nagosho-ke": {
+    "no": 125,
+    "track": "全日制",
+    "subject": "建築科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.65
+  },
+  "nagosho-sj": {
+    "no": 126,
+    "track": "全日制",
+    "subject": "総合情報科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.9
+  },
+  "nagosho-sh": {
+    "no": 127,
+    "track": "全日制",
+    "subject": "商業科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.58
+  },
+  "nagosho-cs": {
+    "no": 128,
+    "track": "全日制",
+    "subject": "地域産業科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.15
+  },
+  "ishikawa-f": {
+    "no": 10,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "○",
+    "general25": 0.69
+  },
+  "maehara-br": {
+    "no": 11,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "文理",
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 1.1
+  },
+  "maehara-en": {
+    "no": 12,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "英語",
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 0.9
+  },
+  "maehara-sp": {
+    "no": 13,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": "総合スポーツ",
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 1.08
+  },
+  "yokatsu-f": {
+    "no": 14,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "○",
+    "general25": 0.57
+  },
+  "yomitan-f": {
+    "no": 15,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "4.5:5.5",
+    "frame": "◎",
+    "general25": 0.98
+  },
+  "kadena-dd": {
+    "no": 16,
+    "track": "全日制",
+    "subject": "総合学科",
+    "course": "ドリームデザイン",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.71
+  },
+  "kadena-ca": {
+    "no": 17,
+    "track": "全日制",
+    "subject": "総合学科",
+    "course": "キャリアアップ",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.71
+  },
+  "gushikawa-f": {
+    "no": 18,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "4.5:5.5",
+    "frame": "◎",
+    "general25": 0.92
+  },
+  "misato-f": {
+    "no": 19,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.85
+  },
+  "koza-f": {
+    "no": 20,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "4.5:5.5",
+    "frame": "○",
+    "general25": 1.23
+  },
+  "koza-night-commerce": {
+    "no": 21,
+    "track": "定時制",
+    "subject": "商業科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": null
+  },
+  "chubuno-nr": {
+    "no": 72,
+    "track": "全日制",
+    "subject": "熱帯資源科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.08
+  },
+  "chubuno-ek": {
+    "no": 73,
+    "track": "全日制",
+    "subject": "園芸科学科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.68
+  },
+  "chubuno-sk": {
+    "no": 74,
+    "track": "全日制",
+    "subject": "食品科学科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.38
+  },
+  "chubuno-zo": {
+    "no": 75,
+    "track": "全日制",
+    "subject": "造園科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.13
+  },
+  "chubuno-fk": {
+    "no": 76,
+    "track": "全日制",
+    "subject": "福祉科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.68
+  },
+  "chubuno-night-agri": {
+    "no": 77,
+    "track": "定時制",
+    "subject": "農業科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": null
+  },
+  "miraikoka-ms": {
+    "no": 87,
+    "track": "全日制",
+    "subject": "機械システム科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.93
+  },
+  "miraikoka-jd": {
+    "no": 88,
+    "track": "全日制",
+    "subject": "自動車工学科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.2
+  },
+  "miraikoka-es": {
+    "no": 89,
+    "track": "全日制",
+    "subject": "電子システム科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.9
+  },
+  "miraikoka-dk": {
+    "no": 90,
+    "track": "全日制",
+    "subject": "土木工学科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.08
+  },
+  "miraikoka-it": {
+    "no": 91,
+    "track": "全日制",
+    "subject": "ITシステム科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.4
+  },
+  "miraikoka-cd": {
+    "no": 92,
+    "track": "全日制",
+    "subject": "コンピュータデザイン科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.25
+  },
+  "misatoko-ki": {
+    "no": 93,
+    "track": "全日制",
+    "subject": "機械科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.66
+  },
+  "misatoko-de": {
+    "no": 94,
+    "track": "全日制",
+    "subject": "電気科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.01
+  },
+  "misatoko-ke": {
+    "no": 95,
+    "track": "全日制",
+    "subject": "建築科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.75
+  },
+  "misatoko-se": {
+    "no": 96,
+    "track": "全日制",
+    "subject": "設備工業科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.43
+  },
+  "misatoko-ch": {
+    "no": 97,
+    "track": "全日制",
+    "subject": "調理科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.03
+  },
+  "gushisho-rk": {
+    "no": 136,
+    "track": "全日制",
+    "subject": "リゾート観光科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 1.3
+  },
+  "gushisho-ob": {
+    "no": 137,
+    "track": "全日制",
+    "subject": "オフィスビジネス科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 1.2
+  },
+  "gushisho-bm": {
+    "no": 138,
+    "track": "全日制",
+    "subject": "ビジネスマルチメディア科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 0.85
+  },
+  "gushisho-js": {
+    "no": 139,
+    "track": "全日制",
+    "subject": "情報システム科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 1.05
+  },
+  "koyo-f": {
+    "no": 57,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "4:6",
+    "frame": "○",
+    "general25": 1.31
+  },
+  "koyo-ri": {
+    "no": 58,
+    "track": "全日制",
+    "subject": "理数科",
+    "course": null,
+    "ratio": "4:6",
+    "frame": "○",
+    "general25": 1.03
+  },
+  "koyo-kb": {
+    "no": 59,
+    "track": "全日制",
+    "subject": "国際文科",
+    "course": null,
+    "ratio": "4:6",
+    "frame": "○",
+    "general25": 0.98
+  },
+  "chinen-f": {
+    "no": 60,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "4.5:5.5",
+    "frame": "○",
+    "general25": 1.03
+  },
+  "itoman-f": {
+    "no": 61,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "◎",
+    "general25": 0.95
+  },
+  "kumejima-f": {
+    "no": 62,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.66
+  },
+  "kumejima-en": {
+    "no": 63,
+    "track": "全日制",
+    "subject": "園芸科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.45
+  },
+  "nanbuno-ss": {
+    "no": 78,
+    "track": "全日制",
+    "subject": "食料生産科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.1
+  },
+  "nanbuno-sb": {
+    "no": 79,
+    "track": "全日制",
+    "subject": "生物資源科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.18
+  },
+  "nanbuno-sk": {
+    "no": 80,
+    "track": "全日制",
+    "subject": "食品加工科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.5
+  },
+  "nanbuno-ks": {
+    "no": 81,
+    "track": "全日制",
+    "subject": "環境創造科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.88
+  },
+  "nanbuno-sd": {
+    "no": 82,
+    "track": "全日制",
+    "subject": "生活デザイン科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.15
+  },
+  "nanbuko-ki": {
+    "no": 116,
+    "track": "全日制",
+    "subject": "機械科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.95
+  },
+  "nanbuko-de": {
+    "no": 117,
+    "track": "全日制",
+    "subject": "電気科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.8
+  },
+  "nanbuko-kd": {
+    "no": 118,
+    "track": "全日制",
+    "subject": "建築設備科",
+    "course": "建築デザイン",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.88
+  },
+  "nanbuko-sg": {
+    "no": 119,
+    "track": "全日制",
+    "subject": "建築設備科",
+    "course": "設備工学",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.88
+  },
+  "okisui-kg": {
+    "no": 154,
+    "track": "全日制",
+    "subject": "海洋技術科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.4
+  },
+  "okisui-ks": {
+    "no": 155,
+    "track": "全日制",
+    "subject": "海洋サイエンス科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.3
+  },
+  "okisui-sg": {
+    "no": 156,
+    "track": "全日制",
+    "subject": "総合学科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.13
+  },
+  "miyako-f": {
+    "no": 64,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "4.5:5.5",
+    "frame": "×",
+    "general25": 0.92
+  },
+  "miyako-br": {
+    "no": 65,
+    "track": "全日制",
+    "subject": "文理探究科",
+    "course": null,
+    "ratio": "4.5:5.5",
+    "frame": "×",
+    "general25": 0.79
+  },
+  "yaeyama-f": {
+    "no": 66,
+    "track": "全日制",
+    "subject": "普通科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.78
+  },
+  "yaeno-af": {
+    "no": 83,
+    "track": "全日制",
+    "subject": "アグリフード科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.53
+  },
+  "yaeno-gl": {
+    "no": 84,
+    "track": "全日制",
+    "subject": "グリーンライフ科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.25
+  },
+  "yaeno-fp": {
+    "no": 85,
+    "track": "全日制",
+    "subject": "フードプロデュース科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.93
+  },
+  "yaeno-ls": {
+    "no": 86,
+    "track": "全日制",
+    "subject": "ライフスキル科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": null
+  },
+  "miyakoko-jm": {
+    "no": 120,
+    "track": "全日制",
+    "subject": "自動車機械システム科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.6
+  },
+  "miyakoko-dj": {
+    "no": 121,
+    "track": "全日制",
+    "subject": "電気情報科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.33
+  },
+  "miyakoko-sj": {
+    "no": 122,
+    "track": "全日制",
+    "subject": "生活情報科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.43
+  },
+  "yaesho-km": {
+    "no": 129,
+    "track": "全日制",
+    "subject": "機械電気科",
+    "course": "機械",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.1
+  },
+  "yaesho-kd": {
+    "no": 130,
+    "track": "全日制",
+    "subject": "機械電気科",
+    "course": "電気",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 1.1
+  },
+  "yaesho-jg": {
+    "no": 131,
+    "track": "全日制",
+    "subject": "情報技術科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.73
+  },
+  "yaesho-ka": {
+    "no": 132,
+    "track": "全日制",
+    "subject": "商業科",
+    "course": "会計システム",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.98
+  },
+  "yaesho-jb": {
+    "no": 133,
+    "track": "全日制",
+    "subject": "商業科",
+    "course": "情報ビジネス",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.98
+  },
+  "yaesho-kk": {
+    "no": 134,
+    "track": "全日制",
+    "subject": "商業科",
+    "course": "観光",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.98
+  },
+  "yaesho-night-commerce": {
+    "no": 135,
+    "track": "定時制",
+    "subject": "商業科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": null
+  },
+  "miyasou-sb": {
+    "no": 158,
+    "track": "全日制",
+    "subject": "生物生産科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.7
+  },
+  "miyasou-fc": {
+    "no": 159,
+    "track": "全日制",
+    "subject": "食と環境科",
+    "course": "フードクリエイト",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.73
+  },
+  "miyasou-kc": {
+    "no": 160,
+    "track": "全日制",
+    "subject": "食と環境科",
+    "course": "環境クリエイト",
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.73
+  },
+  "miyasou-sf": {
+    "no": 161,
+    "track": "全日制",
+    "subject": "生活福祉科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.98
+  },
+  "miyasou-kk": {
+    "no": 157,
+    "track": "全日制",
+    "subject": "海洋科学科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.53
+  },
+  "miyasou-sh": {
+    "no": 162,
+    "track": "全日制",
+    "subject": "商業科",
+    "course": null,
+    "ratio": "5:5",
+    "frame": "×",
+    "general25": 0.93
+  }
+}
