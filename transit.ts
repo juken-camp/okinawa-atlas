@@ -23,7 +23,7 @@ export function railway(net:Network,from:Coord,to:Coord,pace=80,noSteps=false):T
  const last=exit.map(a=>net.route(coord(a.s),to,noSteps))
  let best=Infinity,result:Trip|null=null
  for(const [i,a] of board.entries())for(const [j,b] of exit.entries()){
-    const f=first[i],l=last[j],fare=railLine.fares[a.i][b.i]
+    const f=a.d===0?ride([coord(a.s)]):first[i],l=b.d===0?ride([coord(b.s)]):last[j],fare=railLine.fares[a.i][b.i]
     if(!f||!l||!fare||f.gaps[1]>100||l.gaps[0]>100||l.length>2000)continue
     const score=walkingTime(f.length,pace)+walkingTime(l.length,pace)+fare[1]+(f.length+l.length)/100000
     if(score>=best)continue

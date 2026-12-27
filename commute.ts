@@ -5,7 +5,7 @@ export const walkingTime=(m:number,pace:number)=>Math.ceil(m/pace)
 export const meters=(m:number)=>m<1000?Math.round(m)+" m":(m/1000).toFixed(m>=10_000?1:2)+" km"
 export const separation=(a:Coord,b:Coord)=>Math.hypot((a.lon-b.lon)*111320*Math.cos((a.lat+b.lat)*Math.PI/360),(a.lat-b.lat)*110800)
 export const cutOff=12000
-export type Summary={length:number;gaps:[number,number];ascent:number|null;descent:number|null;uphill:number;flights:number;structures:number;signals:number;crossings:number;missing:number;known:boolean;observedGain:number|null;coverage:number}
+export type Summary={adjusted?:boolean;length:number;gaps:[number,number];ascent:number|null;descent:number|null;uphill:number;flights:number;structures:number;signals:number;crossings:number;missing:number;known:boolean;observedGain:number|null;coverage:number}
 type GradePoint=Coord&{distance:number;metres:number|null;grade:number|null}
 function mix(a:number,b:number,t:number){return a+(b-a)*t}
 function bisect(distances:number[],value:number){

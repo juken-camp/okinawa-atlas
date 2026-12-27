@@ -1,6 +1,7 @@
 import schools from "./schools.json" with {type:"json"};
 import programs from "./programs.json" with {type:"json"};
 import directory from "./contacts.json" with {type:"json"};
+import guides from "./school-guides.json" with {type:"json"};
 import photos from "./photos.json" with {type:"json"};
 import {mainlandArea, regions, navigation} from "./regions.ts";
 import {districtState,zoneOf} from "./zones.ts";
@@ -38,7 +39,7 @@ export const catalog=schools.map((s,index)=>{
  const region=island||mainlandArea(s.address);
  const city=s.address.replace(/^沖縄県(?:.*?郡)?/,"").match(/^.+?[市町村]/)?.[0]??"";
  const admission=!s.private?.note.startsWith("高校入試なし");
- const base=normal([name,contact.kana+"こうこう",s.address,aliases[s.name]??"",islandNames[island],regions[region],isPrivate?"私立":"県立 公立",contact.slug].join(" "));
+ const base=normal([name,(isPrivate?"私立":"沖縄県立")+name,contact.kana+"こうこう",s.address,aliases[s.name]??"",islandNames[island],regions[region],isPrivate?"私立":"県立 公立",contact.slug.length>1?contact.slug:""].join(" "));
  const courses:Course[]=s.courses.map(c=>{
    const info=programs[c.id as keyof typeof programs];
    const zone=zoneOf(s.name,c.id,info.track,info.subject);
@@ -52,7 +53,8 @@ export const catalog=schools.map((s,index)=>{
     courses.push({id:contact.slug+(remote?"-correspondence":"-private"),dept,track:remote?"通信制":track,subject:"普通科",zone:isPrivate?"private":"",v:[null,null,null,enroll[s.name]??null,null],general25:null,special:null,frame:"",ratio:"",fields:["普通科"],lookup:base+normal(dept+(isPrivate?"":"県全域")),other:true});
  }
  const photo=photoIndex.get(s.name);
- return {...s,index,short:s.name,name,contact,isPrivate,admission,region,city,island,photo,courses,slug:contact.slug};
+ const guide=guides[s.name as keyof typeof guides]||"";
+ return {...s,index,guide,short:s.name,name,contact,isPrivate,admission,region,city,island,photo,courses,slug:contact.slug};
 });
 export type School=(typeof catalog)[number];
 export const bySlug=(slug:string)=>catalog.find(s=>s.slug===slug);
@@ -113,11 +115,13 @@ export function filterSchools(f:Filter,times:Map<number,number>=new Map(),saved?
   if(f.sort==="near")return m.time;
   if(f.sort==="quota")return rollup(m.courses,3);
   if(f.sort==="dev")return rollup(m.courses,0);
+  if(f.sort==="grades")return rollup(m.courses,1);
+  if(f.sort==="cap")return rollup(m.courses,4);
   if(f.sort==="ratio")return rollup(m.courses,2);
   return undefined;
  }
  list.sort((a,b)=>{
-  if(!words.length&&f.sort==="area"&&a.school.region!==b.school.region)
+  if(f.sort==="area"&&a.school.region!==b.school.region)
     return navigation.indexOf(a.school.region)-navigation.indexOf(b.school.region);
   const x=sortVal(a),y=sortVal(b);
   if(x!=null&&y!=null&&x!==y)return f.sort==="near"?x-y:y-x;

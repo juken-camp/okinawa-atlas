@@ -1,4 +1,5 @@
 import {catalog,activeFilters,bySlug,blankFilter,filterSchools,safe,normal,type Filter,type School,type Match} from "./catalog.ts"
+import {directoryTable,directoryFilters} from "./directory.ts"
 import {sources} from "./sources.ts"
 import {loadPlaces,schoolPoint,findPlaces,nearestTransit,type Point} from "./explore.ts"
 import {areaOf,type MapState,type Action,type DisplayRoute} from "./map-state.ts"
@@ -10,7 +11,7 @@ import {gradeReadout,plannerPage,placeDialog,placeNames,miniRoute,pickerRows,tra
 import {dates,metricHelp,help} from "./support.ts"
 import {keys,store,readCompare,readNotes,myHome,savedSchools,filterCompare,shareUrl,request,disposeWorker} from "./session.ts"
 import {bindPhoto} from "./photos.ts"
-import {profile,walkingTime,type Summary} from "./commute.ts"
+import {profile,separation,walkingTime,type Summary} from "./commute.ts"
 import type {Trip} from "./transit.ts"
 import type {Coord} from "./foot.ts"
 
@@ -23,6 +24,7 @@ const app=el("app"),side=el("side"),modal=el("modal") as HTMLDialogElement
 const small=matchMedia("(max-width: 840px)")
 type Page="map"|"list"|"saved"|"school"|"commute"
 let page:Page="map",fromPage:Page="map",priorPage:Page="map",prevScroll=0
+let smallTable=false,sortAscending=true
 let f=blankFilter(),saved=savedSchools(),compared=readCompare(),notes=readNotes(),shared:string[]|null=null
 const ids=()=>shared??compared
 let selected=-1,region=0,metric=0,target:Point|undefined,journey:DisplayRoute|undefined,folded=false
@@ -33,11 +35,20 @@ let batch=0,routing=0,locating=0,batchStatus="",noticeTimer=0,compareBack=false
 let placeResults:Point[]=[],near:Point[]=[]
 let world:ReturnType<typeof import("./map.ts")["createMap"]>|undefined
 let starting=false,gradeIndex=0
+// Adjusted school-side points live only in this tab. Never write them to
+// history, storage, the network or a shared comparison link.
+const entryPins=new Map<number,Point>()
+const schoolEndpoint=(i:number)=>entryPins.get(i)??schoolPoint(i)
+let placingEntry=false
 const toCoord=(p:Point)=>({lon:p.lon,lat:p.lat,campus:p.school!=null})
+const tableView=()=>page==="list"&&(!small.matches||smallTable)&&!picking
+const listTarget=()=>el("directoryBody")??el("school-list")
 const isSearchPage=()=>page==="saved"||page==="list"||page==="map"
 const toList=()=>small.matches?"list":"map"
 function toast(message:string){
- const node=el("notice");node.textContent=message;node.hidden=false
+ const node=el("notice")
+ ;(modal.open?modal:app).append(node)
+ node.textContent=message;node.hidden=false
  clearTimeout(noticeTimer);noticeTimer=window.setTimeout(()=>node.hidden=true,4100)
 }
 function persist(k:string,data:unknown){
@@ -59,17 +70,24 @@ function writePath(s?:School,push=false){
  document.title=s?s.name+"の学科・入試・通学ルート｜沖縄の高校３Ｄマップ":"沖縄の高校一覧・偏差値・通学ルート｜県立・私立71校を3D地図で比較"
 }
 function show(title:string,html:string,kind="normal"){
+ if(modal.contains(el("notice"))){el("notice").hidden=true;app.append(el("notice"))}
+ locating++
  modal.className=kind
  modal.dataset.kind=kind
  modal.innerHTML=`<div class="dialog-top"><h2 id="dialogTitle">${safe(title)}</h2><button data-act="close" class="icon-button" aria-label="閉じる">${icon("close")}</button></div><div class="dialog-body">${html}</div>`
  if(!modal.open)modal.showModal()
  modal.scrollTop=0
+ const heading=el("dialogTitle")
+ heading.tabIndex=-1
+ heading.focus({preventScroll:true})
  controls()
 }
-function close(){if(modal.open)modal.close();controls()}
+function close(){if(modal.open){locating++;modal.close()}controls()}
 modal.addEventListener("close",()=>{
  if(modal.open)return
- if(shared&&modal.dataset.kind==="compare"){
+ if(modal.contains(el("notice"))){el("notice").hidden=true;app.append(el("notice"))}
+ if(modal.dataset.kind==="places-dialog")locating++
+ if(shared&&!picking){
     shared=null
     if(location.hash.startsWith("#compare/"))writePath(selected>=0?catalog[selected]:undefined)
  }
@@ -96,9 +114,13 @@ function view():MapState{
 }
 function adjustPage(){
  app.dataset.page=page
+ app.classList.toggle("table-view",tableView())
+ el("directory").hidden=!tableView()
+ if(!tableView()&&el("directory").childElementCount)el("directory").replaceChildren()
  app.classList.toggle("full-map",mapOnly||picking)
  app.classList.toggle("folded",folded)
  app.classList.toggle("finding",picking)
+ app.classList.toggle("placing-entry",picking&&placingEntry)
  app.classList.toggle("map-error",mapFailed)
  app.classList.toggle("map-detail",!!pointCard||!!schoolCard||page==="school"||page==="commute")
  el("pickBox").hidden=!picking
@@ -116,7 +138,17 @@ function draw(action:Action="keep"){
  adjustPage()
  el("legendBox").innerHTML=legend(metric)
  el("mobileSearch").innerHTML=mobileSearch(f,results.length)
- all("#regions button").forEach(b=>b.setAttribute("aria-pressed",String(Number(b.dataset.id)===region)))
+ const filtered=results.length!==catalog.length
+ all("#regions button").forEach(b=>{
+   const id=Number(b.dataset.id)
+   b.setAttribute("aria-pressed",String(id===region))
+   const count=results.filter(({school:s})=>id===0?s.island===0:s.region===id).length
+   if(filtered){
+     b.dataset.count=String(count)
+     b.title="該当する学校 "+count+"校"
+   }
+   else{delete b.dataset.count;b.title=""}
+ })
  if(mapFailed)return
  const mapVisible=el("world").clientWidth>0
  if(world){world.update(view(),action);return}
@@ -152,6 +184,20 @@ function listBody(){
  el("resultCount").innerHTML=`<b>${results.length}</b>校 <small>${results.reduce((n,m)=>n+m.courses.length,0)}学科・課程</small>`
  let prefix=""
  if(plan.origin)prefix=`<button data-act="origin" class="origin-row">${icon("flag",16)}<span>${safe(plan.origin.name)}から　${batchStatus||"徒歩 分速"+plan.pace+"m"}</span>${icon("edit",15)}</button>`
+ el("dirMode")?.remove()
+ if(page==="list"&&small.matches)el("resultCount").insertAdjacentHTML("afterend",`<button id="dirMode" data-act="tableMode" class="text-link">${icon("list",14)}${smallTable?"学校別へ":"学科別へ"}</button>`)
+ if(tableView()){
+   list.innerHTML=prefix+directoryFilters(f)+`<div class="bottom-note">${dateCard()}<button data-act="help" class="text-link">使い方・データの出典</button></div>`
+   const sort=el("sort") as HTMLSelectElement
+   sort.value=f.sort
+   const isDefault=sortAscending===["kana","area","near"].includes(f.sort)
+   for(const o of sort.options){
+     const base=o.dataset.base??=o.text
+     o.text=!isDefault&&o.value===f.sort?base.replace("高い","低い").replace("短い","長い").replace("多い","少ない").replace("五十音順","五十音の逆順"):base
+   }
+   el("directory").innerHTML=directoryTable(results,f,ids(),sortAscending,!!plan.origin)
+   return
+ }
  const hasSaved=saved.size||page!=="saved"
  list.innerHTML=prefix+(results.length?results.map((m,i)=>resultRow(m,f,metric,saved.has(m.school.short),ids(),i)).join(""):`<div class="blank">${icon(hasSaved?"search":"heart",35)}<h3>${hasSaved?"条件に合う高校がありません":"気になる高校を保存"}</h3><p>${hasSaved?"検索語を短くするか、条件を減らしてみてください。":"学校名の横にあるハートを押すと、この端末でいつでも見返せます。"}</p><button class="light" data-act="${hasSaved?"clearAll":"list"}">${hasSaved?"検索条件をすべて解除":"高校一覧を見る"}</button></div>`)
  +`<div class="bottom-note">${dateCard()}<p>県立の募集は2027年度、偏差値・内申点・倍率は2026年度の参考値です。${plan.origin?"徒歩時間は道路上で12km以内を集計します。":""}</p><button data-act="help" class="text-link">使い方・データの出典</button>　${external(sources.camp,"JUKEN CAMP")}</div>`
@@ -168,7 +214,7 @@ function renderDetails(preserve=false){
  const nearBox=el("nearby")
  loadPlaces().then(()=>{
     if(!nearBox.isConnected)return
-    near=nearestTransit(schoolPoint(s.index))
+    near=nearestTransit(schoolEndpoint(s.index))
     if(!near.length)return
     nearBox.innerHTML=`<details><summary>近くの駅・バス停から歩く（${near.length}）</summary>${near.map((p,i)=>`<button data-act="near" data-id="${i}" class="near-line">${icon(p.kind==="駅"?"rail":"bus",17)}${safe(p.name)} ${icon("right",16)}</button>`).join("")}</details>`
  }).catch(()=>{})
@@ -194,6 +240,7 @@ function paint(action:Action="keep"){
  draw(action)
 }
 function clearMap(){
+ locating++
  selected=-1;schoolCard=pointCard=target=journey=undefined;mapOnly=picking=folded=false
 }
 function browse(next:Page,action:Action="region"){
@@ -204,7 +251,8 @@ function browse(next:Page,action:Action="region"){
 function detail(index:number,push=true){
  const s=catalog[index]
  if(!s)return
- if(isSearchPage()&&!schoolCard){fromPage=page;prevScroll=el("school-list")?.scrollTop??0}
+ if(isSearchPage()&&!schoolCard){fromPage=page;prevScroll=listTarget()?.scrollTop??0}
+ if(page==="commute")fromPage=toList()
  close()
  clearMap()
  selected=s.index;page="school";region=s.region
@@ -212,9 +260,9 @@ function detail(index:number,push=true){
  paint("school")
 }
 function back(){
- if(page==="commute"&&priorPage==="school"&&plan.school){detail(plan.school.index,false);return}
+ if(page==="commute"&&priorPage==="school"&&plan.school){const savedPage=fromPage;detail(plan.school.index,false);fromPage=savedPage;controls();return}
  browse(page==="school"?fromPage:priorPage,"region")
- if(el("school-list"))el("school-list").scrollTop=prevScroll
+ if(listTarget())listTarget().scrollTop=prevScroll
 }
 function goSchoolMap(s:School){
  close();clearMap();page="map";selected=s.index;region=s.region
@@ -271,7 +319,7 @@ function filters(zone=false){
  if(zone)el("zones").scrollIntoView({block:"start"})
 }
 function resetSearch(){
- f=blankFilter()
+ f=blankFilter();sortAscending=true
  region=0;metric=0
  close()
  if(!isSearchPage()){clearMap();page=toList();writePath()}
@@ -299,9 +347,9 @@ function resetTransport(){
 function renderSummary(){
  refresh()
  if(isSearchPage()&&el("school-list")){
-    const scroll=el("school-list").scrollTop
+    const scroll=listTarget().scrollTop
     listBody()
-    el("school-list").scrollTop=scroll
+    listTarget().scrollTop=scroll
  }
  if(page==="commute")updateChoices()
  if(page==="school"&&plan.origin&&times.has(selected)){
@@ -320,12 +368,12 @@ async function batchWalk(){
  const schools=catalog.filter(s=>s.island===area)
  batchStatus="徒歩時間を計算中…"
  renderSummary()
- const res=await request({mode:"batch",area,from:toCoord(o),targets:schools.map(s=>toCoord(schoolPoint(s.index))),noSteps:plan.noSteps,pace:plan.pace})
+ const res=await request({mode:"batch",area,from:toCoord(o),targets:schools.map(s=>toCoord(schoolEndpoint(s.index))),noSteps:plan.noSteps,pace:plan.pace})
  if(batch!==current)return
  batchStatus=res.error?"道路データを取得できませんでした":""
  res.summaries?.forEach((s,i)=>{
    if(!s)return
-   walks.set(schools[i].index,s)
+   walks.set(schools[i].index,{...s,adjusted:entryPins.has(schools[i].index)})
    times.set(schools[i].index,walkingTime(s.length,plan.pace))
  })
  renderSummary()
@@ -333,7 +381,7 @@ async function batchWalk(){
 let onOrigin:"plan"|"list"|"compare"|"filter"="plan"
 function originDialog(context:typeof onOrigin="plan"){
  onOrigin=context
- show("通学の出発地を選ぶ",placeDialog(plan.origin,plan.home),"places-dialog")
+ show(plan.reverse&&context==="plan"?"学校からの目的地を選ぶ":"通学の出発地を選ぶ",placeDialog(plan.origin,plan.home),"places-dialog")
  const input=el("placeQuery") as HTMLInputElement
  const populate=()=>{
    if(!input.isConnected)return
@@ -348,18 +396,23 @@ function originDialog(context:typeof onOrigin="plan"){
  input.focus()
 }
 let beforePick:{page:Page;selected:number;target?:Point;journey?:DisplayRoute;schoolCard?:School;pointCard?:Point;mapOnly:boolean;region:number}|undefined
-function pick(){
+function pick(entry=false){
  if(mapFailed){toast("地図を表示できないため、施設や住所から選んでください");return}
  if(!modal.open)onOrigin=page==="commute"?"plan":"list"
  close()
  beforePick={page,selected,target,journey,schoolCard,pointCard,mapOnly,region}
  clearMap()
- picking=true
- if(plan.origin){target=plan.origin;region=areaOf(plan.origin)}
+ picking=true;placingEntry=entry&&!!plan.school
+ el("pickBox").querySelector("p")!.textContent=placingEntry?"学校から指定された入口近くの道路に合わせてください":"地図を動かしてピンを合わせてください"
+ el("pickDone").textContent=placingEntry?"学校側をここにする":plan.reverse&&page==="commute"?"ここを目的地にする":"ここを出発地にする"
+ el("pickName").textContent="位置を確認中…"
+ ;(el("pickDone") as HTMLButtonElement).disabled=true
+ if(placingEntry&&plan.school){target=schoolEndpoint(plan.school.index);region=plan.school.region}
+ else if(plan.origin){target=plan.origin;region=areaOf(plan.origin)}
  else if(beforePick.target){target=beforePick.target;region=areaOf(beforePick.target)}
  else if(plan.school||beforePick.selected>=0){
     const s=plan.school??catalog[beforePick.selected]
-    target=schoolPoint(s.index)
+    target=schoolEndpoint(s.index)
     region=s.region
  }
  picked=undefined;cards();draw("pick")
@@ -369,7 +422,22 @@ function endPick(){
  picking=false
  if(beforePick){({page,selected,target,journey,schoolCard,pointCard,mapOnly,region}=beforePick)}
  beforePick=undefined
+ if(tableView())listBody()
  cards()
+}
+function setEntry(p?:Point){
+ const s=plan.school
+ if(!s)return
+ if(p&&separation(p,s)>800){
+    toast("学校の代表点から800m以内の入口や道路を選んでください。")
+    return
+ }
+ endPick()
+ if(p)entryPins.set(s.index,{...p,school:s.index,kind:"学校側の指定点",name:s.name+"（指定点）"})
+ else entryPins.delete(s.index)
+ startPlan(s)
+ if(plan.origin)void batchWalk()
+ toast(p?"学校側の地点を変更しました。このタブの通学比較にも反映します。":"学校の代表点に戻しました。")
 }
 function setOrigin(p:Point){
  if(areaOf(p)<0){toast("対象地域の地点を選んでください。沖縄本島・久米島・宮古・八重山周辺に対応しています。");return}
@@ -384,7 +452,7 @@ function setOrigin(p:Point){
    target=p
    if(onOrigin==="list"||onOrigin==="filter"){
      clearMap();target=p;region=areaOf(p)
-     f.sort="near";metric=5;page=toList()
+     f.sort="near";sortAscending=true;metric=5;page=toList()
      writePath()
      paint("target")
    }
@@ -433,10 +501,10 @@ function startPlan(s?:School){
  if(page!=="commute"){
    priorPage=page
    if(page==="school")plan.reverse=false
-   if(isSearchPage())prevScroll=el("school-list")?.scrollTop??0
+   if(isSearchPage())prevScroll=listTarget()?.scrollTop??0
  }
  clearMap();resetTransport()
- plan.school=s;page="commute";writePath()
+ plan.school=s;plan.adjusted=!!s&&entryPins.has(s.index);page="commute";writePath()
  if(s){selected=s.index;region=s.region}
  else if(plan.origin){target=plan.origin;region=areaOf(plan.origin)}
  paint(s?"school":target?"target":"region")
@@ -444,7 +512,7 @@ function startPlan(s?:School){
 }
 function routePoints(){
  if(!plan.origin||!plan.school)return
- const s=schoolPoint(plan.school.index)
+ const s=schoolEndpoint(plan.school.index)
  const [from,to]=plan.reverse?[s,plan.origin]:[plan.origin,s]
  return {from,to}
 }
@@ -524,19 +592,18 @@ function spot(type:string,index:number){
  if(feature)toast(({stairs:"階段",signal:"信号",cross:"横断箇所",bridge:"橋・トンネル"})[feature.type]+"の記録　出発から約"+Math.round(feature.distance)+"m")
 }
 function updateComparisons(){
- persist(keys.compare,compared)
+ if(!shared)persist(keys.compare,compared)
  controls()
  if(isSearchPage()){
-   const top=el("school-list").scrollTop;listBody();el("school-list").scrollTop=top
+   const top=listTarget()?.scrollTop??0;listBody();if(listTarget())listTarget().scrollTop=top
  }else if(page==="school")renderDetails(true)
 }
 function compare(){
  show(shared?"共有された学科比較":"高校・学科を比較",(shared?'<p class="shared">共有された比較表です。<button class="text-link" data-act="takeShared">自分の比較に取り込む</button></p>':"")+comparePage(ids(),f,walks,trains,plan.pace,!!plan.origin),"compare")
 }
 function choose(s?:School){
- if(shared)useShared()
  const order=filterSchools(blankFilter()).map(m=>m.school).sort((a,b)=>Number(saved.has(b.short))-Number(saved.has(a.short)))
- show(s?s.name+"の学科を選択":"比較する学科を選択",chooser(compared,s?[s]:order),"choose-dialog")
+ show(s?s.name+"の学科を選択":"比較する学科を選択",chooser(ids(),s?[s]:order),"choose-dialog")
  const input=el("compareFind") as HTMLInputElement
  if(s)input.parentElement!.hidden=true
  input.oninput=()=>{
@@ -550,16 +617,17 @@ function choose(s?:School){
 }
 function useShared(){
  if(!shared)return
- compared=shared;shared=null;updateComparisons()
+ compared=shared.slice();shared=null;updateComparisons()
  writePath(selected>=0?catalog[selected]:undefined)
 }
 function toggleCourse(id:string){
  if(!coursesById.has(id))return
- if(shared)useShared()
- if(compared.includes(id))compared=compared.filter(k=>k!==id)
- else if(compared.length>=maxCompare){toast("4件まで比較できます。選択を1件外してください。");return}
- else compared.push(id)
- const yes=compared.includes(id)
+ const list=ids()
+ const yes=!list.includes(id)
+ if(yes&&list.length>=maxCompare){toast("4件まで比較できます。選択を1件外してください。");return}
+ const next=yes?[...list,id]:list.filter(k=>k!==id)
+ if(shared)shared=next
+ else compared=next
  updateComparisons()
  if(modal.open&&modal.dataset.kind==="compare"){compare();return}
  if(modal.open&&modal.dataset.kind==="choose-dialog"){
@@ -567,7 +635,7 @@ function toggleCourse(id:string){
        b.setAttribute("aria-pressed",String(yes))
        b.querySelector("svg")!.outerHTML=icon(yes?"checkBox":"box",20)
     }
-    el("chosenCount").textContent=String(compared.length)
+    el("chosenCount").textContent=String(ids().length)
     return
  }
  toast(yes?"比較に追加しました（"+compared.length+"/4）":"比較から外しました")
@@ -581,7 +649,7 @@ async function checkTrains(){
  toast("駅までの徒歩経路と乗車時間を確認しています…")
  for(const s of list){
    if(s.island!==area)continue
-   const r=await request({mode:"rail",area,from,to:toCoord(schoolPoint(s.index)),pace:plan.pace,noSteps:plan.noSteps})
+   const r=await request({mode:"rail",area,from,to:toCoord(schoolEndpoint(s.index)),pace:plan.pace,noSteps:plan.noSteps})
    if(batch!==current)return
    if(!r.error)trains.set(s.index,r.trips?.[0]??null)
  }
@@ -593,15 +661,20 @@ async function checkTrains(){
 const action=(a:string,b:HTMLElement)=>{
  const key=b.dataset.key??"",i=Number(b.dataset.id),s=catalog[i]
  switch(a){
- case "top":f=blankFilter();metric=0;region=0;browse("map");break
+ case "top":f=blankFilter();sortAscending=true;metric=0;region=0;browse("map");break
  case "map":if(page==="commute"&&journey){routeMap();break}
   if(page==="school"){goSchoolMap(catalog[selected]);break}
   browse("map","results");break
- case "list":browse("list","results");break
+ case "list":smallTable=false;browse("list","results");break
+ case "tableMode":smallTable=!smallTable;paint();break
+ case "column":
+   if(f.sort===key)sortAscending=!sortAscending
+   else sortAscending=key==="kana"||key==="near"
+   f.sort=key;changeFilter("keep");break
  case "saved":
-   if(page!=="saved")f=blankFilter()
+   if(page!=="saved"){f=blankFilter();sortAscending=true}
    page="saved";refresh();resultRegion();browse("saved","results");break
- case "search":browse("list","keep");el("search").focus();break
+ case "search":smallTable=false;browse("list","keep");el("search").focus();break
  case "group":f.group=key;changeFilter();break
  case "zone":filters(true);break
  case "filter":filters();break
@@ -652,7 +725,12 @@ const action=(a:string,b:HTMLElement)=>{
  }
  case "toggleCourse":toggleCourse(key);break
  case "choose":choose();break
- case "takeShared":useShared();compare();break
+ case "takeShared":
+   if(!shared?.length)break
+   if(compared.length)show("比較する学科を入れ替えますか",`<p>この端末の比較表（${compared.length}件）を共有された${shared.length}件に入れ替えます。保存した高校やメモは変わりません。</p><div class="row-actions"><button class="light" data-act="compare">戻る</button><button class="primary" data-act="confirmShared">入れ替える</button></div>`)
+   else{useShared();compare()}
+   break
+ case "confirmShared":useShared();compare();break
  case "shareCompare":void share("沖縄の高校３Ｄマップ｜学科比較",shareUrl(ids()));break
  case "print":{
    el("printArea").innerHTML='<h1>高校・学科の比較表</h1><p>沖縄の高校３Ｄマップ　Designed by JUKEN CAMP</p>'+comparePage(ids(),f,walks,trains,plan.pace,!!plan.origin)+'<p>https://okinawa-map.jp/　募集要項は必ず最新の公式情報を確認してください。</p>'
@@ -668,11 +746,13 @@ const action=(a:string,b:HTMLElement)=>{
  case "commute":if(mapOnly&&page==="commute"){mapOnly=false;cards();draw();break}
    startPlan(schoolCard??catalog[selected]??plan.school);break
  case "pick":pick();break
- case "pickDone":if(picked)setOrigin(picked);break
+ case "entry":pick(true);break
+ case "resetEntry":setEntry();break
+ case "pickDone":if(picking&&picked){if(placingEntry)setEntry(picked);else setOrigin(picked)}break
  case "cancelPick":endPick();draw(journey?"journey":selected>=0?"school":"region");break
  case "gps":if(!modal.open)onOrigin="plan";geolocate();break
  case "locate":geolocate(true);break
- case "home":if(plan.home)setOrigin(plan.home);break
+ case "home":if(!modal.open)onOrigin="plan";if(plan.home)setOrigin(plan.home);break
  case "clearOrigin":clearOrigin();break
  case "cardStart":if(pointCard){
     if(selected>=0)plan.school=catalog[selected]
@@ -692,7 +772,7 @@ const action=(a:string,b:HTMLElement)=>{
  case "deleteData":show("端末の保存データを削除",'<p>保存した高校、学科の比較、自宅、メモをこのブラウザから削除します。操作は取り消せません。</p><div class="row-actions"><button class="light" data-act="close">キャンセル</button><button class="danger" data-act="confirmDelete">すべて削除</button></div>');break
  case "confirmDelete":{
     if(!Object.values(keys).every(k=>persist(k,null)))break
-    saved.clear();compared=[];shared=null;notes={};plan.home=undefined;clearOrigin();resetSearch();toast("この端末の保存データを削除しました");break
+    entryPins.clear();plan.adjusted=false;saved.clear();compared=[];shared=null;notes={};plan.home=undefined;clearOrigin();resetSearch();toast("この端末の保存データを削除しました");break
  }
  case "reverse":plan.reverse=!plan.reverse;startPlan(plan.school);break
  case "mode":plan.mode=key as Travel;startPlan(plan.school);break
@@ -726,10 +806,19 @@ document.addEventListener("input",event=>{
 })
 document.addEventListener("change",event=>{
  const input=event.target as HTMLInputElement
+ if(input.dataset.field){
+   const k=input.dataset.field as "region"|"field"|"track"
+   f[k]=input.value
+   const top=el("school-list").scrollTop
+   changeFilter()
+   el("school-list").scrollTop=top
+   side.querySelector<HTMLElement>(`[data-field="${k}"]`)?.focus({preventScroll:true})
+   return
+ }
  switch(input.id){
    case "sort":
     if(input.value==="near"&&!plan.origin){input.value=f.sort;originDialog("list");break}
-    f.sort=input.value;changeFilter("keep");break
+    f.sort=input.value;sortAscending=["near","area","kana"].includes(f.sort);changeFilter("keep");break
    case "metric":
     if(input.value==="5"&&!plan.origin){input.value=String(metric);originDialog("list");break}
     metric=Number(input.value)
@@ -752,7 +841,7 @@ window.addEventListener("keydown",e=>{
    else if(pointCard||schoolCard)browse("map","keep")
  }
 })
-small.addEventListener("change",()=>{folded=false;mapOnly=false;cards();draw()})
+small.addEventListener("change",()=>{folded=false;mapOnly=false;adjustPage();if(isSearchPage())listBody();cards();draw()})
 window.addEventListener("afterprint",()=>el("printArea").replaceChildren())
 function resolveLocation(){
  const match=location.pathname.match(/\/school\/([^/]+)\/?$/)

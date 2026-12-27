@@ -61,3 +61,12 @@ for i,line in enumerate(fares):
             assert v==rev,(stations[i],stations[j],v,rev)
 print("validated",sum(sum(x is not None for x in line) for line in fares),"fares")
 Path("rail.json").write_text(json.dumps(dict(slugs=slugs,path=[points[r][:2] for r in path],stops=rows,fares=fares),ensure_ascii=False,separators=(',',':'))+"\n")
+
+# A search result for a station must resolve to the very same stop as a
+# transfer. Even a 1 m mismatch could create a spurious minute of walking.
+display = json.loads(Path("landmarks.json").read_text())
+xy = {s[0]: s[2:] for s in rows}
+for item in display:
+    if item[3] == "rail" and item[0] in xy:
+        item[1:3] = xy[item[0]]
+Path("landmarks.json").write_text(json.dumps(display, ensure_ascii=False, indent=1) + "\n")

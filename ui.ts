@@ -18,13 +18,13 @@ export const options=(values:(string|readonly [string,string])[],selected:string
 export const model=(i:number)=>`<span class="symbol" style="background-position:${(i%9)*12.5}% ${Math.floor(i/9)*12.5}%" aria-hidden="true"></span>`
 export const thumb=(s:HighSchool,priority=false)=>s.photo?`<img alt="" width="90" height="66" src="./thumb/${s.photo.file.replace(".jpg",".webp")}" ${priority?"":'loading="lazy"'} decoding="async">`:model(s.index)
 export const bookUrl=(s:HighSchool,c?:Course)=>sources.book+"#/s/"+encodeURIComponent(s.short)+(c&&!c.other?"/"+s.courses.indexOf(c):"")
-export const labelFor=(c:Course)=>c.other?c.dept:c.dept+(c.track==="定時制"?"（定時制）":"")
+export const labelFor=(c:Course)=>c.other?c.dept:c.dept+(c.track==="定時制"&&!c.dept.includes("定時制")?"（定時制）":"")
 export function heart(s:HighSchool,yes:boolean,large=false){
  const text=yes?"保存済み":"保存"
  return `<button data-act="heart" data-id="${s.index}" class="heart ${large?"act":""}" aria-pressed="${yes}" aria-label="${safe(s.name)}${yes?"の保存を解除":"を保存"}">${icon("heart",large?19:21)}${large?text:""}</button>`
 }
 export const metricLabels=["偏差値","内申点","一般倍率","募集定員","特色選抜","徒歩時間"]
-export const sortOptions=[["kana","五十音順"],["area","エリア順"],["near","徒歩時間が短い順"],["dev","偏差値が高い順"],["ratio","倍率が高い順"],["quota","募集定員が多い順"]] as const
+export const sortOptions=[["kana","五十音順"],["area","エリア順"],["near","徒歩時間が短い順"],["dev","偏差値が高い順"],["grades","内申点が高い順"],["ratio","倍率が高い順"],["cap","特色上限が高い順"],["quota","募集定員が多い順"]] as const
 const tabs:[string,Glyph,string,string][]=[
  ["map","map","地図で探す","地図"],["list","list","高校一覧","一覧"],["commute","route","通学ルート","通学"],["saved","heart","保存した高校","保存"],["compare","compare","比較する","比較"]
 ]
@@ -39,7 +39,7 @@ export function shell(){
  <div class="right-head"><button data-act="dates" class="dates-btn">${icon("calendar",19)}入試日程</button><button class="icon-button" data-act="help" aria-label="使い方・データの出典">${icon("help",23)}</button></div>
  </header>
  <main id="workspace"><section id="side" tabindex="-1" aria-label="高校情報"></section>
- <section id="world" aria-label="沖縄の3D高校地図">
+ <section id="directory" aria-label="学科別に探す" hidden></section><section id="world" aria-label="沖縄の3D高校地図">
  <div id="loading" role="status"><span class="loading-spinner"></span>地図を読み込んでいます</div>
  <svg id="lines" aria-hidden="true"></svg><div id="labels"></div>
  <div id="targetPin" hidden></div><span id="pickPin" hidden>${icon("pin",38)}</span>

@@ -332,3 +332,259 @@ test("那覇中心部のPLATEAU詳細モデルの面数・座標と写真の対�
   assert.equal(triangles,209193);
   assert.equal(photos,21);
 });
+
+import {catalog,blankFilter,filterSchools,normal,range,rollup,safe,bySlug} from "./catalog.ts";
+import {districtState,zoneOf,subdivisions,cities} from "./zones.ts"
+import {calendarFile,milestones,todayJST,nextEvent,relativeDay} from "./calendar.ts"
+import {courseRows} from "./directory.ts"
+import {coursesById} from "./school-view.ts"
+import {filterCompare} from "./session.ts"
+import {labelFor} from "./ui.ts"
+import {areaOf,slopePalette} from "./map-state.ts"
+import {sources} from "./sources.ts"
+const search=(overrides={},times,saved)=>filterSchools({...blankFilter(),...overrides},times,saved)
+const count=(arr,k)=>Object.fromEntries(Object.entries(Object.groupBy(arr,row=>row[k])).map(([k,v])=>[k,v.length]))
+const all=catalog.flatMap(s=>s.courses)
+const sum=(arr)=>arr.reduce((a,b)=>a+b,0)
+test("71校の詳細データと公式の課程別在籍者を照合",()=>{
+  assert.equal(catalog.length,71)
+  assert.equal(catalog.filter(s=>s.isPrivate).length,12)
+  assert.equal(catalog.filter(s=>s.guide).length,59)
+  assert.equal(new Set(catalog.map(s=>s.slug)).size,71)
+  for(const s of catalog){
+    assert.equal(s.island,areaOf(s))
+    assert.match(s.slug,/^[a-z0-9-]+$/)
+    assert.equal(bySlug(s.slug),s)
+    assert.ok(cities.includes(s.city),s.name+s.city)
+    assert.match(s.contact.phone,/^0980?-\d{2,3}-\d{4}$/)
+    assert.match(s.contact.postal,/^[0-9]{3}-[0-9]{4}$/)
+    assert.ok(s.contact.kana)
+    if(!s.isPrivate)assert.ok(s.guide.length>=25)
+    for(const u of [s.contact.url,s.contact.exam,s.private?.url].filter(Boolean))assert.equal(new URL(u).protocol,"https:")
+    for(const c of s.courses){
+      assert.equal(coursesById.get(c.id).s,s)
+      assert.match(c.id,/^[a-z0-9-]+$/)
+      assert.ok(!/定時制.*定時制/.test(labelFor(c)))
+      assert.ok(!s.isPrivate||c.v.every(n=>n==null))
+    }
+  }
+  assert.equal(sum(catalog.filter(s=>s.isPrivate).flatMap(s=>Object.values(s.contact.enrollment))),27192)
+  assert.equal(sum(catalog.filter(s=>!s.isPrivate).flatMap(s=>Object.values(s.contact.enrollment))),40710)
+  assert.equal(catalog.find(s=>!s.admission).short,"昭和薬科大学附属")
+  assert.equal(search({available:true}).length,70)
+})
+test("県立全日・定時164件に通信2件と私立13件を重複なく追加",()=>{
+ assert.equal(all.length,179)
+ assert.equal(coursesById.size,179)
+ assert.deepEqual(count(all,"track"),{"全日制":162,"定時制":8,"通信制":9})
+ const standard=all.filter(c=>!c.other)
+ assert.equal(standard.length,164)
+ assert.deepEqual(count(standard,"ratio"),{"5:5":143,"4.5:5.5":11,"4:6":10})
+ assert.deepEqual(count(standard,"frame"),{"◎":27,"○":28,"×":109})
+ assert.equal(rollup(standard,3),14720)
+ assert.equal(rollup(all.filter(c=>c.track==="通信制"),3),330)
+ assert.equal(rollup(all.filter(c=>c.zone==="private"),3),null)
+ assert.equal(standard.filter(c=>!!c.zone).length,42)
+ assert.equal(search({query:"西原高校"})[0].courses.length,2)
+ assert.equal(search({query:"那覇商業",track:"定時制"}).length,0)
+ assert.equal(search({group:"public",track:"通信制"}).length,2)
+ assert.equal(search({group:"private",track:"通信制"}).length,7)
+})
+test("高校検索で表記ゆれ・正式名・略称・学科と市町村の組み合わせを扱う",()=>{
+ for(const [q,s] of [["沖縄県立那覇高等学校","那覇"],["ナハコクサイ","那覇国際"],["Ｎ高校","N"],["沖尚","沖縄尚学"],["伊良部","沖縄中央"],["那覇市 染織","首里"],["未来工科","美来工科"],["豊見城南高校","豊見城南"]]){
+   assert.equal(search({query:q})[0]?.school.short,s,q)
+ }
+ for(const s of catalog)assert.ok(search({query:s.name}).some(m=>m.school===s))
+ assert.equal(search({query:"首里 染織",field:"普通科"}).length,0)
+ assert.equal(search({group:"private",low:"35"}).length,0)
+ assert.equal(search({query:"* <script>"}).length,0)
+ assert.equal(search({region:"0"}).length,62)
+ assert.equal(search({region:"6"}).length,10)
+ assert.equal(search({region:"2"}).length,4)
+ assert.equal(search({ratio:"4:6",frame:"×"}).flatMap(m=>m.courses).length,standardCount())
+ function standardCount(){return all.filter(c=>c.ratio==="4:6"&&c.frame==="×").length}
+ assert.equal(search({},new Map(),new Set(["首里","N"])).length,2)
+ assert.equal(normal("首里高等学校"),normal("首里高校"))
+ assert.equal(safe("<b>高校&A</b>"),"&lt;b&gt;高校&amp;A&lt;/b&gt;")
+})
+test("絞り込みの値は学科単位で扱い、徒歩の未計算校を並び順の末尾へ",()=>{
+ const times=new Map([[5,20],[2,15],[24,42]])
+ const rows=search({minutes:"20",sort:"near"},times)
+ assert.deepEqual(rows.map(m=>m.time),[15,20])
+ const matches=search({field:"調理"})
+ assert.equal(matches.length,0)
+ for(const val of ["dev","quota","ratio","grades","cap","near"]){
+   const sorted=courseRows(search({},times),val,false)
+   const k=["dev","grades","ratio","quota","cap","near"].indexOf(val)
+   const nums=sorted.map(({t,c})=>k===5?t:c.v[k])
+   assert.equal(nums.length,179)
+   for(let i=1;i<nums.length;i++){
+    if(nums[i]!=null)assert.ok(nums[i-1]!=null&&nums[i-1]>=nums[i])
+   }
+ }
+ const top=search({query:"開邦",low:"65"})
+ assert.ok(top.length&&top[0].courses.every(c=>c.v[0]>=65))
+ assert.equal(range(top[0].courses,0),"67")
+})
+test("保護者の住所として全41市町村と規則の追加区域を判別",()=>{
+ assert.equal(cities.length,41);assert.equal(new Set(cities).size,41)
+ assert.equal(districtState("首里","那覇","南風原町",""),"special")
+ assert.equal(districtState("首里","那覇","八重瀬町",""),"outside")
+ assert.equal(districtState("首里","那覇","那覇市",""),"within")
+ assert.equal(districtState("首里","那覇","本部町","水納中"),"special")
+ assert.equal(districtState("首里","那覇","本部町","other"),"outside")
+ assert.equal(districtState("北山","国頭","竹富町",""),"special")
+ assert.ok(subdivisions("浦添市").includes("港川中"))
+ assert.equal(districtState("宜野湾","中頭","浦添市",""),"check")
+ assert.equal(districtState("宜野湾","中頭","浦添市","港川中"),"special")
+ assert.equal(districtState("宜野湾","中頭","浦添市","other"),"outside")
+ assert.equal(zoneOf("小禄","oroku-gei","全日制","普通科"),"")
+ assert.equal(zoneOf("南風原","haebaru-kyodo","全日制","普通科"),"")
+ assert.equal(zoneOf("首里","shuri-g","全日制","普通科"),"那覇")
+ assert.ok(search({town:"名護市",zoneOnly:true,query:"首里高校"})[0].courses.every(c=>c.dept.includes("染織")))
+ for(const town of cities){
+  const matches=search({town,zoneOnly:true})
+  assert.ok(matches.length && matches.every(m=>!m.school.isPrivate))
+ }
+})
+test("共有URLは実際の学科IDだけを最大4件受け付ける",()=>{
+ const ids=Array.from(coursesById.keys())
+ assert.deepEqual(filterCompare(["<script>",null,"",ids[1],"自宅",ids[1],ids[3]]),[ids[1],ids[3]])
+ assert.deepEqual(filterCompare(ids),ids.slice(0,4))
+ assert.deepEqual(filterCompare({}),[])
+ assert.deepEqual(filterCompare(null),[])
+})
+test("入試日程は日本時間。日をまたがない申出と複数日の日程をカレンダーで区別",()=>{
+ assert.equal(todayJST(Date.parse("2027-01-17T14:59:59Z")),"2027-01-17")
+ assert.equal(todayJST(Date.parse("2027-01-17T15:00:00Z")),"2027-01-18")
+ assert.equal(relativeDay(nextEvent("2027-01-19"),"2027-01-19"),"期間中")
+ assert.equal(relativeDay(nextEvent("2027-01-28"),"2027-01-28"),"今日まで")
+ assert.equal(nextEvent("2027-04-01"),undefined)
+ const text=calendarFile(milestones)
+ const lines=text.split("\r\n")
+ assert.equal(milestones.length,16)
+ assert.equal(new Set(lines.filter(t=>t.startsWith("UID:"))).size,16)
+ assert.equal(lines.filter(t=>t==="END:VEVENT").length,16)
+ assert.ok(lines.every(line=>Buffer.byteLength(line)<=75))
+ assert.match(text,/DTSTART;VALUE=DATE:20270118\r\nDTEND;VALUE=DATE:20270129/)
+ assert.match(text,/DTSTART;VALUE=DATE:20270205\r\nDTEND;VALUE=DATE:20270206/)
+ assert.match(text,/DTSTART;VALUE=DATE:20270208\r\nDTEND;VALUE=DATE:20270209/)
+ assert.ok(text.replaceAll("\r\n ","").includes(sources.entries))
+})
+
+
+import rail from "./rail.json" with {type:"json"}
+import {railway} from "./transit.ts"
+import {profile,walkingTime,cutOff} from "./commute.ts"
+import {steps,structure,signalNode,crossingNode} from "./foot.ts"
+const loadWalk=(key)=>Uint8Array.from(gunzipSync(readFileSync("public/"+key+".bin"))).buffer
+const network=(id)=>{
+ const n=new Network(loadWalk("walk-"+id))
+ n.setElevation(loadWalk("elevation-"+id))
+ return n
+}
+const station=n=>({lat:rail.stops[n][3],lon:rail.stops[n][2]})
+const campus=(name)=>({...catalog.find(s=>s.short===name),campus:true})
+test("全島の歩行グラフと標高の識別子が一致し、標高の欠測値が補間に混入しない",()=>{
+ let valid=0,total=0
+ for(let i=0;i<4;i++){
+   const g=network(i)
+   total+=g.n
+   assert.equal(g.n,[594191,13887,50456,48656][i])
+   assert.equal(g.n,g.heights.length)
+   assert.equal(g.n,g.flags.length)
+   assert.equal(g.attributes.length,g.edges.length)
+   for(const h of g.heights){if(h===-32768)continue;valid++;assert.ok(h>=-300&&h<6000)}
+   assert.ok(g.attributes.every(a=>a<16))
+   assert.ok(g.flags.every(a=>!(a&~48)))
+   for(const school of catalog.filter(s=>s.island===i)){
+     const hit=g.route(school,school)
+     assert.ok(hit&&hit.gaps[0]<201,school.name)
+     assert.equal(hit.length,0)
+   }
+ }
+ assert.equal(total,707190)
+ assert.equal(valid,706584)
+ assert.throws(()=>new Network(new ArrayBuffer(36)))
+ assert.throws(()=>new Network(loadWalk("walk-1").slice(0,-1)))
+})
+test("陸橋・トンネル・欠測の空白を跨いで標高差を架空の坂にしない",()=>{
+ const path=Array.from({length:7},(_,i)=>({lon:127,lat:26+.00018*i}))
+ const r={path,length:120,gaps:[0,0],flags:[signalNode|crossingNode,steps,structure,structure,steps,steps],elevation:[1,2,3,190,107,108,109]}
+ const a=profile(r)
+ assert.equal(a.summary.ascent,null)
+ assert.ok(a.summary.observedGain!==null&&a.summary.observedGain<7)
+ assert.equal(a.summary.structures,1)
+ assert.equal(a.summary.flights,2)
+ assert.equal(a.summary.signals,1)
+ assert.equal(a.summary.crossings,1)
+ assert.equal(a.samples[3].metres,null)
+ assert.ok(a.colorsForMap.includes(slopePalette.missing))
+ const missing=profile({...r,elevation:undefined})
+ assert.equal(missing.summary.observedGain,null)
+ assert.equal(missing.summary.coverage,0)
+ assert.ok(missing.samples.every(p=>p.grade==null&&p.metres==null))
+ const straightforward=profile({...r,flags:[],elevation:[0,2,4,6,8,10,12]})
+ assert.equal(straightforward.summary.ascent,12)
+ assert.equal(straightforward.summary.descent,0)
+ assert.equal(straightforward.summary.uphill,120)
+ assert.equal(straightforward.summary.coverage,100)
+ assert.equal(straightforward.steep.start,0)
+ assert.ok(straightforward.colorsForMap.every(c=>c===slopePalette.up))
+})
+test("県庁前駅から首里高校の道路距離・登り・地図上の区間と階段を避ける代替路",()=>{
+ const net=network(0),shuri=campus("首里"),origin=station(6)
+ const leg=net.route(origin,shuri)
+ const p=profile(leg)
+ assert.equal(Math.round(leg.length),3791)
+ assert.equal(walkingTime(leg.length,80),48)
+ assert.equal(walkingTime(leg.length,60),64)
+ assert.equal(leg.elevation.length,leg.path.length)
+ assert.equal(leg.flags.length,leg.path.length-1)
+ assert.ok(p.summary.coverage>90&&!p.summary.known&&p.summary.structures)
+ assert.ok(p.steep.end-p.steep.start>240)
+ assert.equal(p.colorsForMap.length,p.pathForMap.length-1)
+ for(const colour of ["up","flat","missing"])assert.ok(p.colorsForMap.includes(slopePalette[colour]))
+ const stepsRoute=net.route(station(15),shuri)
+ const detour=net.route(station(15),shuri,true)
+ assert.ok(profile(stepsRoute).summary.flights>0)
+ assert.equal(profile(detour).summary.flights,0)
+ assert.ok(detour.length>stepsRoute.length)
+ const many=[shuri,campus("那覇"),campus("那覇西"),campus("辺土名"),campus("八重山")]
+ const allRoutes=net.routes(origin,many,false,cutOff)
+ for(let i=0;i<3;i++)assert.ok(Math.abs(allRoutes[i].length-net.route(origin,many[i]).length)<.01)
+ assert.deepEqual(allRoutes.slice(-2),[null,null])
+})
+test("ゆいレール全19駅の双方向342区間、駅順と運賃・所要時間・通学定期",()=>{
+ assert.equal(rail.stops.length,19)
+ assert.equal(rail.path.length,831)
+ assert.equal(new Set(rail.slugs).size,19)
+ assert.equal(rail.stops[0][0],"那覇空港駅")
+ assert.equal(rail.stops.at(-1)[0],"てだこ浦西駅")
+ assert.deepEqual(rail.fares[6][13],[290,12,6540,18640])
+ for(const [i,[name,n,x,y]] of rail.stops.entries()){
+   assert.ok(name.endsWith("駅"))
+   assert.deepEqual(rail.path[n],[x,y])
+   assert.deepEqual(marks.find(([label])=>label===name).slice(1,3),[x,y])
+   assert.ok(!i||rail.stops[i-1][1]<n)
+   assert.equal(rail.fares[i].length,19)
+   for(const [j,fare] of rail.fares[i].entries()) {
+      if(i===j){assert.equal(fare,null);continue}
+      assert.equal(fare.length,4)
+      assert.ok(fare.every(v=>Number.isInteger(v)&&v>0))
+      assert.deepEqual(fare,rail.fares[j][i])
+   }
+ }
+ const net=network(0),a=station(6),s=campus("首里")
+ const result=railway(net,a,s)
+ assert.equal(result.board,"県庁前駅");assert.equal(result.exit,"儀保駅")
+ assert.deepEqual(result.fare,[290,12,6540,18640])
+ assert.equal(result.stops.length,6)
+ assert.equal(result.legs[0].length,0)
+ assert.equal(walkingTime(result.legs[0].length,80)+result.fare[1]+walkingTime(result.legs[2].length,80),27)
+ const reverse=railway(net,s,a)
+ assert.equal(reverse.board,result.exit);assert.equal(reverse.exit,result.board)
+ assert.deepEqual(reverse.stops,result.stops.toReversed())
+ assert.deepEqual(reverse.legs[1].path,result.legs[1].path.toReversed())
+ assert.equal(railway(net,station(5),campus("名護")),null)
+})

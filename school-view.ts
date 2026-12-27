@@ -58,6 +58,10 @@ export function detailPage(s:School,f:Filter,saved:boolean,compared:string[],mat
  ${!s.admission?'<p class="warn">高校からの一般募集はありません。</p>':""}
  <button data-act="routeSchool" class="primary full">${icon("route")}${origin&&time!=null?"徒歩 約"+time+"分・通学路を見る":"この高校への通学ルート"} ${icon("right",17)}</button>
  <div id="nearby"></div>
+ ${s.guide?`<section class="guide">
+ <h3>${icon("book",17)}この学校で学べること</h3>
+ <p>${safe(s.guide)}</p>
+ <small>${external(bookUrl(s),"学校別データブックで詳しく見る")}</small></section>`:""}
  <div class="between section-title"><h3>学科・入試情報</h3>${s.isPrivate?"":'<button class="text-link" data-act="metrics">数値の見方</button>'}</div>
  ${!s.isPrivate?`<p class="hint">${academicNote}</p>`:""}
  ${[...s.courses].sort((a,b)=>Number(match.includes(b.id))-Number(match.includes(a.id))).map(c=>course(s,c,f,compared.includes(c.id),match.length>0&&match.length<s.courses.length&&match.includes(c.id))).join("")}
@@ -102,7 +106,7 @@ export function comparePage(ids:string[],filter:Filter,walks:Map<number,Summary>
  ${band("2026年度の参考・倍率の推移")}
  ${trow("偏差値",number(0))}${trow("内申点",number(1))}${trow("一般倍率",number(2))}
  ${trow("一般 2025",({c})=>previous(c.general25))}${trow("特色倍率",({c})=>previous(c.special))}
- ${hasOrigin?band("通学の目安・徒歩 分速"+pace+"m")+trow("徒歩時間",time)+trow("道路距離",({s})=>{const x=walks.get(s.index);return x?meters(x.length):"—"})+trow("登り（推定）",({s})=>{const h=walks.get(s.index);return h?.observedGain==null?"—":h.observedGain+" m"+(h.known?"":"（一部）")})+trow("階段の記録",({s})=>{const x=walks.get(s.index);return x?x.flights+"か所":"—"})+(hasRail?trow("モノレール併用",({s})=>{const t=trains.get(s.index);return t?.fare?walkingTime(t.legs[0].length,pace)+t.fare[1]+walkingTime(t.legs[2].length,pace)+"分":"—"})+trow("通学定期 1か月",({s})=>{const t=trains.get(s.index);return t?.fare?t.fare[2].toLocaleString("ja-JP")+"円":"—"}):""):""}
+ ${hasOrigin?band("通学の目安・徒歩 分速"+pace+"m")+trow("徒歩時間",time)+(rows.some(({s})=>walks.get(s.index)?.adjusted)?trow("学校側の位置",({s})=>!walks.has(s.index)?"—":walks.get(s.index)?.adjusted?"指定点":"代表点"):"")+trow("道路距離",({s})=>{const x=walks.get(s.index);return x?meters(x.length):"—"})+trow("登り（推定）",({s})=>{const h=walks.get(s.index);return h?.observedGain==null?"—":h.observedGain+" m"+(h.known?"":"（一部）")})+trow("階段の記録",({s})=>{const x=walks.get(s.index);return x?x.flights+"か所":"—"})+(hasRail?trow("モノレール併用",({s})=>{const t=trains.get(s.index);return t?.fare?walkingTime(t.legs[0].length,pace)+t.fare[1]+walkingTime(t.legs[2].length,pace)+"分":"—"})+trow("通学定期 1か月",({s})=>{const t=trains.get(s.index);return t?.fare?t.fare[2].toLocaleString("ja-JP")+"円":"—"}):""):""}
  ${trow("問い合わせ",({s})=>`<a href="tel:${s.contact.phone}">${s.contact.phone}</a>`)}
  ${trow("公式情報",({s})=>external(s.contact.exam||s.contact.url,"案内を見る"))}
  </tbody></table></div>

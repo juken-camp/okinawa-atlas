@@ -1,4 +1,9 @@
-import { defineConfig } from "vite";
+import {defineConfig} from 'vite'
 export default defineConfig({
-  build: { rollupOptions: { output: { manualChunks: { three: ["three"] } } } },
-});
+ build:{rollupOptions:{output:{
+   manualChunks(id){
+     if(id.endsWith("/three/build/three.core.js"))return 'spatial'
+     if(id.endsWith("/three/build/three.module.js"))return 'webgl'
+   }
+ }}}
+})

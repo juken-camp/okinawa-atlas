@@ -7,7 +7,7 @@ import {meters,profile,walkingTime} from "./commute.ts"
 import type {Trip} from "./transit.ts"
 import type {Route} from "./foot.ts"
 export type Travel="walk"|"bus"|"rail"
-export type Planner={origin?:Point;home?:Point;school?:School;reverse:boolean;mode:Travel;pace:number;noSteps:boolean;walk?:Route;trips:Trip[];tripIndex:number;busy:boolean;error:string}
+export type Planner={adjusted?:boolean;origin?:Point;home?:Point;school?:School;reverse:boolean;mode:Travel;pace:number;noSteps:boolean;walk?:Route;trips:Trip[];tripIndex:number;busy:boolean;error:string}
 export function placeDialog(origin?:Point,home?:Point){
  return `<div class="place-toolbar">
  <label class="search">${icon("search",19)}<input type="search" id="placeQuery" autocomplete="off" spellcheck="false" placeholder="町名・駅・バス停・中学校・施設名" aria-label="地名や施設を検索"></label>
@@ -28,16 +28,17 @@ export function pickerRows(results:Match[]){
 }
 export function plannerPage(p:Planner){
  const {origin,school:s,mode,pace,noSteps,reverse}=p
- const point=`<button data-act="origin">${icon("flag",17)}<span>${safe(origin?.name??"出発地を選ぶ")}</span>${icon("right",16)}</button>`
- const school=`<button data-act="destinations">${icon("school",18)}<span>${s?safe(s.name):"高校を選ぶ"}</span>${icon("right",16)}</button>`
+ const point=`<button data-act="origin">${icon("flag",17)}<span>${safe(origin?.name??(reverse?"目的地を選ぶ":"出発地を選ぶ"))}</span>${icon("right",16)}</button>`
+ const school=`<button data-act="destinations">${icon("school",18)}<span>${s?safe(s.name)+(p.adjusted?"（指定点）":""):"高校を選ぶ"}</span>${icon("right",16)}</button>`
  return `<div class="section-head"><button class="quiet" data-act="back">${icon("left",18)}戻る</button><h2>通学ルート</h2><button class="icon-button" data-act="travelHelp" aria-label="経路の計算方法">${icon("help")}</button></div>
  <div class="scroll planner">
  <div class="endpoints"><div>${reverse?school+point:point+school}</div><button class="swap" aria-label="出発地と目的地を入れ替える" data-act="reverse" ${origin&&s?"":"disabled"}>${icon("swap")}</button></div>
  ${origin?`<div class="place-links"><button data-act="pick">${icon("pin",15)}位置を調整</button>${origin.kind==="自宅"?'<button data-act="forgetHome">自宅を削除</button>':'<button data-act="saveHome">'+icon("home",15)+'自宅に登録</button>'}<button data-act="clearOrigin">解除</button></div>`:`<div class="row-actions basic-places"><button data-act="gps" class="light">${icon("gps",17)}現在地</button><button class="light" data-act="pick">${icon("pin",17)}地図で指定</button>${p.home?'<button class="light" data-act="home">'+icon("home",16)+'自宅</button>':""}</div>`}
+ ${s?`<div class="entry-row"><button data-act="entry">${icon("pin",15)}${p.adjusted?"学校側の指定点を変更":"校門近くに地点を変更"}</button>${p.adjusted?'<button data-act="resetEntry">代表点に戻す</button>':'<small>現在は学校の代表点</small>'}</div>`:""}
  <div class="mode-tabs">${modes.map(([k,t])=>`<button data-act="mode" data-key="${k}" aria-pressed="${k===mode}">${icon(k,18)}${t}</button>`).join("")}</div>
  <div class="route-settings"><label><select id="pace" aria-label="歩く速さ">${options([...paceOptions],String(pace))}</select></label><label class="check"><input type="checkbox" id="noSteps" ${noSteps?"checked":""}>階段を避ける</label></div>
  ${s?.courses.some(c=>c.track==="通信制")?'<p class="warn">本校までの経路です。通信制は実際の登校先をご確認ください。</p>':""}
- <div id="travelResult" aria-live="polite">${!origin?`<div class="start-guide">${icon("route",33)}<h3>朝の道のりを調べよう</h3><p>出発地を選ぶと、歩く時間や坂道を地図とグラフで確認できます。</p><button class="primary full" data-act="origin">${icon("search",18)}住所・場所から探す</button></div>`:s?travelResult(p):'<div id="commuteChoices"></div>'}</div>
+ <div id="travelResult" aria-live="polite">${!origin?`<div class="start-guide">${icon("route",33)}<h3>朝の道のりを調べよう</h3><p>場所を選ぶと、歩く時間や坂道を地図とグラフで確認できます。</p><button class="primary full" data-act="origin">${icon("search",18)}住所・場所から探す</button></div>`:s?travelResult(p):'<div id="commuteChoices"></div>'}</div>
  <details class="explain"><summary>計算する範囲と注意点</summary>${travelHelp()}</details>
  </div>`
 }
@@ -97,23 +98,24 @@ export function travelResult(p:Planner){
  <p>${mode==="bus"?"近くの停留所を通る、乗り換えなしの収録路線を検索します。未収録の路線もあります。":mode==="rail"?"沖縄本島で両端から徒歩約2km以内の駅が対象です。":"出発地を近くの道路に合わせてください。島をまたぐ場合や未収録の道路では計算できません。"}</p>
  <button class="light" data-act="pick">${icon("pick",17)}位置を調整する</button>${mode==="bus"?busGuide():""}</div>`
  const showMap=`<button class="light full" data-act="journey">${icon("map",17)}全経路を地図で見る</button>`
- const settings=`<p class="hint">道路上の概算です。信号待ち・校内の移動は含みません。階段には未登録の箇所があります。</p>`
+ const settings=`<p class="hint">道路上の概算です。信号待ち・校内の移動は含みません。地図の「発」「着」は道路上の計算地点です。階段には未登録の箇所があります。</p>`
  const gapInfo=(a:number,b:number)=>`<p class="hint">道路までの未計算区間　出発側 ${meters(a)} ／ 到着側 ${meters(b)}</p>`
  if(mode==="walk"&&walk){
    const {summary:s}=profile(walk)
    return `<div class="walk-top"><div><small>徒歩の目安</small><b>約 ${time(walk,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${showMap}${chart(walk)}
    ${landmarks(walk)}${gapInfo(...s.gaps)}${settings}`
  }
+ const walkPart=(leg:Route)=>leg.length<.5?"":`<div>${icon("walk",17)}徒歩 ${time(leg,pace)}　${meters(leg.length)}</div>`
  const [first,ride,last]=t.legs,walkMinutes=walkingTime(first.length,pace)+walkingTime(last.length,pace)
  return `<div class="transit-info">
  ${p.trips.length>1?`<label>直通候補を選択<select id="lineChoice">${options(p.trips.map((q,i)=>[String(i),q.line] as const),String(p.tripIndex))}</select></label>`:""}
  <h3>${t.fare?"徒歩＋乗車 約"+(walkMinutes+t.fare[1])+"分":"直通バス ＋ 徒歩 約"+walkMinutes+"分"}</h3>
  ${!t.fare?`<p class="bus-caution">乗車・待ち時間は別途確認</p>`:""}
  <p class="hint">${t.fare?"乗車は公式の標準時間。列車待ち・駅構内の移動を除きます。":"徒歩は乗る前と降りた後の合計です。運行日や時刻は公式情報でご確認ください。"}</p>
- <div class="trip"><div>${icon("walk",17)}徒歩 ${time(first,pace)}　${meters(first.length)}</div><strong>${safe(t.board)} で乗車</strong><div class="ride">${icon(t.kind,19)} ${safe(t.line)}
+ <div class="trip">${walkPart(first)}<strong>${safe(t.board)} で乗車</strong><div class="ride">${icon(t.kind,19)} ${safe(t.line)}
  <small>${t.fare?"乗車 "+t.fare[1]+"分":"乗車区間 約"+meters(ride.length)}</small>
  ${t.stops.length?`<details><summary>途中の${t.kind==="bus"?"停留所":"駅"}（${t.stops.length}）</summary><ol>${t.stops.map(n=>"<li>"+safe(n)+"</li>").join("")}</ol></details>`:""}
- </div><strong>${safe(t.exit)} で降車</strong><div>${icon("walk",17)}徒歩 ${time(last,pace)}　${meters(last.length)}</div></div>${showMap}
+ </div><strong>${safe(t.exit)} で降車</strong>${walkPart(last)}</div>${showMap}
  ${t.fare?`<h4>ゆいレールの通学費</h4><p>普通運賃 ${t.fare[0]}円（片道）</p>
  <p>通学定期　1か月 <b>${t.fare[2].toLocaleString("ja-JP")}円</b> ／ 3か月 <b>${t.fare[3].toLocaleString("ja-JP")}円</b></p>
  <p class="hint">公式運賃表の額です。通学証明、対象区間や補助制度をご確認ください。</p>

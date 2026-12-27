@@ -21,6 +21,18 @@ import * as T from "three";
 import tiles from "./tiles.json" with { type: "json" };
 const el = (id: string) => document.getElementById(id)!;
 const districts = schools.map((s) => s.region);
+// A rejected callout can be tried on the other side of a pin.
+// Check both line crossings and lines passing through other labels.
+type Leader=[number,number,number,number]
+function crossed([ax,ay,bx,by]:Leader,[cx,cy,dx,dy]:Leader){
+  const side=(x:number,y:number,u:number,v:number,p:number,q:number)=>(u-x)*(q-y)-(v-y)*(p-x)
+  return side(ax,ay,bx,by,cx,cy)*side(ax,ay,bx,by,dx,dy)<0&&
+    side(cx,cy,dx,dy,ax,ay)*side(cx,cy,dx,dy,bx,by)<0
+}
+function obstructed(line:Leader,[l,t,r,b]:number[]){
+ if(Math.max(line[0],line[2])<l||Math.min(line[0],line[2])>r||Math.max(line[1],line[3])<t||Math.min(line[1],line[3])>b)return false
+ return (line[0]>l&&line[0]<r&&line[1]>t&&line[1]<b)||crossed(line,[l,t,l,b])||crossed(line,[r,t,r,b])||crossed(line,[l,t,r,t])||crossed(line,[l,b,r,b])
+}
 function project(lon: number, lat: number) {
   return new T.Vector3(
     (((180 + lon) / 360) * 2048 - 1752) * 256,
@@ -276,9 +288,9 @@ export function createMap(view: MapState, events: Events) {
       return {
         x,
         z,
-        extent: focus.kind === "地名" ? 150 : Math.max(21, (16 * H) / W),
-        pitch: 0.79,
-        yaw: -0.32,
+        extent:view.picking&&target?.school!=null? Math.max(9,6*H/W) : focus.kind === "地名" ? 150 : Math.max(21, (16 * H) / W),
+        pitch:view.picking ? Math.PI/2 : 0.79,
+        yaw:view.picking ? 0 : -0.32,
       };
     }
     const [lon, lat, size] = views[region],
@@ -298,7 +310,7 @@ export function createMap(view: MapState, events: Events) {
         : overview
           ? portrait
             ? Math.max(2090, (800 * H) / W)
-            : Math.max(size, (1860 * H) / W)
+            : Math.max(size, (1700 * H) / W)
           : region >= 4
             ? Math.max(size, ((region === 4 ? 146 : size * 0.84) * H) / W)
             : Math.max(size, (size * 1.25 * H) / W);
@@ -338,7 +350,7 @@ export function createMap(view: MapState, events: Events) {
     for (const p of coords) box.expandByPoint(project(p.lon, p.lat));
     const size = box.getSize(new T.Vector3()),
       middle = box.getCenter(new T.Vector3());
-    const blankX = mobile() ? 94 : 168,
+    const blankX = mobile() ? 111 : 168,
       blankY = mobile() ? (ground&&el("mapGrade") ? Math.min(278,H*.51) : 177) : 217;
     animate({
       x: middle.x,
@@ -379,11 +391,7 @@ export function createMap(view: MapState, events: Events) {
       return;
     }
     if (action === "pick" && !target && selected < 0) {
-      animate({
-        ...state,
-        pitch: Math.PI / 2,
-        extent: Math.min(75, state.extent),
-      });
+      animate({...state,pitch:Math.PI/2});
       return;
     }
     if (
@@ -413,6 +421,27 @@ export function createMap(view: MapState, events: Events) {
   new ResizeObserver(resize).observe(field);
   resize();
   const order = labelOrder(districts);
+  const labelCanvas=document.createElement("canvas").getContext("2d")
+  const font=getComputedStyle(field).fontFamily
+  const widths=new Map<string,number>()
+  function labelWidth(i:number,small:boolean){
+    const name=schools[i].name
+    const badge=schools[i].isPrivate && (metric!==5||value(i)==null) ? "私立" : format(value(i))
+    const id=name+"_"+badge+small
+    const cached=widths.get(id)
+    if(cached)return cached
+    const size=small?12:13
+    let w=size*name.length+size*badge.length+(small?29:38)
+    if(labelCanvas){
+      labelCanvas.font=`700 ${size}px ${font}`
+      const text=labelCanvas.measureText(name).width
+      labelCanvas.font=`700 ${size}px system-ui,sans-serif`
+      w=text+Math.max(small?23:25,labelCanvas.measureText(badge).width+(small?10:12))+(small?21:30)
+    }
+    widths.set(id,Math.ceil(w))
+    return Math.ceil(w)
+  }
+  document.fonts.ready.then(()=>{widths.clear();schedule()})
   const tags = bars.map((_, i) => {
     const b = document.createElement("button");
     b.className = "tag";
@@ -446,6 +475,9 @@ export function createMap(view: MapState, events: Events) {
       tint.color.set(col);
       pin.material.color.set(col);
       const name = safe(schools[i].name);
+      const labelKey=[name,col,priv,format(v)].join("|")
+      if(tags[i].dataset.label!==labelKey){
+      tags[i].dataset.label=labelKey
       tags[i].innerHTML =
         "<span>" +
         name +
@@ -454,6 +486,7 @@ export function createMap(view: MapState, events: Events) {
         '">' +
         (priv ? "私立" : format(v)) +
         "</b>";
+      }
       tags[i].classList.toggle("saved", view.saved.has(schools[i].short));
     });
     pin.hidden = !target || view.picking;
@@ -503,7 +536,7 @@ export function createMap(view: MapState, events: Events) {
     canvas.dataset.tilt = String(Math.round(90 - (pitch * 180) / Math.PI));
 
     const reading = selected >= 0;
-    const off = view.journey && mobile() ? 15 : 0;
+    const off = view.journey && mobile() ? 21 : 0;
     const centerY =
       view.journey && mobile() && el("mapGrade") ? (H<400?.47:.39) : view.picking || view.journey || reading
         ? 0.5
@@ -742,6 +775,24 @@ export function createMap(view: MapState, events: Events) {
     }
     let lines = "";
 
+    if(view.picking&&target?.school!=null){
+      const school=schools[target.school]
+      const point=project(school.lon,school.lat)
+      point.y=height(point.x,point.z)
+      point.project(cam)
+      const sx=Math.round((1+point.x)*W/2),sy=Math.round((1-point.y)*H/2)
+      if(sx>=0&&sx<=W&&sy>=0&&sy<=H){
+        const label=school.name+"（代表点）"
+        const w=Math.min(W-16,label.length*13+22)
+        const cx=Math.max(w/2+5,Math.min(W-5-w/2,sx))
+        const y=sy>H*.58?sy-60:sy+32
+        lines+=`<g id="school-anchor"><circle cx="${sx}" cy="${sy}" r="8" fill="#047875" stroke="#fff" stroke-width="3"/>
+        <path stroke="#06736e" stroke-width="1.6" d="M${sx} ${sy} L${cx} ${y+12}"/>
+        <rect x="${cx-w/2}" y="${y}" rx="10" width="${w}" height="26" fill="#f9ffff" stroke="#238984"/>
+        <text text-anchor="middle" x="${cx}" y="${y+18}" style="font-size:12px;stroke:none;fill:#006561">${safe(label)}</text></g>`
+        rects.push([cx-w/2,y-3,cx+w/2,y+30])
+      }
+    }
     const trip = view.journey;
     if (trip) {
       const pathPoint = (pt: Coord) => {
@@ -809,8 +860,8 @@ export function createMap(view: MapState, events: Events) {
         }
       }
       lines += "</g>";
-      circles(trip.legs[0].path[0], "発", "#00586a", 12);
-      circles(trip.legs.at(-1)!.path.at(-1)!, "着", "#ce3e52", 12);
+      if(trip.legs.length===1||trip.legs[0].length>.5)circles(trip.legs[0].path[0], "発", "#00586a", 12);
+      if(trip.legs.length===1||trip.legs.at(-1)!.length>.5)circles(trip.legs.at(-1)!.path.at(-1)!, "着", "#ce3e52", 12);
       if (trip.focus) {
         const m=pathPoint(trip.focus)
         if(m.visible){
@@ -821,6 +872,8 @@ export function createMap(view: MapState, events: Events) {
       lines += endpoints.join("");
     }
     tags.forEach((t) => (t.hidden = true));
+    const leaders:Leader[]=[]
+    const mobileTags=matchMedia("(max-width:840px)").matches
     for (const i of [
       ...new Set([
         selected,
@@ -837,15 +890,8 @@ export function createMap(view: MapState, events: Events) {
 
       if (rects.length - controls >= (small ? 7 : 13) && points.length > 12)
         break;
-      const w = Math.min(
-          W - 26,
-          schools[i].name.length * (small ? 12 : 13) +
-            (schools[i].isPrivate && metric !== 5
-              ? 27
-              : format(value(i)).length * 9) +
-            (small ? 30 : 35),
-        ),
-        h = small ? 29 : 33;
+      const w=Math.min(W-24,labelWidth(i,mobileTags)),
+        h = mobileTags ? 29 : 33;
       const sign = p.x > W * 0.57 ? 1 : -1;
       const radius = bars[i].r;
       if (i === selected && bars[i].pin.visible) {
@@ -896,7 +942,14 @@ export function createMap(view: MapState, events: Events) {
           )
         )
           continue;
-        rects.push([X, Y, X + w, Y + h]);
+        const rect=[X,Y,X+w,Y+h]
+        if(leaders.some(lead=>obstructed(lead,rect)))continue
+        if(dx){
+          const lead:Leader=[p.x,p.y,X+(dx>0?0:w),Y+h/2]
+          if(leaders.some(l=>crossed(l,lead))||rects.slice(controls).some(rect=>obstructed(lead,rect)))continue
+          leaders.push(lead)
+        }
+        rects.push(rect);
         const tag = tags[i];
         tag.hidden = false;
         tag.style.left = X + "px";
@@ -913,6 +966,9 @@ export function createMap(view: MapState, events: Events) {
         }
         break;
       }
+    }
+    for(const [ax,ay,bx,by] of leaders){
+       rects.push([Math.min(ax,bx),Math.min(ay,by),Math.max(ax,bx),Math.max(ay,by)])
     }
     for (const p of points) {
       const r = bars[p.i].r;
