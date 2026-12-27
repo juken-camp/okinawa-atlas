@@ -24,6 +24,7 @@ export function metricHelp(){
  <p>紫の「私立」は共通の入試数値を掲載していません。灰色の「—」はデータ未掲載です。グラフは数値に合わせた相対的な高さです。</p>
  <h3>入試データの読み方</h3>
  <p>${academicNote} 一般倍率が低くても、必ず全員が合格するわけではありません。</p>
+ <button data-act="gradeHelp" class="light">${icon("book",17)}通知表から内申点を計算して探す</button>
  <p>特色上限は特別枠を含む募集割合の上限です。調査書：学力は調査書と学力検査等の成績の比重です。併設中学校からの進学者を含む場合があります。</p>
  <p>${zoneCaution}</p>
  <div class="links">${external(s.ratio,"募集割合と選抜の比重（PDF）")}${external(s.district,"通学区域規則（PDF）")}${external(s.exams+"#naishin","JUKEN CAMPの内申点計算")}</div>`

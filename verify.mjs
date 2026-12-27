@@ -692,3 +692,36 @@ test("便の時刻は別の路線や逆方向に引き継がず、未入力の�
  assert.equal(solve("23:45","").estimated,true)
  assert.equal(solve("23:45","00:17").estimated,false)
 })
+
+import {evaluateGrades,blankGrades} from "./grades.ts"
+
+test("通知表の未入力、評定合計135点、実技加点後165点と試算を区別",()=>{
+ const g=blankGrades()
+ let r=evaluateGrades(g)
+ assert.deepEqual([r.total,r.raw,r.average,r.estimated,r.known],[null,null,null,false,0])
+ assert.deepEqual([r.least,r.most],[33,165])
+ g.assumed=3
+ r=evaluateGrades(g)
+ assert.deepEqual([r.total,r.raw,r.average,r.estimated],[99,81,3,true])
+ assert.ok(!g.marks.some(Boolean))
+ g.marks.fill(5)
+ r=evaluateGrades(g)
+ assert.deepEqual([r.total,r.raw,r.average,r.estimated],[165,135,5,false])
+ assert.deepEqual(r.years,[55,55,55])
+ g.marks[16]=4
+ g.marks[3]=3
+ r=evaluateGrades(g)
+ assert.equal(r.total,161.5)
+ assert.equal(r.raw,132)
+ assert.deepEqual(r.years,[53,53.5,55])
+ g.assumed=0
+ g.marks[1]=0
+ r=evaluateGrades(g)
+ assert.deepEqual(r.years,[53,null,55])
+ assert.equal(r.total,null)
+ assert.deepEqual([r.least,r.most],[157.5,161.5])
+ assert.throws(()=>evaluateGrades({...g,assumed:3.5}))
+ assert.throws(()=>evaluateGrades({...g,marks:[2]}))
+ g.marks[4]=6
+ assert.throws(()=>evaluateGrades(g))
+})

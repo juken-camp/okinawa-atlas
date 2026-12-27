@@ -847,3 +847,38 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 .origin-setting{display:flex;width:100%;margin-bottom:12px;font-size:13px;padding-inline:10px}
 .origin-setting span{flex:1;text-align:left;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
 #walkingFilter,#zones{scroll-margin-top:12px}
+
+#filters .score-limit input{margin-top:5px;font-size:16px}
+.mark-book{margin:12px 0 16px;padding:0 14px;background:#f4fbfa;border:1px solid #c4e1df;border-radius:15px;scroll-margin-top:12px}
+.mark-book summary{list-style:none;display:flex;align-items:center;gap:7px;color:var(--deep)}
+.mark-book summary::-webkit-details-marker{display:none}
+.mark-book .i-down{margin-left:auto}
+.mark-book[open] .i-down{transform:rotate(180deg)}
+.mark-book table{width:100%;table-layout:fixed;border-spacing:0;border-collapse:separate;text-align:center;margin-top:10px}
+.mark-book th{font-size:13px;color:var(--navy);font-weight:650}
+.mark-book th:first-child{width:27%;text-align:left}
+.mark-book td{padding:3px}
+.mark-book tbody tr:nth-child(6) :is(th,td){border-top:1px solid #bdd9da}
+.mark-book tbody tr:nth-child(n+6) th{color:#00736f}
+#filters .mark-book select{font-size:16px;margin:0;min-height:40px;padding:5px 7px}
+.mark-book select[data-mark]{font-variant-numeric:tabular-nums;text-align:center}
+.simulate{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:12px 0}
+.simulate select{flex:0 0 46%}
+.marks-summary{background:#fff;box-shadow:0 3px 12px #17334b0d;border-radius:12px;padding:12px;font-size:13px;line-height:1.6;letter-spacing:0;font-variant-numeric:tabular-nums}
+.marks-first,.marks-years{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.marks-first{color:var(--deep);font-weight:700}
+.marks-first b{font-size:24px;line-height:1.3}
+.marks-first small{font-size:12px}
+.marks-years{border-bottom:1px solid var(--line);padding:6px 0 8px}
+.marks-summary p{margin:6px 0 0;font-size:12px}
+.marks-summary strong{font-size:12px;color:#934418}
+.mark-book .links{font-size:13px;margin-bottom:0}
+@media(max-width:367px){
+ .mark-book{padding:0 8px}
+ .mark-book td{padding:2px}
+ .mark-book th,.marks-years{font-size:11px}
+ .mark-book th:first-child{width:26%}
+ .mark-book .simulate{flex-direction:column;align-items:stretch}
+ .mark-book summary{font-size:13px;gap:4px}
+ .marks-first b{font-size:20px}
+}

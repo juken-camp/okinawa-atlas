@@ -1,3 +1,5 @@
+import {blankGrades,type GradeDraft} from "./grades.ts"
+import {bindCalculator} from "./grade-view.ts"
 import {createClock} from "./arrival.ts"
 import {updateClock,resetClock} from "./arrival-view.ts"
 import {syncMetadata} from "./seo.ts"
@@ -100,7 +102,7 @@ modal.addEventListener("close",()=>{
     }else if(page==="school")renderDetails(true)
     if(location.hash.startsWith("#compare/"))writePath(selected>=0?catalog[selected]:undefined)
  }
- if(modal.dataset.kind==="filter-dialog")editing=undefined
+ if(modal.dataset.kind==="filter-dialog"){editing=undefined;modal.replaceChildren()}
  updateCount=undefined
  modal.dataset.kind="";controls()
 })
@@ -293,15 +295,16 @@ function changeFilter(action:Action="results"){
 }
 // The location search temporarily replaces the filter dialog. Keep the
 // unfinished form separate from the applied filters, even on pin selection.
-type FilterEdit={draft:Filter,zone:boolean,compareBack:boolean}
+type FilterEdit={draft:Filter,zone:boolean,compareBack:boolean,grades:GradeDraft}
 let editing:FilterEdit|undefined
 let updateCount:(()=>void)|undefined
 function filters(zone=false,previous?:FilterEdit,walk=false){
- editing=previous??{draft:{...f},zone,compareBack:modal.open&&modal.dataset.kind==="compare"}
+ editing=previous??{draft:{...f},zone,grades:blankGrades(),compareBack:modal.open&&modal.dataset.kind==="compare"}
  const {draft,compareBack}=editing
  if(!plan.origin)draft.minutes=""
- show(zone?"通学区域を確認":"条件で絞り込む",filterContent(draft,plan.origin?.name,plan.pace),"filter-dialog")
+ show(zone?"通学区域を確認":"条件で絞り込む",filterContent(draft,editing.grades,plan.origin?.name,plan.pace),"filter-dialog")
  const form=el("filters") as HTMLFormElement
+ const grade=form.elements.namedItem("grade") as HTMLInputElement
  const update=(changed="")=>{
    if(changed==="town"){
      draft.town=(form.elements.namedItem("town") as HTMLSelectElement).value
@@ -323,9 +326,16 @@ function filters(zone=false,previous?:FilterEdit,walk=false){
    const n=filterSchools(draft,times,page==="saved"?saved:undefined).length
    const badRange=!!(draft.low&&draft.high&&Number(draft.low)>Number(draft.high))
    const waiting=!!(draft.minutes&&batchStatus)
-   button.disabled=badRange||waiting
-   button.textContent=badRange?"偏差値の範囲を確認":waiting?batchStatus:zone?"学区を反映":n+"校を表示"
+   button.disabled=badRange||waiting||!grade.validity.valid
+   button.textContent=badRange?"偏差値の範囲を確認":!grade.validity.valid?"内申は33〜165点・0.5刻み":waiting?batchStatus:zone?"学区を反映":n+"校を表示"
  }
+ bindCalculator(form,editing.grades,value=>{
+   grade.value=String(value)
+   update()
+   grade.scrollIntoView({block:"center"})
+   toast("内申点の目安を"+value+"点以下に設定しました")
+ })
+ grade.oninput=()=>update()
  updateCount=()=>{if(form.isConnected&&modal.open)update()}
  form.onchange=e=>update((e.target as HTMLInputElement).name)
  form.onsubmit=e=>{
@@ -777,6 +787,13 @@ const action=(a:string,b:HTMLElement)=>{
    const file=new Blob([calendarFile(milestones[i]?[milestones[i]]:milestones)],{type:"text/calendar;charset=utf-8"})
    const link=document.createElement("a");link.href=URL.createObjectURL(file);link.download="okinawa-2027"+(milestones[i]?"-"+i:"")+".ics";document.body.append(link);link.click();link.remove()
    setTimeout(()=>URL.revokeObjectURL(link.href),15000);break
+ }
+ case "gradeHelp":{
+   filters()
+   const book=modal.querySelector<HTMLDetailsElement>(".mark-book")!
+   book.open=true
+   book.scrollIntoView({block:"start"})
+   break
  }
  case "metrics":show("数値の見方",metricHelp());break
  case "help":show("使い方・データの出典",help(),"help");break

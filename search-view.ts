@@ -1,10 +1,12 @@
+import {gradeCalculator} from "./grade-view.ts"
+import type {GradeDraft} from "./grades.ts"
 import {groupChoices,townChoices,interests,trackNames,marks,range,activeFilters,safe,type Filter,type Match} from "./catalog.ts"
 import {icon,options,thumb,pathFor,heart,badge,sortOptions,external,dateCard,labelFor} from "./ui.ts"
 import {cities,subdivisions,zoneCaution,districtState,zoneLabel} from "./zones.ts"
 import {sources} from "./sources.ts"
 import {limits,colorsFor} from "./map-state.ts"
 
-export function filterContent(f:Filter,origin?:string,pace=80) {
+export function filterContent(f:Filter,grades:GradeDraft,origin?:string,pace=80) {
  const select=(name:keyof Filter,txt:string,rows:(string|readonly [string,string])[],empty="すべて")=>`<label>${txt}<select name="${name}">${options(rows,String(f[name]),empty)}</select></label>`
  const check=(name:keyof Filter,txt:string)=>`<label class="check"><input type="checkbox" name="${name}" ${f[name]?"checked":""}>${txt}</label>`
  return `<form id="filters">
@@ -28,7 +30,9 @@ export function filterContent(f:Filter,origin?:string,pace=80) {
  <fieldset><legend>県立の入試情報</legend>
  <p class="hint">偏差値と内申点は2026年度の参考値です。指定した数値がない学科は検索から外れます。</p>
  <div class="pair">${select("low","偏差値の下限",Array.from({length:33},(_,i)=>String(i+35)),"下限なし")}${select("high","偏差値の上限",Array.from({length:33},(_,i)=>String(i+35)),"上限なし")}</div>
- ${select("grade","内申点の目安（上限）",Array.from({length:91},(_,i)=>[String(i+60),(i+60)+"点以下"] as const),"上限なし")}
+ <label class="score-limit">内申点の目安（上限）
+ <input name="grade" type="number" autocomplete="off" min="33" max="165" step="0.5" inputmode="decimal" placeholder="上限なし（33〜165）" value="${safe(f.grade)}"></label>
+ ${gradeCalculator(grades)}
  <div class="pair">${select("ratio","調査書：学力検査",["5:5","4.5:5.5","4:6"])}${select("frame","特色選抜の特別枠",[["◎","あり・要チェック"],["○","あり・チェック不要"],["×","なし"]])}</div>
  <p class="hint">選抜の比重・特別枠は2027年度。特別枠への志願時にWeb出願でチェックが必要かを区別しています。</p>
  ${external(sources.ratio,"比重と特別枠の原典（PDF）")}</fieldset>
