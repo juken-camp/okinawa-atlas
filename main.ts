@@ -35,7 +35,7 @@ let selected=-1,region=0,metric=0,target:Point|undefined,journey:DisplayRoute|un
 let picked:Point|undefined,picking=false,mapOnly=false,mapFailed=false,pointCard:Point|undefined,schoolCard:School|undefined
 let results:Match[]=[],times=new Map<number,number>(),walks=new Map<number,Summary>(),trains=new Map<number,Trip|null>()
 const plan:Planner={clock:createClock(),mode:"walk",noSteps:false,reverse:false,pace:80,trips:[],tripIndex:0,error:"",busy:false,home:myHome()}
-let batch=0,routing=0,locating=0,batchStatus="",noticeTimer=0,compareBack=false
+let batch=0,routing=0,locating=0,batchStatus="",noticeTimer=0
 let placeResults:Point[]=[],near:Point[]=[]
 let world:ReturnType<typeof import("./map.ts")["createMap"]>|undefined
 let starting=false,gradeIndex=0
@@ -100,12 +100,14 @@ modal.addEventListener("close",()=>{
     }else if(page==="school")renderDetails(true)
     if(location.hash.startsWith("#compare/"))writePath(selected>=0?catalog[selected]:undefined)
  }
+ if(modal.dataset.kind==="filter-dialog")editing=undefined
+ updateCount=undefined
  modal.dataset.kind="";controls()
 })
 modal.addEventListener("click",e=>{
  if(e.target!==modal)return
  const b=modal.getBoundingClientRect()
- if(e.clientX<b.x||e.clientY<b.y||e.clientX>b.right||e.clientY>b.bottom)close()
+ if(e.clientX<b.x||e.clientY<b.y||e.clientX>b.right||e.clientY>b.bottom)dismissDialog()
 })
 async function share(title:string,link:string){
  if(navigator.share)try{await navigator.share({title,url:link});return}catch(e){if(e instanceof DOMException&&e.name==="AbortError")return}
@@ -289,10 +291,16 @@ function changeFilter(action:Action="results"){
  if(action==="results")resultRegion()
  listBody();draw(action)
 }
-function filters(zone=false){
- const draft={...f}
- compareBack=modal.open&&modal.dataset.kind==="compare"
- show(zone?"通学区域を確認":"条件で絞り込む",filterContent(draft,!!plan.origin),"filter-dialog")
+// The location search temporarily replaces the filter dialog. Keep the
+// unfinished form separate from the applied filters, even on pin selection.
+type FilterEdit={draft:Filter,zone:boolean,compareBack:boolean}
+let editing:FilterEdit|undefined
+let updateCount:(()=>void)|undefined
+function filters(zone=false,previous?:FilterEdit,walk=false){
+ editing=previous??{draft:{...f},zone,compareBack:modal.open&&modal.dataset.kind==="compare"}
+ const {draft,compareBack}=editing
+ if(!plan.origin)draft.minutes=""
+ show(zone?"通学区域を確認":"条件で絞り込む",filterContent(draft,plan.origin?.name,plan.pace),"filter-dialog")
  const form=el("filters") as HTMLFormElement
  const update=(changed="")=>{
    if(changed==="town"){
@@ -313,12 +321,17 @@ function filters(zone=false){
    if(!draft.town)z.checked=draft.zoneOnly=false
    const button=el("applyFilters") as HTMLButtonElement
    const n=filterSchools(draft,times,page==="saved"?saved:undefined).length
-   button.disabled=!!(draft.low&&draft.high&&Number(draft.low)>Number(draft.high))
-   button.textContent=button.disabled?"偏差値の範囲を確認":zone?"学区を反映":n+"校を表示"
+   const badRange=!!(draft.low&&draft.high&&Number(draft.low)>Number(draft.high))
+   const waiting=!!(draft.minutes&&batchStatus)
+   button.disabled=badRange||waiting
+   button.textContent=badRange?"偏差値の範囲を確認":waiting?batchStatus:zone?"学区を反映":n+"校を表示"
  }
+ updateCount=()=>{if(form.isConnected&&modal.open)update()}
  form.onchange=e=>update((e.target as HTMLInputElement).name)
  form.onsubmit=e=>{
    e.preventDefault();update()
+   if((el("applyFilters") as HTMLButtonElement).disabled)return
+   editing=undefined
    f=draft
    if(f.minutes)metric=5
    if(compareBack){compare();return}
@@ -328,8 +341,21 @@ function filters(zone=false){
    refresh();resultRegion();paint("results")
  }
  update()
- if(zone)el("zones").scrollIntoView({block:"start"})
+ if(walk||zone)el(walk?"walkingFilter":"zones").scrollIntoView({block:"start"})
 }
+function returnFilter(){
+ if(editing)editing.draft.sort=f.sort
+ filters(!!editing?.zone,editing,true)
+}
+function dismissDialog(){
+ if(modal.dataset.kind==="places-dialog"){
+   if(onOrigin==="filter"&&editing){returnFilter();return}
+   if(onOrigin==="compare"){compare();return}
+ }
+ if(modal.dataset.kind==="filter-dialog"&&editing?.compareBack){editing=undefined;compare();return}
+ close()
+}
+modal.addEventListener("cancel",e=>{e.preventDefault();dismissDialog()})
 function resetSearch(){
  f=blankFilter();sortAscending=true
  region=0;metric=0
@@ -358,6 +384,7 @@ function resetTransport(){
 }
 function renderSummary(){
  refresh()
+ updateCount?.()
  if(isSearchPage()&&el("school-list")){
     const scroll=listTarget().scrollTop
     listBody()
@@ -393,6 +420,7 @@ async function batchWalk(){
 let onOrigin:"plan"|"list"|"compare"|"filter"="plan"
 function originDialog(context:typeof onOrigin="plan"){
  onOrigin=context
+ if(context!=="filter"||!modal.open||modal.dataset.kind!=="filter-dialog")editing=undefined
  show(plan.reverse&&context==="plan"?"学校からの目的地を選ぶ":"通学の出発地を選ぶ",placeDialog(plan.origin,plan.home),"places-dialog")
  const input=el("placeQuery") as HTMLInputElement
  const populate=()=>{
@@ -437,6 +465,13 @@ function endPick(){
  if(tableView())listBody()
  cards()
 }
+function cancelPick(){
+ const origin=!placingEntry&&onOrigin
+ endPick()
+ draw(journey?"journey":selected>=0?"school":"region")
+ if(origin==="filter")returnFilter()
+ else if(origin==="compare")compare()
+}
 function setEntry(p?:Point){
  const s=plan.school
  if(!s)return
@@ -462,18 +497,21 @@ function setOrigin(p:Point){
    startPlan(plan.school)
  }else{
    target=p
-   if(onOrigin==="list"||onOrigin==="filter"){
+   if(onOrigin==="list"||onOrigin==="filter"&&!editing?.zone){
      clearMap();target=p;region=areaOf(p)
-     f.sort="near";sortAscending=true;metric=5;page=toList()
+     f.sort="near";sortAscending=true;metric=5
+     if(page!=="saved")page=toList()
      writePath()
      paint("target")
    }
+   if(page==="commute"){renderPlanner();void compute()}
    if(onOrigin==="compare")compare()
-   if(onOrigin==="filter")filters()
+   if(onOrigin==="filter")returnFilter()
  }
  void batchWalk()
 }
 function clearOrigin(){
+ const fromDialog=modal.open&&modal.dataset.kind==="places-dialog"
  locating++
  plan.origin=undefined
  plan.clock=createClock()
@@ -484,6 +522,8 @@ function clearOrigin(){
  disposeWorker()
  void batchWalk()
  paint(selected>=0?"school":"region")
+ if(fromDialog&&onOrigin==="filter")returnFilter()
+ if(fromDialog&&onOrigin==="compare")compare()
 }
 function geolocate(map=false){
  if(!navigator.geolocation){toast("位置情報を取得できません。地図で指定してください。");return}
@@ -702,7 +742,7 @@ const action=(a:string,b:HTMLElement)=>{
  case "group":f.group=key;changeFilter();break
  case "zone":filters(true);break
  case "filter":filters();break
- case "minutes":if(!plan.origin)originDialog("filter");else filters();break
+ case "minutes":if(!plan.origin)originDialog("filter");else filters(false,undefined,true);break
  case "clearFilters":case "clearAll":resetSearch();break
  case "removeFilter":{
    const k=key as keyof Filter
@@ -740,7 +780,7 @@ const action=(a:string,b:HTMLElement)=>{
  }
  case "metrics":show("数値の見方",metricHelp());break
  case "help":show("使い方・データの出典",help(),"help");break
- case "close":close();break
+ case "close":dismissDialog();break
  case "compare":compare();break
  case "add":{
    const cs=results.find(m=>m.school===s)?.courses??s.courses
@@ -779,7 +819,7 @@ const action=(a:string,b:HTMLElement)=>{
  case "entry":pick(true);break
  case "resetEntry":setEntry();break
  case "pickDone":if(picking&&picked){if(placingEntry)setEntry(picked);else setOrigin(picked)}break
- case "cancelPick":endPick();draw(journey?"journey":selected>=0?"school":"region");break
+ case "cancelPick":cancelPick();break
  case "gps":if(!modal.open)onOrigin="plan";geolocate();break
  case "locate":geolocate(true);break
  case "home":if(!modal.open)onOrigin="plan";if(plan.home)setOrigin(plan.home);break
@@ -873,7 +913,7 @@ document.addEventListener("change",event=>{
 })
 window.addEventListener("keydown",e=>{
  if(e.key==="Escape"&&!modal.open&&!document.querySelector("dialog[open]")){
-   if(picking){endPick();draw("region")}
+   if(picking)cancelPick()
    else if(mapOnly){mapOnly=false;cards();draw()}
    else if(page==="school"||page==="commute")back()
    else if(pointCard||schoolCard)browse("map","keep")

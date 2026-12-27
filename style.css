@@ -844,3 +844,6 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
  .time-card .clock-fields{gap:7px}
  .clock-line b{font-size:17px}
 }
+.origin-setting{display:flex;width:100%;margin-bottom:12px;font-size:13px;padding-inline:10px}
+.origin-setting span{flex:1;text-align:left;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#walkingFilter,#zones{scroll-margin-top:12px}

@@ -4,7 +4,7 @@ import {cities,subdivisions,zoneCaution,districtState,zoneLabel} from "./zones.t
 import {sources} from "./sources.ts"
 import {limits,colorsFor} from "./map-state.ts"
 
-export function filterContent(f:Filter,hasOrigin:boolean) {
+export function filterContent(f:Filter,origin?:string,pace=80) {
  const select=(name:keyof Filter,txt:string,rows:(string|readonly [string,string])[],empty="すべて")=>`<label>${txt}<select name="${name}">${options(rows,String(f[name]),empty)}</select></label>`
  const check=(name:keyof Filter,txt:string)=>`<label class="check"><input type="checkbox" name="${name}" ${f[name]?"checked":""}>${txt}</label>`
  return `<form id="filters">
@@ -14,7 +14,11 @@ export function filterContent(f:Filter,hasOrigin:boolean) {
  ${select("field","興味のある分野",Object.keys(interests),"学科・コースすべて")}
  <p class="hint">学科名から分野を分類しています。私立は県の一覧に載る課程が対象です。</p>
  ${check("available","高校からの入学を募集しない学校を除く")}</fieldset>
- <fieldset><legend>通学にかかる時間</legend>${hasOrigin?select("minutes","設定した出発地からの徒歩時間",["10","15","20","30","45","60","90"].map(v=>[v,v+"分以内"] as const),"指定しない")+'<p class="hint">道路上を歩く時間の目安。出発地と道路の間、校内、信号待ちは含みません。</p>':'<button class="light" type="button" data-act="origin">'+icon("route",18)+'出発地を決めて徒歩時間で探す</button>'}</fieldset>
+ <fieldset id="walkingFilter"><legend>通学にかかる時間</legend>
+ ${origin?`<button type="button" class="light origin-setting" data-act="origin">${icon("flag",16)}<span>${safe(origin)} から</span>変更${icon("right",15)}</button>
+ ${select("minutes","歩く時間（分速"+pace+"m）",["10","15","20","30","45","60","90"].map(v=>[v,v+"分以内"] as const),"指定しない")}
+ <p class="hint">道路上を歩く時間の目安。道路までの移動・校内・信号待ちは含みません。通学ルートで歩く速さを変えられます。</p>`:
+ `<button class="light" type="button" data-act="origin">${icon("route",18)}出発地を決めて徒歩時間で探す</button>`}</fieldset>
  <fieldset id="zones"><legend>2027年度の通学区域</legend>
  ${select("town","保護者の住所がある市町村",cities,"選択しない")}
  <div id="zoneSub">${zoneSub(f)}</div>
