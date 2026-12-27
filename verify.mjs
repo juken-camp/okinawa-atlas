@@ -588,3 +588,33 @@ test("ゆいレール全19駅の双方向342区間、駅順と運賃・所要時
  assert.deepEqual(reverse.legs[1].path,result.legs[1].path.toReversed())
  assert.equal(railway(net,station(5),campus("名護")),null)
 })
+
+import {selection,admissionDetails,admissionUrl} from "./admission.ts"
+test("特色選抜は2027年度の164学科。学校の出願情報に直接つなぎ、前年資料と通信制を区別",()=>{
+  const all=new Set(courses.map(c=>c.id))
+  assert.deepEqual(new Set(Object.keys(selection)),all)
+  assert.equal(new Set(Object.values(selection).map(s=>s.url)).size,64)
+  for(const s of catalog)for(const c of s.courses){
+    const guide=selection[c.id]
+    const text=admissionDetails(c)
+    const page=new URL(admissionUrl(s,c))
+    assert.equal(page.protocol,"https:")
+    if(c.other){assert.equal(text,"");continue}
+    assert.ok(guide.points.length>0&&guide.points.every(x=>x.length>4))
+    assert.match(guide.checked,/^2026-(10|11|12)-\d\d$/)
+    assert.doesNotMatch(guide.points.join(" "),/令和8年度|未確認|前年度|推測|暫定/)
+    assert.match(page.hostname,/(^|\.)(note\.jp|open\.ed\.jp|sites\.google\.com)$/)
+    assert.equal(page.search,"")
+    assert.ok(text.includes(guide.url)&&text.includes("2027年度"))
+  }
+  assert.match(selection["shuri-f"].url,/n41649ae4d827/)
+  assert.match(selection["shuri-sen"].note,/第3号.*第4号.*第12号/)
+  assert.match(selection["nago-f"].note,/過年度卒業者のみ/)
+  assert.match(selection["chubuno-sk"].points[0],/3\.6.+B以上/)
+  assert.match(selection["chubuno-fk"].points[0],/3\.3/)
+  assert.match(selection["miyasou-sh"].points.join(" "),/3\.5以上.+集団面接/)
+  assert.match(selection["miyasou-kc"].points.join(" "),/3\.0以上.+個人面接/)
+  assert.match(selection["miyasou-sf"].points.join(" "),/欠席総数が20日以内/)
+  assert.match(selection["misatoko-ke"].points[0],/3\.0/)
+  assert.match(selection["misatoko-ch"].points[0],/3\.5/)
+})

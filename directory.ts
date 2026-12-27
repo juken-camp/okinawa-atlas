@@ -1,5 +1,5 @@
 import {groupChoices,interests,marks,numberLabel,safe,trackNames,type Course,type Match,type School,type Filter} from "./catalog.ts"
-import {icon,labelFor,options,pathFor,thumb} from "./ui.ts"
+import {icon,labelFor,options,pathFor,thumb,external} from "./ui.ts"
 import {districtState,zoneLabel} from "./zones.ts"
 import {capacityNote} from "./school-view.ts"
 
@@ -49,7 +49,7 @@ export function directoryTable(results:Match[],f:Filter,selected:string[],asc:bo
       <th scope="row"><a href="./${pathFor(s)}" data-act="school" data-id="${s.index}"><span class="thumb">${thumb(s)}</span>
        <span><strong>${safe(s.name)}</strong><small>${s.city} · ${s.isPrivate?"私立":"県立"}</small></span></a></th>
       <td><b>${safe(labelFor(c))}</b><small>${!s.admission?"高校募集なし":s.isPrivate?"学校別に確認":z==="unset"?c.zone+"学区":zoneLabel[z]}</small></td>
-      ${keys.map(k=>`<td data-label="${marks[k]}" class="${f.sort===columns[k]?"sorted":""}">${numberLabel(k===5?t:c.v[k],k)}${k===3&&capacityNote(c)?`<span title="${safe(capacityNote(c))}">※</span>`:""}</td>`).join("")}
+      ${s.isPrivate?`<td class="private-note" colspan="${withTime?4:5}">${s.admission?external(s.contact.exam||s.contact.url,s.contact.url.includes("pref.okinawa")?"県の学校一覧":"学校の入学案内"):"高校からの一般募集なし"}</td>${withTime?`<td data-label="徒歩時間">${numberLabel(t,5)}</td>`:""}`:keys.map(k=>`<td data-label="${marks[k]}" class="${f.sort===columns[k]?"sorted":""}">${numberLabel(k===5?t:c.v[k],k)}${k===3&&capacityNote(c)?`<span title="${safe(capacityNote(c))}">※</span>`:""}</td>`).join("")}
       <td><button data-act="toggleCourse" data-key="${c.id}" class="dir-compare" aria-pressed="${inList}" aria-label="${safe(s.name+" "+labelFor(c))}を比較">${icon(inList?"check":"plus",18)}</button></td>
     </tr>`
     }).join("")}</tbody></table>`}

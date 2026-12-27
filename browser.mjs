@@ -437,6 +437,22 @@ async function degrade(p,mobile){
  assert.match(await read(p,".walk-top"),/48分/)
  await snap(p,"without-webgl")
 }
+async function guide(p,mobile){
+ for(const [key,pat,name] of [["shuri-f",/第3号.*第4号.*第12号/,"shuri"],["chubuno-sk",/3\.6.*ランク/,"chubuno"],["miyasou-sh",/集団面接/,"miyasou"],["nago-f",/過年度卒業者のみ/,"nago"]]){
+   const s=catalog.find(s=>s.courses.some(c=>c.id===key))
+   await p.goto(path(s.slug))
+   const section=p.locator('[data-guide="'+key+'"]')
+   await section.locator('summary').click()
+   await section.evaluate(n=>n.scrollIntoView({block:"center"}))
+   await frames(p)
+   assert.match(await section.innerText(),pat)
+   assert.ok((await section.locator('.guide-source').getAttribute('href')).startsWith("https://"))
+   await snap(p,name+"-guide")
+ }
+ await p.goto(path(catalog.find(s=>s.short==="沖縄中央").slug))
+ assert.equal(await p.locator(".selection").count(),0)
+ await snap(p,"irabu-private")
+}
 try{
  for(const w of widths){
    await run("geo",w,geo)
@@ -445,6 +461,7 @@ try{
    await run("comparison",w,comparison)
    await run("privacy",w,privacy,geoOpt)
    await run("degrade",w,degrade)
+   await run("guide",w,guide)
    await run("commute",w,commute)
  }
 }finally{await b.close()}

@@ -790,3 +790,19 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 .entry-row{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;border-top:1px solid var(--line);margin-block:4px 11px}
 .entry-row button{font-size:12px;min-height:34px;color:var(--teal);gap:4px}
 .entry-row small{font-size:11px}
+
+
+.selection{background:#eff8f7;padding:3px 12px;border-radius:12px;line-height:1.65;font-size:13px}
+.course .selection summary{padding:9px 0;color:#006566}
+.course .selection h5,.selection h5{margin:0 0 6px}
+.selection ul{padding-left:1.3em}
+.selection li{margin-bottom:6px}
+.selection li::marker{color:var(--teal)}
+.selection .review-note{background:#fff9e9;border-left:3px solid #f0b347;padding:8px 10px}
+.selection small{display:block;margin:0 0 9px;font-size:11px}
+.guide-source{display:inline-flex;padding:7px 0;color:var(--deep);font-weight:700}
+.course-directory .private-note{font-size:12px}
+.course-directory .private-note a{font-size:12px}
+@container (max-width:682px){
+ .course-directory td.private-note{grid-column:1/-2;text-align:left;padding:0 4px;font-weight:550}
+}

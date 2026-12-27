@@ -1,3 +1,4 @@
+import {admissionDetails} from "./admission.ts"
 import {mkdirSync,readFileSync,writeFileSync} from "node:fs"
 import {catalog,safe,numberLabel,collate} from "./catalog.ts"
 import {sources} from "./sources.ts"
@@ -32,7 +33,7 @@ function staticHtml(s){
  ${s.guide?`<p>${safe(s.guide)}</p>`:""}
  <p><a href="tel:${s.contact.phone}">${s.contact.phone}</a>　<a href="${safe(s.contact.url)}">学校・県の案内</a></p><h2>学科・課程</h2>
  ${s.courses.map(c=>`<section><h3>${safe(c.dept)}</h3><p>${c.track}　${s.isPrivate?safe(s.private.note):"2027年度 募集定員 "+numberLabel(c.v[3],3)+(c.other?"（転編入を含む）":"　"+(c.zone?c.zone+"学区":"県全域")+"　調査書と学力検査の比重 "+safe(c.ratio))}</p>
- ${c.other?"":`<p>2026年度の参考　偏差値 ${numberLabel(c.v[0],0)}　内申点 ${numberLabel(c.v[1],1)}　一般志願倍率 ${numberLabel(c.v[2],2)}</p>`}</section>`).join("")}
+ ${c.other?"":`${admissionDetails(c)}<p>2026年度の参考　偏差値 ${numberLabel(c.v[0],0)}　内申点 ${numberLabel(c.v[1],1)}　一般志願倍率 ${numberLabel(c.v[2],2)}</p>`}</section>`).join("")}
  ${s.isPrivate?"":`<p>偏差値・内申点はJUKEN CAMPの目安です。— はデータなし。併設中からの進学者等を含む定員があります。<a href="${sources.entries}">沖縄県の募集要項</a></p>`}
  <a href="./">沖縄の高校一覧</a><p>Designed by JUKEN CAMP</p></main>`
  return `<main id="fallback"><h1>${brand}</h1><p>${description}</p><noscript>地図・経路検索を使うにはJavaScriptを有効にしてください。</noscript><h2>県立・私立高校一覧</h2>

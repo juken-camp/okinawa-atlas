@@ -1,3 +1,4 @@
+import {admissionDetails,admissionUrl} from "./admission.ts"
 import {safe,catalog,frameText,numberLabel,maxAdmission,type Course,type School,type Filter} from "./catalog.ts"
 import {sources} from "./sources.ts"
 import {badge,bookUrl,dateCard,external,heart,icon,labelFor,model,options,pathFor,thumb} from "./ui.ts"
@@ -36,6 +37,7 @@ function course(s:School,c:Course,f:Filter,checked:boolean,match:boolean){
  ${note?`<p class="warn">${note}</p>`:""}
  ${c.other?external(sources.remote,"通信制の実施要項（PDF）"):`
  <p class="hint">${frameText(c)}。特色上限は特別枠を含みます。</p>
+ ${admissionDetails(c)}
  <h5>2026年度の参考</h5><dl class="numbers prev">${stat("偏差値",c.v[0],0)}${stat("内申点",c.v[1],1)}${stat("一般倍率",c.v[2],2)}</dl>
  <details><summary>倍率の推移と特色選抜</summary>
  <p>一般　2025年度 ${previous(c.general25)} → 2026年度 ${previous(c.v[2])}</p><p>特色選抜　2026年度 ${previous(c.special)}</p></details>
@@ -53,8 +55,8 @@ export function detailPage(s:School,f:Filter,saved:boolean,compared:string[],mat
  <div class="between"><div>${badge(s)} <span class="subtle">${s.city}　${s.courses.length}学科・課程</span></div>${heart(s,saved,true)}</div>
  <h2 tabindex="-1">${safe(s.name)}</h2>
  <p class="address">${icon("pin",16)}<span>〒${contact.postal} ${safe(s.address)}</span><button class="icon-button" data-act="copyAddress" aria-label="住所をコピー">${icon("copy",16)}</button></p>
- <div class="inline contact"><a href="tel:${contact.phone}">${icon("phone",16)}${contact.phone}</a>${external(contact.url,contact.url.includes("pref.okinawa")?"県の一覧":s.isPrivate?s.private!.label:"学校サイト")}</div>
- ${contact.exam?external(contact.exam,"高校の入試案内","light full"):""}
+ <div class="inline contact"><a href="tel:${contact.phone}">${icon("phone",16)}${contact.phone}</a>${external(contact.url,contact.url.includes("pref.okinawa")?"県の一覧":s.isPrivate?s.private!.label:"学校サイト")}${!s.isPrivate&&s.courses.every(c=>admissionUrl(s,c)===admissionUrl(s,s.courses[0]))?external(admissionUrl(s,s.courses[0]),"入試情報"):""}</div>
+ ${s.isPrivate&&contact.exam?external(contact.exam,"高校の入試案内","light full"):""}
  ${!s.admission?'<p class="warn">高校からの一般募集はありません。</p>':""}
  <button data-act="routeSchool" class="primary full">${icon("route")}${origin&&time!=null?"徒歩 約"+time+"分・通学路を見る":"この高校への通学ルート"} ${icon("right",17)}</button>
  <div id="nearby"></div>
@@ -109,7 +111,7 @@ export function comparePage(ids:string[],filter:Filter,walks:Map<number,Summary>
  ${trow("一般 2025",({c})=>previous(c.general25))}${trow("特色倍率",({c})=>previous(c.special))}
  ${hasOrigin?band("通学の目安・徒歩 分速"+pace+"m")+trow("徒歩時間",time)+(rows.some(({s})=>walks.get(s.index)?.adjusted)?trow("学校側の位置",({s})=>!walks.has(s.index)?"—":walks.get(s.index)?.adjusted?"指定点":"代表点"):"")+trow("道路距離",({s})=>{const x=walks.get(s.index);return x?meters(x.length):"—"})+trow("登り（推定）",({s})=>{const h=walks.get(s.index);return h?.observedGain==null?"—":h.observedGain+" m"+(h.known?"":"（一部）")})+trow("階段の記録",({s})=>{const x=walks.get(s.index);return x?x.flights+"か所":"—"})+(hasRail?trow("ゆいレール併用",({s})=>{const t=trains.get(s.index);return t?.fare?walkingTime(t.legs[0].length,pace)+t.fare[1]+walkingTime(t.legs[2].length,pace)+"分":"—"})+trow("通学定期（月）",({s})=>{const t=trains.get(s.index);return t?.fare?t.fare[2].toLocaleString("ja-JP")+"円":"—"}):""):""}
  ${trow("問い合わせ",({s})=>`<a href="tel:${s.contact.phone}">${s.contact.phone}</a>`)}
- <tr class="no-print"><th scope="row">公式情報</th>${rows.map(({s})=>`<td>${external(s.contact.exam||s.contact.url,"案内を見る")}</td>`).join("")}</tr>
+ <tr class="no-print"><th scope="row">公式情報</th>${rows.map(({s,c})=>`<td>${external(admissionUrl(s,c),"入試情報")}</td>`).join("")}</tr>
  <tr class="only-print"><th scope="row">学校の住所</th>${rows.map(({s})=>`<td>${safe(s.address.replace(/^沖縄県/,""))}</td>`).join("")}</tr>
  </tbody></table></div>
  <div class="comparison-notes">
