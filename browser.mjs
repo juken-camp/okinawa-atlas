@@ -225,8 +225,18 @@ async function photoMap(p,mobile){
       await p.waitForFunction(()=>Number(document.querySelector("#imagerySource").dataset.roofs)>0)
       await p.waitForFunction(()=>document.querySelector("#world canvas").dataset.nahaDem==="true")
     }
+    await p.waitForSelector("#imagerySource[data-ready=true]")
+    const [wanted,shown,fail]=await p.locator("#imagerySource").evaluate(n=>[n.dataset.wanted,n.dataset.tiles,n.dataset.missing].map(Number))
+    assert.ok(wanted<=64&&shown===wanted&&!fail,"school view lost photo cells "+[name,wanted,shown,fail])
     await snap(p,name+"-aerial")
     console.log("photo",name,await p.locator("#imagerySource").evaluate(n=>[n.textContent,n.dataset.tiles,n.dataset.roofs]))
+    if(name==="naha"){
+      await p.click("#tilt")
+      await waitMap(p)
+      await p.waitForSelector("#imagerySource[data-ready=true]")
+      assert.equal(await p.getAttribute("#imagerySource","data-missing"),"0")
+      await snap(p,"naha-top")
+    }
     await p.click("#imagery")
     await p.waitForSelector("#imagerySource",{state:"hidden"})
   }
@@ -453,6 +463,48 @@ async function guide(p,mobile){
  assert.equal(await p.locator(".selection").count(),0)
  await snap(p,"irabu-private")
 }
+async function links(p,mobile){
+ const start=catalog[id("首里")],next=catalog[id("沖縄尚学")]
+ const current=async s=>{
+   const title=await p.title()
+   assert.equal(await p.locator('[property="og:title"]').getAttribute("content"),title)
+   const link=await p.locator('link[rel=canonical]').getAttribute('href')
+   assert.equal(link,await p.locator('[property="og:url"]').getAttribute("content"))
+   const json=JSON.parse(await p.locator('[type="application/ld+json"]').textContent())
+   assert.equal(json.url,link)
+   assert.equal(json.description,await p.locator('meta[name="description"]').getAttribute('content'))
+   assert.equal(p.url(),s?path(s.slug):base)
+   if(!s){
+     assert.equal(json.mainEntity.itemListElement.length,71)
+     return
+   }
+   assert.ok(title.includes(s.name))
+   assert.equal(json.mainEntity.name,s.name)
+   const box=p.locator('.school-info [data-aid="'+(s.isPrivate?"private":"public")+'"]')
+   await box.locator("summary").click()
+   await box.evaluate(n=>n.scrollIntoView({block:"start"}))
+   const addresses=await box.locator("a").evaluateAll(nodes=>nodes.map(n=>n.href))
+   assert.equal(addresses.length,6)
+   assert.ok(addresses.slice(0,4).every(addr=>addr.startsWith("https://www.pref.okinawa.jp/kyoiku/"+(s.isPrivate?"gakko/1023180/":"edu/1008819/1008843/"))))
+   await snap(p,"aid-"+s.slug)
+ }
+ await p.goto(path(start.slug))
+ await p.waitForSelector(".school-info")
+ await current(start)
+ await tab(p,"list")
+ await current()
+ await p.fill("#search",next.name)
+ await frames(p)
+ await p.locator(`[data-act="school"][data-id="${next.index}"]:visible`).first().click()
+ await current(next)
+ await p.goBack()
+ await p.waitForSelector("#search:visible")
+ await current()
+ assert.equal(await p.inputValue("#search"),next.name)
+ await p.goForward()
+ await p.waitForSelector(".school-info")
+ await current(next)
+}
 try{
  for(const w of widths){
    await run("geo",w,geo)
@@ -462,6 +514,7 @@ try{
    await run("privacy",w,privacy,geoOpt)
    await run("degrade",w,degrade)
    await run("guide",w,guide)
+   await run("links",w,links)
    await run("commute",w,commute)
  }
 }finally{await b.close()}

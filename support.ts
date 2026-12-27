@@ -1,3 +1,4 @@
+import {assistance} from "./aid.ts"
 import {dateJP,milestones,nextEvent,relativeDay,todayJST} from "./calendar.ts"
 import {icon,external} from "./ui.ts"
 import {academicNote,datesNote} from "./school-view.ts"
@@ -35,7 +36,8 @@ export function help(){
  <li>広域では校名を地域ごとに日替わりで表示。拡大すると校舎や目印が増えます。ミニチュアは位置を示す記号です。</li>
  <li>地図上の駅・施設をタップして、学校までの出発地にできます。徒歩時間は出発地を選ぶと利用できます。</li></ul>
  <details><summary>入試の年度・数値・学区</summary>${metricHelp()}</details>
- <details><summary>徒歩・バス・ゆいレールの出典</summary>${travelHelp()}<p>道路・バスおよびモノレールの線形はOpenStreetMap。モノレールの標準時間・普通運賃・通学定期は沖縄都市モノレールの19駅公式表によります（${dataDate}確認）。</p>${external("https://www.yui-rail.co.jp/routemap/","ゆいレール")}　${external("https://www.busnavi-okinawa.com/top","バスなび沖縄")}</details>
+ <details><summary>徒歩・バス・ゆいレールの出典</summary>${travelHelp()}<p>道路・バスおよびモノレールの線形はOpenStreetMap。モノレールの標準時間・普通運賃・通学定期は沖縄都市モノレールの19駅公式表によります（${dataDate}確認）。</p>${external("https://www.yui-rail.co.jp/","ゆいレール")}　${external("https://www.busnavi-okinawa.com/top","バスなび沖縄")}</details>
+ ${assistance(false)}${assistance(true)}
  <details><summary>学校情報・写真・地図の出典</summary>
  <p>${datesNote} 校名は略称、学校の位置は代表点です。教育機関の所在地は県の学校一覧、個別の入試情報は各校の資料をご確認ください。写真は学校詳細の「写真・出典」で撮影者とライセンスを表示。写真のない学校にはイラストを表示します。</p>
  <div class="links">${external(s.contacts,"沖縄県の学校一覧（PDF）")}${external(s.entries,"令和9年度 入学者選抜")}${external(s.capacity,"募集学科等一覧（PDF）")}${external(s.drawing,"通学区域図（PDF）")}</div>

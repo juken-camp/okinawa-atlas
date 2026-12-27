@@ -49,7 +49,7 @@ try {
     return sheet.toDataURL("image/webp", 0.93);
   });
   writeFileSync(
-    "public/campuses.webp",
+    "artwork/campuses.webp",
     Buffer.from(data.split(",")[1], "base64"),
   );
 } finally {

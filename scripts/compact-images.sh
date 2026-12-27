@@ -7,7 +7,7 @@ for src in public/schools/*.jpg; do
   name=$(basename "$src" .jpg)
   convert "$src" -auto-orient -resize '216x162>' -quality 81 "public/thumb/$name.webp"
 done
-convert public/0.webp -resize '2200x>' -quality 85 public/base.webp
-convert public/coast.webp -resize '960x>' -quality 86 public/banner.webp
-convert public/islands.webp -resize '576x>' -quality 84 public/regions.webp
-convert public/campuses.webp -resize '810x>' -quality 86 public/symbols.webp
+convert artwork/0.webp -resize '2200x>' -quality 85 public/base.webp
+convert artwork/coast.webp -resize '960x>' -quality 86 public/banner.webp
+convert artwork/islands.webp -resize '576x>' -quality 84 public/regions.webp
+convert artwork/campuses.webp -resize '810x>' -quality 86 public/symbols.webp

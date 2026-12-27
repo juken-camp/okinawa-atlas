@@ -20,7 +20,7 @@ for key, budget in {
 }.items():
     path = Path(f"public/map/{key}.bin")
     data = json.loads(gzip.decompress(path.read_bytes()))
-    rows = json.load(gzip.open(f"public/blocks/{key}.bin"))
+    rows = json.load(gzip.open(f".geodata/blocks/{key}.bin"))
     data["build"] = sorted(rows, key=rank, reverse=True)[:budget]
     print(key, len(data["build"]), sum(len(b) // 2 for b in data["build"]))
     path.write_bytes(

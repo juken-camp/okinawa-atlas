@@ -597,8 +597,9 @@ export function createMap(view: MapState, events: Events) {
     }
     const photoSpan = extent * Math.max(W / H, 1);
     const usePhoto = imagery && photoSpan <= 128;
-    drawStreets(cam, px, overhead || usePhoto, !!motion, canvas, usePhoto);
-    photo(imagery, x, z, photoSpan, !!motion);
+    const navigating=!!motion||pointers.size>0
+    drawStreets(cam, px, overhead || usePhoto, navigating, canvas, usePhoto);
+    photo(imagery, x, z, photoSpan, navigating,cam,samples.length);
     const meters =
       (40075017 / 524288 / Math.cosh((1 - (868 + z / 256) / 1024) * Math.PI)) *
       px;
@@ -1156,9 +1157,10 @@ export function createMap(view: MapState, events: Events) {
     pointers.set(e.pointerId, e);
     schedule();
   };
-  canvas.onpointercancel = (e) => pointers.delete(e.pointerId);
+  canvas.onpointercancel = (e) => {pointers.delete(e.pointerId);schedule()};
   canvas.onpointerup = (e) => {
     pointers.delete(e.pointerId);
+    schedule();
     if (moved > 6 || e.button !== 0) return;
 
     const b = canvas.getBoundingClientRect(),

@@ -1,26 +1,13 @@
-import {admissionDetails} from "./admission.ts"
+import {admissionDetails,admissionUrl} from "./admission.ts"
 import {mkdirSync,readFileSync,writeFileSync} from "node:fs"
-import {catalog,safe,numberLabel,collate} from "./catalog.ts"
+import {catalog,safe,numberLabel} from "./catalog.ts"
 import {sources} from "./sources.ts"
 
 const host=(process.env.SITE_URL||"https://okinawa-map.jp/").replace(/\/?$/,"/")
-const brand="沖縄の高校３Ｄマップ"
-const homeTitle="沖縄の高校一覧・偏差値・通学ルート｜県立・私立71校を3D地図で比較"
-const schoolUrl=s=>host+"school/"+s.slug+"/"
-const description="沖縄の県立59校・私立12校を地図で検索。2027年度の県立高校の募集定員・学区と、偏差値・内申点・倍率の目安を学科別に比較。徒歩の道のりや坂道、バス・ゆいレールの通学候補、入試日程も確認できます。"
-const sorted=catalog.slice().sort((a,b)=>collate.compare(a.contact.kana,b.contact.kana))
+import {pageInfo,brand,schoolPath,sorted,description} from "./seo.ts"
+const schoolUrl=s=>host+schoolPath(s)
 function metadata(s){
- const title=s?s.name+"（"+s.city+"）の学科・"+(s.isPrivate?"入学案内":"偏差値・倍率")+"・通学経路｜"+brand:homeTitle
- const url=s?schoolUrl(s):host
- const desc=s?s.name+"の所在地、"+s.courses.slice(0,3).map(c=>c.dept).join("・")+(s.courses.length>3?"など":"")+"の情報、"+(s.isPrivate?"入学案内と連絡先":"2027年度募集情報と過去の入試データ")+"を掲載。"+s.city+"周辺の3D地図、坂道や交通機関を使った通学経路を確認し、沖縄県内の高校と比較できます。":description
- const json=s?{
-  "@context":"https://schema.org","@type":"WebPage",name:title,description:desc,url,inLanguage:"ja",isPartOf:{"@type":"WebSite",name:brand,url:host},
-  mainEntity:{"@type":"HighSchool",name:s.name,url:s.contact.url,telephone:s.contact.phone,address:{"@type":"PostalAddress",postalCode:s.contact.postal,addressCountry:"JP",addressRegion:"沖縄県",addressLocality:s.city,streetAddress:s.address.split(s.city).slice(1).join(s.city)},geo:{"@type":"GeoCoordinates",latitude:s.lat,longitude:s.lon}},
-  breadcrumb:{"@type":"BreadcrumbList",itemListElement:[{"@type":"ListItem",position:1,name:brand,item:host},{"@type":"ListItem",position:2,name:s.name,item:url}]}
- }:{
-  "@context":"https://schema.org","@type":"CollectionPage",name:brand,url,inLanguage:"ja",description:desc,publisher:{"@type":"Organization",name:"JUKEN CAMP",url:sources.camp},
-  mainEntity:{"@type":"ItemList",numberOfItems:sorted.length,itemListElement:sorted.map((s,i)=>({"@type":"ListItem",position:i+1,name:s.name,url:schoolUrl(s)}))}
- }
+ const {title,desc,url,json}=pageInfo(host,s)
  const img=host+"share-map.jpg?v=4"
  return `<title>${safe(title)}</title><meta name="description" content="${safe(desc)}"><link rel="canonical" href="${url}">
  ${Object.entries({title,description:desc,url,type:"website","site_name":brand,locale:"ja_JP",image:img,"image:width":1200,"image:height":630,"image:alt":"沖縄の高校３Ｄマップ｜県立・私立71校を比較"}).map(([k,v])=>`<meta property="og:${k}" content="${safe(v)}">`).join("\n")}
@@ -33,7 +20,7 @@ function staticHtml(s){
  ${s.guide?`<p>${safe(s.guide)}</p>`:""}
  <p><a href="tel:${s.contact.phone}">${s.contact.phone}</a>　<a href="${safe(s.contact.url)}">学校・県の案内</a></p><h2>学科・課程</h2>
  ${s.courses.map(c=>`<section><h3>${safe(c.dept)}</h3><p>${c.track}　${s.isPrivate?safe(s.private.note):"2027年度 募集定員 "+numberLabel(c.v[3],3)+(c.other?"（転編入を含む）":"　"+(c.zone?c.zone+"学区":"県全域")+"　調査書と学力検査の比重 "+safe(c.ratio))}</p>
- ${c.other?"":`${admissionDetails(c)}<p>2026年度の参考　偏差値 ${numberLabel(c.v[0],0)}　内申点 ${numberLabel(c.v[1],1)}　一般志願倍率 ${numberLabel(c.v[2],2)}</p>`}</section>`).join("")}
+ ${c.other?`<a href="${safe(admissionUrl(s,c))}">公式案内</a>`:`${admissionDetails(c)}<p>2026年度の参考　偏差値 ${numberLabel(c.v[0],0)}　内申点 ${numberLabel(c.v[1],1)}　一般志願倍率 ${numberLabel(c.v[2],2)}</p>`}</section>`).join("")}
  ${s.isPrivate?"":`<p>偏差値・内申点はJUKEN CAMPの目安です。— はデータなし。併設中からの進学者等を含む定員があります。<a href="${sources.entries}">沖縄県の募集要項</a></p>`}
  <a href="./">沖縄の高校一覧</a><p>Designed by JUKEN CAMP</p></main>`
  return `<main id="fallback"><h1>${brand}</h1><p>${description}</p><noscript>地図・経路検索を使うにはJavaScriptを有効にしてください。</noscript><h2>県立・私立高校一覧</h2>

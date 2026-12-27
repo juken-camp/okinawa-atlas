@@ -6,3 +6,5 @@ public/robots.txt
 shots/
 
 __pycache__/
+
+.geodata/

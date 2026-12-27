@@ -1,0 +1,72 @@
+# 掲載データ・利用条件・更新手順
+
+2026年12月27日版。年度が異なるデータを重ねています。出願判断には沖縄県と各校の最新の発表を使ってください。
+
+## 学校・学科・選抜
+
+- [沖縄県の学校一覧](https://www.pref.okinawa.jp/kyoiku/edu/1008451/1008452.html)の[高校一覧（2026年9月版）](https://www.pref.okinawa.jp/_res/projects/default_project/_page_/001/008/452/202609_03.pdf)を加工。通信制・定時制の併置等を含む80行から県立59校・私立12校の所在地、郵便番号、電話番号、在籍数を突き合わせています。`contacts.json` 内の読み、略称、URL、検索用の別名等は編集情報です。通信制の学習センターや県外の本校は対象外です。高校からの募集を実施しない学校もあります。
+- [国土数値情報 学校データ 令和5年度 沖縄県](https://nlftp.mlit.go.jp/ksj/gml/data/P29/P29-23/P29-23_47_GML.zip)を加工し、59県立校と私立10校の代表点を採用。エナジックスポーツ高等学院は[学校所在地](https://www.oshiro.ed.jp/enagicsports-hs/access/)の名護市瀬嵩296、沖縄中央高校は[開校に関する地元報道](https://www.miyakomainichi.com/news/news-191038/)と住所を照合し、旧伊良部高校校地内の[建物](https://www.openstreetmap.org/way/717053147)の中心付近を採用しました。校門までの徒歩距離や現時点の移転を保証するものではありません。イラスト・校舎模型は目印で、現物の形や敷地面積を示しません。
+- [令和9年度 沖縄県立高等学校入学者選抜](https://www.pref.okinawa.jp/kyoiku/gakko/1008883/1008887/1041122.html)の募集学科、定員、特色上限、一般選抜の調査書と学力検査の比重、特別枠、通学区域規則・図、出願手順、日程を編集。参照元は `sources.ts`。全日制・定時制164課程で定員14,720人。通信制の泊250人・宜野湾80人は転編入者等を含む別枠です。私立は12校13課程。計179件の選択肢には、県立と代表的指標の統一ができない課程を含みます。
+- JUKEN CAMP の [学校別データブック 3ed52c9](https://github.com/juken-camp/okinawa-koukou/tree/3ed52c9) と [入試情報 d1cd066](https://github.com/juken-camp/okinawa-nyushi/tree/d1cd066) を学科IDで照合。学校ガイド、年度別指標と選抜情報の要約を利用し、[高校図鑑](https://okinawa-zukan.jp/)、[入試のしくみ](https://okinawa-shikumi.jp/)、[合格に向けた学習](https://okinawa-goukaku.jp/) と役割を分担しています。合否追跡の個票は収録していません。
+- `schools.json` の `courses[].v` は順に2026年度参考の偏差値・内申点・一般志願倍率、2027年度募集定員・特色選抜割合上限です。`special` は2026年度特色志願倍率。偏差値・内申点はJUKEN CAMPの目安です。`programs.json` に2025年度一般倍率、2027年度課程と比重等を収録。欠測は `null` とし、0や他学科の値で補いません。定員と実際の募集人員には差があります。学科再編により前年度と直接比較できない場合があります。
+- `selection.json` は県立164課程の特色選抜の要約と学校資料ページ。学校別データブック等の情報をベースに、うち22件は学校公表資料から更新しました。出典区分、資料確認日、訂正・差し替えの注意点を持ちます。提出書類や資格条件すべてを網羅するものではありません。学区は41市町村と区域の追加指定を扱います。境界にある住所や特別な事情は学校へご相談ください。
+- 更新には Python と Poppler の `pdftotext` が必要です。地図の位置と公式URLの有効性、各校の資料改訂日、学区指定、入力と掲載の年度、定員・欠測集計、各ページの案内文を再確認し、テストの期待値も見直します。
+
+```sh
+python scripts/directory-check.py 202609_03.pdf
+python scripts/admission-check.py koukou-index.html nyushi-index.html 09hijyu4.pdf
+```
+
+## 誰が撮影した写真か
+
+学校詳細の「写真・出典」と [photos.json](../photos.json) に写真ごとの作者・原典・ライセンスを記録しています。県立57校のJPEGは[学校別データブックの掲載ファイル](https://github.com/juken-camp/okinawa-koukou/tree/b70b8653047f773d0e40b199f1eaa66ca1e803bf/images)を利用。私立は沖縄尚学・興南・昭和薬科大学附属・沖縄カトリック・八洲学園大学国際・ヒューマンキャンパス・Nの7校を Wikimedia Commons の縮小画像から収録。トリミング・縮小・WebP形式への変換を含む加工分も原典と同じ条件です。利用条件の確認ができなかった学校は模型を使います。
+
+## 通学経路・交通
+
+- [Geofabrik 九州版](https://download.geofabrik.de/asia/japan/kyushu.html)の `kyushu-261217.osm.pbf` を加工。`public/walk-*.bin`、`public/road-labels.bin`、`public/bus.bin`、`rail.json` の線形と駅位置、OSM由来の位置や地物データは [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) の派生データベースで [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) に従います。リポジトリで加工データと手順を提供します。
+- 4地域の道路網707,190点を地域別に圧縮。Web Worker の A* で2地点間、Dijkstra 法で到達圏内の学校を探索します。歩行禁止タグ等を扱いますが、道の幅、現況、通行可否や安全性は現地で確認してください。登録漏れ、工事、私道、海を隔てる移動等により検索できないことがあります。端点から検索道路までの区間・信号待ちなどを含まない参考値です。
+- [国土地理院の標高タイル](https://maps.gsi.go.jp/development/demtile.html)を加工。DEM10Bと一部の5mメッシュから標高を補間した `public/elevation-*.bin` に706,584地点分を収録。606地点は欠測です。格納単位0.1mは精度を示しません。地形は道路面と異なるため橋・トンネル等の不確かな区間を集計から除き、短い距離の急変動を平滑化します。坂道の目安としてご覧ください。
+- バスは経路がつながる265区間から乗車順に合う直通候補を抽出します。時刻表、乗換、運賃、運休・廃止を反映していません。[ゆいレール](https://www.yui-rail.co.jp/)の各駅の運賃案内から普通運賃・通学1か月と3か月・標準乗車時間の数値を参照し、19駅342方向の整合性を確認。照合できない6か月の金額は掲載しません。駅や停留所までの道路距離と、乗車区間を分けて表示します。時刻・定期券の適用条件や実際の費用は事業者へご確認ください。
+
+## 地図、標高、航空写真
+
+- [地理院タイル](https://maps.gsi.go.jp/development/ichiran.html)を加工。[国土地理院コンテンツ利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html)に従います。広域地形は標高タイル（ズーム11）を平滑化。那覇周辺はDEM5Aのズーム15を2×2画素で平均し、約9m間隔の1,555,954標本を格納。標高は表示時に補間しています。色・地形の見え方には強調と縮尺による間引きがあります。
+- 全国最新写真（シームレス）の学校周辺など1,928枚を同梱。学校代表点のズーム14〜17を収録し、海上など一部の未配布区画には広域写真を適用します。カメラの視野に合わせ一度に4枚まで取得し、視野を覆う解像度を調整します。収録外では地理院タイルを直接取得することがあります。撮影日は地点により異なり、雲やつなぎ目、屋根の位置のずれがあります。
+- [国土交通省 Project PLATEAU](https://www.mlit.go.jp/plateau/open-data/)の[公開データ](https://api.plateauview.mlit.go.jp/datacatalog/plateau-datasets)を加工。[利用規約](https://www.mlit.go.jp/plateau/site-policy/)。那覇市2020年度の建築物LOD1配信211タイルから63,475件の輪郭を抽出。重複するOSMの輪郭を除き、面積と高さに応じて選別したものを那覇周辺4タイルに使用。高度は属性値や形状に由来し、欠測・推定があります。詳細な3Dモデルを沖縄全域に配置しているわけではありません。
+- 那覇市の県庁前駅から牧志駅付近のLOD2建物24タイル（4,320件、209,193三角形、テクスチャあり21タイル）を拡大した航空表示で使用。建物を地形に合わせ、底部は隙間を隠すため延長。写真のない面は単色です。時期や縮尺が異なるため、建物、写真と道路の間にずれが生じます。
+- [国土数値情報 学校データ](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P29-v2_0.html)の令和3年度の小中学校等437件を収録。[国土数値情報利用規約](https://nlftp.mlit.go.jp/ksj/other/agreement.html)。校名は編集・統合しています。
+- [国土数値情報 行政区域](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2025.html)（国土交通省、2025年）を簡略化。`addresses.json` は [Geolonia 住所データ](https://github.com/geolonia/japanese-addresses)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja)）の沖縄県分から市町村・町名を結合し、代表点を抽出したものです。番地ごとの位置は収録していません。
+- 広域道路・市街地・水域は [OpenFreeMap](https://openfreemap.org/) の [© OpenMapTiles](https://openmaptiles.org/) 形式のベクトルタイルと地形・海岸から作成。詳細表示はズーム12と14の道路、施設、主要な建物を編集してデータの種類ごとに圧縮。`public/map/`、`public/places.bin`、`map-index.json`、`landmarks.json` は [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) の派生データベースで [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) のもとで提供します。建物高には推定値を含みます。地名の一部を短縮・統合しており、すべての住所・店舗や営業状況は網羅していません。
+
+## 再作成
+
+通常ビルドでは以下の実行は不要です。更新時だけ、対象データに対応する手順を実行します。作業用にPython、requests、numpy、Pillow、DracoPy、pyproj、Shapely 2.1以降、osmium、画像の縮小にImageMagickを使います。配布元が変更されると件数が変わるため、差分と利用条件を確認してください。
+
+```sh
+python scripts/paths.py kyushu.osm.pbf .geodata/walk
+python scripts/walk-pack.py .geodata/walk
+python scripts/walk-elevation.py .geodata/dem .geodata/walk
+cp .geodata/walk/road-labels.bin public/
+python scripts/bus.py kyushu.osm.pbf
+# 公式サイトの各駅情報の運賃ページを手元に保管したフォルダ（ファイル名は各駅のslug.html）
+python scripts/rail.py kyushu.osm.pbf ../rail-source
+python scripts/districts.py N03-20250101_47_GML.zip
+python scripts/addresses.py
+python scripts/fetch_twin.py ../twin-cache
+python scripts/twin.py ../twin-cache
+python scripts/roofs.py ../twin-cache/detailed
+python scripts/buildings.py kyushu.osm.pbf
+python scripts/plateau.py ../twin-cache/data
+python scripts/plateau.py ../twin-cache/data --audit
+python scripts/overview.py
+python scripts/aerial.py
+# 学校の並びや模型を変えた場合
+node thumbnails.mjs
+sh scripts/compact-images.sh
+node scripts/brand.mjs
+```
+
+## ソフトウェア
+
+- 描画に[Three.js](../public/three-LICENSE.txt)、地図の処理に[ベクトルタイル関連ライブラリ](../public/vector-LICENSE.txt)を利用。
+- 操作アイコンに[Lucide](../public/lucide-LICENSE.txt)、端末内のQRコード生成に[uqr](../public/uqr-LICENSE.txt)を利用。

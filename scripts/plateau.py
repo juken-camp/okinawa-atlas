@@ -105,7 +105,7 @@ audit = "--audit" in sys.argv[2:]
 manifest = {}
 tree = STRtree(all_shapes)
 for (x, y), rows in tiles.items():
-    file = Path(f"public/blocks/{x}-{y}.bin")
+    file = Path(f".geodata/blocks/{x}-{y}.bin")
     osm = json.loads(gzip.decompress(file.read_bytes()))
     if audit:
         if osm[:len(rows)] != rows:

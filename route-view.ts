@@ -1,3 +1,4 @@
+import {assistance} from "./aid.ts"
 import {catalog,safe,type School,type Match} from "./catalog.ts"
 import type {Point} from "./explore.ts"
 import {district} from "./locality.ts"
@@ -119,7 +120,8 @@ export function travelResult(p:Planner){
  ${t.fare?`<h4>ゆいレールの通学費</h4><p>普通運賃 ${t.fare[0]}円（片道）</p>
  <p>通学定期　1か月 <b>${t.fare[2].toLocaleString("ja-JP")}円</b> ／ 3か月 <b>${t.fare[3].toLocaleString("ja-JP")}円</b></p>
  <p class="hint">公式運賃表の額です。通学証明、対象区間や補助制度をご確認ください。</p>
- ${external("https://www.yui-rail.co.jp/routemap/"+t.station+"/?t=timetable","乗車駅の時刻表")}　${external("https://www.yui-rail.co.jp/routemap/"+t.station+"/?t=fare","運賃表")}`:busGuide()}
+ ${external("https://www.yui-rail.co.jp/","ゆいレール公式で運賃・時刻を確認")}<p class="hint">駅情報から「${safe(t.board)}」を選んでください。</p>`:busGuide()}
+ ${p.school?assistance(p.school.isPrivate,true):""}
  ${gapInfo(first.gaps[0],last.gaps[1])}<p class="hint">駅・停留所と道路の間の未計算区間は計 ${meters(first.gaps[1]+last.gaps[0])} です。</p>${settings}</div>`
 }
 function busGuide(){return '<p>'+external("https://www.busnavi-okinawa.com/top","バスなび沖縄で時刻を確認")+'</p>'}

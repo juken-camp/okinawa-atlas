@@ -11,7 +11,7 @@ try {
     await p.setViewportSize({ width: n, height: n });
     await p.screenshot({ path: "public/icon-" + n + ".png" });
   }
-  const coast = readFileSync("public/coast.webp").toString("base64");
+  const coast = readFileSync("artwork/coast.webp").toString("base64");
   const w = 1200;
   await p.setViewportSize({ width: w, height: 630 });
   await p.goto("about:blank");

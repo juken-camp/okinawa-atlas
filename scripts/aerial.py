@@ -1,6 +1,6 @@
 """Small offline subset of GSI seamlessphoto. Keep individual original tiles."""
 
-import json, math, concurrent.futures, requests
+import json, math, concurrent.futures, requests, subprocess
 from pathlib import Path
 
 
@@ -17,6 +17,9 @@ def tile(p, z):
 # the PLATEAU coverage. Rebuilding must never discard existing school tiles.
 root = Path("public/ortho")
 keys = {str(path.relative_to(root).with_suffix("")) for path in root.glob("*/*/*.jpg")}
+# Read the actual set of tiles needed by the site's Three.js camera.
+views = set(json.loads(subprocess.check_output(["node","scripts/photo-viewports.mjs"])))
+keys.update(views)
 centres = set()
 for p in json.load(open("schools.json")):
     for z in (14, 15, 16, 17):
@@ -57,7 +60,21 @@ def get(k):
 
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     valid = sorted(filter(None, pool.map(get, sorted(keys, reverse=True))))
-print(len(valid), len(keys))
+# Some sea tiles are absent even at z14. For the initial school
+# view, require the original tile or a cached ancestor at most 2 levels up.
+available = set(valid)
+for key in sorted(views - available):
+    z, x, y = map(int, key.split("/"))
+    for offset in (1, 2):
+        parent = f"{z-offset}/{x >> offset}/{y >> offset}"
+        if parent in available or get(parent):
+            available.add(parent)
+            break
+    else:
+        raise ValueError("Missing image and local parents: " + key)
+valid = sorted(available)
+print(len(valid), "local GSI photos")
+print("Missing viewport tiles",len(views.difference(valid)),sorted(views.difference(valid))[:10])
 if centres.difference(valid):
     raise ValueError("Missing school-centre photos: " + str(sorted(centres.difference(valid))))
 Path("ortho.json").write_text(json.dumps(valid, separators=(",", ":")))

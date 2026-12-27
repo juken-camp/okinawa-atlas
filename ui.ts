@@ -10,7 +10,7 @@ export const el=(id:string)=>document.getElementById(id)!
 export const val=(id:string)=>(el(id) as HTMLInputElement).value
 export const all=(selector:string,root:ParentNode=document)=>Array.from(root.querySelectorAll<HTMLElement>(selector))
 export const url=(path:string)=>new URL(path,document.baseURI).href
-export const pathFor=(s:HighSchool)=>"school/"+s.slug+"/"
+export {schoolPath as pathFor} from "./seo.ts"
 export const external=(href:string,label:string,cls="text-link")=>`<a href="${safe(href)}" target="_blank" rel="noopener noreferrer" class="${cls}">${safe(label)}${icon("external",15)}</a>`
 export const badge=(s:HighSchool)=>`<span class="badge ${s.isPrivate?"private":""}">${s.isPrivate?"私立":"県立"}</span>`
 export const option=(value:string,label:string,selected:string)=>`<option value="${safe(value)}"${selected===value?" selected":""}>${safe(label)}</option>`

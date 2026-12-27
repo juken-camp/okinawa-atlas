@@ -1,3 +1,4 @@
+import {assistance} from "./aid.ts"
 import {admissionDetails,admissionUrl} from "./admission.ts"
 import {safe,catalog,frameText,numberLabel,maxAdmission,type Course,type School,type Filter} from "./catalog.ts"
 import {sources} from "./sources.ts"
@@ -60,6 +61,7 @@ export function detailPage(s:School,f:Filter,saved:boolean,compared:string[],mat
  ${!s.admission?'<p class="warn">高校からの一般募集はありません。</p>':""}
  <button data-act="routeSchool" class="primary full">${icon("route")}${origin&&time!=null?"徒歩 約"+time+"分・通学路を見る":"この高校への通学ルート"} ${icon("right",17)}</button>
  <div id="nearby"></div>
+ ${assistance(s.isPrivate)}
  ${s.guide?`<section class="guide">
  <h3>${icon("book",17)}この学校で学べること</h3>
  <p>${safe(s.guide)}</p>

@@ -20,7 +20,7 @@ for w in osmium.FileProcessor(sys.argv[1],osmium.osm.NODE|osmium.osm.WAY).with_l
     if area<15:continue
     h=number(w.tags.get('height',''),3.3*number(w.tags.get('building:levels',''),1 if area<65 else 2 if area<350 else 3))
     tiles[key].append([min(95,max(3,round(h))),*[c for p in ring for c in p]])
-Path("public/blocks").mkdir(exist_ok=True)
+Path(".geodata/blocks").mkdir(parents=True,exist_ok=True)
 for k,rows in tiles.items():
-    Path(f'public/blocks/{k}.bin').write_bytes(gzip.compress(json.dumps(rows,separators=(',',':')).encode(),mtime=0))
+    Path(f'.geodata/blocks/{k}.bin').write_bytes(gzip.compress(json.dumps(rows,separators=(',',':')).encode(),mtime=0))
 print(sum(map(len,tiles.values())), sorted([(len(v),k) for k,v in tiles.items()],reverse=True)[:10])

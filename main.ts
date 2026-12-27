@@ -1,3 +1,4 @@
+import {syncMetadata} from "./seo.ts"
 import {renderSVG} from "uqr"
 import {catalog,activeFilters,bySlug,blankFilter,filterSchools,safe,normal,type Filter,type School,type Match} from "./catalog.ts"
 import {directoryTable,directoryFilters} from "./directory.ts"
@@ -19,7 +20,7 @@ import type {Coord} from "./foot.ts"
 const base=new URL("./",document.baseURI)
 if(!document.querySelector("base")){
  const tag=document.createElement("base");tag.href=base.href;document.head.prepend(tag)
-}
+}else document.querySelector("base")!.href=base.href
 el("app").innerHTML=shell()
 const app=el("app"),side=el("side"),modal=el("modal") as HTMLDialogElement
 const small=matchMedia("(max-width: 840px)")
@@ -67,8 +68,10 @@ function controls(){
 }
 function writePath(s?:School,push=false){
  const next=url(s?pathFor(s):"./")
- if(location.href!==next)history[push?"pushState":"replaceState"]({school:s?.slug||""},"",next)
- document.title=s?s.name+"の学科・入試・通学ルート｜沖縄の高校３Ｄマップ":"沖縄の高校一覧・偏差値・通学ルート｜県立・私立71校を3D地図で比較"
+ // Only save navigation context. Filters, locations and notes stay out of history.
+ const state={school:s?.slug||"",view:page==="list"||page==="saved"?page:"map"}
+ if(location.href!==next||history.state?.view!==state.view)history[push&&location.href!==next?"pushState":"replaceState"](state,"",next)
+ syncMetadata(s)
 }
 function show(title:string,html:string,kind="normal"){
  if(modal.contains(el("notice"))){el("notice").hidden=true;app.append(el("notice"))}
@@ -868,18 +871,22 @@ window.addEventListener("keydown",e=>{
 })
 small.addEventListener("change",()=>{folded=false;mapOnly=false;adjustPage();if(isSearchPage())listBody();cards();draw()})
 window.addEventListener("afterprint",()=>el("printArea").replaceChildren())
-function resolveLocation(){
+function resolveLocation(traversal=false){
  const match=location.pathname.match(/\/school\/([^/]+)\/?$/)
  const s=match?bySlug(match[1]):undefined
- close();clearMap();page="map"
+ const view=traversal?history.state?.view:"map"
+ close();clearMap()
+ page=view==="list"||view==="saved"?view:mapFailed?"list":"map"
  if(s){page="school";selected=s.index;region=s.region}
+ syncMetadata(s)
  paint(s?"school":"region")
+ if(traversal&&!s&&listTarget())listTarget().scrollTop=prevScroll
  if(location.hash.startsWith("#compare/")){
     const ids=filterCompare(location.hash.slice(9).split(","))
     if(ids.length){shared=ids;compare()}
  }
 }
-window.addEventListener("popstate",resolveLocation)
+window.addEventListener("popstate",()=>resolveLocation(true))
 resolveLocation()
 document.documentElement.classList.remove("starting")
 el("fallback").remove()

@@ -98,7 +98,7 @@ test("71校の校舎の形状が異なり、一覧の模型画像がある", asy
   });
   assert.equal(new Set(shapes).size, schools.length);
   assert.equal(
-    readFileSync("public/campuses.webp").toString("ascii", 8, 12),
+    readFileSync("artwork/campuses.webp").toString("ascii", 8, 12),
     "WEBP",
   );
 });
@@ -273,7 +273,7 @@ import education from "./education.json" with { type: "json" };
 
 test("地理院の航空写真を全71校の中心で利用できる", () => {
   const keys = new Set(ortho);
-  assert.equal(keys.size, 1560);
+  assert.ok(keys.size>=1928);
   assert.equal(keys.size,ortho.length)
   assert.equal(keys.size,readdirSync("public/ortho",{recursive:true}).filter(s=>s.endsWith(".jpg")).length)
   for (const s of schools) {
@@ -617,4 +617,35 @@ test("特色選抜は2027年度の164学科。学校の出願情報に直接つ�
   assert.match(selection["miyasou-sf"].points.join(" "),/欠席総数が20日以内/)
   assert.match(selection["misatoko-ke"].points[0],/3\.0/)
   assert.match(selection["misatoko-ch"].points[0],/3\.5/)
+})
+import {schoolViews} from "./scripts/photo-viewports.mjs"
+import {parentTile,originX,originZ,cellKey} from "./aerial-tiles.ts"
+import {Raycaster,Plane,Vector2,Vector3} from "three"
+
+test("縦長・横長・回転・真上でも全71校の航空写真を画面の四隅まで覆う",()=>{
+ const keys=new Set(ortho),missed=new Set(),holes=[]
+ let views=0
+ for(const s of catalog){
+  for(const {cam,aspect,pitch,y,plan} of schoolViews(s)){
+    const {size,wanted,zoom,clipped}=plan
+    assert.ok(!clipped&&wanted.length>0&&wanted.length<=49)
+    views++
+    const cells=new Set(wanted.map(t=>t.k))
+    for(const cell of wanted)if(!keys.has(cell.k)){
+      const parent=parentTile(cell,zoom,keys)
+      if(!parent||parent.scale>4||zoom>17)missed.add(cell.k)
+    }
+    const ground=new Plane(new Vector3(0,1,0),-y)
+    const ray=new Raycaster(),pt=new Vector3()
+    for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+      ray.setFromCamera(new Vector2(i/2,j/2),cam)
+      assert.ok(ray.ray.intersectPlane(ground,pt))
+      const key=cellKey(zoom,Math.floor((pt.x+originX)/size),Math.floor((pt.z+originZ)/size))
+      if(!cells.has(key))holes.push([s.name,aspect,pitch,key])
+    }
+  }
+ }
+ assert.deepEqual(holes,[])
+ assert.equal(views,1704)
+ assert.deepEqual([...missed],[])
 })
