@@ -1,3 +1,5 @@
+import type {Goal} from "./arrival.ts"
+import {walkStart} from "./arrival-view.ts"
 import {assistance} from "./aid.ts"
 import {admissionDetails,admissionUrl} from "./admission.ts"
 import {safe,catalog,frameText,numberLabel,maxAdmission,type Course,type School,type Filter} from "./catalog.ts"
@@ -84,7 +86,7 @@ export function chooser(added:string[],rows:School[]){
  <div id="chooseList">${rows.map(s=>`<section class="choice" data-index="${s.index}"><h3>${badge(s)} ${safe(s.name)}</h3>${s.courses.map(c=>`<button data-act="toggleCourse" data-key="${c.id}" aria-pressed="${added.includes(c.id)}">${icon(added.includes(c.id)?"checkBox":"box",20)}${safe(labelFor(c))}</button>`).join("")}</section>`).join("")}</div>
  <div class="sticky-actions"><button class="light" data-act="close">閉じる</button><button class="primary" data-act="compare">比較表へ（<span id="chosenCount">${added.length}</span>）</button></div>`
 }
-export function comparePage(ids:string[],filter:Filter,walks:Map<number,Summary>,trains:Map<number,Trip|null>,pace:number,hasOrigin:boolean){
+export function comparePage(ids:string[],filter:Filter,walks:Map<number,Summary>,trains:Map<number,Trip|null>,pace:number,hasOrigin:boolean,goal?:Goal){
  const rows=ids.flatMap(id=>coursesById.get(id)??[])
  if(!rows.length)return `<div class="blank spacious">${icon("compare",42)}<h3>気になる学科を並べて比較</h3><p>同じ高校の別の学科も選べます。<br>最大4件まで入試・通学の違いを確認できます。</p><button class="primary" data-act="choose">${icon("plus",18)}学科を選ぶ</button></div>`
  type Row=typeof rows[number]
@@ -111,7 +113,11 @@ export function comparePage(ids:string[],filter:Filter,walks:Map<number,Summary>
  ${band("2026年度の参考・倍率の推移")}
  ${trow("偏差値",number(0))}${trow("内申点",number(1))}${trow("一般倍率",number(2))}
  ${trow("一般 2025",({c})=>previous(c.general25))}${trow("特色倍率",({c})=>previous(c.special))}
- ${hasOrigin?band("通学の目安・徒歩 分速"+pace+"m")+trow("徒歩時間",time)+(rows.some(({s})=>walks.get(s.index)?.adjusted)?trow("学校側の位置",({s})=>!walks.has(s.index)?"—":walks.get(s.index)?.adjusted?"指定点":"代表点"):"")+trow("道路距離",({s})=>{const x=walks.get(s.index);return x?meters(x.length):"—"})+trow("登り（推定）",({s})=>{const h=walks.get(s.index);return h?.observedGain==null?"—":h.observedGain+" m"+(h.known?"":"（一部）")})+trow("階段の記録",({s})=>{const x=walks.get(s.index);return x?x.flights+"か所":"—"})+(hasRail?trow("ゆいレール併用",({s})=>{const t=trains.get(s.index);return t?.fare?walkingTime(t.legs[0].length,pace)+t.fare[1]+walkingTime(t.legs[2].length,pace)+"分":"—"})+trow("通学定期（月）",({s})=>{const t=trains.get(s.index);return t?.fare?t.fare[2].toLocaleString("ja-JP")+"円":"—"}):""):""}
+ ${hasOrigin?band("通学の目安・徒歩 分速"+pace+"m")+trow("徒歩時間",time)+
+ (goal?.time?trow(`徒歩で出発<small>${safe(goal.time)}の${goal.early}分前着</small>`,({s})=>{
+   const w=walks.get(s.index)
+   return w?"<b>"+walkStart(goal,w.length,pace)+"</b>":"—"
+ }):"")+(rows.some(({s})=>walks.get(s.index)?.adjusted)?trow("学校側の位置",({s})=>!walks.has(s.index)?"—":walks.get(s.index)?.adjusted?"指定点":"代表点"):"")+trow("道路距離",({s})=>{const x=walks.get(s.index);return x?meters(x.length):"—"})+trow("登り（推定）",({s})=>{const h=walks.get(s.index);return h?.observedGain==null?"—":h.observedGain+" m"+(h.known?"":"（一部）")})+trow("階段の記録",({s})=>{const x=walks.get(s.index);return x?x.flights+"か所":"—"})+(hasRail?trow("ゆいレール併用",({s})=>{const t=trains.get(s.index);return t?.fare?walkingTime(t.legs[0].length,pace)+t.fare[1]+walkingTime(t.legs[2].length,pace)+"分":"—"})+trow("通学定期（月）",({s})=>{const t=trains.get(s.index);return t?.fare?t.fare[2].toLocaleString("ja-JP")+"円":"—"}):""):""}
  ${trow("問い合わせ",({s})=>`<a href="tel:${s.contact.phone}">${s.contact.phone}</a>`)}
  <tr class="no-print"><th scope="row">公式情報</th>${rows.map(({s,c})=>`<td>${external(admissionUrl(s,c),"入試情報")}</td>`).join("")}</tr>
  <tr class="only-print"><th scope="row">学校の住所</th>${rows.map(({s})=>`<td>${safe(s.address.replace(/^沖縄県/,""))}</td>`).join("")}</tr>

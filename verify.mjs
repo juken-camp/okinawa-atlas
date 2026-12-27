@@ -649,3 +649,46 @@ test("縦長・横長・回転・真上でも全71校の航空写真を画面の
  assert.equal(views,1704)
  assert.deepEqual([...missed],[])
 })
+
+import {minuteOfDay,clockText,walkClock,travelClock,createClock,serviceKey} from "./arrival.ts"
+
+test("出発時刻は到着目標から逆算。日付、未入力、端数と行き帰りを区別",()=>{
+ const c=createClock()
+ assert.equal(walkClock(c.there,360,80),null)
+ assert.equal(minuteOfDay("24:00"),null)
+ assert.equal(minuteOfDay("08:60"),null)
+ assert.equal(minuteOfDay("00:00"),0)
+ assert.equal(minuteOfDay("08:00:01"),null)
+ assert.equal(clockText(-1441),"2日前 23:59")
+ assert.equal(clockText(1441),"翌日 00:01")
+ c.there.time="00:10"
+ assert.equal(c.back.time,"")
+ assert.equal(clockText(walkClock(c.there,240.1,80).start),"前日 23:56")
+ assert.equal(walkClock(c.there,0,80).walk,0)
+ for(let i=0;i<1440;i++)assert.equal(minuteOfDay(clockText(i)),i)
+})
+test("便の時刻は別の路線や逆方向に引き継がず、未入力のバス乗車時間を作らない",()=>{
+ const goal={time:"08:30",early:10,boarding:5}
+ const trip={kind:"bus",line:"A",board:"北",exit:"南",legs:[{length:800},{path:[{},{}]},{length:400}]}
+ const solve=(d,a)=>travelClock(goal,trip,80,{depart:d,arrive:a})
+ assert.notEqual(serviceKey(trip),serviceKey({...trip,line:"B"}))
+ assert.notEqual(serviceKey(trip),serviceKey({...trip,board:"南",exit:"北"}))
+ assert.equal(solve("07:05","").kind,"incomplete")
+ assert.equal(solve("07:05","07:05").kind,"invalid")
+ assert.equal(solve("07:05","07:04").kind,"invalid")
+ assert.equal(solve("07:05","08:20").slack,5)
+ assert.equal(solve("07:05","08:26").slack,-1)
+ assert.equal(solve("07:05","08:15").slack,10)
+ assert.equal(clockText(solve("07:05","08:15").start),"06:50")
+ goal.time="00:30"
+ const r=solve("23:45","00:15")
+ assert.equal(clockText(r.start),"前日 23:30")
+ assert.equal(r.slack,10)
+ trip.fare=[300,30,5000,15000]
+ trip.kind="rail"
+ const auto=solve("","")
+ assert.equal(auto.kind,"estimate")
+ assert.equal(auto.start,r.start)
+ assert.equal(solve("23:45","").estimated,true)
+ assert.equal(solve("23:45","00:17").estimated,false)
+})

@@ -1,3 +1,5 @@
+import {planClock} from "./arrival-view.ts"
+import type {ClockState} from "./arrival.ts"
 import {assistance} from "./aid.ts"
 import {catalog,safe,type School,type Match} from "./catalog.ts"
 import type {Point} from "./explore.ts"
@@ -8,7 +10,7 @@ import {meters,profile,walkingTime} from "./commute.ts"
 import type {Trip} from "./transit.ts"
 import type {Route} from "./foot.ts"
 export type Travel="walk"|"bus"|"rail"
-export type Planner={adjusted?:boolean;origin?:Point;home?:Point;school?:School;reverse:boolean;mode:Travel;pace:number;noSteps:boolean;walk?:Route;trips:Trip[];tripIndex:number;busy:boolean;error:string}
+export type Planner={clock:ClockState;adjusted?:boolean;origin?:Point;home?:Point;school?:School;reverse:boolean;mode:Travel;pace:number;noSteps:boolean;walk?:Route;trips:Trip[];tripIndex:number;busy:boolean;error:string}
 export function placeDialog(origin?:Point,home?:Point){
  return `<div class="place-toolbar">
  <label class="search">${icon("search",19)}<input type="search" id="placeQuery" autocomplete="off" spellcheck="false" placeholder="町名・駅・バス停・中学校・施設名" aria-label="地名や施設を検索"></label>
@@ -103,7 +105,7 @@ export function travelResult(p:Planner){
  const gapInfo=(a:number,b:number)=>`<p class="hint">道路までの未計算区間　出発側 ${meters(a)} ／ 到着側 ${meters(b)}</p>`
  if(mode==="walk"&&walk){
    const {summary:s}=profile(walk)
-   return `<div class="walk-top"><div><small>徒歩の目安</small><b>約 ${time(walk,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${showMap}${chart(walk)}
+   return `<div class="walk-top"><div><small>徒歩の目安</small><b>約 ${time(walk,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${showMap}${planClock(p)}${chart(walk)}
    ${landmarks(walk)}${gapInfo(...s.gaps)}${settings}`
  }
  const walkPart=(leg:Route)=>leg.length<.5?"":`<div>${icon("walk",17)}徒歩 ${time(leg,pace)}　${meters(leg.length)}</div>`
@@ -112,7 +114,7 @@ export function travelResult(p:Planner){
  ${p.trips.length>1?`<label>直通候補を選択<select id="lineChoice">${options(p.trips.map((q,i)=>[String(i),q.line] as const),String(p.tripIndex))}</select></label>`:""}
  <h3>${t.fare?"徒歩＋乗車 約"+(walkMinutes+t.fare[1])+"分":"直通バス ＋ 徒歩 約"+walkMinutes+"分"}</h3>
  ${!t.fare?`<p class="bus-caution">乗車・待ち時間は別途確認</p>`:""}
- <p class="hint">${t.fare?"乗車は公式の標準時間。列車待ち・駅構内の移動を除きます。":"徒歩は乗る前と降りた後の合計です。運行日や時刻は公式情報でご確認ください。"}</p>
+ ${planClock(p)}<p class="hint">${t.fare?"乗車は公式の標準時間。列車待ち・駅構内の移動を除きます。":"徒歩は乗る前と降りた後の合計です。運行日や時刻は公式情報でご確認ください。"}</p>
  <div class="trip">${walkPart(first)}<strong>${safe(t.board)} で乗車</strong><div class="ride">${icon(t.kind,19)} ${safe(t.line)}
  <small>${t.fare?"乗車 "+t.fare[1]+"分":"乗車区間 約"+meters(ride.length)}</small>
  ${t.stops.length?`<details><summary>途中の${t.kind==="bus"?"停留所":"駅"}（${t.stops.length}）</summary><ol>${t.stops.map(n=>"<li>"+safe(n)+"</li>").join("")}</ol></details>`:""}

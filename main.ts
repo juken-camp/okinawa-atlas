@@ -1,3 +1,5 @@
+import {createClock} from "./arrival.ts"
+import {updateClock,resetClock} from "./arrival-view.ts"
 import {syncMetadata} from "./seo.ts"
 import {renderSVG} from "uqr"
 import {catalog,activeFilters,bySlug,blankFilter,filterSchools,safe,normal,type Filter,type School,type Match} from "./catalog.ts"
@@ -32,7 +34,7 @@ const ids=()=>shared??compared
 let selected=-1,region=0,metric=0,target:Point|undefined,journey:DisplayRoute|undefined,folded=false
 let picked:Point|undefined,picking=false,mapOnly=false,mapFailed=false,pointCard:Point|undefined,schoolCard:School|undefined
 let results:Match[]=[],times=new Map<number,number>(),walks=new Map<number,Summary>(),trains=new Map<number,Trip|null>()
-const plan:Planner={mode:"walk",noSteps:false,reverse:false,pace:80,trips:[],tripIndex:0,error:"",busy:false,home:myHome()}
+const plan:Planner={clock:createClock(),mode:"walk",noSteps:false,reverse:false,pace:80,trips:[],tripIndex:0,error:"",busy:false,home:myHome()}
 let batch=0,routing=0,locating=0,batchStatus="",noticeTimer=0,compareBack=false
 let placeResults:Point[]=[],near:Point[]=[]
 let world:ReturnType<typeof import("./map.ts")["createMap"]>|undefined
@@ -474,6 +476,7 @@ function setOrigin(p:Point){
 function clearOrigin(){
  locating++
  plan.origin=undefined
+ plan.clock=createClock()
  resetTransport()
  f.minutes="";if(f.sort==="near")f.sort="kana"
  if(metric===5)metric=0
@@ -612,7 +615,7 @@ function compareCode(){
  return renderSVG(shareUrl(ids()),{ecc:"M",border:4})
 }
 function compare(){
- show(shared?"共有された学科比較":"高校・学科を比較",(shared?'<p class="shared">共有された比較表です。<button class="text-link" data-act="takeShared">自分の比較に取り込む</button></p>':"")+comparePage(ids(),f,walks,trains,plan.pace,!!plan.origin),"compare")
+ show(shared?"共有された学科比較":"高校・学科を比較",(shared?'<p class="shared">共有された比較表です。<button class="text-link" data-act="takeShared">自分の比較に取り込む</button></p>':"")+comparePage(ids(),f,walks,trains,plan.pace,!!plan.origin,plan.clock.there),"compare")
  const box=modal.querySelector<HTMLDetailsElement>(".code-share")
  if(box)box.ontoggle=()=>{
     if(box.open){
@@ -780,6 +783,7 @@ const action=(a:string,b:HTMLElement)=>{
  case "gps":if(!modal.open)onOrigin="plan";geolocate();break
  case "locate":geolocate(true);break
  case "home":if(!modal.open)onOrigin="plan";if(plan.home)setOrigin(plan.home);break
+ case "resetClock":resetClock(plan);break
  case "clearOrigin":clearOrigin();break
  case "cardStart":if(pointCard){
     if(selected>=0)plan.school=catalog[selected]
@@ -818,9 +822,14 @@ document.addEventListener("click",e=>{
  e.preventDefault()
  action(b.dataset.act!,b)
 })
+document.addEventListener("toggle",event=>{
+ const box=event.target
+ if(box instanceof HTMLDetailsElement&&box.isConnected&&box.matches(".time-card"))plan.clock.open=box.open
+},true)
 let searchFrame=0
 document.addEventListener("input",event=>{
  const input=event.target as HTMLInputElement
+ if(input.dataset.time){updateClock(plan,input.closest<HTMLDetailsElement>(".time-card")!);return}
  if(input.id==="search"){
     f.query=input.value
     cancelAnimationFrame(searchFrame)
@@ -834,6 +843,7 @@ document.addEventListener("input",event=>{
 })
 document.addEventListener("change",event=>{
  const input=event.target as HTMLInputElement
+ if(input.dataset.time){updateClock(plan,input.closest<HTMLDetailsElement>(".time-card")!);return}
  if(input.dataset.field){
    const k=input.dataset.field as "region"|"field"|"track"
    f[k]=input.value
