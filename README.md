@@ -29,6 +29,12 @@ npm run preview
 - 本番は GitHub の main と連携した静的配信です。別の環境に公開する場合は `SITE_URL=https://example.org/atlas/ npm run build` を実行し、サブディレクトリの `index.html` を配信できるようにしてください。GitHub Pages 用手動ワークフローもあります。
 - 位置・経路の計算は端末内で実行します。現在地は明示操作時のみ取得し、自宅・保存校・比較・メモはこのブラウザの保存機能を使います。共有端末では使い終わったら「出典・使い方」から削除してください。航空写真を選んだとき、未収録範囲では国土地理院に表示区域のタイルを要求することがあります。本番のアクセス解析は生成HTMLの設定を参照してください。
 
+## 校地と航空写真
+
+- 「校地と周辺道路を確認」で学校の周囲を拡大できます。緑はOpenStreetMapの登録形状、A〜Cは登録された門または入口の位置です。校地・共用校地・旧校地・代表点を含む建物を区別し、出典へのリンクを付けています。写真や地図の時点は異なります。学校が指定する通用門や通行可否は各校へご確認ください。
+- `school-sites.json` は © OpenStreetMap contributors（[ODbL](https://www.openstreetmap.org/copyright)）を加工。2026年12月17日のGeofabrik九州抽出から `python scripts/school-sites.py kyushu.osm.pbf` で再現します。更新時は way ID、学校ノード、利用制限および地理院写真を再照合します。
+- `python scripts/aerial.py` は国土地理院の[全国最新写真（シームレス）](https://maps.gsi.go.jp/development/ichiran.html)を学校の周囲中心に取得。学校代表点と登録入口の周囲はズーム18の原画像を用意し、ユーザーが航空写真を選んだ場合のみ読み込みます。
+
 ## 更新と復元
 
 [開発記録](PROGRESS.md)・[データの出典、利用条件、更新手順](docs/data.md)を併せて確認してください。写真・地図・プログラムのライセンスは個別に異なります。

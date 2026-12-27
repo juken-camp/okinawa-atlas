@@ -59,7 +59,7 @@ export function shell(){
  <div id="imagerySource" data-shield hidden></div>
  <nav id="regions" data-shield aria-label="地域に移動">${navigation.map(i=>`<button data-act="region" data-id="${i}" aria-label="${i===2?"宮古・伊良部":regions[i]}に移動"><span class="island r-${i}"></span>${i===0?"本島":i===2?"宮古":i===3?"石垣":regions[i]}</button>`).join("")}</nav>
  <div id="mapFoot" data-shield><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a> · <a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a> · <button data-act="help">出典・使い方</button></div>
- <div id="pickBox" class="floating" data-shield hidden><p>地図を動かしてピンを合わせてください</p><strong id="pickName"></strong><div class="row-actions"><button class="light" data-act="cancelPick">戻る</button><button class="primary" data-act="pickDone" id="pickDone" disabled>ここを出発地にする</button></div></div>
+ <div id="siteInfo" data-shield hidden></div><div id="pickBox" class="floating" data-shield hidden><p>地図を動かしてピンを合わせてください</p><strong id="pickName"></strong><div class="row-actions"><button class="light" data-act="cancelPick">戻る</button><button class="primary" data-act="pickDone" id="pickDone" disabled>ここを出発地にする</button></div></div>
  <div id="mapCard" class="floating" data-shield hidden></div>
  </section></main><dialog id="modal" aria-labelledby="dialogTitle"></dialog>
  <div id="notice" hidden role="status" aria-live="polite"></div><div id="printArea"></div>`

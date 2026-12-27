@@ -22,13 +22,22 @@ views = set(json.loads(subprocess.check_output(["node","scripts/photo-viewports.
 keys.update(views)
 centres = set()
 for p in json.load(open("schools.json")):
-    for z in (14, 15, 16, 17):
+    for z in (14, 15, 16, 17, 18):
         x, y = tile(p, z)
         centres.add(f"{z}/{x}/{y}")
-        radius = 1 if z in (14, 15, 17) else 0
+        radius = 1 if z in (14, 15, 17, 18) else 0
         for i in range(x - radius, x + radius + 1):
             for j in range(y - radius, y + radius + 1):
                 keys.add(f"{z}/{i}/{j}")
+# z18 is about 54 cm/pixel here. Limit it to campus centres and
+# reviewed entrances. Wider scenes keep the surrounding parent tiles.
+for site in json.load(open("school-sites.json")).values():
+    for gate in site["gates"]:
+        lon, lat = site["ring"][gate["at"]]
+        x, y = tile({"lon": lon, "lat": lat}, 18)
+        for i in range(x-1, x+2):
+            for j in range(y-1, y+2):
+                keys.add(f"18/{i}/{j}")
 for x in range(28002, 28012):
     for y in range(13907, 13914):
         keys.add(f"15/{x}/{y}")

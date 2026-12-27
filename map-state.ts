@@ -11,9 +11,10 @@ export type MapState={
    saved:Set<string>
    target?:Point
    picking:boolean
+   campus:boolean
    journey?:DisplayRoute
 }
-export type Action="results"|"keep"|"school"|"region"|"target"|"journey"|"pick"|"focus"
+export type Action="results"|"keep"|"school"|"region"|"target"|"journey"|"pick"|"focus"|"campus"
 export type Events={school:(i:number)=>void,point:(point:Point)=>void,center:(point:Point)=>void,ready:()=>void,fail:()=>void}
 export const limits = [
   [35, 67],[60, 150],[0, 1.7],[0, 400],[20, 50],[0,60]

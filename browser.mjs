@@ -670,6 +670,47 @@ async function grades(p,mobile,urls){
  assert.doesNotMatch(JSON.stringify(await p.evaluate(()=>[localStorage,history.state,sessionStorage])),/101\.5|marks|grade/)
  assert.doesNotMatch(decodeURI(urls.join(" ")),/grade=|101\.5|data-mark/)
 }
+async function sites(p){
+ const open=async short=>{
+   await p.goto(path(catalog[id(short)].slug))
+   await act(p,"campus")
+   await waitMap(p)
+   await p.waitForSelector("#siteInfo")
+ }
+ await open("普天間")
+ assert.equal(await p.getAttribute("#site-boundary","data-way"),"985702090")
+ assert.equal(await p.locator(".gate").count(),1)
+ await snap(p,"site")
+ await p.click("#imagery")
+ await waitMap(p)
+ await p.waitForFunction(()=>Number(document.querySelector("#imagerySource").dataset.tiles)>0)
+ await snap(p,"site-photo")
+ await act(p,"gate","#siteInfo")
+ await waitMap(p)
+ assert.match(await read(p,"#pickName"),/26\.29163.*127\.77762/)
+ await p.waitForFunction(()=>document.querySelector("#imagerySource").dataset.ready==="true"&&document.querySelector("#imagerySource").dataset.level==="18")
+ assert.ok(!await p.locator("#imagerySource").innerText().then(t=>t.includes("欠測")))
+ await snap(p,"site-entry")
+ await act(p,"cancelPick")
+ await waitMap(p)
+ assert.ok(await p.isVisible("#siteInfo"))
+ await act(p,"campusEntry")
+ await act(p,"gate","#siteInfo")
+ await waitMap(p)
+ await p.click("#pickDone")
+ assert.match(await read(p,".endpoints"),/指定点/)
+ await open("首里")
+ assert.equal(await p.locator("#site-boundary").count(),1)
+ assert.equal(await p.locator(".gate").count(),0)
+ await p.click("#tilt")
+ await waitMap(p)
+ await snap(p,"site-tilt")
+ await open("宮古")
+ assert.match(await read(p,"#siteInfo"),/代表点の建物/)
+ await open("中部農林")
+ assert.equal(await p.locator("#site-boundary").count(),0)
+ assert.match(await read(p,"#siteInfo"),/学校の代表点/)
+}
 try{
  for(const w of widths){
    await run("geo",w,geo)
@@ -683,6 +724,7 @@ try{
    await run("morning",w,morning)
    await run("draft",w,draft)
    await run("grades",w,grades)
+   await run("sites",w,sites)
    await run("commute",w,commute)
  }
 }finally{await b.close()}

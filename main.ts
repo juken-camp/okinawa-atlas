@@ -1,3 +1,4 @@
+import {siteOf,entries,siteTitle} from "./sites.ts"
 import {blankGrades,type GradeDraft} from "./grades.ts"
 import {bindCalculator} from "./grade-view.ts"
 import {createClock} from "./arrival.ts"
@@ -45,7 +46,7 @@ let starting=false,gradeIndex=0
 // history, storage, the network or a shared comparison link.
 const entryPins=new Map<number,Point>()
 const schoolEndpoint=(i:number)=>entryPins.get(i)??schoolPoint(i)
-let placingEntry=false
+let placingEntry=false, campus=false, entrySchool:School|undefined
 const toCoord=(p:Point)=>({lon:p.lon,lat:p.lat,campus:p.school!=null})
 const tableView=()=>page==="list"&&(!small.matches||smallTable)&&!picking
 const listTarget=()=>el("directoryBody")??el("school-list")
@@ -123,7 +124,7 @@ function refresh(){
  results=filterSchools(f,times,page==="saved"?saved:undefined)
 }
 function view():MapState{
- return {region,metric,selected,results,saved,target,picking,journey}
+ return {region,metric,selected,results,saved,target,picking,journey,campus}
 }
 function adjustPage(){
  app.dataset.page=page
@@ -220,8 +221,14 @@ function renderDetails(preserve=false){
  const s=catalog[selected]
  if(!s||page!=="school")return
  const top=preserve?side.querySelector(".scroll")?.scrollTop??0:0
+ // Replacing the side panel for a heart or course change should not close
+ // the admission conditions the student is reading.
+ const panels=()=>Array.from(side.querySelectorAll<HTMLDetailsElement>("details")).filter(d=>!d.closest("#nearby"))
+ const disclosure=preserve?panels().map(d=>d.open):[]
+ const wasNear=preserve&&!!side.querySelector("#nearby details[open]")
  const match=results.find(m=>m.school===s)?.courses.map(c=>c.id)??[]
  side.innerHTML=detailPage(s,f,saved.has(s.short),ids(),match,notes[s.slug]||"",plan.origin?.name||"",times.get(selected))
+ if(preserve)panels().forEach((d,i)=>d.open=disclosure[i]??d.open)
  if(s.photo)bindPhoto(side.querySelector(".school-cover")!,s.short,modelFor(s))
  side.querySelector(".scroll")!.scrollTop=top
  const nearBox=el("nearby")
@@ -229,15 +236,29 @@ function renderDetails(preserve=false){
     if(!nearBox.isConnected)return
     near=nearestTransit(schoolEndpoint(s.index))
     if(!near.length)return
-    nearBox.innerHTML=`<details><summary>近くの駅・バス停から歩く（${near.length}）</summary>${near.map((p,i)=>`<button data-act="near" data-id="${i}" class="near-line">${icon(p.kind==="駅"?"rail":"bus",17)}${safe(p.name)} ${icon("right",16)}</button>`).join("")}</details>`
+    nearBox.innerHTML=`<details ${wasNear?"open":""}><summary>近くの駅・バス停から歩く（${near.length}）</summary>${near.map((p,i)=>`<button data-act="near" data-id="${i}" class="near-line">${icon(p.kind==="駅"?"rail":"bus",17)}${safe(p.name)} ${icon("right",16)}</button>`).join("")}</details>`
+    if(preserve)side.querySelector(".scroll")!.scrollTop=top
  }).catch(()=>{})
 }
 function modelFor(s:School){return '<span class="symbol" style="background-position:'+s.index%9*12.5+'% '+Math.floor(s.index/9)*12.5+'%"></span>'}
+function siteInfo(){
+ const box=el("siteInfo")
+ const school=picking?(placingEntry?entrySchool:undefined):campus?schoolCard:undefined
+ box.hidden=!school
+ app.classList.toggle("site-view",!!school)
+ if(!school){box.innerHTML="";return}
+ const site=siteOf(school),list=entries(site)
+ const summary=site?`<a href="https://www.openstreetmap.org/way/${site.way}" target="_blank" rel="noopener noreferrer">${siteTitle(site)}の目安 ${icon("external",12)}</a>`:"学校の代表点"
+ box.innerHTML=`<div class="site-legend">${site?'<i></i>':""}${summary}${!picking?`<button data-act="campus" aria-label="学校周辺に戻す">${icon("reset",16)}</button>`:""}</div>`
+ + (list.length?`<div class="gate-list">${list.map((g,i)=>`<button data-act="gate" data-id="${i}"><b>${g.code}</b>${g.label}</button>`).join("")}</div><small>通行できる門は学校にご確認ください。</small>`:!picking?site?.kind==="建物"?'<small>地図にある建物の輪郭です。撮影時期や建て替えで写真と異なる場合があります。</small>':'<small>入口は学校の案内で確認してください。</small>':"")
+}
 function cards(){
+ siteInfo()
  const box=el("mapCard")
  box.innerHTML=""
  const c=schoolCard,p=pointCard
  if(c)box.innerHTML=`<button data-act="school" data-id="${c.index}" class="mini-main"><span class="thumb">${thumb(c,true)}</span><span><b>${safe(c.name)}</b><small>${c.city} ・ 学科と入試を見る</small></span></button><button class="light" data-act="cardRoute">${icon("route",18)}通学</button><button class="icon-button" data-act="closeMap" aria-label="閉じる">${icon("close")}</button>`
+ if(c&&campus)box.innerHTML+=`<button data-act="campusEntry" class="site-select">${icon("pin",16)}通学ルートの学校側を指定する ${icon("right",15)}</button>`
  else if(p)box.innerHTML=`<div class="mini-main">${icon("pin")}<span><b>${safe(p.name)}</b><small>${safe(p.kind)}${p.kind==="住所"?"・代表点":""}</small></span></div><button data-act="cardStart" class="primary">出発地に</button><button class="icon-button" data-act="closeMap" aria-label="閉じる">${icon("close")}</button>`
  else if(journey&&mapOnly)box.innerHTML=miniRoute(plan)
  box.hidden=!box.innerHTML
@@ -254,7 +275,7 @@ function paint(action:Action="keep"){
 }
 function clearMap(){
  locating++
- selected=-1;schoolCard=pointCard=target=journey=undefined;mapOnly=picking=folded=false
+ campus=false;selected=-1;schoolCard=pointCard=target=journey=undefined;mapOnly=picking=folded=false
 }
 function browse(next:Page,action:Action="region"){
  close();clearMap();page=mapFailed&&next==="map"?"list":next
@@ -277,15 +298,15 @@ function back(){
  browse(page==="school"?fromPage:priorPage,"region")
  if(listTarget())listTarget().scrollTop=prevScroll
 }
-function goSchoolMap(s:School){
+function goSchoolMap(s:School,closeUp=false){
  if(mapFailed){toast("この環境では3D地図を表示できません。");return}
  close();clearMap();page="map";selected=s.index;region=s.region
- schoolCard=s
- paint("school")
+ schoolCard=s;campus=closeUp
+ paint(closeUp?"campus":"school")
 }
 function placeCard(point:Point){
  if(picking)return
- target=point;schoolCard=undefined;pointCard=point
+ campus=false;target=point;schoolCard=undefined;pointCard=point
  cards();draw("target")
 }
 function changeFilter(action:Action="results"){
@@ -445,19 +466,19 @@ function originDialog(context:typeof onOrigin="plan"){
  loadPlaces().then(populate).catch(()=>{if(input.isConnected)el("placeCount").textContent="一部の施設情報を取得できませんでした"})
  input.focus()
 }
-let beforePick:{page:Page;selected:number;target?:Point;journey?:DisplayRoute;schoolCard?:School;pointCard?:Point;mapOnly:boolean;region:number}|undefined
-function pick(entry=false){
+let beforePick:{page:Page;selected:number;target?:Point;journey?:DisplayRoute;schoolCard?:School;pointCard?:Point;mapOnly:boolean;region:number;campus:boolean}|undefined
+function pick(entry?:School){
  if(mapFailed){toast("地図を表示できないため、施設や住所から選んでください");return}
  if(!modal.open)onOrigin=page==="commute"?"plan":"list"
  close()
- beforePick={page,selected,target,journey,schoolCard,pointCard,mapOnly,region}
+ beforePick={page,selected,target,journey,schoolCard,pointCard,mapOnly,region,campus}
  clearMap()
- picking=true;placingEntry=entry&&!!plan.school
- el("pickBox").querySelector("p")!.textContent=placingEntry?"学校から指定された入口近くの道路に合わせてください":"地図を動かしてピンを合わせてください"
+ picking=true;placingEntry=!!entry;entrySchool=entry
+ el("pickBox").querySelector("p")!.textContent=entry?entry.name+"の入口近くの道路に合わせてください":"地図を動かしてピンを合わせてください"
  el("pickDone").textContent=placingEntry?"学校側をここにする":plan.reverse&&page==="commute"?"ここを目的地にする":"ここを出発地にする"
  el("pickName").textContent="位置を確認中…"
  ;(el("pickDone") as HTMLButtonElement).disabled=true
- if(placingEntry&&plan.school){target=schoolEndpoint(plan.school.index);region=plan.school.region}
+ if(entry){target=schoolEndpoint(entry.index);region=entry.region}
  else if(plan.origin){target=plan.origin;region=areaOf(plan.origin)}
  else if(beforePick.target){target=beforePick.target;region=areaOf(beforePick.target)}
  else if(plan.school||beforePick.selected>=0){
@@ -470,7 +491,7 @@ function pick(entry=false){
 function endPick(){
  if(!picking)return
  picking=false
- if(beforePick){({page,selected,target,journey,schoolCard,pointCard,mapOnly,region}=beforePick)}
+ if(beforePick){({page,selected,target,journey,schoolCard,pointCard,mapOnly,region,campus}=beforePick)}
  beforePick=undefined
  if(tableView())listBody()
  cards()
@@ -478,13 +499,14 @@ function endPick(){
 function cancelPick(){
  const origin=!placingEntry&&onOrigin
  endPick()
- draw(journey?"journey":selected>=0?"school":"region")
+ draw(journey?"journey":campus?"campus":selected>=0?"school":"region")
  if(origin==="filter")returnFilter()
  else if(origin==="compare")compare()
 }
 function setEntry(p?:Point){
- const s=plan.school
+ const s=picking?entrySchool:plan.school
  if(!s)return
+ if(page!=="commute")plan.reverse=false
  if(p&&separation(p,s)>800){
     toast("学校の代表点から800m以内の入口や道路を選んでください。")
     return
@@ -833,7 +855,21 @@ const action=(a:string,b:HTMLElement)=>{
  case "commute":if(mapOnly&&page==="commute"){mapOnly=false;cards();draw();break}
    startPlan(schoolCard??catalog[selected]??plan.school);break
  case "pick":pick();break
- case "entry":pick(true);break
+ case "entry":pick(plan.school);break
+ case "campus":if(catalog[selected])goSchoolMap(catalog[selected],true);break
+ case "campusEntry":if(schoolCard)pick(schoolCard);break
+ case "gate":{
+    const school=picking?entrySchool:schoolCard
+    const gate=entries(siteOf(school))[i]
+    if(!gate||!school)break
+    if(!picking)pick(school)
+    if(!picking)break
+    target={...schoolPoint(school.index),kind:"入口",lat:gate.lat,lon:gate.lon}
+    picked=undefined
+    ;(el("pickDone") as HTMLButtonElement).disabled=true
+    draw("pick")
+    break
+ }
  case "resetEntry":setEntry();break
  case "pickDone":if(picking&&picked){if(placingEntry)setEntry(picked);else setOrigin(picked)}break
  case "cancelPick":cancelPick();break

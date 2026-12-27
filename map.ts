@@ -1,3 +1,4 @@
+import {siteOf,entries,outline} from "./sites.ts"
 import { aerial, nahaTerrain, inNahaCore } from "./twin";
 import { labelOrder } from "./regions.ts";
 import { catalog as schools, numberLabel, rollup, safe } from "./catalog.ts";
@@ -206,7 +207,7 @@ export function createMap(view: MapState, events: Events) {
     el("imagery").querySelector("span")!.textContent = imagery
       ? "地図"
       : "航空";
-    if (imagery && !view.journey) {
+    if (imagery && !view.journey && !view.picking && !view.campus) {
       const core = inNahaCore(state.x, state.z);
       animate({
         ...state,
@@ -288,7 +289,7 @@ export function createMap(view: MapState, events: Events) {
       return {
         x,
         z,
-        extent:view.picking&&target?.school!=null? Math.max(9,6*H/W) : focus.kind === "地名" ? 150 : Math.max(21, (16 * H) / W),
+        extent:view.picking&&target?.school!=null? focus.kind==="入口"?Math.max(3.6,2.2*H/W):Math.max(6.4,4.7*H/W) : focus.kind === "地名" ? 150 : Math.max(21, (16 * H) / W),
         pitch:view.picking ? Math.PI/2 : 0.79,
         yaw:view.picking ? 0 : -0.32,
       };
@@ -381,6 +382,16 @@ export function createMap(view: MapState, events: Events) {
     if (action === "keep") return;
     manual = false;
     lastAction = action;
+    if (action === "campus" && schools[selected]) {
+      const school=schools[selected],site=siteOf(school)
+      const box=new T.Box3()
+      for(const p of site?outline(site):[school])box.expandByPoint(project(p.lon,p.lat))
+      const size=box.getSize(new T.Vector3()),mid=box.getCenter(new T.Vector3())
+      const roomX=Math.max(W-118,168),roomY=Math.max(H-290,H*.44)
+      const extent=Math.max(6, (site?size.x:5.6)*H/roomX,(site?size.z:5.6)*H/roomY)
+      animate({x:mid.x+extent*21/H,z:mid.z+extent*9/H,yaw:0,pitch:Math.PI/2,extent})
+      return
+    }
     if (action === "journey") {
       frameRoute();
       return;
@@ -709,6 +720,7 @@ export function createMap(view: MapState, events: Events) {
         !graph &&
         !view.journey &&
         !imagery &&
+        !view.campus &&
         width >= (px > 1 ? 25 : 30) &&
         (focus || (sy > 48 && sy < H - 52 && sx < W - 55));
       o.pin.visible = !o.column.visible && !o.model.visible;
@@ -774,28 +786,11 @@ export function createMap(view: MapState, events: Events) {
       pin.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(-50%,-100%)`;
       rects.push([x - 90, y - 72, x + 90, y + 15]);
     }
-    let lines = "";
-
-    if(view.picking&&target?.school!=null){
-      const school=schools[target.school]
-      const point=project(school.lon,school.lat)
-      point.y=height(point.x,point.z)
-      point.project(cam)
-      const sx=Math.round((1+point.x)*W/2),sy=Math.round((1-point.y)*H/2)
-      if(sx>=0&&sx<=W&&sy>=0&&sy<=H){
-        const label=school.name+"（代表点）"
-        const w=Math.min(W-16,label.length*13+22)
-        const cx=Math.max(w/2+5,Math.min(W-5-w/2,sx))
-        const y=sy>H*.58?sy-60:sy+32
-        lines+=`<g id="school-anchor"><circle cx="${sx}" cy="${sy}" r="8" fill="#047875" stroke="#fff" stroke-width="3"/>
-        <path stroke="#06736e" stroke-width="1.6" d="M${sx} ${sy} L${cx} ${y+12}"/>
-        <rect x="${cx-w/2}" y="${y}" rx="10" width="${w}" height="26" fill="#f9ffff" stroke="#238984"/>
-        <text text-anchor="middle" x="${cx}" y="${y+18}" style="font-size:12px;stroke:none;fill:#006561">${safe(label)}</text></g>`
-        rects.push([cx-w/2,y-3,cx+w/2,y+30])
-      }
+    if(view.picking){
+      const r=el("pickPin").getBoundingClientRect()
+      rects.push([r.left-bounds.left-4,r.top-bounds.top-4,r.right-bounds.left+4,r.bottom-bounds.top+5])
     }
-    const trip = view.journey;
-    if (trip) {
+    let lines = "";
       const pathPoint = (pt: Coord) => {
         const p = project(pt.lon, pt.lat);
         p.y = height(p.x, p.z);
@@ -806,6 +801,51 @@ export function createMap(view: MapState, events: Events) {
           visible: Math.abs(p.z) <= 1,
         };
       };
+    const site = view.picking ? siteOf(schools[target?.school??-1]) : siteOf(schools[selected])
+    if(site && (view.campus||view.picking||view.journey) && meters < 5){
+      const ring=outline(site).map(pathPoint)
+      if(ring.length && ring.every(p=>p.visible)){
+        const d="M"+ring.map(({x,y})=>x+" "+y).join("L")+"Z"
+        lines+=`<g id="site-boundary" data-way="${site.way}" stroke-linejoin="round"><path d="${d}" fill="#00ab93" fill-opacity=".13" stroke="#ffffff" stroke-opacity=".94" stroke-width="5"/><path d="${d}" fill="none" stroke="#007569" stroke-width="2.5"/></g>`
+        if(!view.journey)for(const [i,gate] of entries(site).entries()){
+          const {x,y}=pathPoint(gate)
+          if(x<0||x>W||y<0||y>H)continue
+          const touching=view.picking&&Math.hypot(x-W/2,y-H/2)<28
+          const cy=touching?y+22:y
+          lines+=`<g class="gate" data-node="${gate.node}" data-act="gate" data-id="${i}"><circle cx="${x}" cy="${cy}" r="17" fill="transparent"/>${touching?`<path d="M${x} ${y}V${cy}" stroke="#9b411a" stroke-width="2.5"/>`:""}<circle cx="${x}" cy="${cy}" r="11" fill="#a44315" stroke="white" stroke-width="2.5"/><text x="${x}" y="${cy+4}" class="end" text-anchor="middle">${gate.code}</text></g>`
+          rects.push([x-14,cy-14,x+14,cy+14])
+        }
+      }
+    }
+
+    if(view.picking&&target?.school!=null){
+      const school=schools[target.school]
+      const point=project(school.lon,school.lat)
+      point.y=height(point.x,point.z)
+      point.project(cam)
+      const sx=Math.round((1+point.x)*W/2),sy=Math.round((1-point.y)*H/2)
+      if(sx>=0&&sx<=W&&sy>=0&&sy<=H&&Math.abs(point.z)<=1){
+        const label=school.name+"（代表点）"
+        const w=Math.min(W-16,label.length*13+22)
+        const left=w/2+6,right=W-6-w/2
+        const clear=(cx:number,cy:number)=>cy>2&&cy+26<H-2&&!rects.some(([l,t,r,b])=>cx+w/2+3>l&&cx-w/2-3<r&&cy+28>t&&cy-3<b)
+        const candidates=[sx,sx-45,sx+45,sx-92,sx+92].map(x=>Math.max(left,Math.min(right,x)))
+        lines+=`<g id="school-anchor"><circle cx="${sx}" cy="${sy}" r="8" fill="#047875" stroke="#fff" stroke-width="3"/>`
+        for(const y of [sy+26,sy-58,sy+58,sy-92]){
+          const cx=candidates.find(x=>clear(x,y))
+          if(cx==null)continue
+          lines+=`<path stroke="#06736e" stroke-width="1.6" d="M${sx} ${sy} L${cx} ${y+12}"/>
+          <rect x="${cx-w/2}" y="${y}" rx="10" width="${w}" height="26" fill="#f9ffff" stroke="#238984"/>
+          <text text-anchor="middle" x="${cx}" y="${y+18}" style="font-size:12px;stroke:none;fill:#006561">${safe(label)}</text>`
+          rects.push([cx-w/2,y-3,cx+w/2,y+30])
+          break
+        }
+        lines+="</g>"
+        rects.push([sx-10,sy-10,sx+10,sy+10])
+      }
+    }
+    const trip = view.journey;
+    if (trip) {
       const endpoints: string[] = [];
       const circles = (pt: Coord, label: string, color: string, r: number) => {
         const { x, y, visible } = pathPoint(pt);
@@ -1027,16 +1067,19 @@ export function createMap(view: MapState, events: Events) {
     canvas.dataset.moving = String(!!motion);
   }
 
+  // About 210 m vertically at school latitudes. Use the same limit
+  // for pinch, button and wheel navigation.
+  const minExtent=3.1
   function zoom(f: number) {
     manual = true;
     const base = motion ?? state;
-    animate({ ...base, extent: T.MathUtils.clamp(base.extent * f, 6, 3600) });
+    animate({ ...base, extent: T.MathUtils.clamp(base.extent * f, minExtent, 3600) });
   }
   el("reset").onclick = () =>
     move(
       view.journey
         ? "journey"
-        : selected >= 0
+        : view.campus ? "campus" : selected >= 0
           ? "school"
           : target
             ? "target"
@@ -1110,7 +1153,7 @@ export function createMap(view: MapState, events: Events) {
     zoomAbout(
       e.clientX,
       e.clientY,
-      T.MathUtils.clamp(state.extent * Math.exp(e.deltaY * 0.0017), 6, 3600),
+      T.MathUtils.clamp(state.extent * Math.exp(e.deltaY * 0.0017), minExtent, 3600),
     );
     schedule();
   };
@@ -1147,7 +1190,7 @@ export function createMap(view: MapState, events: Events) {
       zoomAbout(
         (e.clientX + other.clientX) / 2,
         (e.clientY + other.clientY) / 2,
-        T.MathUtils.clamp((state.extent * dist(old)) / dist(e), 6, 3600),
+        T.MathUtils.clamp((state.extent * dist(old)) / dist(e), minExtent, 3600),
       );
       moveBy(dx / 2, dy / 2);
     } else if (e.buttons === 2 || e.shiftKey) {
@@ -1217,7 +1260,7 @@ export function createMap(view: MapState, events: Events) {
       ? "pick"
       : view.journey
         ? "journey"
-        : selected >= 0
+        : view.campus ? "campus" : selected >= 0
           ? "school"
           : target
             ? "target"

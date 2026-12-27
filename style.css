@@ -882,3 +882,38 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
  .mark-book summary{font-size:13px;gap:4px}
  .marks-first b{font-size:20px}
 }
+
+.site-link,.site-select{font-size:13px;color:var(--teal);background:#ecf8f6;min-height:43px;gap:7px;border-radius:12px}
+.site-link{margin-top:8px;padding:8px 10px}
+#siteInfo{position:absolute;z-index:5;top:15px;left:15px;padding:9px 12px;border-radius:16px;border:1px solid #d8eae9;background:#fffffffa;box-shadow:var(--drop);max-width:min(265px,calc(100% - 86px));font-size:13px;font-weight:700;line-height:1.45}
+#lines .gate{pointer-events:auto;cursor:pointer}
+#siteInfo small{display:block;line-height:1.52;font-size:11px;font-weight:500;color:#365569;max-width:23em;margin-top:3px}
+.site-legend,.site-legend a,.gate-list{display:flex;align-items:center;gap:5px}
+.site-legend a{color:#005e57;min-height:25px}
+.site-legend button{width:35px;min-height:35px;margin:-5px -4px -5px auto;border-radius:12px;color:var(--teal);background:var(--soft)}
+.site-legend i{display:block;width:15px;height:12px;border:2px solid #007569;background:#d5f4e9;border-radius:4px}
+.gate-list{margin-top:7px;flex-wrap:wrap}
+.gate-list button{gap:4px;min-height:36px;padding:4px 8px;background:#fff2e9;color:#843505;border-radius:10px;font-size:13px}
+.gate-list b{display:grid;place-items:center;color:white;background:#a44315;border-radius:50%;font-size:12px;width:21px;height:21px}
+.site-view #locality{display:none}
+.site-view #mapCard{flex-wrap:wrap}
+.site-select{flex-basis:100%;min-height:39px}
+.site-view #scale{bottom:164px}
+.site-view #imagerySource{top:auto;bottom:191px}
+@media(max-height:680px) and (orientation:portrait){
+ .site-view #imagerySource{top:auto;bottom:3px;left:10px;background:white;max-width:calc(100% - 20px);font-size:9px;padding:3px 6px}
+ .site-view #mapFoot{left:auto;right:9px;transform:none}
+ .site-view #world:has(#imagery[aria-pressed=true]) #mapFoot{bottom:24px}
+ .site-view #world:has(#imagery[aria-pressed=true]) :is(#pickBox,#mapCard){bottom:49px;padding:8px 10px}
+ .site-view #world:has(#imagery[aria-pressed=true]) #pickBox .row-actions{margin-top:4px}
+}
+@media(max-width:380px){
+ #siteInfo{left:9px;top:9px;padding:8px 10px}
+ .gate-list button{padding-inline:6px}
+}
+@media(max-height:540px){
+ .site-view #scale{bottom:28px}
+ .site-view #imagerySource{top:auto;bottom:55px;max-width:30%}
+ #siteInfo{top:6px;left:8px}
+ #siteInfo small{max-width:21em}
+}

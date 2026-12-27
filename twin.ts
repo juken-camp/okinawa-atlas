@@ -81,7 +81,7 @@ export function aerial(scene:T.Scene,height:Height,redraw:()=>void) {
    const parent=parentTile(cell,zoom,tiles)
    // At a cached campus show the surround from the nearest local parent.
    // Closer zooms still request native GSI detail when it is available.
-   let file=!tiles.has(k)&&parent&&zoom<=17&&parent.scale<=4?parent.key:k
+   let file=!tiles.has(k)&&parent&&parent.scale<=4?parent.key:k
    let keep=false
    try{
      let texture:T.Texture
@@ -131,7 +131,7 @@ export function aerial(scene:T.Scene,height:Height,redraw:()=>void) {
    if(moving){label.dataset.ready="false";return}
    const key=cam.projectionMatrix.elements.join(",")+":"+cam.matrixWorldInverse.elements.join(",")
    if(!plan||key!==last||revision!==terrainVersion){
-      const zoom=T.MathUtils.clamp(Math.floor(11+Math.log2(256*(inNahaCore(x,z)?5:3.3)/span)),14,18)
+      const zoom=span<=8.6?18:T.MathUtils.clamp(Math.floor(11+Math.log2(256*(inNahaCore(x,z)?5:3.3)/span)),14,18)
       last=key
       plan=coverage(cam,x,z,span,zoom,height(x,z))
       desired=new Set(plan.wanted.map(a=>a.k))

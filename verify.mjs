@@ -282,6 +282,7 @@ test("地理院の航空写真を全71校の中心で利用できる", () => {
     assert.ok(keys.has(`14/${x}/${y}`), s.name);
     const u=Math.floor((s.lon+180)/360*131072);
     const v=Math.floor((1-Math.asinh(Math.tan(s.lat*Math.PI/180))/Math.PI)*65536);
+    assert.ok(keys.has(`18/${Math.floor((s.lon+180)/360*262144)}/${Math.floor((1-Math.asinh(Math.tan(s.lat*Math.PI/180))/Math.PI)*131072)}`),s.name)
     for(const z of [15,16,17])assert.ok(keys.has(`${z}/${u>>(17-z)}/${v>>(17-z)}`), s.name);
   }
   for (const key of keys) {
@@ -724,4 +725,36 @@ test("通知表の未入力、評定合計135点、実技加点後165点と試�
  assert.throws(()=>evaluateGrades({...g,marks:[2]}))
  g.marks[4]=6
  assert.throws(()=>evaluateGrades(g))
+})
+
+import {siteOf,entries,outline} from "./sites.ts"
+test("校地は代表点を囲むOSM形状のみ、入口は確認した輪郭上の7点のみ",()=>{
+ const ways=new Set(),nodes=new Set()
+ let buildings=0
+ for(const s of catalog){
+   const a=siteOf(s)
+   if(!a)continue
+   assert.ok(!ways.has(a.way))
+   ways.add(a.way)
+   if(a.kind==="建物")buildings++
+   const inside=a.ring.reduce((odd,[x,y],i)=>{
+      const [u,v]=a.ring.at(i-1)
+      return (y>s.lat)!==(v>s.lat)&&s.lon<x+(u-x)*(s.lat-y)/(v-y)? !odd:odd
+   },false)
+   assert.ok(inside,s.name)
+   const points=outline(a)
+   points.forEach(({lon,lat},i)=>{
+     const before=points.at(i-1)
+     assert.ok(Math.hypot((lon-before.lon)*100000,(lat-before.lat)*111320)<12.01,s.name)
+   })
+   for(const g of entries(a)){
+     assert.deepEqual(a.ring[g.at],[g.lon,g.lat])
+     assert.ok(!nodes.has(g.node))
+     nodes.add(g.node)
+   }
+   if(["那覇","首里","南部工業"].includes(s.short))assert.equal(a.gates.length,0)
+ }
+ assert.equal(ways.size,63)
+ assert.equal(buildings,9)
+ assert.deepEqual([...nodes].sort(),[9112198210,9112562046,9281753848,9281753850,9281753851,9572878765,9572878767])
 })
