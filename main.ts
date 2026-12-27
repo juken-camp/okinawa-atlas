@@ -1,3 +1,6 @@
+import {busGuide} from "./bus-guide.ts"
+import {accessRows,accessCredit} from "./access-view.ts"
+import type {AccessPoint} from "./school-access.ts"
 import {siteOf,entries,siteTitle} from "./sites.ts"
 import {blankGrades,type GradeDraft} from "./grades.ts"
 import {bindCalculator} from "./grade-view.ts"
@@ -8,7 +11,7 @@ import {renderSVG} from "uqr"
 import {catalog,activeFilters,bySlug,blankFilter,filterSchools,safe,normal,type Filter,type School,type Match} from "./catalog.ts"
 import {directoryTable,directoryFilters} from "./directory.ts"
 import {sources} from "./sources.ts"
-import {loadPlaces,schoolPoint,findPlaces,nearestTransit,type Point} from "./explore.ts"
+import {loadStopIndex,stopRecords,loadPlaces,schoolPoint,findPlaces,type Point} from "./explore.ts"
 import {areaOf,type MapState,type Action,type DisplayRoute} from "./map-state.ts"
 import {calendarFile,milestones} from "./calendar.ts"
 import {shell,all,el,val,icon,heart,thumb,external,pathFor,url,badge,dateCard} from "./ui.ts"
@@ -232,13 +235,37 @@ function renderDetails(preserve=false){
  if(s.photo)bindPhoto(side.querySelector(".school-cover")!,s.short,modelFor(s))
  side.querySelector(".scroll")!.scrollTop=top
  const nearBox=el("nearby")
- loadPlaces().then(()=>{
-    if(!nearBox.isConnected)return
-    near=nearestTransit(schoolEndpoint(s.index))
-    if(!near.length)return
-    nearBox.innerHTML=`<details ${wasNear?"open":""}><summary>近くの駅・バス停から歩く（${near.length}）</summary>${near.map((p,i)=>`<button data-act="near" data-id="${i}" class="near-line">${icon(p.kind==="駅"?"rail":"bus",17)}${safe(p.name)} ${icon("right",16)}</button>`).join("")}</details>`
-    if(preserve)side.querySelector(".scroll")!.scrollTop=top
- }).catch(()=>{})
+ near=[]
+ nearBox.innerHTML=`<details${wasNear?" open":""}><summary>${icon("bus",17)}近くの駅・バス停から歩く</summary><div class="access-list" aria-live="polite"></div></details>`
+ const disclosureEl=nearBox.querySelector("details")!
+ const body=nearBox.querySelector(".access-list")!
+ let started=false
+ async function populate(){
+    if(started||!disclosureEl.open)return
+    started=true
+    body.innerHTML='<p class="hint">歩ける道路を確認中…</p>'
+    const adjusted=entryPins.has(s.index)
+    try{
+       let rows:AccessPoint[]|undefined
+       if(adjusted||plan.noSteps){
+         const r=await request({mode:"access",area:s.island,from:toCoord(schoolEndpoint(s.index)),noSteps:plan.noSteps,pace:plan.pace})
+         rows=r.access
+       }else{
+         const data=(await import("./school-access.json")).default as unknown as Record<string,AccessPoint[]>
+         rows=data[s.short]
+       }
+       if(!rows)throw Error("missing access")
+       if(!body.isConnected)return
+       near=rows
+       body.innerHTML=accessRows(rows,plan.pace,adjusted,plan.noSteps,s)
+       if(wasNear)side.querySelector(".scroll")!.scrollTop=top
+    }catch{
+       body.innerHTML='<p class="hint">経路データを取得できませんでした。閉じて開くと再試行できます。</p>'
+       started=false
+    }
+ }
+ disclosureEl.ontoggle=populate
+ if(wasNear)void populate()
 }
 function modelFor(s:School){return '<span class="symbol" style="background-position:'+s.index%9*12.5+'% '+Math.floor(s.index/9)*12.5+'%"></span>'}
 function siteInfo(){
@@ -398,6 +425,21 @@ function resetSearch(){
 
 function renderPlanner(){
  side.innerHTML=plannerPage(plan)
+ const box=el("stopReference")
+ const o=plan.origin,school=plan.school
+ if(box&&o?.ref){
+    const panel=box.closest("details")!
+    panel.ontoggle=async()=>{
+       if(!panel.open||box.childElementCount)return
+       box.textContent="2022年度の資料を確認中…"
+       try{
+         const row=(await stopRecords()).find(r=>r[0]===o.ref&&r[2]===o.lon&&r[3]===o.lat)
+         if(!row)throw Error("missing stop")
+         if(!box.isConnected)return
+         box.innerHTML=`<p><b>${safe(row[1])}　${safe(row[4])}</b></p><p>${row[5].map(x=>safe(x)).join("、")||"路線名の記録なし"}</p>${school?.island===areaOf(o)?busGuide(school):""}<small>${accessCredit()}</small>`
+       }catch{box.textContent="当時の停留所資料を取得できませんでした。"}
+    }
+ }
  updateChoices()
 }
 function updateChoices(){
@@ -463,7 +505,7 @@ function originDialog(context:typeof onOrigin="plan"){
  }
  input.oninput=populate
  populate()
- loadPlaces().then(populate).catch(()=>{if(input.isConnected)el("placeCount").textContent="一部の施設情報を取得できませんでした"})
+ loadPlaces().then(()=>{populate();void loadStopIndex().then(populate).catch(()=>{})}).catch(()=>{if(input.isConnected)el("placeCount").textContent="一部の施設情報を取得できませんでした"})
  input.focus()
 }
 let beforePick:{page:Page;selected:number;target?:Point;journey?:DisplayRoute;schoolCard?:School;pointCard?:Point;mapOnly:boolean;region:number;campus:boolean}|undefined
@@ -518,12 +560,13 @@ function setEntry(p?:Point){
  if(plan.origin)void batchWalk()
  toast(p?"学校側の地点を変更しました。このタブの通学比較にも反映します。":"学校の代表点に戻しました。")
 }
-function setOrigin(p:Point){
+function setOrigin(p:Point,stop=false){
  if(areaOf(p)<0){toast("対象地域の地点を選んでください。沖縄本島・久米島・宮古・八重山周辺に対応しています。");return}
  close()
  endPick()
  locating++
  resetTransport()
+ plan.previousOrigin=stop&&plan.origin&&(plan.origin.name!==p.name||plan.origin.lat!==p.lat||plan.origin.lon!==p.lon)?plan.previousOrigin??plan.origin:undefined
  plan.origin=p
  if(onOrigin==="plan"){
    startPlan(plan.school)
@@ -545,7 +588,7 @@ function setOrigin(p:Point){
 function clearOrigin(){
  const fromDialog=modal.open&&modal.dataset.kind==="places-dialog"
  locating++
- plan.origin=undefined
+ plan.origin=undefined;plan.previousOrigin=undefined
  plan.clock=createClock()
  resetTransport()
  f.minutes="";if(f.sort==="near")f.sort="kana"
@@ -848,7 +891,12 @@ const action=(a:string,b:HTMLElement)=>{
  case "compareRail":void checkTrains();break
  case "origin":originDialog(modal.open&&modal.dataset.kind==="compare"?"compare":modal.open&&modal.dataset.kind==="filter-dialog"?"filter":page==="commute"?"plan":"list");break
  case "routeSchool":case "cardRoute":startPlan(schoolCard??catalog[selected]);break
- case "near":plan.school=catalog[selected];plan.mode="walk";plan.reverse=false;onOrigin="plan";setOrigin(near[i]);break
+ case "near":if(near[i]){
+    plan.school=catalog[selected];plan.mode="walk";plan.reverse=false;onOrigin="plan";setOrigin(near[i],true)
+ }break
+ case "restoreOrigin":if(plan.previousOrigin){
+    onOrigin="plan";plan.reverse=false;setOrigin(plan.previousOrigin)
+ }break
  case "usePlace":setOrigin(placeResults[i]);break
  case "destinations":destinations();break
  case "destination":startPlan(s);break
@@ -885,10 +933,11 @@ const action=(a:string,b:HTMLElement)=>{
   }break
  case "saveHome":if(plan.origin)show(plan.home?"登録した自宅を変更":"自宅を登録",`<p>「${safe(plan.origin.name)}」の位置をこの端末に保存します。共有端末では最寄りの施設の利用をおすすめします。</p><div class="row-actions"><button class="light" data-act="close">キャンセル</button><button class="primary" data-act="confirmHome">この位置を保存</button></div>`);break
  case "confirmHome":if(plan.origin&&persist(keys.home,{lat:plan.origin.lat,lon:plan.origin.lon})){
-    plan.home=myHome();plan.origin=plan.home;close();renderPlanner();toast("自宅をこの端末に保存しました")
+    plan.home=myHome();plan.origin=plan.home;plan.previousOrigin=undefined;close();renderPlanner();toast("自宅をこの端末に保存しました")
    }break
  case "forgetHome":if(persist(keys.home,null)){
     plan.home=undefined;close()
+    if(plan.previousOrigin?.kind==="自宅")plan.previousOrigin=undefined
     if(plan.origin?.kind==="自宅")clearOrigin()
     if(page==="commute")renderPlanner()
     toast("この端末から自宅を削除しました")

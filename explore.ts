@@ -1,9 +1,11 @@
+import type {StopRecord,PlaceRecord} from "./school-access.ts"
+import {areaOf} from "./map-state.ts"
 import education from "./education.json" with {type:"json"};
 import addresses from "./addresses.json" with {type:"json"};
 
 import { district, loadDistricts } from "./locality.ts";
 import { schools } from "./motifs.ts";
-import landmarks from "./landmarks.json" with {type:"json"};
+import landmarks from "./map-places.ts";
 import { places } from "./towns.ts";
 
 
@@ -14,6 +16,7 @@ export type Point = {
   lat: number;
   kind: string;
   school?: number;
+  ref?: string; // stop in MLIT P11, 2022 edition
 };
 const types: Record<string, string> = {
   air: "空港",
@@ -50,6 +53,24 @@ export const points: Point[] = [
 ];
 const townsReady = loadDistricts().catch(() => {});
 let loading: Promise<void> | undefined;
+let namesOfStops:PlaceRecord[]=[]
+let extraStops:Point[]=[]
+let reference:Promise<StopRecord[]>|undefined
+let indexed=false
+export function stopRecords(){
+  return reference??=fetch("./p11-22.bin").then(async r=>{
+    if(!r.ok||!r.body)throw Error("bus stops")
+    return await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).json() as StopRecord[]
+  }).catch(err=>{reference=undefined;throw err})
+}
+// Historical locations are search results, never part of the direct-bus graph.
+export async function loadStopIndex(){
+  if(indexed)return
+  const [ref,{listedStops}]=await Promise.all([stopRecords(),import("./school-access.ts"),loadPlaces()])
+  extraStops=listedStops(namesOfStops,ref).filter(p=>p.ref&&areaOf(p)>=0)
+  indexed=true
+}
+
 export function loadPlaces() {
   return (loading ??= Promise.all([fetch("./places.bin"), townsReady])
     .then(([r]) => r)
@@ -58,6 +79,7 @@ export function loadPlaces() {
       const items: [string, number, number, string][] = await new Response(
         r.body.pipeThrough(new DecompressionStream("gzip")),
       ).json();
+      namesOfStops=items.filter(item=>item[3]==="バス停")
       const seen = new Map<string, Point[]>();
       for (const p of points) {
         const group = seen.get(p.name) ?? [];
@@ -139,7 +161,7 @@ const towns = addresses.map(([name, lon, lat]) => ({
   kind: "住所",
 }));
 export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):Point[]{
- const q=normalize(query.trim())
+ const q=normalize(query.trim()).replace(/(\S)ばす停$/,"$1 ばす停")
  const street=addressKey(q)
  const addresses=street.length>=2?towns.filter(t=>t.key.includes(street)).slice(0,5):[]
  const words=q.split(/\s+/).filter(Boolean)
@@ -149,16 +171,13 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
    const label=normalize(p.name)
    return [{p,rank:q?(label===q?0:label.startsWith(q)?1:label.includes(q)?2:3):0,d:distance(ref??center,p)}]
  })
+ if(q){
+   for(const p of extraStops){
+     const label=normalize(p.name)
+     if(!words.every(w=>label.includes(w)||normalize(p.kind).includes(w)||normalize(district(p)||"").includes(w)))continue
+     result.push({p,rank:label===q?.25:label.startsWith(q)?1.25:label.includes(q)?2.25:3.25,d:distance(ref??center,p)})
+   }
+ }
  result.sort((a,b)=>a.rank-b.rank||a.d-b.d)
  return [...addresses,...result.slice(0,limit-addresses.length).map(r=>r.p)]
-}
-export function nearestTransit(at:Point){
- const candidates=points.filter(p=>p.kind==="駅"||p.kind==="バス停").map(p=>({p,d:distance(at,p)})).filter(x=>x.d<2800).sort((a,b)=>a.d-b.d)
- const names=new Set<string>()
- const rows=candidates.filter(({p})=>{
-    if(names.has(p.name))return false
-    names.add(p.name)
-    return true
- })
- return [...rows.filter(r=>r.p.kind==="駅").slice(0,2),...rows.filter(r=>r.p.kind==="バス停").slice(0,4)].sort((a,b)=>a.d-b.d).map(r=>r.p)
 }

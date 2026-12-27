@@ -2,6 +2,7 @@ import {steps,structure,crossing,crossingNode,signalNode, type Coord,type Route}
 import {slopePalette} from "./map-state.ts"
 
 export const walkingTime=(m:number,pace:number)=>Math.ceil(m/pace)
+export const walkEstimate=(m:number,pace:number)=>m<pace?"1分未満":"約"+walkingTime(m,pace)+"分"
 export const meters=(m:number)=>m<1000?Math.round(m)+" m":(m/1000).toFixed(m>=10_000?1:2)+" km"
 export const separation=(a:Coord,b:Coord)=>Math.hypot((a.lon-b.lon)*111320*Math.cos((a.lat+b.lat)*Math.PI/360),(a.lat-b.lat)*110800)
 export const cutOff=12000

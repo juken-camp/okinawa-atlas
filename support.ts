@@ -1,3 +1,4 @@
+import {accessCredit} from "./access-view.ts"
 import {assistance} from "./aid.ts"
 import {dateJP,milestones,nextEvent,relativeDay,todayJST} from "./calendar.ts"
 import {icon,external} from "./ui.ts"
@@ -43,6 +44,7 @@ export function help(){
  <p>${datesNote} 校名は略称、学校の位置は代表点です。教育機関の所在地は県の学校一覧、個別の入試情報は各校の資料をご確認ください。写真は学校詳細の「写真・出典」で撮影者とライセンスを表示。写真のない学校にはイラストを表示します。</p>
  <div class="links">${external(s.contacts,"沖縄県の学校一覧（PDF）")}${external(s.entries,"令和9年度 入学者選抜")}${external(s.capacity,"募集学科等一覧（PDF）")}${external(s.drawing,"通学区域図（PDF）")}</div>
  <p>地形・標高・航空写真は国土地理院の地理院タイル（標高タイル、全国最新写真等）を加工。建物の高さには推定を含みます。那覇中心部の詳細建物は国土交通省の3D都市モデル（Project PLATEAU）を加工。撮影時期、解像度、整備範囲に差があります。</p>
+ <p>${accessCredit()} 「近くの駅・バス停から歩く」の参考位置は道路上で3km以内を対象にしています。2022年度の停留所は現在の運行を確認できていません。</p>
  <p>学校周辺の緑の線は OpenStreetMap（2026年12月17日）に登録された校地・共用校地・旧校地や、学校の代表点を含む建物の概形です。敷地の境界や建物の用途を保証するものではありません。入口の記号は輪郭上の登録地点で、通行不可・関係者限定等の指定のある地点を除外しています。利用できる門と道路は学校にご確認ください。</p>
  <p>道路・施設・建物は © OpenStreetMap contributors（ODbL）、OpenFreeMap、OpenMapTilesなど。学校等は国土数値情報、行政界・町名の代表点も加工して利用しています。</p>
  <div class="links">${external("https://www.openstreetmap.org/copyright","OpenStreetMap")}${external("https://maps.gsi.go.jp/development/ichiran.html","国土地理院")}${external("https://www.mlit.go.jp/plateau/open-data/","PLATEAU")}${external("https://nlftp.mlit.go.jp/ksj/","国土数値情報")}${external("https://openfreemap.org/","OpenFreeMap")}${external("https://openmaptiles.org/","OpenMapTiles")}${external("https://github.com/juken-camp/okinawa-atlas","データとライセンスの詳細")}</div>

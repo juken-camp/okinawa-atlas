@@ -35,6 +35,12 @@ npm run preview
 - `school-sites.json` は © OpenStreetMap contributors（[ODbL](https://www.openstreetmap.org/copyright)）を加工。2026年12月17日のGeofabrik九州抽出から `python scripts/school-sites.py kyushu.osm.pbf` で再現します。更新時は way ID、学校ノード、利用制限および地理院写真を再照合します。
 - `python scripts/aerial.py` は国土地理院の[全国最新写真（シームレス）](https://maps.gsi.go.jp/development/ichiran.html)を学校の周囲中心に取得。学校代表点と登録入口の周囲はズーム18の原画像を用意し、ユーザーが航空写真を選んだ場合のみ読み込みます。
 
+## 駅・バス停から歩く
+
+- 駅と学校を結ぶ道路と、バス停から学校へ向かう道路を分けて調べます。同名の乗り場は道路距離が短い側を例示します。運行日、利用できる乗り場、校内や道路までの移動時間は別に確認してください。
+- 国土交通省「[国土数値情報 バス停留所（2022年度）](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P11-2022.html)」沖縄県データ（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja)）を変換・抽出し、駅とOpenStreetMap停留所を補足。2010年版は対象外です。`python scripts/ksj-stops.py P11-22_47_GML.zip`、`node scripts/school-access.mjs`、`node scripts/school-access.mjs --check` の順に再現できます。
+- 2022年度資料の候補には年を付け、路線名・事業者は当時の情報として参照できます。現在の乗車・降車候補を探す直通バスの計算にはこの資料を使いません。学校側の地点や階段の条件を変えた場合は、ブラウザのワーカーで再計算します。
+
 ## 更新と復元
 
 [開発記録](PROGRESS.md)・[データの出典、利用条件、更新手順](docs/data.md)を併せて確認してください。写真・地図・プログラムのライセンスは個別に異なります。

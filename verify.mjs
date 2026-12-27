@@ -758,3 +758,39 @@ test("校地は代表点を囲むOSM形状のみ、入口は確認した輪郭�
  assert.equal(buildings,9)
  assert.deepEqual([...nodes].sort(),[9112198210,9112562046,9281753848,9281753850,9281753851,9572878765,9572878767])
 })
+
+import accessData from "./school-access.json" with {type:"json"}
+import {listedStops,accessFromStops} from "./school-access.ts"
+test("71校の駅・バス停の全行を停留所から学校の方向で個別に再計算し、分数と道路までの距離を照合",()=>{
+ const records=JSON.parse(gunzipSync(readFileSync("public/p11-22.bin")))
+ assert.equal(records.length,2874)
+ const candidates=listedStops(JSON.parse(gunzipSync(readFileSync("public/places.bin"))),records)
+ let total=0,historical=0
+ for(let area=0;area<4;area++){
+    const net=network(area)
+    for(const s of catalog.filter(s=>s.island===area)){
+       const rows=accessData[s.short]
+       assert.ok(rows.length>0&&rows.length<=6,s.name)
+       assert.deepEqual(rows,accessFromStops(net,s,candidates),s.short)
+       assert.equal(new Set(rows.map(p=>p.kind+p.name)).size,rows.length)
+       let previous=0
+       for(const p of rows){
+          const to={lon:s.lon,lat:s.lat,campus:true}
+          const r=net.route(p,to)
+          assert.ok(r&&r.length>=previous&&r.length<=3000,s.name+" "+p.name)
+          assert.deepEqual(r.gaps.map(Math.round),p.gaps)
+          assert.ok(Math.abs(r.length-p.length)<.01)
+          assert.equal(r.flags.some(f=>f&steps),p.stairs)
+          for(const pace of [60,70,80,90,100])assert.equal(walkingTime(p.length,pace),walkingTime(r.length,pace))
+          if(p.ref){
+             assert.ok(records.some(([id,name,x,y])=>p.ref===id&&name===p.name&&p.lon===x&&p.lat===y))
+             historical++
+          }
+          previous=r.length
+          total++
+       }
+    }
+ }
+ assert.equal(total,326)
+ assert.equal(historical,98)
+})

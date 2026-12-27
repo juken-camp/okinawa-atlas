@@ -1,11 +1,14 @@
+import {listedStops,accessFromStops,type AccessPoint} from "./school-access.ts"
+import type {Point} from "./explore.ts"
 import {Network,type Coord,type Route} from "./foot.ts"
 import {direct,railway,type Trip,type Line} from "./transit.ts"
 import {profile,cutOff,type Summary} from "./commute.ts"
-type Input={ticket:number; area:number; from:Coord;noSteps:boolean;pace:number}&({mode:"batch";targets:Coord[]}|{mode:"walk"|"bus"|"rail";to:Coord})
+type Input={ticket:number; area:number; from:Coord;noSteps:boolean;pace:number}&({mode:"access"}|{mode:"batch";targets:Coord[]}|{mode:"walk"|"bus"|"rail";to:Coord})
 export type RequestData=Input extends infer I?I extends Input?Omit<I,"ticket">:never:never
-export type Results={ticket:number;route?:Route|null;trips?:Trip[];summaries?:(Summary|null)[];error?:boolean}
+export type Results={ticket:number;access?:AccessPoint[];route?:Route|null;trips?:Trip[];summaries?:(Summary|null)[];error?:boolean}
 let cache:{area:number;loaded:Promise<Network>}|undefined
 let buses:Promise<Line[]>|undefined
+let stops:Promise<Point[]>|undefined
 async function load(name:string) {
  const url=new URL(name+".bin",self.location.href.replace(/assets\/[^/]*$/,""))
  const res=await fetch(url)
@@ -27,7 +30,10 @@ self.onmessage=async ({data}:{data:Input})=>{
  try{
    if(!cache||cache.area!==area)cache={area,loaded:network(area)}
    const net=await cache.loaded
-   if(data.mode==="batch"){
+   if(data.mode==="access"){
+     stops??=Promise.all([load("places").then(r=>r.json()),load("p11-22").then(r=>r.json())]).then(([places,ref])=>listedStops(places,ref))
+     reply({access:accessFromStops(net,from,await stops,noSteps)})
+   }else if(data.mode==="batch"){
      const routes=net.routes(from,data.targets,noSteps,cutOff)
      reply({summaries:routes.map(r=>r?profile(r).summary:null)})
    }else if(data.mode==="rail"){
@@ -40,6 +46,7 @@ self.onmessage=async ({data}:{data:Input})=>{
  }catch{
    if(cache?.area===area)cache=undefined
    buses=undefined
+   stops=undefined
    reply({error:true})
  }
 }

@@ -1,6 +1,6 @@
 import { points, loadPlaces, type Point } from "./explore";
 import { packed } from "./locality";
-import landmarks from "./landmarks.json" with {type:"json"};
+import landmarks from "./map-places.ts";
 import * as T from "three";
 const symbols: Record<string, [string, string]> = {
   cafe: [
