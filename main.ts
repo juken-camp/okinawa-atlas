@@ -1,3 +1,4 @@
+import {renderSVG} from "uqr"
 import {catalog,activeFilters,bySlug,blankFilter,filterSchools,safe,normal,type Filter,type School,type Match} from "./catalog.ts"
 import {directoryTable,directoryFilters} from "./directory.ts"
 import {sources} from "./sources.ts"
@@ -89,6 +90,9 @@ modal.addEventListener("close",()=>{
  if(modal.dataset.kind==="places-dialog")locating++
  if(shared&&!picking){
     shared=null
+    if(isSearchPage()){
+      const top=listTarget()?.scrollTop??0;listBody();if(listTarget())listTarget().scrollTop=top
+    }else if(page==="school")renderDetails(true)
     if(location.hash.startsWith("#compare/"))writePath(selected>=0?catalog[selected]:undefined)
  }
  modal.dataset.kind="";controls()
@@ -265,6 +269,7 @@ function back(){
  if(listTarget())listTarget().scrollTop=prevScroll
 }
 function goSchoolMap(s:School){
+ if(mapFailed){toast("この環境では3D地図を表示できません。");return}
  close();clearMap();page="map";selected=s.index;region=s.region
  schoolCard=s
  paint("school")
@@ -288,7 +293,9 @@ function filters(zone=false){
    if(changed==="town"){
      draft.town=(form.elements.namedItem("town") as HTMLSelectElement).value
      draft.section="";el("zoneSub").innerHTML=zoneSub(draft)
-     ;(form.elements.namedItem("zoneOnly") as HTMLInputElement).checked=!!draft.town&&!zone
+     const within=form.elements.namedItem("zoneOnly") as HTMLInputElement
+     within.disabled=!draft.town
+     within.checked=!!draft.town&&!zone
    }
    const data=new FormData(form)
    for(const k of Object.keys(draft) as (keyof Filter)[]){
@@ -311,7 +318,7 @@ function filters(zone=false){
    if(f.minutes)metric=5
    if(compareBack){compare();return}
    close()
-   if(zone&&page==="school"){renderDetails(true);refresh();draw();return}
+   if(zone&&page==="school"){refresh();renderDetails(true);draw();return}
    if(!isSearchPage()){clearMap();page=toList();writePath()}
    refresh();resultRegion();paint("results")
  }
@@ -598,8 +605,19 @@ function updateComparisons(){
    const top=listTarget()?.scrollTop??0;listBody();if(listTarget())listTarget().scrollTop=top
  }else if(page==="school")renderDetails(true)
 }
+function compareCode(){
+ return renderSVG(shareUrl(ids()),{ecc:"M",border:4})
+}
 function compare(){
  show(shared?"共有された学科比較":"高校・学科を比較",(shared?'<p class="shared">共有された比較表です。<button class="text-link" data-act="takeShared">自分の比較に取り込む</button></p>':"")+comparePage(ids(),f,walks,trains,plan.pace,!!plan.origin),"compare")
+ const box=modal.querySelector<HTMLDetailsElement>(".code-share")
+ if(box)box.ontoggle=()=>{
+    if(box.open){
+      el("notice").hidden=true
+      box.querySelector(".code-box")!.innerHTML=compareCode()
+      box.scrollIntoView({block:"nearest"})
+    }
+ }
 }
 function choose(s?:School){
  const order=filterSchools(blankFilter()).map(m=>m.school).sort((a,b)=>Number(saved.has(b.short))-Number(saved.has(a.short)))
@@ -733,7 +751,13 @@ const action=(a:string,b:HTMLElement)=>{
  case "confirmShared":useShared();compare();break
  case "shareCompare":void share("沖縄の高校３Ｄマップ｜学科比較",shareUrl(ids()));break
  case "print":{
-   el("printArea").innerHTML='<h1>高校・学科の比較表</h1><p>沖縄の高校３Ｄマップ　Designed by JUKEN CAMP</p>'+comparePage(ids(),f,walks,trains,plan.pace,!!plan.origin)+'<p>https://okinawa-map.jp/　募集要項は必ず最新の公式情報を確認してください。</p>'
+   el("printArea").innerHTML=`<div class="print-head"><div><h1>2027年度　高校・学科の比較表</h1>
+    <p>沖縄の高校３Ｄマップ　Designed by JUKEN CAMP</p>
+    <p>作成日　${new Date().toLocaleDateString("ja-JP",{timeZone:"Asia/Tokyo"})}　　https://okinawa-map.jp/</p></div>
+    <div>選んだ学科をスマホで開く<br>出発地・メモは含みません</div>${compareCode()}</div>
+    ${comparePage(ids(),f,walks,trains,plan.pace,!!plan.origin)}
+    <section class="print-notes"><b>面談で相談したいこと</b>　学びたい内容・出願条件・通学方法・見学の予定</section>
+    <p>最新の募集要項は各校または県教育委員会でご確認ください。</p>`
    window.print();break
  }
  case "compareRail":void checkTrains();break
@@ -786,6 +810,7 @@ const action=(a:string,b:HTMLElement)=>{
 document.addEventListener("click",e=>{
  const b=(e.target as Element).closest<HTMLElement>("[data-act]")
  if(!b||b.matches(":disabled"))return
+ el("notice").hidden=true
  if(b.tagName==="A"&&(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey||e.button!==0))return
  e.preventDefault()
  action(b.dataset.act!,b)

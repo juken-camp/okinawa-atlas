@@ -93,7 +93,8 @@ export function comparePage(ids:string[],filter:Filter,walks:Map<number,Summary>
  <button data-act="choose" class="light">${icon("plus",16)}学科を編集</button>
  <button data-act="shareCompare" class="light">${icon("share",16)}共有</button>
  <button data-act="print" class="light">${icon("print",16)}印刷</button></div>
- <p class="hint">リンクで共有するのは高校と学科のみです。印刷には表示中の所要時間や学区の結果も入ります。</p>
+ <p class="hint">共有するのは高校と学科のみです。印刷には所要時間と学区の結果も入ります。</p>
+ ${ids.length>2?'<div class="swipe-hint narrow">← 表を左右に動かせます →</div>':""}
  <div class="table-wrap" tabindex="0" aria-label="学科別比較表。左右にスクロールできます"><table class="compare-table">
  <thead><tr><th>高校・学科</th>${rows.map(({s,c})=>`<th scope="col"><button class="discard" data-act="toggleCourse" data-key="${c.id}" aria-label="${safe(s.name+labelFor(c))}を比較から削除">${icon("close",15)}</button>
  <a data-act="school" data-id="${s.index}" href="./${pathFor(s)}">${safe(s.name)}</a><small>${safe(labelFor(c))}</small></th>`).join("")}</tr></thead>
@@ -102,18 +103,24 @@ export function comparePage(ids:string[],filter:Filter,walks:Map<number,Summary>
  ${trow("通学区域",({c,s})=>zone(c,s,filter))}
  ${trow("募集定員",({c,s})=>!s.admission?"高校募集なし":numberLabel(c.v[3],3)+(capacityNote(c)?" ※":""))}
  ${trow("調査書：学力",({c})=>c.ratio||"—")}
- ${trow("特色上限",number(4))}${trow("特別枠",({c})=>frameText(c))}
+ ${trow("特色上限",number(4))}${trow("特別枠",({c})=>c.frame==="◎"?"あり・要チェック":c.frame==="○"?"あり・チェック不要":c.frame==="×"?"なし":"—")}
  ${band("2026年度の参考・倍率の推移")}
  ${trow("偏差値",number(0))}${trow("内申点",number(1))}${trow("一般倍率",number(2))}
  ${trow("一般 2025",({c})=>previous(c.general25))}${trow("特色倍率",({c})=>previous(c.special))}
- ${hasOrigin?band("通学の目安・徒歩 分速"+pace+"m")+trow("徒歩時間",time)+(rows.some(({s})=>walks.get(s.index)?.adjusted)?trow("学校側の位置",({s})=>!walks.has(s.index)?"—":walks.get(s.index)?.adjusted?"指定点":"代表点"):"")+trow("道路距離",({s})=>{const x=walks.get(s.index);return x?meters(x.length):"—"})+trow("登り（推定）",({s})=>{const h=walks.get(s.index);return h?.observedGain==null?"—":h.observedGain+" m"+(h.known?"":"（一部）")})+trow("階段の記録",({s})=>{const x=walks.get(s.index);return x?x.flights+"か所":"—"})+(hasRail?trow("モノレール併用",({s})=>{const t=trains.get(s.index);return t?.fare?walkingTime(t.legs[0].length,pace)+t.fare[1]+walkingTime(t.legs[2].length,pace)+"分":"—"})+trow("通学定期 1か月",({s})=>{const t=trains.get(s.index);return t?.fare?t.fare[2].toLocaleString("ja-JP")+"円":"—"}):""):""}
+ ${hasOrigin?band("通学の目安・徒歩 分速"+pace+"m")+trow("徒歩時間",time)+(rows.some(({s})=>walks.get(s.index)?.adjusted)?trow("学校側の位置",({s})=>!walks.has(s.index)?"—":walks.get(s.index)?.adjusted?"指定点":"代表点"):"")+trow("道路距離",({s})=>{const x=walks.get(s.index);return x?meters(x.length):"—"})+trow("登り（推定）",({s})=>{const h=walks.get(s.index);return h?.observedGain==null?"—":h.observedGain+" m"+(h.known?"":"（一部）")})+trow("階段の記録",({s})=>{const x=walks.get(s.index);return x?x.flights+"か所":"—"})+(hasRail?trow("ゆいレール併用",({s})=>{const t=trains.get(s.index);return t?.fare?walkingTime(t.legs[0].length,pace)+t.fare[1]+walkingTime(t.legs[2].length,pace)+"分":"—"})+trow("通学定期（月）",({s})=>{const t=trains.get(s.index);return t?.fare?t.fare[2].toLocaleString("ja-JP")+"円":"—"}):""):""}
  ${trow("問い合わせ",({s})=>`<a href="tel:${s.contact.phone}">${s.contact.phone}</a>`)}
- ${trow("公式情報",({s})=>external(s.contact.exam||s.contact.url,"案内を見る"))}
+ <tr class="no-print"><th scope="row">公式情報</th>${rows.map(({s})=>`<td>${external(s.contact.exam||s.contact.url,"案内を見る")}</td>`).join("")}</tr>
+ <tr class="only-print"><th scope="row">学校の住所</th>${rows.map(({s})=>`<td>${safe(s.address.replace(/^沖縄県/,""))}</td>`).join("")}</tr>
  </tbody></table></div>
  <div class="comparison-notes">
- ${rows.filter(({c})=>capacityNote(c)).map(({s,c})=>`<p>※ ${s.name} ${capacityNote(c)}</p>`).join("")}
+ ${rows.some(({c})=>c.frame==="◎"||c.frame==="○")?"<p>特別枠は、志願時にWeb出願でチェックが必要かを表示しています。</p>":""}
+ ${rows.some(({c})=>capacityNote(c))?"<p>※ "+rows.filter(({c})=>capacityNote(c)).map(({s,c})=>s.name+" "+capacityNote(c)).join("　")+"</p>":""}
  <p>${academicNote} 募集定員や倍率は今回の募集学科単位です。${filter.town?"学区は保護者の住む地域に基づく参考表示です。":""}</p>
  ${hasOrigin?'<p>徒歩の集計は道路距離12kmまで。校内移動・道路までの区間・信号待ち・列車待ち等は含みません。登りは地表の推定です。階段の記録には漏れがあります。</p>':""}
  </div>
- <div class="row-actions no-print"><button data-act="origin" class="light">${icon("route",17)}${hasOrigin?"出発地を変更":"通学も比較"}</button>${hasOrigin?'<button data-act="compareRail" class="light">'+icon("rail",17)+'ゆいレールも調べる</button>':""}<button data-act="zone" class="light">${icon("area",17)}学区を確認</button></div>`
+ <div class="row-actions no-print"><button data-act="origin" class="light">${icon("route",17)}${hasOrigin?"出発地を変更":"通学も比較"}</button>${hasOrigin?'<button data-act="compareRail" class="light">'+icon("rail",17)+'ゆいレールも調べる</button>':""}<button data-act="zone" class="light">${icon("area",17)}学区を確認</button></div>
+ <details class="code-share no-print">
+ <summary>スマホで読み取る二次元コード</summary>
+ <p class="hint">この比較表を別の端末で開けます。出発地・メモ・検索条件は含みません。</p><div class="code-box"></div>
+ </details>`
 }

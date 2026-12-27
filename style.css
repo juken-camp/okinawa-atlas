@@ -300,6 +300,7 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 #zones{scroll-margin-top:16px}
 .sticky-actions{display:flex;gap:10px;justify-content:flex-end;position:sticky;bottom:-22px;background:white;border-top:1px solid var(--line);box-shadow:0 -8px 22px #0b415908;margin:0 calc(-1 * var(--pad)) -22px;padding:14px var(--pad);z-index:3}
 .sticky-actions .primary{min-width:46%}
+#filters .sticky-actions{margin-inline:0;padding-inline:0}
 .schedule{list-style:none;padding:0;margin:20px 0 0}
 .schedule li{padding:15px 10px 12px 21px;position:relative;border-left:2px solid #d7eae9;margin:0 0 0 6px}
 .schedule li:before{content:"";position:absolute;width:10px;height:10px;left:-6px;top:22px;border-radius:100%;background:#76b7b1;box-shadow:0 0 0 4px white}
@@ -309,6 +310,7 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 .schedule li b{display:block;font-size:16px;margin:3px 0}
 .schedule li p{color:#486578;font-size:13px}
 .schedule li button{font-size:12px;color:var(--deep);margin-top:5px;padding:6px 0}
+.only-print{display:none}
 .compare-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .compare-bar span{margin-right:auto}
 .compare-bar b{font-size:19px;color:var(--teal)}
@@ -327,6 +329,10 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 .compare-table .band th{background:#dff3ef;color:var(--deep);padding-block:7px;font-size:13px}
 .compare-table .discard{position:absolute;right:0;top:0;width:28px;height:28px;color:#557686}
 .comparison-notes{font-size:12px;color:var(--muted);margin-bottom:14px}
+.map-error :is([data-act=schoolMap],[data-act=pick],.entry-row button[data-act=entry],[data-act=journey],[data-act=spot]){display:none}
+.code-share{margin-top:12px;border-top:1px solid var(--line);color:var(--deep)}
+.code-box svg{display:block;width:215px;max-width:100%;margin:4px auto;shape-rendering:crispEdges}
+.swipe-hint{font-size:12px;text-align:right;color:var(--deep);margin-bottom:-9px}
 .chooser{position:sticky;top:-19px;z-index:1;background:white;box-shadow:0 0 0 15px white;margin-bottom:18px}
 .choice{border-bottom:1px solid var(--line);padding:12px 0}
 .choice h3{font-size:15px}
@@ -523,14 +529,19 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
  .section-head h2{font-size:17px}
  .scroll{padding-bottom:36px}
  .planner{padding-top:12px}
+ #modal.compare{width:100%}
  #modal{--pad:18px;margin:auto 0 0;width:100%;border-radius:22px 22px 0 0;max-height:94vh;max-height:94dvh;padding-bottom:env(safe-area-inset-bottom)}
  .dialog-top{padding:10px var(--pad)}
  .dialog-top h2{font-size:18px}
  .dialog-body{font-size:14px;padding-top:15px}
  .sticky-actions{padding-block:12px}
- .compare-table thead th{min-width:130px;font-size:14px;padding:11px 7px}
- .compare-table th:first-child{min-width:82px;width:82px;padding:10px 6px;font-size:11.5px}
+ .compare-table thead th{min-width:134px;font-size:14px;padding:11px 7px}
+ .compare-table th:first-child{min-width:88px;width:88px;padding:10px 6px;font-size:11.5px}
  .compare-table td{font-size:13px;padding:10px 6px}
+ .table-wrap{scroll-snap-type:x proximity;scroll-padding-inline-start:88px}
+ .compare-table thead th:not(:first-child){scroll-snap-align:none start}
+ .compare-table td a{font-size:12px}
+ .compare-table .band th{white-space:nowrap}
  .compare-bar{gap:6px}
  .compare-bar button{font-size:12px;padding:7px 8px;gap:4px}
  .compare-bar span{font-size:12px}
@@ -612,16 +623,29 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 @media print{
- @page{size:A4 landscape;margin:12mm}
+ @page{size:A4 portrait;margin:11mm}
  html,body,body:has(#app:not(:empty)),#app{height:auto!important;position:static!important;overflow:visible!important;background:white!important;display:block!important}
  body{color:#000;font-size:10pt}
  #app>*:not(#printArea),#printArea :is(button,.compare-bar,.no-print,.hint),dialog,dialog::backdrop{display:none!important}
  #printArea{display:block!important}
+ #printArea .swipe-hint{display:none!important}
+ .print-head{display:flex;align-items:center;justify-content:flex-end;font-size:9pt;gap:5px}
+ .print-head div:first-child{margin-right:auto}
+ .print-head p{line-height:1.6}
+ .print-head svg{width:26mm;height:26mm;shape-rendering:crispEdges}
+ .print-notes{font-size:9pt;line-height:1.6;border:1px solid #9cb2b5;padding:5px 7px 12mm;margin:6px 0}
+ #printArea>p{font-size:9pt}
  #printArea .table-wrap{overflow:visible;max-height:none;margin:8px 0}
- #printArea table{font-size:9pt;line-height:1.35}
- #printArea td,#printArea th{position:static;padding:4px;font-size:9pt}
+ #printArea .only-print{display:table-row}
+ #printArea table{font-size:10pt;line-height:1.3;table-layout:fixed}
+ #printArea td,#printArea th{position:static;padding:4px 3px;font-size:9.5pt;min-width:0;line-height:1.32;overflow-wrap:anywhere;border-color:#c6d0d2}
+ #printArea th:first-child{width:116px}
+ #printArea thead a{padding:0}
+ #printArea a svg{display:none}
+ #printArea .compare-table small{font-size:9pt;line-height:1.25}
+ #printArea .comparison-notes p{line-height:1.4}
  #printArea .band th{color:var(--deep)}
- #printArea .comparison-notes{font-size:9pt}
+ #printArea .comparison-notes{font-size:9pt;margin-bottom:0}
  #printArea h1{font-size:17pt}
  #printArea a{color:inherit}
 }
