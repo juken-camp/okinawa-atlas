@@ -1,6 +1,6 @@
 """Small offline subset of GSI seamlessphoto. Keep individual original tiles."""
 
-import json, math, sys, concurrent.futures, requests
+import json, math, concurrent.futures, requests
 from pathlib import Path
 
 
@@ -13,12 +13,19 @@ def tile(p, z):
     )
 
 
-keys = set()
+# Include previously archived, valid high-resolution views as well as
+# the PLATEAU coverage. Rebuilding must never discard existing school tiles.
+root = Path("public/ortho")
+keys = {str(path.relative_to(root).with_suffix("")) for path in root.glob("*/*/*.jpg")}
+centres = set()
 for p in json.load(open("schools.json")):
-    x, y = tile(p, 14)
-    for i in range(x - 1, x + 2):
-        for j in range(y - 1, y + 2):
-            keys.add(f"14/{i}/{j}")
+    for z in (14, 15, 16, 17):
+        x, y = tile(p, z)
+        centres.add(f"{z}/{x}/{y}")
+        radius = 1 if z in (14, 15, 17) else 0
+        for i in range(x - radius, x + radius + 1):
+            for j in range(y - radius, y + radius + 1):
+                keys.add(f"{z}/{i}/{j}")
 for x in range(28002, 28012):
     for y in range(13907, 13914):
         keys.add(f"15/{x}/{y}")
@@ -51,4 +58,6 @@ def get(k):
 with concurrent.futures.ThreadPoolExecutor(3) as pool:
     valid = sorted(filter(None, pool.map(get, sorted(keys, reverse=True))))
 print(len(valid), len(keys))
+if centres.difference(valid):
+    raise ValueError("Missing school-centre photos: " + str(sorted(centres.difference(valid))))
 Path("ortho.json").write_text(json.dumps(valid, separators=(",", ":")))

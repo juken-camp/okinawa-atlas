@@ -48,13 +48,18 @@ export function travelHelp(){
  <p>階段・横断・信号は地図に登録された箇所の目安です。階段を避けても段差解消・バリアフリーは保証できません。工事や通行規制、私有地の情報に漏れがあります。初めて通る道は明るい時間に保護者と下見してください。</p>
  <p>直通バスとモノレールは候補の一部です。運休・乗換・運行時刻・割引制度は反映していません。最新情報は各事業者にご確認ください。</p>`
 }
-export function chart(r:Route){
+export function gradeReadout(r:Route,index:number){
+ const p=profile(r).samples[index]
+ return "出発から "+meters(p.distance)+"　"+(p.metres==null?"標高不明":"標高 約"+Math.round(p.metres)+" m")+(p.grade!=null?"　勾配 "+(p.grade>0?"+":"")+p.grade.toFixed(1)+"%":"")
+}
+export const slopeKey='<div class="slope-key"><span>勾配±5%未満</span><span>登り</span><span>下り</span><span>不明</span></div>'
+export function chart(r:Route,mini=false){
  const {samples,segments,summary}=profile(r)
  const known=samples.map(p=>p.metres).filter((x):x is number=>x!=null)
- if(!known.length||r.length<10)return '<p class="hint">この区間では標高差を算出できません。</p>'
- const min=Math.floor(Math.min(...known)),max=Math.max(Math.ceil(Math.max(...known)),min+4)
+ if(!known.length||r.length<10)return mini?'':'<p class="hint">この区間では標高差を算出できません。</p>'
+ const min=Math.floor(Math.min(...known)),max=Math.ceil(Math.max(...known)),span=Math.max(4,max-min)
  const x=(i:number)=>4+312*i/(samples.length-1)
- const y=(n:number)=>87-72*(n-min)/(max-min)
+ const y=(n:number)=>87-72*(n-min)/span
  const shape=segments.map(({grade},i)=>{
    const a=samples[i].metres,b=samples[i+1].metres
    if(a==null||b==null||grade==null)return `<rect x="${x(i)}" y="10" width="${x(i+1)-x(i)}" height="80" fill="#dce4eb"/>`
@@ -62,12 +67,26 @@ export function chart(r:Route){
    const color=grade>=5?slopePalette.up:grade<=-5?slopePalette.down:slopePalette.flat
    return `<path d="${d}V90H${x(i)}Z" fill="${color}" opacity=".13"/><path d="${d}" stroke="${color}" stroke-linecap="round" stroke-width="3"/>`
  }).join("")
+ const gradeId=mini?"mapGrade":"gradeSlider"
+ const plot=`<div class="elevation"><svg viewBox="0 0 320 96" preserveAspectRatio="none" role="img" aria-label="出発地から到着地までの推定標高。${min}〜${max}メートル"><path d="M4 15H316 M4 52H316 M4 90H316" fill="none" stroke="#d8e4e6" stroke-dasharray="4 3"/>${shape}<path class="slider-line" d="M4 6V91" stroke="#13364d" opacity=".88" stroke-width="2"/></svg>
+ <input type="range" aria-label="通学路の地点を地図で確認" min="0" max="${samples.length-1}" value="0" id="${gradeId}"></div>`
+ if(mini)return `<div class="route-strip">${plot}<div class="readout"><span id="mapGradeText">スライダーで坂道を確認</span><button data-act="spot" class="text-link">${icon("pin",14)}拡大</button></div></div>`
+ const partial=!summary.known?(summary.observedGain!=null?"標高が確認できた約"+Math.min(summary.coverage,99)+"%の区間の登りを集計。橋・トンネルや標高の欠測区間は含みません。":"標高が十分に分からないため、登りは計算できません。"):""
  return `<div class="profile"><div class="between"><h4>${icon("hill",17)}道の高低差</h4><small>推定　標高 ${min}〜${max} m</small></div>
- <div class="elevation"><svg viewBox="0 0 320 96" role="img" aria-label="出発地から到着地までの標高。${min}〜${max}メートル"><path d="M4 15H316 M4 52H316 M4 90H316" fill="none" stroke="#d8e4e6" stroke-dasharray="4 3"/>${shape}<path class="slider-line" d="M4 6V91" stroke="#13364d" opacity=".8" stroke-width="2"/></svg>
- <input type="range" aria-label="通学路の地点を地図で確認" min="0" max="${samples.length-1}" value="0" id="gradeSlider"></div>
- <p id="gradeText">スライダーを動かすと地図上の位置が分かります</p>
- <div class="slope-key"><span>勾配5％未満</span><span>登り</span><span>下り</span><span>不明</span></div>
- ${!summary.known?'<p class="hint">橋・トンネルまたは標高に欠測があるため、登りの合計は不明です。</p>':""}</div>`
+ ${plot}
+ <div class="readout"><span id="gradeText">スライダーで坂道を確認</span><button class="text-link" data-act="spot">${icon("pin",15)}地点を表示</button></div>
+ ${slopeKey}
+ ${partial?'<p class="hint">'+partial+'</p>':""}</div>`
+}
+function landmarks(r:Route){
+ const {features,summary:s,steep}=profile(r)
+ const labels={stairs:"階段",signal:"信号",cross:"横断箇所",bridge:"橋・トンネル"}
+ const rows=features.map(({type,distance},i)=>`<button data-act="feature" data-id="${i}"><span>${labels[type]}</span><small>出発から ${meters(distance)}</small>${icon("right",16)}</button>`)
+ return `<div class="road-features"><b>通学前に下見したい場所</b>
+ ${steep&&steep.end-steep.start>=35?`<button data-act="steep" class="hill-line">${icon("hill",17)}<span>約${meters(steep.end-steep.start)}続く登り<small>出発から ${meters(steep.start)} ・ 推定勾配5%以上</small></span>${icon("right",16)}</button>`:""}
+ <p>階段 ${s.flights}か所　横断 ${s.crossings}か所　信号 ${s.signals}か所</p>${s.structures?"<p>橋・トンネル "+s.structures+"区間</p>":""}
+ ${rows.length?`<details><summary>目印を地図で確認（${rows.length}）</summary><div class="route-spots">${rows.join("")}</div></details>`:""}
+ <p class="hint">地図に登録された目印のみ。近接した記録はまとめて表示します。通行の可否や安全性は現地でご確認ください。</p></div>`
 }
 export function travelResult(p:Planner){
  if(p.busy)return '<div class="busy" role="status"><span class="loading-spinner"></span>端末内で経路を計算しています</div>'
@@ -82,14 +101,15 @@ export function travelResult(p:Planner){
  const gapInfo=(a:number,b:number)=>`<p class="hint">道路までの未計算区間　出発側 ${meters(a)} ／ 到着側 ${meters(b)}</p>`
  if(mode==="walk"&&walk){
    const {summary:s}=profile(walk)
-   return `<div class="walk-top"><div><small>徒歩の目安</small><b>約 ${time(walk,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>登り合計</small><b>${s.ascent==null?"—":s.ascent+" m"}</b></div></div>${showMap}${chart(walk)}
-   <div class="road-features"><b>地図で確認できた目印</b><p>階段 ${s.flights}か所　横断 ${s.crossings}か所　信号 ${s.signals}か所</p>${s.structures?"<p>橋・トンネル "+s.structures+"区間</p>":""}</div>${gapInfo(...s.gaps)}${settings}`
+   return `<div class="walk-top"><div><small>徒歩の目安</small><b>約 ${time(walk,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${showMap}${chart(walk)}
+   ${landmarks(walk)}${gapInfo(...s.gaps)}${settings}`
  }
  const [first,ride,last]=t.legs,walkMinutes=walkingTime(first.length,pace)+walkingTime(last.length,pace)
  return `<div class="transit-info">
  ${p.trips.length>1?`<label>直通候補を選択<select id="lineChoice">${options(p.trips.map((q,i)=>[String(i),q.line] as const),String(p.tripIndex))}</select></label>`:""}
- <h3>${t.fare?"徒歩＋乗車 約"+(walkMinutes+t.fare[1])+"分":"直通バス候補・徒歩 約"+walkMinutes+"分"}</h3>
- <p class="hint">${t.fare?"乗車は公式の標準時間。列車待ち・駅構内の移動を除きます。":"バスの乗車・待ち時間は含みません。路線や運行の有無は公式情報を確認してください。"}</p>
+ <h3>${t.fare?"徒歩＋乗車 約"+(walkMinutes+t.fare[1])+"分":"直通バス ＋ 徒歩 約"+walkMinutes+"分"}</h3>
+ ${!t.fare?`<p class="bus-caution">乗車・待ち時間は別途確認</p>`:""}
+ <p class="hint">${t.fare?"乗車は公式の標準時間。列車待ち・駅構内の移動を除きます。":"徒歩は乗る前と降りた後の合計です。運行日や時刻は公式情報でご確認ください。"}</p>
  <div class="trip"><div>${icon("walk",17)}徒歩 ${time(first,pace)}　${meters(first.length)}</div><strong>${safe(t.board)} で乗車</strong><div class="ride">${icon(t.kind,19)} ${safe(t.line)}
  <small>${t.fare?"乗車 "+t.fare[1]+"分":"乗車区間 約"+meters(ride.length)}</small>
  ${t.stops.length?`<details><summary>途中の${t.kind==="bus"?"停留所":"駅"}（${t.stops.length}）</summary><ol>${t.stops.map(n=>"<li>"+safe(n)+"</li>").join("")}</ol></details>`:""}
@@ -106,5 +126,5 @@ export function miniRoute(p:Planner){
  let text=""
  if(p.mode==="walk"&&p.walk)text="徒歩 "+time(p.walk,p.pace)+" · "+meters(p.walk.length)
  if(p.mode!=="walk"&&t)text=t.board+" → "+t.exit
- return `<button data-act="commute" class="mini-main">${icon(p.mode,20)}<span><b>${safe(text)}</b><small>${safe(s?.name||"")}　経路の詳細</small></span>${icon("right",17)}</button><button data-act="closeMap" class="icon-button" aria-label="経路を閉じる">${icon("close")}</button>`
+ return `<button data-act="commute" class="mini-main">${icon(p.mode,20)}<span><b>${safe(text)}</b><small>${safe(s?.name||"")}　経路の詳細</small></span>${icon("right",17)}</button><button data-act="closeMap" class="icon-button" aria-label="経路を閉じる">${icon("close")}</button>${p.walk&&p.mode==="walk"?chart(p.walk,true):""}`
 }

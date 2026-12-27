@@ -625,3 +625,40 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
  #printArea h1{font-size:17pt}
  #printArea a{color:inherit}
 }
+
+.readout,.route-spots button,.hill-line{display:flex;align-items:center;gap:7px;justify-content:space-between;font-size:12px;color:var(--muted)}
+.readout .text-link{font-size:12px;white-space:nowrap;min-height:36px}
+.route-spots{max-height:238px;overflow-y:auto}
+.route-spots button,.hill-line{width:100%;min-height:44px;justify-content:flex-start;color:var(--navy);font-size:14px;text-align:left;border-bottom:1px solid var(--line)}
+.route-spots button small{margin-left:auto}
+.route-spots button small,.hill-line small{font-weight:500;font-size:12px;display:block}
+.hill-line{border:0;background:#fff1e6;border-radius:12px;padding:10px 12px;color:#9a3b13;margin:10px 0}
+.hill-line svg:last-child{margin-left:auto}
+.bus-caution{font-size:13px;color:#863b16;background:#fff2dd;display:inline-block;border-radius:7px;padding:2px 9px}
+.elevation svg{width:100%;aspect-ratio:320/96;overflow:visible}
+.elevation input{width:100%;touch-action:pan-y}
+@media(max-width:840px){
+ #mapCard:has(.route-strip){flex-wrap:wrap;padding:8px 14px 6px;row-gap:2px}
+ .route-strip{flex-basis:100%;min-width:0}
+ .route-strip .elevation{padding-top:0}
+ .route-strip svg[role=img]{height:48px;aspect-ratio:auto}
+ .route-strip input{height:27px}
+ .route-strip .readout{font-size:clamp(10px,2.93vw,13px)}
+ #world:has(.route-strip) #scale{bottom:208px}
+ #world.has-way #tools{top:40%;transform:translateY(-50%)}
+ #world.has-way #locality{top:11px}
+ #world.has-way #imagerySource{bottom:auto;top:49px}
+ .route-strip .readout button{min-height:30px}
+}
+@media(max-width:840px) and (max-height:700px){
+ .route-strip svg[role=img]{height:30px}
+ #world:has(.route-strip) #scale{display:none}
+ #world.has-way #tools{top:37%}
+}
+@media(max-width:840px) and (max-height:510px){
+ #mapCard:has(.route-strip){width:min(64%,430px);left:12px;transform:none}
+ .route-strip .elevation svg{display:none}
+ .route-strip input{height:18px}
+ #world.has-way #tools{top:48%}
+ .route-strip .readout{font-size:11px}
+}

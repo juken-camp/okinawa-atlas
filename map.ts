@@ -338,8 +338,8 @@ export function createMap(view: MapState, events: Events) {
     for (const p of coords) box.expandByPoint(project(p.lon, p.lat));
     const size = box.getSize(new T.Vector3()),
       middle = box.getCenter(new T.Vector3());
-    const blankX = mobile() ? 90 : 168,
-      blankY = mobile() ? 177 : 217;
+    const blankX = mobile() ? 94 : 168,
+      blankY = mobile() ? (ground&&el("mapGrade") ? Math.min(278,H*.51) : 177) : 217;
     animate({
       x: middle.x,
       z: middle.z,
@@ -375,7 +375,7 @@ export function createMap(view: MapState, events: Events) {
     }
     if (action === "focus" && view.journey?.focus) {
       const { x, z } = project(view.journey.focus.lon, view.journey.focus.lat);
-      animate({ ...state, x, z, extent: Math.min(16, state.extent) });
+      animate({ ...state, x, z, extent: Math.min(14, state.extent),pitch:0.94 });
       return;
     }
     if (action === "pick" && !target && selected < 0) {
@@ -503,9 +503,9 @@ export function createMap(view: MapState, events: Events) {
     canvas.dataset.tilt = String(Math.round(90 - (pitch * 180) / Math.PI));
 
     const reading = selected >= 0;
-    const off = 0;
+    const off = view.journey && mobile() ? 15 : 0;
     const centerY =
-      view.picking || view.journey || reading
+      view.journey && mobile() && el("mapGrade") ? (H<400?.47:.39) : view.picking || view.journey || reading
         ? 0.5
         : mobile() && H > W
           ? 0.52
@@ -811,7 +811,13 @@ export function createMap(view: MapState, events: Events) {
       lines += "</g>";
       circles(trip.legs[0].path[0], "発", "#00586a", 12);
       circles(trip.legs.at(-1)!.path.at(-1)!, "着", "#ce3e52", 12);
-      if (trip.focus) circles(trip.focus, "", "#ffad10", 8);
+      if (trip.focus) {
+        const m=pathPoint(trip.focus)
+        if(m.visible){
+          endpoints.push(`<circle id="route-focus" cx="${m.x}" cy="${m.y}" r="10" fill="#ffad10" stroke="#0b384f" stroke-width="2"/><circle cx="${m.x}" cy="${m.y}" r="5" fill="white"/>`)
+          rects.push([m.x-13,m.y-13,m.x+13,m.y+13])
+        }
+      }
       lines += endpoints.join("");
     }
     tags.forEach((t) => (t.hidden = true));
@@ -1159,5 +1165,9 @@ export function createMap(view: MapState, events: Events) {
             ? "target"
             : "region",
   );
-  return { update, resize, move };
+  function highlight(){
+    if(lastAction==="focus"&&!manual)move("focus")
+    else schedule()
+  }
+  return { update, resize, move, highlight };
 }

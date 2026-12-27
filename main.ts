@@ -6,7 +6,7 @@ import {calendarFile,milestones} from "./calendar.ts"
 import {shell,all,el,val,icon,heart,thumb,external,pathFor,url,badge,dateCard} from "./ui.ts"
 import {searchHead,resultRow,filterTags,filterContent,zoneSub,mobileSearch,legend} from "./search-view.ts"
 import {detailPage,comparePage,chooser,coursesById,maxCompare} from "./school-view.ts"
-import {plannerPage,placeDialog,placeNames,miniRoute,pickerRows,travelHelp,travelResult,type Planner,type Travel} from "./route-view.ts"
+import {gradeReadout,plannerPage,placeDialog,placeNames,miniRoute,pickerRows,travelHelp,travelResult,type Planner,type Travel} from "./route-view.ts"
 import {dates,metricHelp,help} from "./support.ts"
 import {keys,store,readCompare,readNotes,myHome,savedSchools,filterCompare,shareUrl,request,disposeWorker} from "./session.ts"
 import {bindPhoto} from "./photos.ts"
@@ -32,7 +32,7 @@ const plan:Planner={mode:"walk",noSteps:false,reverse:false,pace:80,trips:[],tri
 let batch=0,routing=0,locating=0,batchStatus="",noticeTimer=0,compareBack=false
 let placeResults:Point[]=[],near:Point[]=[]
 let world:ReturnType<typeof import("./map.ts")["createMap"]>|undefined
-let starting=false
+let starting=false,gradeIndex=0
 const toCoord=(p:Point)=>({lon:p.lon,lat:p.lat,campus:p.school!=null})
 const isSearchPage=()=>page==="saved"||page==="list"||page==="map"
 const toList=()=>small.matches?"list":"map"
@@ -131,7 +131,7 @@ function draw(action:Action="keep"){
        el("pickName").textContent=p.name+"　"+p.lat.toFixed(5)+" , "+p.lon.toFixed(5)
      },ready:()=>app.classList.add("map-ready"),fail:failMap
    })
-   if(action==="results")world.move("results")
+   if(action==="results"||action==="focus")world.move(action)
  }).catch(e=>{console.warn(e);failMap()})
 }
 function resultRegion(){
@@ -183,6 +183,7 @@ function cards(){
  else if(journey&&mapOnly)box.innerHTML=miniRoute(plan)
  box.hidden=!box.innerHTML
  app.classList.toggle("has-card",!box.hidden)
+ if(el("mapGrade"))syncProfile(gradeIndex)
 }
 function paint(action:Action="keep"){
  refresh();adjustPage()
@@ -292,7 +293,7 @@ function updateChoices(){
 }
 function resetTransport(){
  routing++
- plan.busy=false;plan.walk=undefined;plan.trips=[];plan.tripIndex=0;plan.error=""
+ gradeIndex=0;plan.busy=false;plan.walk=undefined;plan.trips=[];plan.tripIndex=0;plan.error=""
  journey=undefined
 }
 function renderSummary(){
@@ -336,8 +337,9 @@ function originDialog(context:typeof onOrigin="plan"){
  const input=el("placeQuery") as HTMLInputElement
  const populate=()=>{
    if(!input.isConnected)return
-   placeResults=findPlaces(input.value,plan.origin)
-   el("placeCount").textContent=input.value?"検索結果"+(placeResults.length>=24?"（上位24件）":" "+placeResults.length+"件"):(plan.origin?"設定地点の周辺":"地図の中心付近")
+   const destination=plan.school&&context==="plan"?plan.school:catalog[selected]
+   placeResults=findPlaces(input.value,plan.origin??(destination?schoolPoint(destination.index):undefined))
+   el("placeCount").textContent=input.value?"検索結果"+(placeResults.length>=24?"（上位24件）":" "+placeResults.length+"件"):(plan.origin?"設定地点の周辺":destination?destination.name+"の周辺":"地図の中心付近")
    el("places").innerHTML=placeNames(placeResults)||'<div class="blank"><p>町名や短い施設名でお試しください。</p><button class="light" data-act="pick">地図で指定する</button></div>'
  }
  input.oninput=populate
@@ -451,7 +453,8 @@ function applyRoute(){
  const pts=routePoints()
  if(!pts)return
  if(plan.mode==="walk"&&plan.walk){
-   journey={...pts,legs:[plan.walk],colors:profile(plan.walk).colors}
+   const {colorsForMap,pathForMap}=profile(plan.walk)
+   journey={...pts,legs:[{...plan.walk,path:pathForMap}],colors:colorsForMap}
  }else if(plan.trips[plan.tripIndex])journey={...pts,legs:plan.trips[plan.tripIndex].legs}
  cards();draw(journey?"journey":"school")
 }
@@ -481,14 +484,44 @@ function routeMap(){
  mapOnly=small.matches
  cards();draw("journey")
 }
-function slider(){
+function syncProfile(i:number){
+ if(!plan.walk)return
+ const {samples}=profile(plan.walk)
+ if(!samples[i])return
+ gradeIndex=i
+ const desc=gradeReadout(plan.walk,i)
+ for(const id of ["gradeSlider","mapGrade"]){
+   const input=el(id) as HTMLInputElement|null
+   if(!input)continue
+   input.value=String(i)
+   input.setAttribute("aria-valuetext",desc)
+   input.parentElement?.querySelector(".slider-line")?.setAttribute("transform","translate("+(312*i/(samples.length-1))+" 0)")
+   el(id==="mapGrade"?"mapGradeText":"gradeText").textContent=desc
+ }
+}
+function slider(i:number){
  if(!journey||!plan.walk)return
- const samples=profile(plan.walk).samples,i=Number(val("gradeSlider")),p=samples[i]
+ const p=profile(plan.walk).samples[i]
  if(!p)return
- el("gradeText").textContent="出発から "+Math.round(p.distance)+" m　"+(p.metres==null?"標高不明":"標高 約"+Math.round(p.metres)+" m")+(p.grade!=null?"　勾配 "+(p.grade>0?"+":"")+p.grade.toFixed(1)+"%":"")
- side.querySelector(".slider-line")?.setAttribute("transform","translate("+(312*i/(samples.length-1))+" 0)")
+ syncProfile(i)
  journey.focus=p
- world?.update(view(),"keep")
+ world?.highlight()
+}
+function spot(type:string,index:number){
+ if(!journey||!plan.walk)return
+ if(mapFailed){toast("地図を表示できません。経路の詳細をご利用ください。");return}
+ const {features,samples,steep}=profile(plan.walk)
+ const feature=type==="feature"?features[index]:undefined
+ if(feature){
+    syncProfile(Math.round(feature.distance/(plan.walk.length||1)*(samples.length-1)))
+    journey.focus=plan.walk.path[feature.index]
+ }else{
+    syncProfile(type==="steep"&&steep?steep.at:gradeIndex)
+    journey.focus=samples[gradeIndex]
+ }
+ mapOnly=small.matches
+ cards();draw("focus")
+ if(feature)toast(({stairs:"階段",signal:"信号",cross:"横断箇所",bridge:"橋・トンネル"})[feature.type]+"の記録　出発から約"+Math.round(feature.distance)+"m")
 }
 function updateComparisons(){
  persist(keys.compare,compared)
@@ -666,6 +699,7 @@ const action=(a:string,b:HTMLElement)=>{
  case "retry":void compute();break
  case "travelHelp":show("通学ルートの見方",travelHelp());break
  case "journey":routeMap();break
+ case "steep":case "feature":case "spot":spot(a,i);break
  case "closeMap":if(pointCard){pointCard=target=undefined;cards();draw()}else browse("map","keep");break
  }
 }
@@ -683,7 +717,7 @@ document.addEventListener("input",event=>{
     f.query=input.value
     cancelAnimationFrame(searchFrame)
     searchFrame=requestAnimationFrame(()=>{if(isSearchPage())changeFilter()})
- }else if(input.id==="gradeSlider")slider()
+ }else if(input.id==="gradeSlider"||input.id==="mapGrade")slider(Number(input.value))
  else if(input.id==="schoolMemo"){
     const slug=catalog[selected].slug
     if(input.value.trim())notes[slug]=input.value;else delete notes[slug]
