@@ -1,7 +1,13 @@
-// Coordinates in the archive use integer microdegrees. Shared OSM node IDs
-// define junctions, so overlapping roads at different levels stay separate.
+// OSM node identity (including grade-separated crossings) is preserved.
+// Never draw a fabricated connection between a road and an address / campus.
 export type Coord = { lon: number; lat: number; campus?: boolean };
-export type Route = { path: Coord[]; length: number; gaps: [number, number] };
+export type Route = {
+  path: Coord[];
+  length: number;
+  gaps: [number, number];
+  elevation?: (number | null)[]; // at each vertex, raw GSI ground elevation
+  flags?: number[]; // per edge. Crossings and signals refer to the arrival node
+};
 type Snap = {
   a: number;
   b: number;
@@ -9,33 +15,104 @@ type Snap = {
   gap: number;
   point: Coord;
   length: number;
+  edge: number;
 };
+export const steps = 1,
+  structure = 2,
+  footpath = 4,
+  crossing = 8,
+  crossingNode = 16,
+  signalNode = 32;
+
+const tile = (x: number, y: number) =>
+  Math.floor(x / 5000) * 65536 + Math.floor(y / 5000);
 export class Network {
   n: number;
   xy: Int32Array;
   offsets: Uint32Array;
   edges: Uint32Array;
+  attributes: Uint8Array;
+  flags: Uint8Array;
+  heights?: Int16Array;
+  private dist?:Float64Array
+  private prev?:Int32Array
+  private via?:Int32Array
   private component: Int32Array;
+  private cells = new Map<number, number[]>();
+  private long: number[] = [];
   constructor(buffer: ArrayBuffer) {
-    const [n, count] = new Uint32Array(buffer, 0, 2);
-    if (!n || buffer.byteLength !== 4 * (3 + 3 * n + count))
+    const bytes = new Uint8Array(buffer);
+    const view = new DataView(buffer);
+    if (bytes.length < 12 || view.getUint32(0) !== 0x57414c4b)
+      throw Error("道路データの形式が違います");
+    this.n = view.getUint32(4, true);
+    const n = this.n,
+      count = view.getUint32(8, true);
+    if (
+      !n ||
+      n > 2000000 ||
+      count > 6000000 ||
+      bytes.length < 12 + 4 * n + 2 * count
+    )
       throw Error("道路データが不正です");
-    this.n = n;
-    this.xy = new Int32Array(buffer, 8, 2 * n);
-    this.offsets = new Uint32Array(buffer, 8 + 8 * n, n + 1);
-    this.edges = new Uint32Array(buffer, 12 + 12 * n, count);
-    // Weak connectivity only rules out impossible routes. A* still observes direction.
+    let pos = 12;
+    function decode() {
+      let v = 0,
+        shift = 0;
+      while (pos < bytes.length && shift < 32) {
+        const b = bytes[pos++];
+        v |= (b & 127) << shift;
+        if (b < 128) return (v >>> 1) ^ -(v & 1);
+        shift += 7;
+      }
+      throw Error("道路データが途切れました");
+    }
+    const xy = (this.xy = new Int32Array(n * 2));
+    for (let axis = 0; axis < 2; axis++) {
+      let v = 0;
+      for (let i = axis; i < 2 * n; i += 2) xy[i] = v += decode();
+    }
+    const offsets = (this.offsets = new Uint32Array(n + 1));
+    for (let i = 0; i < n; i++) offsets[i + 1] = offsets[i] + bytes[pos++];
+    if (offsets[n] !== count) throw Error("交差点の数が一致しません");
+    const edges = (this.edges = new Uint32Array(count));
     const sets = (this.component = new Int32Array(n).fill(-1));
     for (let a = 0; a < n; a++) {
-      for (let i = this.offsets[a]; i < this.offsets[a + 1]; i++) {
+      const x = xy[a * 2],
+        y = xy[a * 2 + 1],
+        key = tile(x, y);
+      let group = this.cells.get(key);
+      if (!group) {
+        group = [];
+        this.cells.set(key, group);
+      }
+      group.push(a);
+      let far = false;
+      for (let i = offsets[a]; i < offsets[a + 1]; i++) {
+        const b = (edges[i] = a + decode());
+        if (b >= n || b < 0) throw Error("道路の接続が不正です");
+        if (
+          Math.abs(x - xy[b * 2]) > 2600 ||
+          Math.abs(y - xy[b * 2 + 1]) > 2600
+        )
+          far = true;
         let u = this.root(a),
-          v = this.root(this.edges[i]);
+          v = this.root(b);
         if (u === v) continue;
         if (sets[u] > sets[v]) [u, v] = [v, u];
         sets[u] += sets[v];
         sets[v] = u;
       }
+      if (far) this.long.push(a);
     }
+    if (pos + n + count !== bytes.length) throw Error("道路属性が不正です");
+    this.flags = bytes.subarray(pos, pos + n);
+    this.attributes = bytes.subarray(pos + n);
+  }
+  setElevation(buffer: ArrayBuffer) {
+    if (buffer.byteLength !== this.n * 2)
+      throw Error("標高点の数が一致しません");
+    this.heights = new Int16Array(buffer);
   }
   private root(a: number) {
     while (this.component[a] >= 0) a = this.component[a];
@@ -44,107 +121,202 @@ export class Network {
   coord(i: number) {
     return { lon: this.xy[2 * i] / 1e6, lat: this.xy[2 * i + 1] / 1e6 };
   }
-  private snap(p: Coord, sx: number, sy: number, required?: number) {
+  private snap(
+    p: Coord,
+    sx: number,
+    sy: number,
+    noSteps: boolean,
+    required?: number,
+  ) {
     const x = p.lon * 1e6,
       y = p.lat * 1e6;
     let best: Snap | undefined,
       limit = required === undefined ? 200 : 100;
-    for (let a = 0; a < this.n; a++) {
-      const ax = this.xy[2 * a],
-        ay = this.xy[2 * a + 1];
-      for (let i = this.offsets[a]; i < this.offsets[a + 1]; i++) {
-        const b = this.edges[i],
-          bx = this.xy[2 * b],
-          by = this.xy[2 * b + 1];
-        if (
-          Math.min(ax, bx) > x + 2100 ||
-          Math.max(ax, bx) < x - 2100 ||
-          Math.min(ay, by) > y + 1900 ||
-          Math.max(ay, by) < y - 1900
-        )
-          continue;
-        const dx = (bx - ax) * sx,
-          dy = (by - ay) * sy,
-          xx = (x - ax) * sx,
-          yy = (y - ay) * sy;
-        const l2 = dx * dx + dy * dy;
-        if (l2 === 0) continue;
-        const t = Math.max(0, Math.min(1, (dx * xx + dy * yy) / l2)),
-          gap = Math.hypot(xx - t * dx, yy - t * dy);
-        if (
-          gap < limit &&
-          (required === undefined || this.root(a) === required)
-        ) {
-          best = {
-            a,
-            b,
-            t,
-            gap,
-            point: {
-              lon: (ax + (bx - ax) * t) / 1e6,
-              lat: (ay + (by - ay) * t) / 1e6,
-            },
-            length: Math.sqrt(l2),
-          };
-          limit = gap;
+    const k = tile(x, y);
+    const lists = [this.long];
+    for (let u = -1; u <= 1; u++)
+      for (let v = -1; v <= 1; v++) {
+        const cell = this.cells.get(k + 65536 * u + v);
+        if (cell) lists.push(cell);
+      }
+    for (const list of lists)
+      for (const a of list) {
+        const ax = this.xy[2 * a],
+          ay = this.xy[2 * a + 1];
+        for (let i = this.offsets[a]; i < this.offsets[a + 1]; i++) {
+          if (noSteps && this.attributes[i] & steps) continue;
+          const b = this.edges[i],
+            bx = this.xy[b * 2],
+            by = this.xy[b * 2 + 1];
+          if (
+            Math.min(ax, bx) > x + 2100 ||
+            Math.max(ax, bx) < x - 2100 ||
+            Math.min(ay, by) > y + 1900 ||
+            Math.max(ay, by) < y - 1900
+          )
+            continue;
+          const dx = (bx - ax) * sx,
+            dy = (by - ay) * sy,
+            xx = (x - ax) * sx,
+            yy = (y - ay) * sy;
+          const l2 = dx * dx + dy * dy;
+          if (l2 === 0) continue;
+          const t = Math.max(0, Math.min(1, (xx * dx + yy * dy) / l2));
+          const gap = Math.hypot(xx - t * dx, yy - t * dy);
+          if (
+            gap < limit &&
+            (required === undefined || this.root(a) === required)
+          ) {
+            best = {
+              a,
+              b,
+              t,
+              edge: i,
+              gap,
+              point: {
+                lon: (ax + (bx - ax) * t) / 1e6,
+                lat: (ay + (by - ay) * t) / 1e6,
+              },
+              length: Math.sqrt(l2),
+            };
+            limit = gap;
+          }
         }
       }
-    }
     return best;
   }
-  private reverse(s: Snap) {
+  private reverse(s: Snap, noSteps: boolean) {
     for (let i = this.offsets[s.b]; i < this.offsets[s.b + 1]; i++)
-      if (this.edges[i] === s.a) return true;
+      if (this.edges[i] === s.a && (!noSteps || !(this.attributes[i] & steps)))
+        return true;
     return false;
   }
-  // A* with an admissible straight-line heuristic. No invented links from
-  // building centroids to the street. Report both missing approaches separately.
-  route(from: Coord, to: Coord): Route | null {
-    const sx = 0.11132 * Math.cos(((from.lat + to.lat) * Math.PI) / 360),
+  private elevation(i: number) {
+    const h = this.heights?.[i];
+    return h == null || h === -32768 ? null : h / 10;
+  }
+  private at(s: Snap) {
+    const a = this.elevation(s.a),
+      b = this.elevation(s.b);
+    if (s.t === 0) return a;
+    if (s.t === 1) return b;
+    return a == null || b == null ? null : a + (b - a) * s.t;
+  }
+  // A* for a single destination, one bounded multi-target search when filtering.
+  route(from: Coord, to: Coord, noSteps = false): Route | null {
+    return this.routes(from, [to], noSteps)[0];
+  }
+  routes(from: Coord, targets: Coord[], noSteps = false, maxLength = Infinity) {
+    const out: (Route | null)[] = targets.map(() => null);
+    const sx = 0.11132 * Math.cos((from.lat * Math.PI) / 180),
       sy = 0.1108;
-    let s = this.snap(from, sx, sy),
-      e = this.snap(to, sx, sy);
-    if (!s || !e) return null;
-    const start = this.root(s.a),
-      end = this.root(e.a);
-    if (start !== end) {
-      // A campus centroid can fall on an isolated internal path. Only offer
-      // a nearby street on the connected network, never a link across the gap.
+    const initial = this.snap(from, sx, sy, noSteps);
+    if (!initial || !targets.length) return out;
+    const start = this.root(initial.a);
+    const ends = new Map<number, { index: number; e: Snap; tail: number }[]>();
+    let single: Coord | undefined;
+    for (const [index, to] of targets.entries()) {
       if (
-        from.campus &&
-        this.component[start] >= -64 &&
-        this.component[end] < -64
+        Math.hypot(
+          (to.lon - from.lon) * sx * 1e6,
+          (to.lat - from.lat) * sy * 1e6,
+        ) >
+        maxLength + 401
       )
-        s = this.snap(from, sx, sy, end);
-      else if (
-        to.campus &&
-        this.component[end] >= -64 &&
-        this.component[start] < -64
-      )
-        e = this.snap(to, sx, sy, start);
-      else return null;
-      if (!s || !e) return null;
-    }
-    const gaps: [number, number] = [s.gap, e.gap];
-    if (s.a === e.a && s.b === e.b && (s.t <= e.t || this.reverse(s)))
-      return {
-        length: Math.abs(e.t - s.t) * s.length,
-        gaps,
-        path: [s.point, e.point],
+        continue;
+      let e = this.snap(to, sx, sy, noSteps);
+      if (!e) continue;
+      const end = this.root(e.a);
+      let s: Snap = initial;
+      if (start !== end) {
+        // A small disconnected internal school path can be skipped if a
+        // reachable street is within 100 m. The omitted approach stays explicit.
+        if (
+          from.campus &&
+          this.component[start] >= -64 &&
+          this.component[end] < -64
+        ) {
+          const alt = this.snap(from, sx, sy, noSteps, end);
+          if (!alt) continue;
+          s = alt;
+        } else if (
+          to.campus &&
+          this.component[end] >= -64 &&
+          this.component[start] < -64
+        ) {
+          e = this.snap(to, sx, sy, noSteps, start);
+          if (!e) continue;
+        } else continue;
+      }
+      const exit = e;
+      const same = s.a === e.a && s.b === e.b;
+      const opposite = s.a === e.b && s.b === e.a;
+      if (
+        (same || opposite) &&
+        ((same ? e.t : 1 - e.t) >= s.t || this.reverse(s, noSteps))
+      ) {
+        const length = Math.abs((same ? e.t : 1 - e.t) - s.t) * s.length;
+        if (length <= maxLength)
+          out[index] = {
+            path: [s.point, e.point],
+            length,
+            gaps: [s.gap, e.gap],
+            elevation: [this.at(s), this.at(e)],
+            flags: [this.attributes[s.edge]],
+          };
+        continue;
+      }
+      if (s !== initial) {
+        const set = new Map<
+          number,
+          { index: number; e: Snap; tail: number }[]
+        >();
+        set.set(e.a, [{ index, e, tail: e.t * e.length }]);
+        if (this.reverse(e, noSteps) || e.t === 1)
+          set.set(e.b, [{ index, e, tail: (1 - e.t) * e.length }]);
+        this.find(set, out, s, sx, sy, maxLength, noSteps, e.point);
+        continue;
+      }
+      const add = (id: number, tail: number) => {
+        const at = ends.get(id) ?? [];
+        at.push({ index, e: exit, tail });
+        ends.set(id, at);
       };
-    const dist = new Float64Array(this.n).fill(Infinity),
-      prev = new Int32Array(this.n).fill(-1);
+      add(e.a, e.t * e.length);
+      if (this.reverse(e, noSteps) || e.t === 1) add(e.b, (1 - e.t) * e.length);
+      if (targets.length === 1) single = e.point;
+    }
+    if (ends.size)
+      this.find(ends, out, initial, sx, sy, maxLength, noSteps, single);
+    return out;
+  }
+  private find(
+    ends: Map<number, { index: number; e: Snap; tail: number }[]>,
+    out: (Route | null)[],
+    s: Snap,
+    sx: number,
+    sy: number,
+    limit: number,
+    noSteps: boolean,
+    single?: Coord,
+  ) {
+    const dist = (this.dist??=new Float64Array(this.n)).fill(Infinity);
+    const prev = this.prev??=new Int32Array(this.n);
+    const via = this.via??= new Int32Array(this.n);
     const heap: { id: number; priority: number; cost: number }[] = [];
-    const push = (id: number, cost: number, parent: number) => {
-      if (cost >= dist[id]) return;
+    const push = (id: number, cost: number, parent: number, edge: number) => {
+      if (cost >= dist[id] || cost > limit) return;
       dist[id] = cost;
       prev[id] = parent;
+      via[id] = edge;
       const priority =
         cost +
-        Math.hypot(
-          (this.xy[2 * id] - e.point.lon * 1e6) * sx,
-          (this.xy[2 * id + 1] - e.point.lat * 1e6) * sy,
-        );
+        (single
+          ? Math.hypot(
+              (this.xy[2 * id] - single.lon * 1e6) * sx,
+              (this.xy[2 * id + 1] - single.lat * 1e6) * sy,
+            )
+          : 0);
       let k = heap.length;
       while (k > 0) {
         const j = (k - 1) >> 1;
@@ -154,9 +326,9 @@ export class Network {
       }
       heap[k] = { id, cost, priority };
     };
-    push(s.b, (1 - s.t) * s.length, -1);
-    if (this.reverse(s) || s.t === 0) push(s.a, s.t * s.length, -1);
-    const reverseEnd = this.reverse(e);
+    push(s.b, (1 - s.t) * s.length, -1, s.edge);
+    if (this.reverse(s, noSteps) || s.t === 0)
+      push(s.a, s.t * s.length, -1, s.edge);
     while (heap.length) {
       const { id, cost } = heap[0],
         last = heap.pop()!;
@@ -173,19 +345,39 @@ export class Network {
         heap[k] = last;
       }
       if (dist[id] !== cost) continue;
-      if (id === e.a || (id === e.b && (reverseEnd || e.t === 1))) {
-        const path = [e.point];
-        for (let j = id; j >= 0; j = prev[j]) path.push(this.coord(j));
-        path.push(s.point);
-        return {
-          length: cost + (id === e.a ? e.t : 1 - e.t) * e.length,
-          path: path.reverse(),
-          gaps,
-        };
+      const list = ends.get(id);
+      if (list) {
+        for (const { index, e, tail } of list) {
+          const length = cost + tail;
+          if (length > limit || length >= (out[index]?.length ?? Infinity))
+            continue;
+          const path = [e.point],
+            elevation = [this.at(e)],
+            flags = [this.attributes[e.edge]];
+          for (let j = id; j >= 0; j = prev[j]) {
+            path.push(this.coord(j));
+            elevation.push(this.elevation(j));
+            flags.push(this.attributes[via[j]] | this.flags[j]);
+          }
+          path.push(s.point);
+          elevation.push(this.at(s));
+          out[index] = {
+            length,
+            path: path.reverse(),
+            gaps: [s.gap, e.gap],
+            flags: flags.reverse(),
+            elevation: elevation.reverse(),
+          };
+        }
+        ends.delete(id);
+        // For A* the terminal edge lies on the heuristic, so the first
+        // popped endpoint gives the shortest attainable point on that edge.
+        if (single || !ends.size) break;
       }
       for (let i = this.offsets[id]; i < this.offsets[id + 1]; i++) {
         const j = this.edges[i];
-        if (dist[j] <= cost) continue;
+        if (dist[j] <= cost || (noSteps && this.attributes[i] & steps))
+          continue;
         push(
           j,
           cost +
@@ -194,9 +386,9 @@ export class Network {
               (this.xy[2 * id + 1] - this.xy[2 * j + 1]) * sy,
             ),
           id,
+          i,
         );
       }
     }
-    return null;
   }
 }

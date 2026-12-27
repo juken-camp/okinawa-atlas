@@ -22,7 +22,7 @@ try {
  h1{font-size:91px;line-height:1.15;letter-spacing:.02em;margin:44px 0 28px}
  b{color:#007984;font-size:108px;letter-spacing:.02em}
  footer{font-size:23px;letter-spacing:.09em;margin-top:47px}
- </style><main><strong>県立・私立 70校</strong><h1>沖縄の高校<br><b>３Ｄマップ</b></h1>偏差値・倍率・通学ルート<footer>Designed by JUKEN CAMP</footer></main>`);
+ </style><main><strong>県立・私立 71校</strong><h1>沖縄の高校<br><b>３Ｄマップ</b></h1>学科・偏差値・通学ルート<footer>Designed by JUKEN CAMP</footer></main>`);
   await p.evaluate(() => document.fonts.ready);
   await p.screenshot({ path: "public/share-map.jpg", quality: 92 });
 } finally {

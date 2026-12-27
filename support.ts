@@ -1,0 +1,53 @@
+import {dateJP,milestones,nextEvent,relativeDay,todayJST} from "./calendar.ts"
+import {icon,external} from "./ui.ts"
+import {academicNote,datesNote} from "./school-view.ts"
+import {sources,dataDate} from "./sources.ts"
+import {zoneCaution} from "./zones.ts"
+import {travelHelp} from "./route-view.ts"
+
+const s=sources
+export function dates(){
+ const e=nextEvent(),today=todayJST()
+ const row=(m:typeof milestones[number])=>`<li class="${m===e?"today":""}"><div class="between"><time datetime="${m.start}">${dateJP(m.start)}${m.end!==m.start?"〜"+dateJP(m.end):""}</time><small>${relativeDay(m,today)}</small></div><b>${m.title}</b><p>${m.note}</p><button data-act="download" data-id="${milestones.indexOf(m)}" aria-label="${m.title}をカレンダーに追加">${icon("calendarAdd",17)}予定を保存</button></li>`
+ return `<p class="eyebrow">2027年度（令和9年度）県立全日制・定時制</p>
+ <p>中学校ごとの校内締切が先に来ることがあります。担任の先生に確認してください。私立と通信制は別日程です。</p>
+ <div class="row-actions"><button class="primary" data-act="download">${icon("download",17)}全日程を保存</button>${external(s.schedule,"県の原典（PDF）","light")}</div>
+ <p class="hint">カレンダー形式（.ics）のファイルです。時刻や対象者は原典をご確認ください。</p>
+ ${milestones.some(m=>m.end<today)?`<details><summary>終了した日程</summary><ol class="schedule">${milestones.filter(m=>m.end<today).map(row).join("")}</ol></details>`:""}
+ <ol class="schedule">${milestones.filter(m=>m.end>=today).map(row).join("")}</ol>
+ <div class="links">${external(s.entries,"県の入試実施要項・訂正情報")}${external(s.remote,"通信制の実施要項（PDF）")}${external(s.exams+"#schedule","入試日程と受験準備")}</div>`
+}
+export function metricHelp(){
+ return `<p>${datesNote}</p><h3>学校と学科の数字の違い</h3>
+ <p>地図では検索に一致した学科のうち、募集定員は合計、ほかの数値は最高値を表示します。一覧では最低〜最高を併記し、比較表では学科別に表示します。徒歩時間は出発地から学校までの道路上の目安です。</p>
+ <p>紫の「私立」は共通の入試数値を掲載していません。灰色の「—」はデータ未掲載です。グラフは数値に合わせた相対的な高さです。</p>
+ <h3>入試データの読み方</h3>
+ <p>${academicNote} 一般倍率が低くても、必ず全員が合格するわけではありません。</p>
+ <p>特色上限は特別枠を含む募集割合の上限です。調査書：学力は調査書と学力検査等の成績の比重です。併設中学校からの進学者を含む場合があります。</p>
+ <p>${zoneCaution}</p>
+ <div class="links">${external(s.ratio,"募集割合と選抜の比重（PDF）")}${external(s.district,"通学区域規則（PDF）")}${external(s.exams+"#naishin","JUKEN CAMPの内申点計算")}</div>`
+}
+export function help(){
+ return `<p class="eyebrow">沖縄の高校３Ｄマップ　${dataDate}更新</p><p>県立59校と私立12校の本校を掲載。県立の全日制・定時制164学科等に加え、通信制2課程を別に掲載しています。</p>
+ <h3>地図と通学の使い方</h3>
+ <ul><li>ドラッグで移動、ピンチ・ホイールで拡大縮小、2本指で回転。パソコンはShift＋ドラッグで回転・傾斜も調整できます。</li>
+ <li>「真上」「立体」で視点を切り替え。コンパスで北を上に、丸い矢印で表示位置を戻します。地図上で矢印キー、＋、−も使えます。</li>
+ <li>広域では校名を地域ごとに日替わりで表示。拡大すると校舎や目印が増えます。ミニチュアは位置を示す記号です。</li>
+ <li>地図上の駅・施設をタップして、学校までの出発地にできます。徒歩時間は出発地を選ぶと利用できます。</li></ul>
+ <details><summary>入試の年度・数値・学区</summary>${metricHelp()}</details>
+ <details><summary>徒歩・バス・ゆいレールの出典</summary>${travelHelp()}<p>道路・バスおよびモノレールの線形はOpenStreetMap。モノレールの標準時間・普通運賃・通学定期は沖縄都市モノレールの19駅公式表によります（${dataDate}確認）。</p>${external("https://www.yui-rail.co.jp/routemap/","ゆいレール")}　${external("https://www.busnavi-okinawa.com/top","バスなび沖縄")}</details>
+ <details><summary>学校情報・写真・地図の出典</summary>
+ <p>${datesNote} 校名は略称、学校の位置は代表点です。教育機関の所在地は県の学校一覧、個別の入試情報は各校の資料をご確認ください。写真は学校詳細の「写真・出典」で撮影者とライセンスを表示。写真のない学校にはイラストを表示します。</p>
+ <div class="links">${external(s.contacts,"沖縄県の学校一覧（PDF）")}${external(s.entries,"令和9年度 入学者選抜")}${external(s.capacity,"募集学科等一覧（PDF）")}${external(s.drawing,"通学区域図（PDF）")}</div>
+ <p>地形・標高・航空写真は国土地理院の地理院タイル（標高タイル、全国最新写真等）を加工。建物の高さには推定を含みます。那覇中心部の詳細建物は国土交通省の3D都市モデル（Project PLATEAU）を加工。撮影時期、解像度、整備範囲に差があります。</p>
+ <p>道路・施設・建物は © OpenStreetMap contributors（ODbL）、OpenFreeMap、OpenMapTilesなど。学校等は国土数値情報、行政界・町名の代表点も加工して利用しています。</p>
+ <div class="links">${external("https://www.openstreetmap.org/copyright","OpenStreetMap")}${external("https://maps.gsi.go.jp/development/ichiran.html","国土地理院")}${external("https://www.mlit.go.jp/plateau/open-data/","PLATEAU")}${external("https://nlftp.mlit.go.jp/ksj/","国土数値情報")}${external("https://openfreemap.org/","OpenFreeMap")}${external("https://openmaptiles.org/","OpenMapTiles")}${external("https://github.com/juken-camp/okinawa-atlas","データとライセンスの詳細")}</div>
+ </details>
+ <details><summary>個人情報とこの端末のデータ</summary>
+ <p>現在地はボタンを押した時だけ取得します。経路・検索はブラウザ内で処理し、出発地の座標やメモを経路検索サービスへ送りません。「航空」では表示範囲の地理院タイルを取得することがあります。</p>
+ <p>保存した高校・比較中の学科・自分用メモと登録した自宅は、この端末のブラウザにだけ保存します。共有リンクに住所やメモは含めません。共用端末では利用後に削除してください。</p>
+ <p>本番サイトでは利用状況の改善のためにGoogle Analyticsを使用しています。${external("https://policies.google.com/privacy?hl=ja","Googleプライバシーポリシー")}</p>
+ <button class="light" data-act="deleteData">この端末の保存データを削除</button></details>
+ <h3>受験準備に役立つサイト</h3><div class="links">
+ ${external(s.book,"学校別データブック")}${external(s.exams,"沖縄高校入試・内申点計算")}${external(s.guide,"高校入試の仕組み")}${external(s.zukan,"沖縄の高校図鑑")}${external(s.camp,"Designed by JUKEN CAMP")}</div>`
+}

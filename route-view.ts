@@ -1,0 +1,110 @@
+import {catalog,safe,type School,type Match} from "./catalog.ts"
+import type {Point} from "./explore.ts"
+import {district} from "./locality.ts"
+import {badge,icon,external,options,thumb} from "./ui.ts"
+import {slopePalette} from "./map-state.ts"
+import {meters,profile,walkingTime} from "./commute.ts"
+import type {Trip} from "./transit.ts"
+import type {Route} from "./foot.ts"
+export type Travel="walk"|"bus"|"rail"
+export type Planner={origin?:Point;home?:Point;school?:School;reverse:boolean;mode:Travel;pace:number;noSteps:boolean;walk?:Route;trips:Trip[];tripIndex:number;busy:boolean;error:string}
+export function placeDialog(origin?:Point,home?:Point){
+ return `<div class="place-toolbar">
+ <label class="search">${icon("search",19)}<input type="search" id="placeQuery" autocomplete="off" spellcheck="false" placeholder="町名・駅・バス停・中学校・施設名" aria-label="地名や施設を検索"></label>
+ <div class="inline"><button class="light" data-act="gps">${icon("gps",17)}現在地</button><button class="light" data-act="pick">${icon("pick",17)}地図で指定</button>${home?'<button class="light" data-act="home">'+icon("home",17)+'自宅</button>':""}</div>
+ </div>${origin?`<div class="my-origin"><span>${icon("flag",17)}${safe(origin.name)}</span><button data-act="clearOrigin">設定を解除</button></div>`:""}
+ <p class="hint">町名・丁目は代表点です。番地や校門に合わせるときは、地図でピンを動かしてください。出発地の検索・計算は端末内で行います。</p>
+ <div role="status" id="placeCount"></div><div id="places"></div>
+ <p class="hint">自宅は登録した場合だけこのブラウザに残ります。共有端末では最寄りの施設などをおすすめします。</p>${home?'<button class="text-link" data-act="forgetHome">自宅の登録を削除</button>':""}`
+}
+export function placeNames(ps:Point[]){
+ return ps.map((p,i)=>`<button data-act="usePlace" data-id="${i}" class="place-row"><span class="kind">${safe(p.kind)}</span><span>${safe(p.name)}<small>${p.kind==="住所"?"町名・丁目の代表点":safe(district(p)||"沖縄県")}</small></span>${icon("right",16)}</button>`).join("")
+}
+export const paceOptions=[["60","ゆっくり · 分速60m"],["70","分速70m"],["80","標準 · 分速80m"],["90","分速90m"],["100","速め · 分速100m"]] as const
+const modes=[["walk","徒歩"],["rail","ゆいレール"],["bus","バス"]] as const
+const time=(l:Route,speed:number)=>walkingTime(l.length,speed)+"分"
+export function pickerRows(results:Match[]){
+ return results.map(({school:s,time})=>`<button data-act="destination" data-id="${s.index}" class="go-row"><span class="thumb">${thumb(s)}</span><span>${safe(s.name)}<small>${s.city}　${time!=null?"徒歩 約"+time+"分":s.isPrivate?"私立":"県立"}</small></span>${icon("right",16)}</button>`).join("")
+}
+export function plannerPage(p:Planner){
+ const {origin,school:s,mode,pace,noSteps,reverse}=p
+ const point=`<button data-act="origin">${icon("flag",17)}<span>${safe(origin?.name??"出発地を選ぶ")}</span>${icon("right",16)}</button>`
+ const school=`<button data-act="destinations">${icon("school",18)}<span>${s?safe(s.name):"高校を選ぶ"}</span>${icon("right",16)}</button>`
+ return `<div class="section-head"><button class="quiet" data-act="back">${icon("left",18)}戻る</button><h2>通学ルート</h2><button class="icon-button" data-act="travelHelp" aria-label="経路の計算方法">${icon("help")}</button></div>
+ <div class="scroll planner">
+ <div class="endpoints"><div>${reverse?school+point:point+school}</div><button class="swap" aria-label="出発地と目的地を入れ替える" data-act="reverse" ${origin&&s?"":"disabled"}>${icon("swap")}</button></div>
+ ${origin?`<div class="place-links"><button data-act="pick">${icon("pin",15)}位置を調整</button>${origin.kind==="自宅"?'<button data-act="forgetHome">自宅を削除</button>':'<button data-act="saveHome">'+icon("home",15)+'自宅に登録</button>'}<button data-act="clearOrigin">解除</button></div>`:`<div class="row-actions basic-places"><button data-act="gps" class="light">${icon("gps",17)}現在地</button><button class="light" data-act="pick">${icon("pin",17)}地図で指定</button>${p.home?'<button class="light" data-act="home">'+icon("home",16)+'自宅</button>':""}</div>`}
+ <div class="mode-tabs">${modes.map(([k,t])=>`<button data-act="mode" data-key="${k}" aria-pressed="${k===mode}">${icon(k,18)}${t}</button>`).join("")}</div>
+ <div class="route-settings"><label><select id="pace" aria-label="歩く速さ">${options([...paceOptions],String(pace))}</select></label><label class="check"><input type="checkbox" id="noSteps" ${noSteps?"checked":""}>階段を避ける</label></div>
+ ${s?.courses.some(c=>c.track==="通信制")?'<p class="warn">本校までの経路です。通信制は実際の登校先をご確認ください。</p>':""}
+ <div id="travelResult" aria-live="polite">${!origin?`<div class="start-guide">${icon("route",33)}<h3>朝の道のりを調べよう</h3><p>出発地を選ぶと、歩く時間や坂道を地図とグラフで確認できます。</p><button class="primary full" data-act="origin">${icon("search",18)}住所・場所から探す</button></div>`:s?travelResult(p):'<div id="commuteChoices"></div>'}</div>
+ <details class="explain"><summary>計算する範囲と注意点</summary>${travelHelp()}</details>
+ </div>`
+}
+export function travelHelp(){
+ return `<p>徒歩はOpenStreetMapの歩行可能な道路をたどった概算です。学校は代表点、鉄道は駅の代表点で、校門や駅の入口とずれる場合があります。両端と道路の間、乗り降り、待ち時間、信号や坂の影響は含みません。</p>
+ <p>一覧では同じ地域で道路距離12km以内の候補を計算します。個別の経路は長距離にも対応。200m以内で道路につながらないときはピンを道路へ移してください。</p>
+ <p>高低差は地理院の標高データから約20mごとに推定。約50mの範囲で5％以上の登り・下りを色分けします。橋・トンネル・標高欠測や短すぎる区間は勾配を判定できません。</p>
+ <p>階段・横断・信号は地図に登録された箇所の目安です。階段を避けても段差解消・バリアフリーは保証できません。工事や通行規制、私有地の情報に漏れがあります。初めて通る道は明るい時間に保護者と下見してください。</p>
+ <p>直通バスとモノレールは候補の一部です。運休・乗換・運行時刻・割引制度は反映していません。最新情報は各事業者にご確認ください。</p>`
+}
+export function chart(r:Route){
+ const {samples,segments,summary}=profile(r)
+ const known=samples.map(p=>p.metres).filter((x):x is number=>x!=null)
+ if(!known.length||r.length<10)return '<p class="hint">この区間では標高差を算出できません。</p>'
+ const min=Math.floor(Math.min(...known)),max=Math.max(Math.ceil(Math.max(...known)),min+4)
+ const x=(i:number)=>4+312*i/(samples.length-1)
+ const y=(n:number)=>87-72*(n-min)/(max-min)
+ const shape=segments.map(({grade},i)=>{
+   const a=samples[i].metres,b=samples[i+1].metres
+   if(a==null||b==null||grade==null)return `<rect x="${x(i)}" y="10" width="${x(i+1)-x(i)}" height="80" fill="#dce4eb"/>`
+   const d="M"+x(i)+" "+y(a)+"L"+x(i+1)+" "+y(b)
+   const color=grade>=5?slopePalette.up:grade<=-5?slopePalette.down:slopePalette.flat
+   return `<path d="${d}V90H${x(i)}Z" fill="${color}" opacity=".13"/><path d="${d}" stroke="${color}" stroke-linecap="round" stroke-width="3"/>`
+ }).join("")
+ return `<div class="profile"><div class="between"><h4>${icon("hill",17)}道の高低差</h4><small>推定　標高 ${min}〜${max} m</small></div>
+ <div class="elevation"><svg viewBox="0 0 320 96" role="img" aria-label="出発地から到着地までの標高。${min}〜${max}メートル"><path d="M4 15H316 M4 52H316 M4 90H316" fill="none" stroke="#d8e4e6" stroke-dasharray="4 3"/>${shape}<path class="slider-line" d="M4 6V91" stroke="#13364d" opacity=".8" stroke-width="2"/></svg>
+ <input type="range" aria-label="通学路の地点を地図で確認" min="0" max="${samples.length-1}" value="0" id="gradeSlider"></div>
+ <p id="gradeText">スライダーを動かすと地図上の位置が分かります</p>
+ <div class="slope-key"><span>勾配5％未満</span><span>登り</span><span>下り</span><span>不明</span></div>
+ ${!summary.known?'<p class="hint">橋・トンネルまたは標高に欠測があるため、登りの合計は不明です。</p>':""}</div>`
+}
+export function travelResult(p:Planner){
+ if(p.busy)return '<div class="busy" role="status"><span class="loading-spinner"></span>端末内で経路を計算しています</div>'
+ if(p.error)return `<div class="blank"><h3>${safe(p.error)}</h3><button class="light" data-act="retry">${icon("refresh",17)}再試行</button></div>`
+ const {mode,pace}=p
+ const t=p.trips[p.tripIndex],walk=p.walk
+ if(mode==="walk"?!walk:!t)return `<div class="blank">${icon("sign",30)}<h3>${mode==="bus"?"直通バスの候補がありません":mode==="rail"?"駅までの徒歩候補がありません":"経路が見つかりませんでした"}</h3>
+ <p>${mode==="bus"?"近くの停留所を通る、乗り換えなしの収録路線を検索します。未収録の路線もあります。":mode==="rail"?"沖縄本島で両端から徒歩約2km以内の駅が対象です。":"出発地を近くの道路に合わせてください。島をまたぐ場合や未収録の道路では計算できません。"}</p>
+ <button class="light" data-act="pick">${icon("pick",17)}位置を調整する</button>${mode==="bus"?busGuide():""}</div>`
+ const showMap=`<button class="light full" data-act="journey">${icon("map",17)}全経路を地図で見る</button>`
+ const settings=`<p class="hint">道路上の概算です。信号待ち・校内の移動は含みません。階段には未登録の箇所があります。</p>`
+ const gapInfo=(a:number,b:number)=>`<p class="hint">道路までの未計算区間　出発側 ${meters(a)} ／ 到着側 ${meters(b)}</p>`
+ if(mode==="walk"&&walk){
+   const {summary:s}=profile(walk)
+   return `<div class="walk-top"><div><small>徒歩の目安</small><b>約 ${time(walk,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>登り合計</small><b>${s.ascent==null?"—":s.ascent+" m"}</b></div></div>${showMap}${chart(walk)}
+   <div class="road-features"><b>地図で確認できた目印</b><p>階段 ${s.flights}か所　横断 ${s.crossings}か所　信号 ${s.signals}か所</p>${s.structures?"<p>橋・トンネル "+s.structures+"区間</p>":""}</div>${gapInfo(...s.gaps)}${settings}`
+ }
+ const [first,ride,last]=t.legs,walkMinutes=walkingTime(first.length,pace)+walkingTime(last.length,pace)
+ return `<div class="transit-info">
+ ${p.trips.length>1?`<label>直通候補を選択<select id="lineChoice">${options(p.trips.map((q,i)=>[String(i),q.line] as const),String(p.tripIndex))}</select></label>`:""}
+ <h3>${t.fare?"徒歩＋乗車 約"+(walkMinutes+t.fare[1])+"分":"直通バス候補・徒歩 約"+walkMinutes+"分"}</h3>
+ <p class="hint">${t.fare?"乗車は公式の標準時間。列車待ち・駅構内の移動を除きます。":"バスの乗車・待ち時間は含みません。路線や運行の有無は公式情報を確認してください。"}</p>
+ <div class="trip"><div>${icon("walk",17)}徒歩 ${time(first,pace)}　${meters(first.length)}</div><strong>${safe(t.board)} で乗車</strong><div class="ride">${icon(t.kind,19)} ${safe(t.line)}
+ <small>${t.fare?"乗車 "+t.fare[1]+"分":"乗車区間 約"+meters(ride.length)}</small>
+ ${t.stops.length?`<details><summary>途中の${t.kind==="bus"?"停留所":"駅"}（${t.stops.length}）</summary><ol>${t.stops.map(n=>"<li>"+safe(n)+"</li>").join("")}</ol></details>`:""}
+ </div><strong>${safe(t.exit)} で降車</strong><div>${icon("walk",17)}徒歩 ${time(last,pace)}　${meters(last.length)}</div></div>${showMap}
+ ${t.fare?`<h4>ゆいレールの通学費</h4><p>普通運賃 ${t.fare[0]}円（片道）</p>
+ <p>通学定期　1か月 <b>${t.fare[2].toLocaleString("ja-JP")}円</b> ／ 3か月 <b>${t.fare[3].toLocaleString("ja-JP")}円</b></p>
+ <p class="hint">公式運賃表の額です。通学証明、対象区間や補助制度をご確認ください。</p>
+ ${external("https://www.yui-rail.co.jp/routemap/"+t.station+"/?t=timetable","乗車駅の時刻表")}　${external("https://www.yui-rail.co.jp/routemap/"+t.station+"/?t=fare","運賃表")}`:busGuide()}
+ ${gapInfo(first.gaps[0],last.gaps[1])}<p class="hint">駅・停留所と道路の間の未計算区間は計 ${meters(first.gaps[1]+last.gaps[0])} です。</p>${settings}</div>`
+}
+function busGuide(){return '<p>'+external("https://www.busnavi-okinawa.com/top","バスなび沖縄で時刻を確認")+'</p>'}
+export function miniRoute(p:Planner){
+ const t=p.trips[p.tripIndex],s=p.school
+ let text=""
+ if(p.mode==="walk"&&p.walk)text="徒歩 "+time(p.walk,p.pace)+" · "+meters(p.walk.length)
+ if(p.mode!=="walk"&&t)text=t.board+" → "+t.exit
+ return `<button data-act="commute" class="mini-main">${icon(p.mode,20)}<span><b>${safe(text)}</b><small>${safe(s?.name||"")}　経路の詳細</small></span>${icon("right",17)}</button><button data-act="closeMap" class="icon-button" aria-label="経路を閉じる">${icon("close")}</button>`
+}

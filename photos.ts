@@ -1,5 +1,5 @@
-import credits from "./photos.json";
-import { safe } from "./explore";
+import credits from "./photos.json" with {type:"json"};
+import { safe } from "./catalog.ts";
 
 const photos = new Map(credits.map((photo) => [photo.school, photo]));
 

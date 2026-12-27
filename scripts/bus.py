@@ -35,4 +35,6 @@ for t,nodes,ids in routes:
         if len(ss)>1:
             out.append(dict(line=(t.get('ref','')+' '+t['name']).strip(),stops=ss,path=path))
 print(len(out),sum(len(r['stops']) for r in out))
-json.dump(out,open('public/bus.json','w'),ensure_ascii=False,separators=(',',':'))
+import gzip
+from pathlib import Path
+Path("public/bus.bin").write_bytes(gzip.compress(json.dumps(out,ensure_ascii=False,separators=(",",":")).encode(),mtime=0))

@@ -1,12 +1,12 @@
-import education from "./education.json";
-import addresses from "./addresses.json";
-import { regions, mainlandArea } from "./regions";
-import { district, loadDistricts } from "./locality";
-import { schools } from "./motifs";
-import landmarks from "./landmarks.json";
-import { places } from "./towns";
-import { motifs } from "./motifs";
-import "./explore.css";
+import education from "./education.json" with {type:"json"};
+import addresses from "./addresses.json" with {type:"json"};
+
+import { district, loadDistricts } from "./locality.ts";
+import { schools } from "./motifs.ts";
+import landmarks from "./landmarks.json" with {type:"json"};
+import { places } from "./towns.ts";
+
+
 
 export type Point = {
   name: string;
@@ -120,23 +120,6 @@ export const safe = (text: string) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-const schoolIndex = schools.map((s, i) => ({
-  p: schoolPoint(i),
-  key: normalize(
-    [
-      schoolPoint(i).name,
-      schoolPoint(i).kind,
-      s.address,
-      s.lon > 127
-        ? "沖縄本島 " + regions[mainlandArea(s.address)]
-        : regions[s.lon > 126 ? 1 : s.lon > 125 ? 2 : 3],
-      motifs[i].kind,
-      s.private?.track,
-      s.private ? "普通科" : "",
-      ...s.courses.map((c) => c.dept),
-    ].join(" "),
-  ),
-}));
 let keys: string[] = [];
 const addressKey = (s: string) =>
   normalize(s)
@@ -155,141 +138,27 @@ const towns = addresses.map(([name, lon, lat]) => ({
   lat: Number(lat),
   kind: "住所",
 }));
-export function explore(
-  show: (html: string) => void,
-  detail: (i: number) => void,
-  locate: (point: Point) => void,
-  placesOnly = false,
-) {
-  show(
-    `<h2>高校・場所を探す</h2><input type="search" id="find" aria-label="高校・場所を検索" placeholder="住所（町名・丁目）、駅、お店…"><div class="chips">${["駅", "バス停", "コンビニ", "カフェ", "公園", "病院"].map((k) => "<button>" + k + "</button>").join("")}</div><div id="found"></div>`,
-  );
-  const input = document.querySelector<HTMLInputElement>("#find")!,
-    out = document.getElementById("found")!;
-  let limit = 24,
-    failed = false,
-    category = "";
-  function render() {
-    const q = normalize(input.value.trim()),
-      words = q.split(/\s+/),
-      match = (k: string) => words.every((w) => k.includes(w));
-    const hits = placesOnly ? [] : schoolIndex.filter((s) => match(s.key));
-    const nearby = points
-      .filter((p, i) =>
-        category
-          ? p.kind === category
-          : q
-            ? match(
-                (keys[i] ??= normalize(
-                  p.name + " " + p.kind + " " + district(p),
-                )),
-              )
-            : i < 8,
-      )
-      .map((p) => ({
-        p,
-        d: distance(center, p),
-        rank:
-          normalize(p.name) === q
-            ? 0
-            : normalize(p.name).startsWith(q)
-              ? 1
-              : normalize(p.name).includes(q)
-                ? 2
-                : 3,
-      }))
-      .sort((a, b) => a.rank - b.rank || a.d - b.d);
-    out.replaceChildren();
-    function row(p: Point, caption: string) {
-      const b = document.createElement("button");
-      b.className = p.school != null ? "row searchSchool" : "result";
-      b.innerHTML = `<b>${safe(p.kind)}</b><strong>${safe(p.name)}<small>${safe(caption)}</small></strong>›`;
-      b.onclick = () => {
-        if (p.school != null) detail(p.school);
-        else locate(p);
-      };
-      out.append(b);
-    }
-    const street = addressKey(q);
-    const matches =
-      street.length >= 2 && !category
-        ? towns.filter((t) => t.key.includes(street)).slice(0, 6)
-        : [];
-    for (const t of matches) row(t, "町名・丁目の代表地点（番地は未対応）");
-    if (q && !category)
-      for (const { p } of hits) row(p, schools[p.school!].address);
-    const heading = document.createElement("p");
-    heading.textContent = q
-      ? "地図のスポット　" + nearby.length + " 件　·　市町村・方角"
-      : "沖縄のスポット";
-    out.append(heading);
-    for (const { p, d } of nearby.slice(0, limit)) {
-      const bearing = Math.atan2(
-        (p.lon - center.lon) * Math.cos((center.lat * Math.PI) / 180),
-        p.lat - center.lat,
-      );
-      const direction = [
-        "北",
-        "北東",
-        "東",
-        "南東",
-        "南",
-        "南西",
-        "西",
-        "北西",
-      ][(Math.round((bearing * 4) / Math.PI) + 8) % 8];
-      row(
-        p,
-        [
-          district(p),
-          d < 1 ? "地図の中心" : "地図中心の" + direction,
-          p.lat.toFixed(4) + ", " + p.lon.toFixed(4),
-        ]
-          .filter(Boolean)
-          .join("　"),
-      );
-    }
-    if (nearby.length > limit) {
-      const more = document.createElement("button");
-      more.textContent = "さらに表示";
-      more.onclick = () => {
-        limit += 24;
-        render();
-      };
-      out.append(more);
-    }
-    if (failed)
-      out.insertAdjacentHTML(
-        "beforeend",
-        "<p>一部の施設を読み込めませんでした。</p>",
-      );
-    if (q && !matches.length && !nearby.length && !hits.length)
-      out.insertAdjacentHTML(
-        "beforeend",
-        "<p>収録範囲に見つかりません。施設名の一部や別の表記をお試しください。</p>",
-      );
-  }
-  input.oninput = () => {
-    category = "";
-    limit = 24;
-    render();
-  };
-  document.querySelectorAll<HTMLButtonElement>(".chips button").forEach(
-    (b) =>
-      (b.onclick = () => {
-        category = input.value = b.textContent!;
-        limit = 24;
-        render();
-      }),
-  );
-  render();
-  input.focus();
-  loadPlaces()
-    .then(() => {
-      keys = [];
-    })
-    .catch(() => (failed = true))
-    .finally(() => {
-      if (input.isConnected) render();
-    });
+export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):Point[]{
+ const q=normalize(query.trim())
+ const street=addressKey(q)
+ const addresses=street.length>=2?towns.filter(t=>t.key.includes(street)).slice(0,5):[]
+ const words=q.split(/\s+/).filter(Boolean)
+ const result=points.flatMap((p,i)=>{
+   const key=keys[i]??=normalize([p.name,p.kind,district(p)].join(" "))
+   if(!words.every(w=>key.includes(w)))return []
+   const label=normalize(p.name)
+   return [{p,rank:q?(label===q?0:label.startsWith(q)?1:label.includes(q)?2:3):0,d:distance(ref??center,p)}]
+ })
+ result.sort((a,b)=>a.rank-b.rank||a.d-b.d)
+ return [...addresses,...result.slice(0,limit-addresses.length).map(r=>r.p)]
+}
+export function nearestTransit(at:Point){
+ const candidates=points.filter(p=>p.kind==="駅"||p.kind==="バス停").map(p=>({p,d:distance(at,p)})).filter(x=>x.d<2800).sort((a,b)=>a.d-b.d)
+ const names=new Set<string>()
+ const rows=candidates.filter(({p})=>{
+    if(names.has(p.name))return false
+    names.add(p.name)
+    return true
+ })
+ return [...rows.filter(r=>r.p.kind==="駅").slice(0,2),...rows.filter(r=>r.p.kind==="バス停").slice(0,4)].sort((a,b)=>a.d-b.d).map(r=>r.p)
 }

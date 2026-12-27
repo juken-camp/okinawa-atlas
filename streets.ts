@@ -1,15 +1,3 @@
-import { shoreRange } from "./coast";
-import { plotUniforms, plotUV } from "./plot-layer";
-import { reflections } from "./skyline";
-import { packed } from "./locality";
-import { appearance, district } from "./frontage";
-import { groundContact } from "./daylight";
-import { streetGrid } from "./verge";
-import { bounds, overlaps, supplement } from "./infill";
-import { landColour, streetPhoto, updateStreetPhoto, coverAt } from "./relief";
-import { streetImage, preparing } from "./drive-assets";
-import { light as natural, night, wet } from "./light";
-import { swatch, groundTexture, soilTextures, soilSamples, soilResponse, soilNormals } from "./materials";
 import * as T from "three";
 import index from "./map-index.json";
 type Features = { data: Record<string, number[][]>; build: number[][] };
@@ -30,7 +18,6 @@ const areas: Record<string, string> = {
   sand: "#fff0c6",
   water: "#99e3f6",
 };
-const tourSize = 2049;
 const roads: [string, string, number, string?][] = [
   ["river", "#83d5ee", 2],
   ["runway", "#acbbc2", 6],
@@ -45,86 +32,32 @@ const roads: [string, string, number, string?][] = [
   ["rail", "#7f879f", 2.4],
   ["mono", "#736d9c", 2.8],
 ];
-const lineBounds = new WeakMap<number[], number[]>();
-export function paint(
-  { data, build }: Features,
-  size: number,
-  tileSize = size,
-  x = 0,
-  y = 0,
-  target?: HTMLCanvasElement,
-) {
-  const inset = !!target;
-  const canvas = target ?? document.createElement("canvas");
-  if (!inset) canvas.width = canvas.height = tileSize;
+
+function paint({ data, build }: Features, size: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
   const c = canvas.getContext("2d")!;
-  c.fillStyle = inset ? "#e6ede9" : size === tourSize ? "#ecece8" : "#fffbed";
-  c.fillRect(0, 0, tileSize, tileSize);
+  c.fillStyle = "#fffcf3";
+  c.fillRect(0, 0, size, size);
   const scale = size / 4096;
-  // Inset pixels cover only a small part of the 8.8 km square tile.
-  const pad = 12 + 16 / scale;
-  const x0 = x / scale - pad,
-    z0 = y / scale - pad,
-    x1 = (x + tileSize) / scale + pad,
-    z1 = (y + tileSize) / scale + pad;
   function trace(lines: number[][], factor = 1, offset = 0) {
     c.beginPath();
     for (const line of lines) {
-      if (inset) {
-        let bounds = lineBounds.get(line);
-        if (!bounds) {
-          let a = Infinity,
-            b = Infinity,
-            d = -Infinity,
-            e = -Infinity;
-          for (let i = offset; i < line.length; i += 2) {
-            a = Math.min(a, line[i]);
-            b = Math.min(b, line[i + 1]);
-            d = Math.max(d, line[i]);
-            e = Math.max(e, line[i + 1]);
-          }
-          bounds = [a * factor, b * factor, d * factor, e * factor];
-          lineBounds.set(line, bounds);
-        }
-        if (
-          bounds[2] < x0 ||
-          bounds[3] < z0 ||
-          bounds[0] > x1 ||
-          bounds[1] > z1
-        )
-          continue;
-      }
       c.moveTo(line[offset] * factor, line[offset + 1] * factor);
       for (let i = offset + 2; i < line.length; i += 2)
         c.lineTo(line[i] * factor, line[i + 1] * factor);
     }
   }
-  c.translate(-x, -y);
   c.scale(scale, scale);
   for (const [k, col] of Object.entries(areas)) {
     if (!data[k]) continue;
-    c.fillStyle =
-      !inset &&
-      size === tourSize &&
-      [
-        "residential",
-        "industrial",
-        "retail",
-        "commercial",
-        "school",
-        "university",
-        "hospital",
-      ].includes(k)
-        ? "#e4e6e4"
-        : inset && k === "residential"
-          ? "#e6ede9"
-          : col;
+    c.fillStyle = col;
     trace(data[k]);
     c.fill();
   }
   if (size >= 768) {
     trace(build, 0.25, 1);
-    c.fillStyle = inset ? "#cedbd8" : "#dadcda";
+    c.fillStyle = "#dce2e3";
     c.fill();
   }
   c.lineJoin = c.lineCap = "round";
@@ -135,20 +68,15 @@ export function paint(
       (k === "local" && size < 768)
     )
       continue;
-    const street =
-      !inset && size === tourSize && !["mono", "rail", "river"].includes(k);
-    const w =
-      width *
-      (inset ? 2.15 / scale ** 0.66 : street ? 1.4 : 1.55 / scale ** 0.68);
+    const w = (width * 1.55) / scale ** 0.68;
     trace(data[k], ["local", "lane", "mono"].includes(k) ? 0.25 : 1);
     if (edge) {
       c.lineWidth = w + 1.8 / scale;
-      c.strokeStyle =
-        inset && width < 3.5 ? "#bfcece" : street ? "#e9e7e1" : edge;
+      c.strokeStyle = edge;
       c.stroke();
     }
     c.lineWidth = w;
-    c.strokeStyle = street ? "#909ea5" : col;
+    c.strokeStyle = col;
     c.stroke();
     if (k === "mono" || k === "rail") {
       c.setLineDash([5 / scale, 4 / scale]);
@@ -166,440 +94,73 @@ function raster(features: Features, size: number) {
   tex.anisotropy = 4;
   return tex;
 }
-let doors: T.Texture | undefined;
-let concrete: T.Texture, plasterNormals: T.Texture, mineral: T.Texture;
-let skyMap: T.Texture | undefined;
-let facadeMap: T.Texture | undefined;
-// Batched walls and triangulated roofs. Heights in the vector source include estimates.
-function city(
-  build: number[][],
-  left: number,
-  top: number,
-  height: Height,
-  tour: boolean,
-) {
-  const vertices: number[] = [],
-    colors: number[] = [];
-  const uv: number[] = [];
-  const walls: number[] = [];
-  const roof = new T.Color("#fffdf7"),
-    shade = new T.Color("#92aabe"),
-    light = new T.Color("#ccdce5");
-  function push(x: number, y: number, z: number, col: T.Color) {
-    vertices.push(x, y, z);
-    colors.push(col.r, col.g, col.b);
-  }
-  let gsiCount = 0;
-  for (const b of build) {
-    const shape: T.Vector2[] = [];
-    for (let i = 1; i < b.length; i += 2)
-      shape.push(new T.Vector2(b[i] / 128, b[i + 1] / 128));
-    const anchor = shape[0],
-      ground = height(left + anchor.x, top + anchor.y);
-    const high =
-      ground +
-      (tour
-        ? Math.max(2, Math.min(120, b[0])) / 69
-        : 0.18 + Math.min(120, b[0]) * 0.06);
-    // Stable hash even where neighbouring footprint coordinates are rounded.
-    let variant =
-      Math.imul(b[1] + 871, 73856093) ^ Math.imul(b[2] - 53, 19349663);
-    variant = (variant ^ (variant >>> 16)) >>> 0;
-    const style = appearance(b, variant);
-    if (style.surveyed) gsiCount++;
-    let ux = 1,
-      uz = 0;
-    if (tour) {
-      let longest = 0;
-      for (let i = 0; i < shape.length; i++) {
-        const a = shape[i],
-          d = shape[(i + 1) % shape.length],
-          w = a.distanceTo(d);
-        if (w > longest) {
-          ux = (d.x - a.x) / w;
-          uz = (d.y - a.y) / w;
-          longest = w;
-        }
-      }
-      const palette = ["#fff7df", "#e9f2f2", "#ffd9bd", "#f8f8ef", "#cbe5e6"];
-      light.set(palette[Math.abs(b[1] + b[2]) % palette.length]);
-      shade.copy(light).multiplyScalar(0.73);
-      // Weathered concrete, waterproof membranes and occasional oxide finishes.
-      const finish = [
-        "#a69e8f",
-        "#a5a9a7",
-        "#bfb7aa",
-        "#b1b9b6",
-        "#908f85",
-        "#d9d5c7",
-        "#aba596",
-        "#bdc6c2",
-      ];
-      roof.set(
-        b[0] < 10 && variant % 11 === 0
-          ? "#b16c4d"
-          : finish[(variant >>> 6) % finish.length],
-      );
-    }
-    for (const tri of T.ShapeUtils.triangulateShape(shape, [])) {
-      for (const n of tri) {
-        push(shape[n].x, high, shape[n].y, roof);
-        if (tour) {
-          const x = (shape[n].x - anchor.x) * 69,
-            z = (shape[n].y - anchor.y) * 69;
-          uv.push(x * ux + z * uz, z * ux - x * uz, -2 - (variant % 37));
-        }
-      }
-    }
-    const groundAt = tour
-      ? shape.map((v) => height(left + v.x, top + v.y))
-      : [];
-    const winding = tour && T.ShapeUtils.isClockWise(shape) ? -1 : 1;
-    for (let j = 0; j < shape.length; j++) {
-      const a = shape[j],
-        d = shape[(j + 1) % shape.length];
-      // A short footing below the lower corner replaces 26 m of buried wall.
-      const bottom = tour
-        ? Math.min(
-            groundAt[j],
-            groundAt[(j + 1) % shape.length],
-            high - 2.6 / 69,
-          ) - 0.055
-        : ground - 0.38;
-      const col = d.y - a.y > (d.x - a.x) * 0.4 ? light : shade;
-      if (tour) {
-        walls.push(a.x + left, a.y + top, d.x + left, d.y + top);
-        const { family, edge, entrance, industrial } = style;
-        const length = a.distanceTo(d) * 69;
-        const span = Math.max(1, Math.round(length / (industrial ? 13 : 9)));
-        // High bits describe the one bay with a door, or a plain service wall.
-        const door = edge === j && length >= 4 ? entrance : 0;
-        const code = industrial || length < 2.7 ? 5 : door;
-        const bay = door ? Math.min(62, Math.floor(span / 2)) : 0;
-        const panel = family + (variant % 83) * 4 + 512 * (code + 8 * bay);
-        const stories = Math.max(1, Math.round(((high - ground) * 69) / 3.4));
-        if (b[0] >= 6 && a.distanceTo(d) > 0.08) {
-          // Project a shallow concrete sunshade along the outside of this facade.
-          const normal = new T.Vector2(d.y - a.y, a.x - d.x)
-            .normalize()
-            .multiplyScalar(0.009 * winding);
-          const e = a.clone().add(normal),
-            f = d.clone().add(normal);
-          const balcony = family >= 2 && !industrial && variant % 3 !== 0;
-          for (
-            let floor = 1;
-            floor <= stories;
-            floor += balcony && stories <= 7 ? 1 : Math.max(1, stories - 1)
-          ) {
-            const sill = ground + ((high - ground) * floor) / stories;
-            const lip =
-              sill + (floor === stories ? 0.006 : balcony ? 0.005 : 0.0026);
-            for (const [v, y] of [
-              [a, sill],
-              [d, sill],
-              [e, sill],
-              [d, sill],
-              [e, sill],
-              [f, sill],
-              [e, sill],
-              [f, sill],
-              [e, lip],
-              [f, sill],
-              [e, lip],
-              [f, lip],
-            ] as const) {
-              push(v.x, y, v.y, y === sill ? shade : light);
-              uv.push(0, 0, -1);
-            }
-          }
-        }
 
-        const floors = Math.max(
-          0.5,
-          Math.round(((high - ground) * 69) / 3.4) / 2,
-        );
-        const baseA = groundAt[j],
-          baseD = groundAt[(j + 1) % shape.length];
-        // Keep each entrance on the local slope. Keep the roof horizontal.
-        const ends = [baseA, baseD].map((base) =>
-          Math.min(high - 2.6 / 69, base),
-        );
-        const lowA = ((bottom - ends[0]) * floors) / (high - ends[0]);
-        const lowD = ((bottom - ends[1]) * floors) / (high - ends[1]);
-        uv.push(
-          0,
-          lowA,
-          panel,
-          0,
-          floors,
-          panel,
-          span,
-          floors,
-          panel,
-          0,
-          lowA,
-          panel,
-          span,
-          floors,
-          panel,
-          span,
-          lowD,
-          panel,
-        );
-      }
-      push(a.x, bottom, a.y, col);
-      push(a.x, high, a.y, col);
-      push(d.x, high, d.y, col);
-      push(a.x, bottom, a.y, col);
-      push(d.x, high, d.y, col);
-      push(d.x, bottom, d.y, col);
+// Local Mercator scale, with each building anchored to its actual footprint.
+// Height attributes include estimates. Avoid the old 4× exaggeration.
+function city(build: number[][], left: number, top: number, height: Height) {
+  const vertices: number[] = [],
+    colors: number[] = [],
+    index: number[] = [];
+  const light = new T.Color("#fffcf3"),
+    wall = new T.Color("#bed0da"),
+    shade = new T.Color("#91adbe");
+  const metre =
+    (Math.cosh((1 - (868 + top / 256) / 1024) * Math.PI) * 524288) / 40075017;
+  for (const row of build) {
+    const contour: T.Vector2[] = [];
+    for (let i = 1; i < row.length; i += 2)
+      contour.push(new T.Vector2(row[i] / 128, row[i + 1] / 128));
+    if (contour.length < 3) continue;
+    const triangles = T.ShapeUtils.triangulateShape(contour, []);
+    const floors = contour.map((p) => height(left + p.x, top + p.y));
+    const high =
+      floors.reduce((v, a) => v + a, 0) / floors.length +
+      Math.max(2, Math.min(145, row[0])) * metre;
+    const count = contour.length,
+      base = vertices.length / 3;
+    for (const [i, p] of contour.entries()) {
+      vertices.push(
+        p.x,
+        high,
+        p.y,
+        p.x,
+        high,
+        p.y,
+        p.x,
+        Math.min(floors[i] - 0.005, high - 0.01),
+        p.y,
+      );
+      colors.push(
+        light.r,
+        light.g,
+        light.b,
+        wall.r,
+        wall.g,
+        wall.b,
+        shade.r,
+        shade.g,
+        shade.b,
+      );
+      const u = base + 3 * i + 1,
+        v = base + 3 * ((i + 1) % count) + 1;
+      index.push(u, v, u + 1, u + 1, v, v + 1);
     }
+    for (const tri of triangles)
+      index.push(base + tri[2] * 3, base + tri[1] * 3, base + tri[0] * 3);
   }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   g.setAttribute("color", new T.Float32BufferAttribute(colors, 3));
-  const mat = tour
-    ? new T.MeshStandardMaterial({
-        vertexColors: true,
-        side: T.DoubleSide,
-        roughness: 0.89,
-        normalMap: plasterNormals,
-        normalScale: new T.Vector2(0.54, 0.54),
-        flatShading: true,
-      })
-    : new T.MeshBasicMaterial({
-        vertexColors: true,
-        side: T.DoubleSide,
-      });
-  if (tour) {
-    g.computeVertexNormals();
-    g.setAttribute("elevationUV", new T.Float32BufferAttribute(uv, 3));
-    mat.onBeforeCompile = (shader) => {
-      reflections(shader, () => {});
-      shader.uniforms.tint = natural;
-      shader.uniforms.night = night;
-      shader.uniforms.entries = { value: doors };
-      shader.uniforms.mineral = { value: mineral };
-      shader.uniforms.concrete = { value: concrete };
-      shader.uniforms.atlas = { value: facadeMap };
-      shader.uniforms.glazing = { value: skyMap };
-      shader.uniforms.rainGloss = wet;
-      Object.assign(shader.uniforms, streetPhoto);
-      shader.vertexShader =
-        "uniform vec2 photoOrigin;varying vec2 roofUV;attribute vec3 elevationUV; varying vec3 facade; varying vec3 eyePos;\n" +
-        shader.vertexShader
-          .replace(
-            "#include <uv_vertex>",
-            `#include <uv_vertex>
-        vNormalMapUv=elevationUV.z< -1.5?elevationUV.xy*.22:elevationUV.z<0.?position.xz*16.:elevationUV.xy*vec2(2.6,1.8)+fract(elevationUV.z*.414);`,
-          )
-          .replace(
-            "#include <begin_vertex>",
-            "#include <begin_vertex>\nroofUV=((modelMatrix*vec4(position,1.)).xz-photoOrigin)/12.;facade=elevationUV;eyePos=(modelViewMatrix*vec4(position,1.)).xyz;",
-          );
-      shader.fragmentShader =
-        "uniform sampler2D detailPhoto,glazing;varying vec2 roofUV;uniform vec3 tint;uniform float rainGloss,night;uniform sampler2D concrete,mineral;uniform sampler2D entries; uniform sampler2D atlas; varying vec3 facade; varying vec3 eyePos;\n" +
-        shader.fragmentShader
-          .replace(
-            "#include <color_fragment>",
-            `#include <color_fragment>
-        vec3 minerals=texture2D(mineral,vNormalMapUv).rgb;
-        vec3 aging=texture2D(concrete,vNormalMapUv).rgb;
-        float glassMask=0.;
-        if(facade.z< -1.5) {
-          vec2 metre=facade.xy;
-          float id=abs(facade.z);
-          vec2 stainUV=metre*.078+fract(id*vec2(.681,.224));
-          float stain=texture2D(concrete,stainUV).r;
-          float soil=smoothstep(.13,.35,stain+.26*aging.r);
-          float finish=fract(id*.382);
-          vec2 uv=metre/mix(vec2(2.8,3.2),vec2(5.2,4.6),finish);
-          vec2 seam=abs(fract(uv+.5)-.5);
-          float feather=max(.005,.45*length(fwidth(uv)));
-          float joint=1.-smoothstep(.003,.009+feather,min(seam.x,seam.y));
-          float fade=1.-smoothstep(.025,.22,feather);
-          float slab=fract(dot(floor(uv),vec2(.347,.779))+id*.619);
-          diffuseColor.rgb*=mix(.39,.91,soil)*(.75+aging.r)*(.94+.1*slab);
-          diffuseColor.rgb*=1.-(.09+.19*finish)*joint*fade;
-          // Aerial luma modulates the local concrete, without embossing an
-          // unregistered photograph onto the walls or moving the footprint.
-          vec4 survey=texture2D(detailPhoto,roofUV);
-          vec2 limit=abs(roofUV-.5);
-          float valid=smoothstep(.45,.95,survey.a)*(1.-smoothstep(.43,.49,max(limit.x,limit.y)));
-          float value=dot(survey.rgb,vec3(.24,.64,.12));
-          diffuseColor.rgb*=mix(1.,clamp(.60+value*1.52,.65,1.36),valid);
-          float ridge=metre.x*2.55;
-          float ribs=cos(ridge*6.2831853)*(1.-smoothstep(.20,.72,fwidth(ridge)));
-          diffuseColor.rgb*=1.+.14*ribs*step(.79,finish);
-          diffuseColor.rgb*=1.-rainGloss*.29;
-        }else if(facade.z<0.) {
-          diffuseColor.rgb*=clamp(.74+1.27*(aging.r-.18),.53,1.);
-        }else{
-          float packedFace=floor(facade.z+.5);
-          float style=floor(packedFace/512.);
-          float role=mod(style,8.);
-          float panel=mod(packedFace,4.);
-          vec2 origin=vec2(mod(panel,2.),floor(panel/2.))*.5;
-          // Mirror whole modules, never half a window. Preserve the UV gradient
-          // across seams so the GPU cannot blur adjacent atlas panels together.
-          float flip=step(.52,fract(dot(floor(facade.xy),vec2(.361,.711))+packedFace*.103));
-          vec2 local=fract(facade.xy);
-          local.x=mix(local.x,1.-local.x,flip);
-          vec2 coord=origin+.008+.484*local;
-          vec2 slope=.484*vec2(1.-2.*flip,1.);
-          vec3 wall=textureGrad(atlas,coord,dFdx(facade.xy)*slope,dFdy(facade.xy)*slope).rgb;
-          // Repeated windows need not imply repeated storefronts.
-          float seed=fract(floor(mod(packedFace,512.)*.25)*.618034);
-          // Jointed concrete parapets and tinted curtain walls.
-          vec2 moduleUV=fract(facade.xy*vec2(2.,2.));
-          vec2 seam=min(moduleUV,1.-moduleUV);
-          float revealAO=smoothstep(.0,.067,min(seam.x,seam.y));
-          float glazingArea=0.;
-          bool curtain=panel<1.5 && seed>.44 && role<4.5;
-          if(curtain){
-            float sill=seed>.78?.17:.29;
-            float mullion=abs(fract(moduleUV.x*3.+.5)-.5);
-            float opening=smoothstep(sill,sill+.013,moduleUV.y)*(1.-smoothstep(.88,.893,moduleUV.y));
-            float frame=(1.-smoothstep(.016,.043,mullion))*.75;
-            glazingArea=opening*(1.-frame);
-            float slab=smoothstep(.04,.12,moduleUV.y);
-            float glass=fract((floor(facade.y*2.)+floor(facade.x*6.))*.382+seed);
-            vec3 cladding=mix(vec3(.21,.23,.238),vec3(.61,.605,.56),slab)*(.77+.23*revealAO);
-            vec3 glazing=mix(vec3(.019,.058,.095),vec3(.066,.171,.259),glass);
-            glazing*=.52+.48*smoothstep(.02,.22,.91-moduleUV.y);
-            wall=mix(cladding,mix(glazing,vec3(.28,.31,.3),frame),opening)*(.83+.66*aging.r);
-          }else if(panel>1.5 && seed>.49){
-            wall*=mix(vec3(.71,.75,.72),vec3(1.08,1.15,1.2),revealAO);
-            wall=mix(wall,vec3(dot(wall,vec3(.3,.6,.1))),.43);
-          }
-          float entranceId=clamp(role-1.,0.,3.);
-          float showDoor=step(.5,role)*step(abs(floor(facade.x)-floor(style/8.)),.1);
-          vec2 doorUV=vec2(.005+.99*fract(facade.x),.755-.25*entranceId+.24*clamp(facade.y*2.,0.,1.));
-          vec2 grad=facade.xy*vec2(.99,.48);
-          vec3 entrance=textureGrad(entries,doorUV,dFdx(grad),dFdy(grad)).rgb;
-          wall=mix(wall,entrance,showDoor*(1.-smoothstep(.48,.5,facade.y)));
-          // Paint on a service return, with joints and lower mineral staining.
-          if(role>4.5) {
-            vec2 joint=abs(fract(facade.xy*vec2(5.,2.)+.5)-.5);
-            float line=smoothstep(.0,.018,min(joint.x,joint.y));
-            wall=vec3(.44,.46,.45)*(.76+.24*line)*(.78+aging.r);
-            // Perforated breeze-block screens on a subset of stair returns.
-            // Suppress subpixel holes instead of shimmering in the distance.
-            if(seed>.67) {
-              vec2 bay=fract(facade.xy*vec2(1.,2.));
-              vec2 edge=min(bay,1.-bay);
-              float inset=smoothstep(.098,.115,min(edge.x,edge.y*.82));
-              vec2 pattern=facade.xy*vec2(8.,24.);
-              vec2 flower=abs(fract(pattern)-.5);
-              float hole=length(flower-vec2(.196));
-              float footprint=length(fwidth(pattern));
-              float opening=mix(1.-smoothstep(.127,.185,hole),.35,smoothstep(.22,.68,footprint));
-              wall*=1.-inset*(.08+.52*opening);
-            }
-          }
-          float ao=.24+.76*smoothstep(-.03,.42,facade.y);
-          wall=mix(aging,wall,smoothstep(-.012,.012,facade.y));
-          // Runoff beneath horizontal joints; splash and moss at the plinth.
-          vec2 spot=vec2(vNormalMapUv.x*2.32,vNormalMapUv.y*.36);
-          float streak=texture2D(concrete,spot).r;
-          float wash=smoothstep(.12,.37,streak+aging.r*.45);
-          float drip=pow(fract(facade.y*2.+.013),4.);
-          float grime=clamp(1.+1.6*(aging.r-.22),.69,1.12);
-          float splash=1.-smoothstep(-.04,.035+.094*wash,facade.y);
-          vec3 cement=mix(wall,vec3(dot(wall,vec3(.26,.62,.12))),.12+.42*seed);
-          cement*=mix(vec3(.74,.76,.64),vec3(1.),1.-splash);
-          cement*=1.-(.16+.32*wash)*drip;
-          // Bleached painted bays with darker reveals and grime below the lip.
-          float column=fract((floor(facade.x)+1.)*.391+seed);
-          float coping=1.-smoothstep(.014,.046,abs(fract(facade.y*2.+.5)-.5));
-          cement*=mix(vec3(.81,.83,.86),vec3(1.06,1.01,.93),column);
-          cement*=1.-(.10+.24*seed)*coping;
-          diffuseColor.rgb*=cement*grime*ao*(.83+.17*minerals.r);
-          // Mask blue glass, leaving pale concrete, mullions and signage dark.
-          float pane=smoothstep(.04,.14,wall.b-wall.r)*(1.-smoothstep(.17,.36,wall.r));
-          float hasEntry=showDoor*(1.-smoothstep(.48,.5,facade.y));
-          if(curtain)pane=mix(glazingArea,pane,hasEntry);
-          vec2 bayCount=vec2(curtain?2.:3.,2.);
-          vec2 bayIndex=floor(facade.xy*bayCount);
-          float lamp=fract(sin(dot(bayIndex,vec2(23.33,8.11))+facade.z)*213.);
-          vec3 normalWall=normalize(cross(dFdx(eyePos),dFdy(eyePos)));
-          float grazing=1.-min(1.,abs(dot(normalWall,normalize(eyePos))));
-          // Reproject the same sky as the cabin glass. Vary blind heights by
-          // window, holding them fixed as the camera turns or time changes.
-          vec3 ray=inverseTransformDirection(reflect(normalize(eyePos),normalWall),viewMatrix);
-          vec3 reflection=texture2D(glazing,equirectUv(ray)*vec2(4.,3.4)+vec2(.3,-1.7)).rgb;
-          float reveal=fract(facade.y*2.);
-          float blind=step(.64,lamp)*smoothstep(1.38-lamp,1.41-lamp,reveal);
-          // Recessed rooms in window space. Intersect a view ray with the
-          // side, back and ceiling planes; the sill and glazing stay outside.
-          // No added geometry, textures or view-dependent changes to occupancy.
-          vec2 roomUV=fract(facade.xy*bayCount);
-          float footprint=length(fwidth(facade.xy*bayCount));
-          float nearby=(1.-smoothstep(.63,1.12,length(eyePos)))*(1.-hasEntry);
-          float roomLight=1.;
-          if(pane>.055 && nearby>.01){
-            vec3 inward=normalize(eyePos);
-            vec3 up=viewMatrix[1].xyz;
-            vec2 drift=vec2(dot(inward,cross(up,normalWall)),dot(inward,up))/max(.09,1.-grazing);
-            drift*=vec2(curtain?.72:1.03,.96);
-            vec2 travel=(step(vec2(0.),drift)-roomUV)/(drift+sign(drift)*.0001+vec2(.00001));
-            travel=mix(vec2(8.),travel,step(vec2(.0001),abs(drift)));
-            float depth=clamp(min(travel.x,travel.y),0.,1.);
-            vec2 hit=roomUV+drift*depth;
-            float ceiling=smoothstep(.97,1.,hit.y);
-            float edge=min(hit.x,1.-hit.x);
-            float side=1.-smoothstep(0.,.04,edge);
-            float shade=(.45+.55*lamp)*(.84-.48*depth);
-            vec3 room=mix(vec3(.045,.063,.077),vec3(.27,.226,.170),lamp)*shade;
-            room+=vec3(.046,.042,.036)*side*(1.-depth);
-            room+=vec3(.094,.093,.083)*ceiling;
-            float panelLight=(1.-smoothstep(.09,.14,abs(depth-.53)))*(1.-smoothstep(.11,.18,abs(hit.x-.5)))*ceiling;
-            roomLight=.58+.65*(1.-depth)+1.38*panelLight;
-            room+=vec3(.26,.24,.21)*panelLight*step(.45,lamp);
-            // Blind slats disappear before their pitch falls below one pixel.
-            float slat=cos(138.23*reveal)*(1.-smoothstep(.01,.026,footprint));
-            vec3 fabric=vec3(.29,.284,.247)*(.87+.13*slat)*(.66+.34*lamp);
-            room=mix(room,fabric,blind*.89);
-            diffuseColor.rgb=mix(diffuseColor.rgb,room,pane*nearby*(curtain?.87:.62));
-          }
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.302,.246),.62*blind*pane*(1.-nearby));
-          float fresnel=.10+.38*grazing*grazing;
-          if(pane>.035){
-            vec3 outdoor=mix(vec3(.044,.065,.08),reflection,smoothstep(-.10,.33,ray.y));
-            if(length(eyePos)<1.12)outdoor=mix(outdoor,cityReflection(-eyePos,ray,outdoor),1.-smoothstep(.77,1.12,length(eyePos)));
-            diffuseColor.rgb+=outdoor*pane*(fresnel+.16)*tint*tint*(1.-.71*night);
-          }
-          float level=fract(floor(facade.y*2.)*.371+seed);
-          diffuseColor.rgb*=.91+.12*level;
-          float lit=smoothstep(.53,.8,lamp)*smoothstep(.46,.56,facade.y);
-          glassMask=pane;
-          diffuseColor.rgb*=1.-.39*lamp*pane;
-          totalEmissiveRadiance+=vec3(.74,.38,.14)*night*pane*(.05+lit*roomLight)*(.48+wall.g);
-        }`,
-          )
-          .replace(
-            "#include <roughnessmap_fragment>",
-            `#include <roughnessmap_fragment>
-        roughnessFactor=mix(clamp(minerals.g,.62,.98),.13,glassMask);
-        if(facade.z< -1.5)roughnessFactor=mix(roughnessFactor,.31,rainGloss);
-`,
-          )
-          .replace(
-            "#include <normal_fragment_maps>",
-            `
-        vec3 grain=texture2D(normalMap,vNormalMapUv).xyz*2.-1.;
-        grain.xy*=normalScale*(1.-glassMask);
-        normal=normalize(tbn*grain);`,
-          );
-    };
-  }
-  const mesh = new T.Mesh(g, mat);
-  if (tour) {
-    mesh.userData.gsiCount = gsiCount;
-    mesh.userData.walkWalls = walls;
-    mesh.userData.footprints = build;
-  }
-  return mesh;
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return new T.Mesh(
+    g,
+    new T.MeshLambertMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+      flatShading: true,
+    }),
+  );
 }
 function block(
   features: Features,
@@ -607,7 +168,6 @@ function block(
   top: number,
   size: number,
   height: Height,
-  redraw: () => void,
 ) {
   const g = new T.PlaneGeometry(128, 128, 64, 64)
     .rotateX(-Math.PI / 2)
@@ -616,162 +176,24 @@ function block(
   for (let i = 0; i < v.count; i++)
     v.setY(i, height(left + v.getX(i), top + v.getZ(i)));
   g.computeVertexNormals();
-  const SurfaceMaterial = size === tourSize ? T.MeshStandardMaterial : T.MeshLambertMaterial;
-  const material = new SurfaceMaterial({
+
+  const material = new T.MeshLambertMaterial({
     map: raster(features, size),
-    color: size === tourSize ? 0xd3d7cf : 0xffffff,
-    depthWrite: size !== tourSize,
     transparent: true,
   });
-  const land = size === tourSize ? landColour(left, top, redraw) : undefined;
-  const soil = land && soilTextures(redraw);
-  if (land)
-    material.onBeforeCompile = (shader) => {
-      groundContact(shader);
-      Object.assign(shader.uniforms, streetPhoto);
-      Object.assign(shader.uniforms,soil,plotUniforms,{wet});
-      shader.uniforms.biome = land.surface;
-      shader.uniforms.aerial = { value: land.tex };
-      shader.uniforms.terrainDetail = { value: groundTexture(redraw) };
-      shader.vertexShader =
-        "varying vec2 ground,photoUV,parcelUV;uniform vec2 photoOrigin,plotOrigin;\n" +
-        shader.vertexShader.replace(
-          "#include <begin_vertex>",
-          "#include <begin_vertex>\nground=position.xz*69.;photoUV=((modelMatrix*vec4(position,1.)).xz-photoOrigin)/12.;parcelUV="+plotUV+";",
-        );
-      shader.fragmentShader =
-        swatch + soilSamples +
-        "uniform sampler2D aerial,detailPhoto,biome,localPlots,shore; varying vec2 ground,photoUV,parcelUV;\n" +
-        shader.fragmentShader.replace(
-          "#include <color_fragment>",
-          `#include <color_fragment>
-      vec3 base=diffuseColor.rgb;
-      float green=smoothstep(.04,.16,base.g-base.r);
-      float water=smoothstep(.147,.29,base.b-base.r);
-      float pavement=smoothstep(.22,.41,base.r);
-      vec2 xy=ground/4.;
-      vec3 earth=swatch(xy,vec2(0.,0.));
-      vec3 lawn=swatch(xy,vec2(1.,1.));
-      vec3 street=swatch(xy,vec2(0.,1.));
-      vec3 tiles=swatch(xy,vec2(1.,0.));
-      vec3 groundColor=mix(street,mix(tiles,earth,smoothstep(.025,.105,base.r-base.b)),pavement);
-      vec3 turf=mix(lawn,vec3(dot(lawn,vec3(.26,.62,.12))),.34);
-      vec4 gsi=texture2D(aerial,vMapUv);
-      vec4 detailed=texture2D(detailPhoto,photoUV);
-      vec2 edge=abs(photoUV-.5);
-      float coverage=smoothstep(.4,.95,detailed.a)*(1.-smoothstep(.43,.49,max(edge.x,edge.y)));
-      gsi=mix(gsi,detailed,coverage);
-      float plants=smoothstep(.009,.057,gsi.g-max(gsi.r,gsi.b))*gsi.a;
-      // Weights, not interpolated category numbers. Preserve the mapped
-      // road surface, beach outlines and parking paint above the 10 m grid.
-      vec4 field=texture2D(biome,vec2(vMapUv.x,1.-vMapUv.y));
-      // Sharper OSM rings over the coarser habitat. Filter continuous
-      // weights, not a class number, so the seams don't grow a false forest.
-      vec4 parcel=texture2D(localPlots,parcelUV);
-      vec2 limit=abs(parcelUV-.5);
-      float within=1.-smoothstep(.39,.49,max(limit.x,limit.y));
-      // Keep the shoreline on the visible ground. A sea-level quad with
-      // no terrain depth used to show cyan streaks through hillside streets.
-      vec2 coast=texture2D(shore,parcelUV).rg;
-      float tideCoverage=within*smoothstep(.015,.34,coast.g);
-      float shoreM=(coast.r*2.-1.)*(1.-coast.g)*${shoreRange}.;
-      float seaSide=smoothstep(-.48,.48,shoreM);
-      water=mix(water,seaSide,tideCoverage);
-      float sealed=smoothstep(1.04,1.91,parcel.g+parcel.b);
-      parcel.gb=max(vec2(0.),parcel.gb-sealed);
-      float mapped=within*min(1.,dot(parcel,vec4(1.))+sealed);
-      field=clamp(field*(1.-mapped)+parcel*within,0.,1.);
-      float mappedSand=smoothstep(.149,.207,base.r-base.b)*(1.-green);
-      vec3 noise=swatch(xy*.219+vec2(.3,.1),vec2(0.,1.));
-      float soilPatch=clamp(.38+noise.r*1.9,.53,1.38);
-      float activity=pavement*(1.-mappedSand)*(1.-water);
-      float excess=2.*gsi.g-gsi.r-gsi.b;
-      float shaded=field.r*smoothstep(.008,.038,excess)*(1.-smoothstep(.19,.36,gsi.g))*gsi.a;
-      float growth=activity*(1.-.75*coverage*(1.-max(plants,shaded)));
-      float wood=field.r*growth;
-      float grass=max(max(green,plants*pavement)*(1.-mapped),field.g*growth);
-      groundColor=mix(groundColor,street*1.14,sealed*activity*within);
-      vec3 limestone=mix(tiles*.89,earth*.84,.52);
-      groundColor=mix(groundColor,limestone,field.a*activity);
-      groundColor=mix(groundColor,turf*vec3(1.05,.89,1.07)*soilPatch,grass);
-      // Differentiate tilled ground and scrub at oblique angles. Suppress
-      // furrows beyond their image-space sampling limit.
-      float row=dot(ground,vec2(.8,.6))*.86;
-      float till=sin(row*6.283+noise.g*1.16)*(1.-smoothstep(.17,.53,fwidth(row)));
-      vec3 fieldColour=mix(earth*vec3(.68,.53,.45),turf*vec3(1.,.96,.85),clamp(.48+till*.18+plants*.42,.17,1.));
-      groundColor=mix(groundColor,fieldColour*soilPatch,field.b*activity);
-      vec3 leafLitter=mix(earth*vec3(.34,.29,.20),turf*vec3(.70,.71,.76),.51);
-      groundColor=mix(groundColor,leafLitter*soilPatch,wood);
-      // Street contact RGB encodes attenuation, parking surface and paint.
-      // Read in the same projection as the terrain, never a second flat deck.
-      vec3 lot=texture2D(streetContact,contactUV).rgb;
-      float fade=1.-smoothstep(.32,.5,max(abs(contactUV.x-.5),abs(contactUV.y-.5)));
-      float asphalt=clamp((lot.r-lot.g)/max(.13,lot.r),0.,1.)*fade;
-      float stripe=clamp((lot.b-lot.g)/max(.13,lot.r),0.,1.)*fade;
-      groundColor=mix(groundColor,street*1.18,asphalt)+stripe*vec3(.38,.36,.32);
-      float depth=69./gl_FragCoord.w;
-      vec3 local=pow(groundColor,vec3(2.2))*.83;
-      // A z14 aerial pixel is larger than a car. Retain close surface contrast.
-      vec3 detail=swatch(xy.yx*.17,vec2(0.,1.));
-      float variation=clamp(.93+1.45*(detail.r-.27),.62,1.29);
-      local*=variation;
-      vec3 colour=mix(local,local*.22+gsi.rgb*1.06,gsi.a*(.26+.60*smoothstep(10.,84.,depth)));
-      colour=mix(colour,local*.13+gsi.rgb*.88,coverage*.6*smoothstep(20.,100.,depth));
-      // Retain the canopy shadow instead of baking a second bright crown.
-      colour*=1.-.3*wood;
-      // Bring back the markings on larger parking areas. Do not copy captured
-      // vehicles or stale lane markings onto the 3D route itself.
-      colour=mix(colour,local,asphalt*.68);
-      // Yellow in the shared mask denotes the PLATEAU right-of-way.
-      // The OSM centreline and the route ribbon are drawn over this layer.
-      float boundary=clamp((lot.g-lot.b)/max(.13,lot.r),0.,1.)*fade;
-      vec3 shoulder=vec3(.135,.14,.15)*variation*(.72+.56*street.r);
-      colour=mix(colour,shoulder,boundary*.89);
-      water*=1.-boundary;
-      ${soilResponse}
-      // Avoid subpixel highlights and seams from repeating an entire sand
-      // texture on the lagoon. Dampen wavelets as the pixel footprint grows.
-      float chop=(detail.g-.28)*.065;
-      float ripples=(earth.r-.77)*(1.-smoothstep(.09,.54,length(fwidth(xy))));
-      vec3 waterColour=mix(vec3(.027,.236,.245),vec3(.063,.158,.215),smoothstep(8.,107.,depth));
-      waterColour+=vec3(.75,.89,1.)*clamp(chop+ripples*.31,-.026,.065);
-      float lagoon=tideCoverage*(1.-smoothstep(0.,19.,shoreM));
-      waterColour=mix(waterColour,vec3(.059,.318,.317),lagoon*.6);
-      float runUp=abs(shoreM-.74-.43*chop-.23*clamp(ripples*4.,-1.,1.));
-      float spray=1.-smoothstep(.045,.61+min(fwidth(shoreM),.6),runUp);
-      waterColour+=spray*lagoon*mix(.038,.31,mappedSand)*(.67+.54*noise.g);
-      diffuseColor.rgb=mix(colour,waterColour,water);`,
-        ).replace("#include <normal_fragment_begin>",soilNormals);
-    };
   const surface = new T.Mesh(g, material);
-  surface.renderOrder = -3;
   surface.position.set(left, 0, top);
-  surface.receiveShadow = size === tourSize;
-  let gridKey = "";
+  surface.renderOrder = -3;
   const buildings =
-    features.build.length && size >= 768 && size !== tourSize
-      ? city(features.build, left, top, height, size === tourSize)
+    features.build.length && size >= 1024
+      ? city(features.build, left, top, height)
       : null;
   if (buildings) surface.add(buildings);
   return {
     surface,
-    refine(cam: T.Camera) {
-      const i = Math.round(cam.position.x / 2) * 2,
-        j = Math.round(cam.position.z / 2) * 2;
-      if (Math.abs(left + 64 - i) > 74 || Math.abs(top + 64 - j) > 74) return;
-      const key = i + ":" + j;
-      if (key === gridKey && surface.userData.leg === cam.userData.road.at)
-        return;
-      gridKey = key;
-      surface.userData.leg = cam.userData.road.at;
-      const grid = streetGrid(left, top, i, j, height, cam.userData.road);
-      surface.geometry.dispose();
-      surface.geometry = grid;
-    },
     size,
     buildings,
     dispose() {
-      land?.dispose();
       surface.removeFromParent();
       surface.geometry.dispose();
       material.map?.dispose();
@@ -781,7 +203,6 @@ function block(
     },
   };
 }
-// One decoded vector source for the terrain and the route inset.
 const source = new Map<string, Features>();
 const waiting = new Map<string, Promise<void>>();
 const failed = new Set<string>();
@@ -799,10 +220,6 @@ async function load(key: string) {
   }
 }
 
-export function cachedFeatures(key: string) {
-  return source.get(key);
-}
-
 export async function mapFeatures(key: string) {
   if (!source.has(key) && !failed.has(key)) {
     if (!waiting.has(key)) waiting.set(key, load(key));
@@ -817,203 +234,29 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     const [a, b] = key.split("-").map(Number);
     return { key, left: (a - 3504) * 128, top: (b - 1736) * 128 };
   });
+  let refresh = false;
+  function invalidate() {
+    refresh = true;
+    redraw();
+  }
   let timer = 0,
     task = 0;
-  // Use small geographic batches so crossing a street doesn't rebuild a whole city.
-  const waitingBlocks = new Set<string>();
-  type Cell = { rows: number[][]; lots: number[][] };
-  const detail = new Map<string, Map<string, Cell>>();
-  const batches = new Map<string, ReturnType<typeof city>>();
-  const extra = supplement(redraw);
-  const added = new Map<string, ReturnType<typeof city>>();
-  let revision = 0;
-  function clearExtra() {
-    for (const m of added.values()) {
-      m.removeFromParent();
-      m.geometry.dispose();
-      m.material.dispose();
-    }
-    added.clear();
-  }
-  let lastCell = "";
-  let lastBlock: unknown;
-  function neighborhood(cam: T.Camera, active: boolean) {
-    const x = Math.floor(cam.position.x / 4),
-      z = Math.floor(cam.position.z / 4);
-    const more = active && !!cam.userData.infill;
-    extra.update(x, z, more);
-    const center = active
-      ? x + ":" + z + ":" + (more ? extra.version : "off")
-      : "off";
-    const blocked = cam.userData.blocked;
-    if (blocked !== lastBlock) {
-      lastBlock = blocked;
-      for (const m of batches.values()) {
-        m.removeFromParent();
-        m.geometry.dispose();
-        m.material.dispose();
-      }
-      batches.clear();
-      lastCell = "";
-    }
-    if (center === lastCell) return;
-    lastCell = center;
-    revision++;
-    clearExtra();
-    let outstanding = false;
-    const keep = new Set<string>();
-    if (active) {
-      if (!facadeMap) {
-        concrete = streetImage(
-          "kokusai/concrete_wall_004Diffuse.webp",
-          "#817766",
-          redraw,
-        );
-        plasterNormals = streetImage(
-          "kokusai/concrete_wall_004nor_gl.webp",
-          "#8080ff",
-          redraw,
-          false,
-        );
-        mineral = streetImage(
-          "kokusai/concrete_wall_004arm.webp",
-          "#ffe300",
-          redraw,
-          false,
-        );
-        for (const tile of [concrete, plasterNormals, mineral])
-          tile.wrapS = tile.wrapT = T.RepeatWrapping;
-        skyMap = streetImage("trip-sky.webp", "#87d9fc", redraw);
-        doors = streetImage("entrances.webp", "#acafa9", redraw);
-        doors.colorSpace = T.SRGBColorSpace;
-        doors.anisotropy = 4;
-        facadeMap = streetImage("facades.webp", "#e6dfd1", redraw);
-        facadeMap.colorSpace = T.SRGBColorSpace;
-        facadeMap.anisotropy = 4;
-      }
-      for (let i = x - 1; i <= x + 1; i++)
-        for (let j = z - 1; j <= z + 1; j++) {
-          const id = i + ":" + j;
-          keep.add(id);
-          if (batches.has(id)) continue;
-          const u = Math.floor(i / 32),
-            v = Math.floor(j / 32),
-            key = u + 3504 + "-" + (v + 1736);
-          if (!index.includes(key)) continue;
-          if (!detail.has(key)) {
-            const cells = new Map<string, Cell>();
-            detail.set(key, cells);
-            waitingBlocks.add(key);
-            preparing(
-              district(key)
-                .catch(() => ({ rows: source.get(key)?.build || [], lots: [] }))
-                .then(({ rows, lots }) => {
-                  function cell(x: number, z: number) {
-                    const id =
-                      u * 32 +
-                      Math.floor(x / 512) +
-                      ":" +
-                      (v * 32 + Math.floor(z / 512));
-                    if (!cells.has(id)) cells.set(id, { rows: [], lots: [] });
-                    return cells.get(id)!;
-                  }
-                  for (const b of rows) cell(b[1], b[2]).rows.push(b);
-                  for (const ring of lots) {
-                    const coords = ring.map(
-                      (n, i) => (((i % 2 ? v : u) * 16384 + n) * 69) / 128,
-                    );
-                    cell(ring[0], ring[1]).lots.push(coords);
-                  }
-                  waitingBlocks.delete(key);
-                  lastCell = "";
-                }),
-            ).then(redraw);
-            if (detail.size > 8) detail.delete(detail.keys().next().value!);
-          }
-          const local = detail.get(key)?.get(id);
-          if (!local) {
-            if (waitingBlocks.has(key)) outstanding = true;
-            continue;
-          }
-          const mesh = city(
-            local.rows.filter((b) => !blocked?.(b, u * 128, v * 128)),
-            u * 128,
-            v * 128,
-            height,
-            true,
-          );
-          mesh.receiveShadow = mesh.castShadow = true;
-          mesh.position.set(u * 128, 0, v * 128);
-          mesh.userData.lots = local.lots;
-          batches.set(id, mesh);
-          scene.add(mesh);
-        }
-    }
-    for (const [id, m] of batches)
-      if (!keep.has(id)) {
-        m.removeFromParent();
-        m.geometry.dispose();
-        m.material.dispose();
-        batches.delete(id);
-      }
-    if (more && !outstanding) {
-      const existing = Array.from(batches.values()).flatMap((m) =>
-        bounds(m.userData.footprints, m.position.x, m.position.z),
-      );
-      for (const id of keep) {
-        const [i, j] = id.split(":").map(Number),
-          u = Math.floor(i / 4),
-          v = Math.floor(j / 4);
-        const rows = extra
-          .rows(u, v, id)
-          .filter(
-            (b) =>
-              !blocked?.(b, u * 16, v * 16) &&
-              !overlaps(bounds([b], u * 16, v * 16)[0], existing),
-          );
-        if (!rows.length) continue;
-        const mesh = city(rows, u * 16, v * 16, height, true);
-        mesh.receiveShadow = mesh.castShadow = true;
-        mesh.position.set(u * 16, 0, v * 16);
-        added.set(id, mesh);
-        scene.add(mesh);
-      }
-    }
-  }
-  let lastTour = "";
-  let beaches: Promise<Record<string, number[][]>> | undefined;
-  return (
+  const draw = (
     cam: T.Camera,
     px: number,
     flat: boolean,
     moving: boolean,
     canvas: HTMLCanvasElement,
-    tour = false,
     imagery = false,
   ) => {
-    canvas.dataset.streetPhoto = String(
-      updateStreetPhoto(cam.position.x, cam.position.z, tour, redraw),
-    );
-    if (tour) canvas.dataset.worldCover = String(coverAt(cam.position.x, cam.position.z));
-    neighborhood(cam, tour);
-    if (tour) {
-      const count = Array.from(added.values()).reduce(
-        (sum, m) => sum + m.userData.footprints.length,
-        0,
-      );
-      canvas.dataset.infill = String(count);
-      let bundled = 0;
-      for (const m of batches.values()) bundled += m.userData.gsiCount;
-      canvas.dataset.gsiLocal = String(bundled);
-      if (cam.userData.infill)
-        document.getElementById("extraBuildings")!.textContent =
-          "建物補完 ・ " + (extra.status === "入" ? "入" : extra.status);
-      cam.userData.roadside?.(revision, batches.values(), added.values());
+    if (refresh) {
+      for (const b of loaded.values()) b.dispose();
+      loaded.clear();
+      refresh = false;
     }
     for (const b of loaded.values()) {
-      if (tour && b.size === tourSize) b.refine(cam);
-      b.surface.material.depthWrite = !tour && !imagery;
-      if (b.buildings) b.buildings.visible = !flat && !tour;
+      b.surface.material.depthWrite = !imagery;
+      if (b.buildings) b.buildings.visible = !flat;
     }
     const frustum = new T.Frustum().setFromProjectionMatrix(
       new T.Matrix4().multiplyMatrices(
@@ -1031,9 +274,6 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
           ),
         ),
     );
-    const visible = tour ? near.map((t) => t.key).join(",") : "";
-    if (visible && visible === lastTour) return;
-    lastTour = visible;
     clearTimeout(timer);
     const ticket = ++task;
     const needed = new Set(near.map((t) => t.key));
@@ -1063,11 +303,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
               ? 1536
               : 2048;
     // Spend the texture budget on the closest tiles only at street scale.
-    const size = tour
-      ? tourSize
-      : px < 0.034 && near.length <= 2
-        ? 3072
-        : Math.min(zoom, cap);
+    const size = px < 0.034 && near.length <= 2 ? 3072 : Math.min(zoom, cap);
     const mid = cam.getWorldDirection(new T.Vector3());
     mid.multiplyScalar(-cam.position.y / mid.y).add(cam.position);
     near.sort(
@@ -1085,46 +321,26 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
       !flat && Array.from(loaded.values()).some((b) => b.buildings),
     );
     if (!updates.length || moving) return;
-    timer = window.setTimeout(
-      async () => {
-        const shores = tour
-          ? await (beaches ??= preparing(
-              packed<Record<string, number[][]>>("shores").catch(
-                (): Record<string, number[][]> => ({}),
-              ),
-            ))
-          : undefined;
-        if (ticket !== task) return;
-        for (let start = 0; start < updates.length; start += 5) {
-          const batch = updates.slice(start, start + 5);
-          await Promise.all(batch.map(({ key }) => mapFeatures(key)));
+    timer = window.setTimeout(async () => {
+      if (ticket !== task) return;
+      for (let start = 0; start < updates.length; start += 5) {
+        const batch = updates.slice(start, start + 5);
+        await Promise.all(batch.map(({ key }) => mapFeatures(key)));
+        if (task !== ticket) return;
+        for (const { key, left, top } of batch) {
+          const features = source.get(key);
+          if (!features) continue;
+          loaded.get(key)?.dispose();
+          const b = block(features, left, top, size, height);
+          if (b.buildings) b.buildings.visible = !flat;
+          loaded.set(key, b);
+          scene.add(b.surface);
+          await new Promise((resolve) => window.setTimeout(resolve, 0));
           if (task !== ticket) return;
-          for (const { key, left, top } of batch) {
-            const features = source.get(key);
-            if (!features) continue;
-            loaded.get(key)?.dispose();
-            const sand = shores?.[key];
-            const view = sand
-              ? {
-                  build: features.build,
-                  data: {
-                    ...features.data,
-                    sand: [...(features.data.sand || []), ...sand],
-                  },
-                }
-              : features;
-            const b = block(view, left, top, size, height, redraw);
-            if (b.buildings) b.buildings.visible = !flat && !tour;
-            loaded.set(key, b);
-            scene.add(b.surface);
-            await new Promise((resolve) => window.setTimeout(resolve, 0));
-            if (task !== ticket) return;
-          }
         }
-        lastTour = "";
-        redraw();
-      },
-      tour ? 0 : 65,
-    );
+      }
+      redraw();
+    }, 55);
   };
+  return Object.assign(draw, { invalidate });
 }

@@ -1,51 +1,45 @@
-import { direct } from "./transit";
-let lines: Parameters<typeof direct>[0] | undefined;
-import { Network, type Coord } from "./foot";
-let loaded: Network | undefined,
-  region = -1;
-self.onmessage = async ({
-  data,
-}: {
-  data: {
-    from: Coord;
-    to: Coord;
-    area: number;
-    ticket: number;
-    bus?: boolean;
-    car?: boolean;
-  };
-}) => {
-  const { from, to, area, ticket } = data;
-  try {
-    if (!loaded || area !== region) {
-      const r = await fetch(
-        new URL(
-          (data.car ? "./car-" : "./foot-") + area + ".bin",
-          self.location.href.replace(/assets\/[^/]*$/, ""),
-        ),
-      );
-      if (!r.ok || !r.body) throw Error();
-      loaded = new Network(
-        await new Response(
-          r.body.pipeThrough(new DecompressionStream("gzip")),
-        ).arrayBuffer(),
-      );
-      region = area;
-    }
-    if (data.bus) {
-      lines ??= await (
-        await fetch(
-          new URL(
-            "./bus.json",
-            self.location.href.replace(/assets\/[^/]*$/, ""),
-          ),
-        )
-      ).json();
-      self.postMessage({ ticket, trip: direct(lines!, loaded, from, to) });
-      return;
-    }
-    self.postMessage({ ticket, route: loaded.route(from, to) });
-  } catch {
-    self.postMessage({ ticket, error: true });
-  }
-};
+import {Network,type Coord,type Route} from "./foot.ts"
+import {direct,railway,type Trip,type Line} from "./transit.ts"
+import {profile,cutOff,type Summary} from "./commute.ts"
+type Input={ticket:number; area:number; from:Coord;noSteps:boolean;pace:number}&({mode:"batch";targets:Coord[]}|{mode:"walk"|"bus"|"rail";to:Coord})
+export type RequestData=Input extends infer I?I extends Input?Omit<I,"ticket">:never:never
+export type Results={ticket:number;route?:Route|null;trips?:Trip[];summaries?:(Summary|null)[];error?:boolean}
+let cache:{area:number;loaded:Promise<Network>}|undefined
+let buses:Promise<Line[]>|undefined
+async function load(name:string) {
+ const url=new URL(name+".bin",self.location.href.replace(/assets\/[^/]*$/,""))
+ const res=await fetch(url)
+ if(!res.ok||!res.body)throw Error("missing graph")
+ return new Response(res.body.pipeThrough(new DecompressionStream("gzip")))
+}
+async function network(area:number){
+ const [data,dem]=await Promise.all([
+   load("walk-"+area).then(r=>r.arrayBuffer()),
+   load("elevation-"+area).then(r=>r.arrayBuffer()).catch(()=>null),
+ ])
+ const net=new Network(data)
+ if(dem)net.setElevation(dem)
+ return net
+}
+self.onmessage=async ({data}:{data:Input})=>{
+ const {area,ticket,from,noSteps,pace}=data
+ const reply=(result:Omit<Results,"ticket">)=>self.postMessage({...result,ticket})
+ try{
+   if(!cache||cache.area!==area)cache={area,loaded:network(area)}
+   const net=await cache.loaded
+   if(data.mode==="batch"){
+     const routes=net.routes(from,data.targets,noSteps,cutOff)
+     reply({summaries:routes.map(r=>r?profile(r).summary:null)})
+   }else if(data.mode==="rail"){
+     const rail=railway(net,from,data.to,pace,noSteps)
+     reply({trips:rail?[rail]:[]})
+   }else if(data.mode==="bus"){
+     const lines=await(buses??=load("bus").then(r=>r.json()))
+     reply({trips:direct(lines,net,from,data.to,noSteps)})
+   }else reply({route:net.route(from,data.to,noSteps)})
+ }catch{
+   if(cache?.area===area)cache=undefined
+   buses=undefined
+   reply({error:true})
+ }
+}

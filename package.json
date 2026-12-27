@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "node generate.mjs && vite",
-    "build": "node generate.mjs && vite build --base=./",
+    "build": "node generate.mjs && vite build --base=./ && node generate.mjs --pages",
     "test": "node --test verify.mjs",
     "check": "tsc --noEmit",
     "preview": "vite preview",
@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@mapbox/vector-tile": "^3.0.0",
+    "lucide": "^1.96.0",
     "pbf": "^5.2.1",
     "three": "0.180.0"
   },

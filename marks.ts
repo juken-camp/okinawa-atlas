@@ -1,6 +1,6 @@
 import { points, loadPlaces, type Point } from "./explore";
 import { packed } from "./locality";
-import landmarks from "./landmarks.json";
+import landmarks from "./landmarks.json" with {type:"json"};
 import * as T from "three";
 const symbols: Record<string, [string, string]> = {
   cafe: [
@@ -39,48 +39,6 @@ function escapeText(t: string) {
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;");
-}
-export function nearby(lon: number, lat: number) {
-  const rows = items
-    .map(([name, x, y, type], id) => {
-      const d = Math.PI / 180;
-      const km =
-        12742 *
-        Math.asin(
-          Math.sqrt(
-            Math.sin(((y - lat) * d) / 2) ** 2 +
-              Math.cos(lat * d) *
-                Math.cos(y * d) *
-                Math.sin(((x - lon) * d) / 2) ** 2,
-          ),
-        );
-      return { name, km, type, id };
-    })
-    .filter((p) => p.km < 8 && p.type !== "road")
-    .sort((a, b) => a.km - b.km);
-  const used = new Set<string>();
-  const hits = rows
-    .filter((p) => {
-      if (used.has(p.type)) return false;
-      used.add(p.type);
-      return true;
-    })
-    .slice(0, 3);
-  if (!hits.length) return "";
-  return (
-    '<div class="near"><strong>周辺の目印</strong>　徒歩ルートを調べる' +
-    hits
-      .map(
-        (p) =>
-          '<button data-near="' +
-          p.id +
-          '"><span>' +
-          escapeText(p.name) +
-          "</span>徒歩で見る　›</button>",
-      )
-      .join("") +
-    "</div>"
-  );
 }
 export const roadPoints: Point[] = [];
 export function prepare(
@@ -175,13 +133,14 @@ export function prepare(
       Math.hypot(m.pos.x - centerX, m.pos.z - centerZ) / m.zoom;
     near.sort((a, b) => rank(a) - rank(b));
     for (const { pos, name, type, zoom, id } of [...marks, ...near]) {
-      if (num >= (small ? 12 : 26)) break;
+      if (num >= (small ? 13 : 28)) break;
       if (px > zoom || used.has(name)) continue;
+      pos.y = height(pos.x, pos.z);
       const p = pos.clone().project(camera);
       if (Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1) continue;
       const px0 = Math.round(((p.x + 1) * W) / 2),
         py0 = Math.round(((1 - p.y) * H) / 2);
-      if (px0 < 5 || px0 > W - 5 || py0 < 104 || py0 > H - 82) continue;
+      if (px0 < 5 || px0 > W - 5 || py0 < 15 || py0 > H - 22) continue;
       const label = name.length > 13 ? name.slice(0, 12) + "…" : name;
       const [color, path] = symbols[type],
         w = label.length * (small ? 11.5 : 13.3) + 5;
@@ -202,24 +161,11 @@ export function prepare(
         : [[0, 0]]) {
         const x = px0 + dx,
           y = py0 + dy;
-        if (
-          y < (small ? (H < 500 ? 130 : 135) : 104) ||
-          y > H - (target ? 158 : 126) ||
-          x < 14 ||
-          x > W - 14
-        )
-          continue;
+        if (y < 14 || y > H - 18 || x < 14 || x > W - 14) continue;
         for (const dir of [1, -1]) {
           const left = dir > 0 ? x - 10 : x - 13 - w,
             right = dir > 0 ? x + 13 + w : x + 10;
-          if (
-            left < 4 ||
-            right > W - 4 ||
-            (!small && left < 264 && Math.abs(y - H * 0.48) < 222) ||
-            (small && H > 500 && y < (target ? 136 : 190)) ||
-            (right > W - 80 && y > H - 368)
-          )
-            continue;
+          if (left < 4 || right > W - 4) continue;
           if (
             rects.some(
               ([l, t, r, b]) =>
