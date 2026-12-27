@@ -1,4 +1,4 @@
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import {mkdirSync,writeFileSync} from "node:fs"
 import {catalog} from "./catalog.ts"
@@ -9,7 +9,9 @@ const dir=process.env.SHOTS||"shots"
 const base=(process.env.BASE||"http://127.0.0.1:4173").replace(/\/?$/,"/")
 const only=new Set((process.env.ONLY||"").split(",").filter(Boolean))
 const widths=(process.env.WIDTHS||"393 1366").split(/\s+/).map(Number)
-const b=await chromium.launch({executablePath:process.env.CHROME||"/usr/bin/chromium",args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]})
+const isWebKit=process.env.ENGINE==="webkit"
+const jpeg=process.env.IMAGE_FORMAT==="jpeg"
+const b=isWebKit?await webkit.launch({executablePath:webkit.executablePath()}):await chromium.launch({executablePath:process.env.CHROME||"/usr/bin/chromium",args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]})
 mkdirSync(dir,{recursive:true})
 const origin=new URL(base).origin
 const path=slug=>base+"school/"+slug+"/"
@@ -38,13 +40,14 @@ async function snap(p,name){
  assert.equal(dimensions.width,w)
  assert.equal(dimensions.top,0)
  assert.deepEqual(dimensions.overflow,[],name+" overflows "+JSON.stringify(dimensions.overflow))
- await p.screenshot({path:`${dir}/${w}-${name}.png`})
+ await p.screenshot(jpeg?{path:`${dir}/${w}-${name}.jpg`,quality:87}:{path:`${dir}/${w}-${name}.png`})
 }
 async function run(key,width,fn,opts={}){
  if(only.size&&!only.has(key))return
  const errors=[],urls=[],external=[]
- const height=width<=320?568:width>=840?896:852
- const p=await b.newPage({viewport:{width,height},isMobile:width<=840,hasTouch:width<=840,locale:"ja-JP",timezoneId:"Asia/Tokyo",reducedMotion:"reduce",...opts})
+ const height=Number(process.env.HEIGHT)||(width<=320?568:width>840?896:852)
+ const touch=width<=840||height<=480
+ const p=await b.newPage({viewport:{width,height},isMobile:touch,hasTouch:touch,locale:"ja-JP",timezoneId:"Asia/Tokyo",reducedMotion:"reduce",...opts})
  p.setDefaultTimeout(42000)
  p.on("pageerror",e=>errors.push(String(e)))
  p.on("response",r=>{if(r.status()>=400&&new URL(r.url()).origin===origin)errors.push(`${r.status()} ${r.url()}`)})
@@ -355,21 +358,61 @@ async function comparison(p,mobile,urls){
  await p.waitForFunction(()=>document.querySelector(".compare-table")?.innerText.includes("48分"))
  await act(p,"compareRail","#modal")
  await p.waitForFunction(()=>document.querySelector(".compare-table")?.innerText.includes("6,540"))
+ await act(p,"compareBus","#modal")
+ await p.waitForFunction(()=>document.querySelector(".compare-table")?.innerText.includes("首里城公園入口"))
+ assert.match(await read(p,".compare-table"),/沖銀本店前/)
+ assert.match(await read(p,".compare-table"),/徒歩 2分 ＋ 5分/)
+ await snap(p,"compare-bus")
  await p.locator("#modal .table-wrap").evaluate(n=>{n.scrollTop=n.scrollHeight;n.scrollLeft=n.scrollWidth})
  await snap(p,"compare-travel")
  await p.click("#modal .code-share summary")
  await p.locator("#modal .code-box svg").screenshot({path:dir+"/"+p.viewportSize().width+"-code.png"})
  await act(p,"print","#modal")
  assert.match(await readHTML(p,"#printArea"),/通学定期/)
- assert.doesNotMatch(await readHTML(p,"#printArea"),/PRIVATE-|県庁前/)
- if(!mobile)await p.pdf({path:dir+"/compare.pdf",preferCSSPageSize:true})
+ assert.match(await readHTML(p,"#printArea"),/バス前後の徒歩/)
+ assert.doesNotMatch(await readHTML(p,"#printArea"),/PRIVATE-|県庁前|沖銀本店前|首里城公園入口|首里牧志線|パレットくもじ前/)
+ if(!mobile&&!isWebKit)await p.pdf({path:dir+"/compare.pdf",preferCSSPageSize:true})
+ await p.evaluate(()=>window.dispatchEvent(new Event("afterprint")))
+ assert.equal(await readHTML(p,"#printArea"),"")
  await act(p,"shareCompare","#modal")
  const shared=await p.evaluate(()=>window.lastShare)
  assert.equal(shared.url,base+"#compare/"+before.join(","))
- assert.doesNotMatch(JSON.stringify(shared),/PRIVATE-|県庁前/)
+ assert.doesNotMatch(JSON.stringify(shared),/PRIVATE-|県庁前|沖銀本店前/)
+ await act(p,"studyTab","#modal")
+ assert.match(await read(p,".compare-table"),/募集定員/)
+ await act(p,"travelTab","#modal")
+ const link=mode=>p.locator("#modal [data-act=compareRoute][data-id='"+id("首里")+"'][data-key='"+mode+"']")
+ await link("bus").click()
+ await ready(p)
+ assert.match(await read(p,".transit-info"),/沖銀本店前/)
+ assert.match(await read(p,".transit-info"),/首里城公園入口/)
+ await act(p,"back",".section-head")
+ assert.match(await read(p,"#modal .compare-table"),/沖銀本店前/)
+ await link("rail").click()
+ await ready(p)
+ assert.match(await read(p,".transit-info"),/6,540/)
+ await tab(p,"compare")
+ assert.match(await read(p,"#modal .compare-table"),/沖銀本店前/)
+ await link("walk").click()
+ await ready(p)
+ assert.match(await read(p,".walk-top"),/3\.79 km/)
+ await act(p,"back",".section-head")
+ await act(p,"close","#modal")
  await p.goto(shared.url)
  await p.waitForSelector(".shared")
  await snap(p,"shared")
+ const commuteTab=await p.locator("#modal [data-act=travelTab]").count()
+ if(commuteTab)await act(p,"travelTab","#modal")
+ else{
+   await act(p,"origin","#modal")
+   await p.fill("#placeQuery","県庁前駅")
+   await p.locator("#places button").first().click()
+ }
+ await link("walk").click()
+ await ready(p)
+ await act(p,"back",".section-head")
+ assert.ok(await p.isVisible("#modal .shared"))
+ assert.equal(p.url(),shared.url)
  await act(p,"toggleCourse","#modal")
  assert.equal(await p.locator(".compare-table thead th[scope=col]").count(),3)
  assert.deepEqual(await local(p,"compare"),before)

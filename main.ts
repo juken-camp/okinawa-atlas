@@ -23,6 +23,7 @@ import {keys,store,readCompare,readNotes,myHome,savedSchools,filterCompare,share
 import {bindPhoto} from "./photos.ts"
 import {profile,separation,walkingTime,type Summary} from "./commute.ts"
 import type {Trip} from "./transit.ts"
+import {supportsTransit,travelLabel,type Transit,type CompareMode,type TravelTable} from "./compare-travel.ts"
 import type {Coord} from "./foot.ts"
 
 const base=new URL("./",document.baseURI)
@@ -39,7 +40,12 @@ let f=blankFilter(),saved=savedSchools(),compared=readCompare(),notes=readNotes(
 const ids=()=>shared??compared
 let selected=-1,region=0,metric=0,target:Point|undefined,journey:DisplayRoute|undefined,folded=false
 let picked:Point|undefined,picking=false,mapOnly=false,mapFailed=false,pointCard:Point|undefined,schoolCard:School|undefined
-let results:Match[]=[],times=new Map<number,number>(),walks=new Map<number,Summary>(),trains=new Map<number,Trip|null>()
+let results:Match[]=[],times=new Map<number,number>(),walks=new Map<number,Summary>()
+const routes:TravelTable["routes"]={rail:new Map<number,Trip|null>(),bus:new Map<number,Trip|null>()}
+const pending=new Set<Transit>()
+type Scroll={x:number;y:number;outer:number}
+let comparisonReturn:{guest:string[]|null;scroll:Scroll}|undefined
+let panel:CompareMode="study"
 const plan:Planner={clock:createClock(),mode:"walk",noSteps:false,reverse:false,pace:80,trips:[],tripIndex:0,error:"",busy:false,home:myHome()}
 let batch=0,routing=0,locating=0,batchStatus="",noticeTimer=0
 let placeResults:Point[]=[],near:Point[]=[]
@@ -104,7 +110,7 @@ modal.addEventListener("close",()=>{
     if(isSearchPage()){
       const top=listTarget()?.scrollTop??0;listBody();if(listTarget())listTarget().scrollTop=top
     }else if(page==="school")renderDetails(true)
-    if(location.hash.startsWith("#compare/"))writePath(selected>=0?catalog[selected]:undefined)
+    if(location.hash.startsWith("#compare/"))writePath(page==="school"?catalog[selected]:undefined)
  }
  if(modal.dataset.kind==="filter-dialog"){editing=undefined;modal.replaceChildren()}
  updateCount=undefined
@@ -293,6 +299,7 @@ function cards(){
  if(el("mapGrade"))syncProfile(gradeIndex)
 }
 function paint(action:Action="keep"){
+ if(page!=="commute"&&!picking)comparisonReturn=undefined
  refresh();adjustPage()
  if(isSearchPage()){side.innerHTML=searchHead(f,page==="saved");listBody()}
  if(page==="school")renderDetails()
@@ -321,6 +328,7 @@ function detail(index:number,push=true){
  paint("school")
 }
 function back(){
+ if(page==="commute"&&comparisonReturn){returnToComparison();return}
  if(page==="commute"&&priorPage==="school"&&plan.school){const savedPage=fromPage;detail(plan.school.index,false);fromPage=savedPage;controls();return}
  browse(page==="school"?fromPage:priorPage,"region")
  if(listTarget())listTarget().scrollTop=prevScroll
@@ -424,7 +432,7 @@ function resetSearch(){
 
 
 function renderPlanner(){
- side.innerHTML=plannerPage(plan)
+ side.innerHTML=plannerPage(plan,!!comparisonReturn)
  const box=el("stopReference")
  const o=plan.origin,school=plan.school
  if(box&&o?.ref){
@@ -473,7 +481,7 @@ function renderSummary(){
 }
 async function batchWalk(){
  const current=++batch
- times.clear();walks.clear();trains.clear();batchStatus=""
+ times.clear();walks.clear();routes.rail.clear();routes.bus.clear();pending.clear();batchStatus=""
  const o=plan.origin
  if(!o){renderSummary();return}
  const area=areaOf(o)
@@ -580,7 +588,7 @@ function setOrigin(p:Point,stop=false){
      paint("target")
    }
    if(page==="commute"){renderPlanner();void compute()}
-   if(onOrigin==="compare")compare()
+   if(onOrigin==="compare"){panel="travel";compare()}
    if(onOrigin==="filter")returnFilter()
  }
  void batchWalk()
@@ -669,7 +677,7 @@ async function compute(){
    if(current!==routing||page!=="commute")return
    plan.busy=false;plan.error=result.error?"経路データを取得できませんでした。通信環境をご確認ください。":""
    plan.walk=result.route??undefined;plan.trips=result.trips??[]
-   if(plan.mode==="rail"&&!plan.reverse)trains.set(selected,plan.trips[0]??null)
+   if(!result.error&&plan.mode!=="walk"&&!plan.reverse)routes[plan.mode].set(selected,plan.trips[0]??null)
  }
  if(el("travelResult"))el("travelResult").innerHTML=travelResult(plan)
  applyRoute()
@@ -729,8 +737,41 @@ function updateComparisons(){
 function compareCode(){
  return renderSVG(shareUrl(ids()),{ecc:"M",border:4})
 }
-function compare(){
- show(shared?"共有された学科比較":"高校・学科を比較",(shared?'<p class="shared">共有された比較表です。<button class="text-link" data-act="takeShared">自分の比較に取り込む</button></p>':"")+comparePage(ids(),f,walks,trains,plan.pace,!!plan.origin,plan.clock.there),"compare")
+function comparisonTravel(paper=false):TravelTable{
+ const {origin,pace,noSteps,clock}=plan
+ return {walks,routes,pending,pace,noSteps,status:batchStatus,area:origin?areaOf(origin):undefined,
+         origin:paper?undefined:origin?.name,goal:paper?undefined:clock.there}
+}
+function tableScroll(){
+ const t=modal.querySelector(".table-wrap")
+ return {x:t?.scrollLeft??0,y:t?.scrollTop??0,outer:modal.querySelector(".dialog-body")?.scrollTop??0}
+}
+function returnToComparison(){
+ if(!comparisonReturn)return
+ const {guest,scroll}=comparisonReturn
+ shared=guest
+ if(guest?.length)history.replaceState(history.state,"",shareUrl(guest))
+ comparisonReturn=undefined
+ if(page==="commute")renderPlanner()
+ panel="travel"
+ compare(scroll)
+}
+function compare(pos?:Scroll){
+ const same=modal.open&&modal.dataset.kind==="compare"
+ const scroll=pos??(same?tableScroll():undefined)
+ const active=same?(document.activeElement as HTMLElement)?.dataset?.act:undefined
+ if(!plan.origin)panel="study"
+ show(shared?"共有された学科比較":"高校・学科を比較",(shared?'<p class="shared">共有された比較表です。<button class="text-link" data-act="takeShared">自分の比較に取り込む</button></p>':"")+comparePage(ids(),f,comparisonTravel(),panel),"compare")
+ const table=modal.querySelector(".table-wrap")
+ if(scroll&&table){
+   table.scrollLeft=scroll.x
+   table.scrollTop=scroll.y
+   modal.querySelector(".dialog-body")!.scrollTop=scroll.outer
+   if(active&&["studyTab","travelTab","compareRail","compareBus"].includes(active)){
+      const button=modal.querySelector<HTMLButtonElement>(`button[data-act="${active}"]:not(:disabled)`)
+      ;(button??(table as HTMLElement)).focus({preventScroll:true})
+   }
+ }
  const box=modal.querySelector<HTMLDetailsElement>(".code-share")
  if(box)box.ontoggle=()=>{
     if(box.open){
@@ -779,23 +820,40 @@ function toggleCourse(id:string){
  }
  toast(yes?"比較に追加しました（"+compared.length+"/4）":"比較から外しました")
 }
-async function checkTrains(){
- if(!plan.origin)return
+async function checkTransit(mode:Transit){
+ if(!plan.origin||pending.has(mode))return
  const from=toCoord(plan.origin),area=areaOf(from)
- if(area!==0){toast("ゆいレールは沖縄本島のみ対象です。");return}
+ if(!supportsTransit(mode,area))return
  const current=batch
- const list=new Set(ids().map(id=>coursesById.get(id)!.s))
- toast("駅までの徒歩経路と乗車時間を確認しています…")
+ const list=Array.from(new Set(ids().map(id=>coursesById.get(id)!.s))).filter(s=>s.island===area)
+ if(!list.length)return
+ const cache=routes[mode]
+ pending.add(mode)
+ compare()
+ let failed=false
  for(const s of list){
-   if(s.island!==area)continue
-   const r=await request({mode:"rail",area,from,to:toCoord(schoolEndpoint(s.index)),pace:plan.pace,noSteps:plan.noSteps})
+   if(cache.has(s.index))continue
+   const r=await request({mode,area,from,to:toCoord(schoolEndpoint(s.index)),pace:plan.pace,noSteps:plan.noSteps})
    if(batch!==current)return
-   if(!r.error)trains.set(s.index,r.trips?.[0]??null)
+   if(r.error)failed=true
+   else cache.set(s.index,r.trips?.[0]??null)
  }
- if(modal.open&&modal.dataset.kind==="compare")compare()
- toast([...list].some(s=>trains.get(s.index))?"ゆいレールの時間と通学定期を追加しました":"両端から徒歩約2km以内で使える駅がありませんでした")
+ pending.delete(mode)
+ if(!modal.open||modal.dataset.kind!=="compare"||panel!=="travel")return
+ const pos=tableScroll()
+ compare(pos)
+ const first=modal.querySelector<HTMLElement>(`.compare-route[data-key="${mode}"]`)
+ const wrap=modal.querySelector(".table-wrap")
+ if(wrap&&first){
+   const head=wrap.querySelector("thead")!.getBoundingClientRect()
+   // Reveal the added rows without jumping back to the first school.
+   wrap.scrollTop+=first.getBoundingClientRect().top-head.bottom-55
+   wrap.scrollIntoView({block:"nearest"})
+ }
+ if(failed){toast("一部の経路データを取得できませんでした。もう一度お試しください。");return}
+ const found=list.filter(s=>cache.get(s.index)).length
+ if(!found)toast(travelLabel[mode]+"の候補は見つかりませんでした。対象路線や検索範囲には限りがあります。")
 }
-
 
 const action=(a:string,b:HTMLElement)=>{
  const key=b.dataset.key??"",i=Number(b.dataset.id),s=catalog[i]
@@ -863,7 +921,19 @@ const action=(a:string,b:HTMLElement)=>{
  case "metrics":show("数値の見方",metricHelp());break
  case "help":show("使い方・データの出典",help(),"help");break
  case "close":dismissDialog();break
- case "compare":compare();break
+ case "compare":
+   if(comparisonReturn&&!modal.open){returnToComparison();break}
+   if(!modal.open)panel=plan.origin&&page==="commute"?"travel":"study"
+   compare();break
+ case "studyTab":case "travelTab":
+   panel=a==="studyTab"?"study":"travel"
+   compare({...tableScroll(),y:0});break
+ case "compareRoute":
+   if(!s||!plan.origin||!(key==="rail"||key==="bus"||key==="walk"))break
+   comparisonReturn={guest:shared,scroll:tableScroll()}
+   shared=null;plan.mode=key;plan.reverse=false
+   startPlan(s)
+   break
  case "add":{
    const cs=results.find(m=>m.school===s)?.courses??s.courses
    if(cs.length===1)toggleCourse(cs[0].id);else choose(s)
@@ -883,12 +953,13 @@ const action=(a:string,b:HTMLElement)=>{
     <p>沖縄の高校３Ｄマップ　Designed by JUKEN CAMP</p>
     <p>作成日　${new Date().toLocaleDateString("ja-JP",{timeZone:"Asia/Tokyo"})}　　https://okinawa-map.jp/</p></div>
     <div>選んだ学科をスマホで開く<br>出発地・メモは含みません</div>${compareCode()}</div>
-    ${comparePage(ids(),f,walks,trains,plan.pace,!!plan.origin)}
+    ${comparePage(ids(),f,comparisonTravel(true),"paper")}
     <section class="print-notes"><b>面談で相談したいこと</b>　学びたい内容・出願条件・通学方法・見学の予定</section>
     <p>最新の募集要項は各校または県教育委員会でご確認ください。</p>`
    window.print();break
  }
- case "compareRail":void checkTrains();break
+ case "compareRail":void checkTransit("rail");break
+ case "compareBus":void checkTransit("bus");break
  case "origin":originDialog(modal.open&&modal.dataset.kind==="compare"?"compare":modal.open&&modal.dataset.kind==="filter-dialog"?"filter":page==="commute"?"plan":"list");break
  case "routeSchool":case "cardRoute":startPlan(schoolCard??catalog[selected]);break
  case "near":if(near[i]){
@@ -945,7 +1016,7 @@ const action=(a:string,b:HTMLElement)=>{
  case "deleteData":show("端末の保存データを削除",'<p>保存した高校、学科の比較、自宅、メモをこのブラウザから削除します。操作は取り消せません。</p><div class="row-actions"><button class="light" data-act="close">キャンセル</button><button class="danger" data-act="confirmDelete">すべて削除</button></div>');break
  case "confirmDelete":{
     if(!Object.values(keys).every(k=>persist(k,null)))break
-    entryPins.clear();plan.adjusted=false;saved.clear();compared=[];shared=null;notes={};plan.home=undefined;clearOrigin();resetSearch();toast("この端末の保存データを削除しました");break
+    comparisonReturn=undefined;entryPins.clear();plan.adjusted=false;saved.clear();compared=[];shared=null;notes={};plan.home=undefined;clearOrigin();resetSearch();toast("この端末の保存データを削除しました");break
  }
  case "reverse":plan.reverse=!plan.reverse;startPlan(plan.school);break
  case "mode":plan.mode=key as Travel;startPlan(plan.school);break

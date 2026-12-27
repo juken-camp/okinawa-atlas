@@ -30,11 +30,11 @@ const time=(l:Route,speed:number)=>walkingTime(l.length,speed)+"分"
 export function pickerRows(results:Match[]){
  return results.map(({school:s,time})=>`<button data-act="destination" data-id="${s.index}" class="go-row"><span class="thumb">${thumb(s)}</span><span>${safe(s.name)}<small>${s.city}　${time!=null?"徒歩 約"+time+"分":s.isPrivate?"私立":"県立"}</small></span>${icon("right",16)}</button>`).join("")
 }
-export function plannerPage(p:Planner){
+export function plannerPage(p:Planner,fromCompare=false){
  const {origin,school:s,mode,pace,noSteps,reverse}=p
  const point=`<button data-act="origin">${icon("flag",17)}<span>${safe(origin?.name??(reverse?"目的地を選ぶ":"出発地を選ぶ"))}</span>${icon("right",16)}</button>`
  const school=`<button data-act="destinations">${icon("school",18)}<span>${s?safe(s.name)+(p.adjusted?"（指定点）":""):"高校を選ぶ"}</span>${icon("right",16)}</button>`
- return `<div class="section-head"><button class="quiet" data-act="back">${icon("left",18)}戻る</button><h2>通学ルート</h2><button class="icon-button" data-act="travelHelp" aria-label="経路の計算方法">${icon("help")}</button></div>
+ return `<div class="section-head"><button class="quiet" data-act="back">${icon("left",18)}${fromCompare?"比較に戻る":"戻る"}</button><h2>通学ルート</h2><button class="icon-button" data-act="travelHelp" aria-label="経路の計算方法">${icon("help")}</button></div>
  <div class="scroll planner">
  <div class="endpoints"><div>${reverse?school+point:point+school}</div><button class="swap" aria-label="出発地と目的地を入れ替える" data-act="reverse" ${origin&&s?"":"disabled"}>${icon("swap")}</button></div>
  ${origin?`<div class="place-links"><button data-act="pick">${icon("pin",15)}位置を調整</button>${origin.kind==="自宅"?'<button data-act="forgetHome">自宅を削除</button>':'<button data-act="saveHome">'+icon("home",15)+'自宅に登録</button>'}<button data-act="clearOrigin">解除</button></div>`:`<div class="row-actions basic-places"><button data-act="gps" class="light">${icon("gps",17)}現在地</button><button class="light" data-act="pick">${icon("pin",17)}地図で指定</button>${p.home?'<button class="light" data-act="home">'+icon("home",16)+'自宅</button>':""}</div>`}

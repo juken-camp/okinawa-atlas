@@ -794,3 +794,38 @@ test("71校の駅・バス停の全行を停留所から学校の方向で個別
  assert.equal(total,326)
  assert.equal(historical,98)
 })
+
+import {comparePage} from "./school-view.ts"
+import {supportsTransit} from "./compare-travel.ts"
+import {areaOf as transportArea} from "./map-state.ts"
+test("比較する直通バスの範囲は収録した乗り場に合わせ、乗車時間を推定しない",()=>{
+ const lines=JSON.parse(gunzipSync(readFileSync("public/bus.bin")))
+ const areas=new Set(lines.flatMap(l=>l.stops.map(([,i,lon,lat])=>transportArea({lon,lat}))))
+ for(let n=0;n<4;n++)assert.equal(supportsTransit("bus",n),areas.has(n))
+ const s=campus("首里"),index=s.index,from=station(6),g=network(0)
+ const b=direct(lines,g,from,s)[0],r=railway(g,from,s)
+ const f=blankFilter(),ids=[s.courses[0].id]
+ const travel={area:0,pace:80,noSteps:false,origin:"非公開の家",goal:{time:"07:38",early:5},pending:new Set(),
+   routes:{bus:new Map([[index,b]]),rail:new Map([[index,r]])},walks:new Map([[index,profile(g.route(from,s)).summary]])}
+ const body=mode=>comparePage(ids,f,travel,mode)
+ const result=body("travel")
+ assert.match(result,/非公開の家/)
+ assert.match(result,/沖銀本店前/)
+ assert.match(result,/直通バスの前後（乗車・待ち時間別）/)
+ assert.match(result,/約7分/)
+ assert.match(result,/徒歩 2分 ＋ 5分/)
+ assert.match(result,/約27分/)
+ assert.match(result,/6,540円/)
+ assert.match(result,/07:38/)
+ assert.doesNotMatch(body("study"),/非公開の家|県庁前駅|07:38|沖銀本店前/)
+ const sheet=body("paper")
+ assert.match(sheet,/6,540円/)
+ assert.match(sheet,/バス前後の徒歩/)
+ assert.match(sheet,/約7分/)
+ assert.doesNotMatch(sheet,/非公開の家|県庁前駅|儀保駅|首里城公園入口|首里牧志線|沖銀本店前|07:38|compareRoute/)
+ travel.routes.bus.set(index,null)
+ assert.match(body("travel"),/候補なし/)
+ assert.doesNotMatch(body("paper"),/バス前後の徒歩/)
+ travel.routes.bus.clear()
+ assert.doesNotMatch(body("travel"),/候補なし/)
+})
