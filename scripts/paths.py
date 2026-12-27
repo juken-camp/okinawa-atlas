@@ -1,6 +1,6 @@
 """Build regional pedestrian networks. Run from the repository root with pyosmium."""
 import sys, math, json, gzip, struct
-from collections import defaultdict
+from collections import Counter
 import osmium
 from pathlib import Path
 regions=json.loads(Path("tiles.json").read_text())
@@ -16,6 +16,26 @@ dest=Path(sys.argv[2])
 dest.mkdir(exist_ok=True,parents=True)
 flags={}
 info=[{} for _ in regions]
+# An optional, edge-aligned guide, independent of the routing cost.
+# Preserve unknowns: untagged lighting or pavements are not negative evidence.
+context=[{} for _ in regions]
+street_ids=[{"":0} for _ in regions]
+def street_context(tags,h):
+    sidewalk=tags.get("sidewalk","")
+    if h=="steps":kind=2
+    elif tags.get("footway")=="crossing":kind=3
+    elif h in ("pedestrian","footway"):kind=1
+    elif sidewalk in ("left","right","both","yes") or any(tags.get(k)=="yes" for k in ("sidewalk:both","sidewalk:left","sidewalk:right")):kind=4
+    elif sidewalk=="separate" or tags.get("sidewalk:both")=="separate":kind=6
+    elif sidewalk in ("no","none") or tags.get("sidewalk:both")=="no" or (tags.get("sidewalk:left")=="no" and tags.get("sidewalk:right")=="no"):kind=5
+    else:kind=0
+    lit=tags.get("lit")
+    surface=tags.get("surface")
+    if surface in ("unpaved","gravel","dirt","ground","grass","sand","earth","mud"):kind|=8
+    if lit=="yes":kind|=16
+    elif lit=="no":kind|=32
+    return kind
+
 def access(tags):
     base=tags.get("access","yes")
     return tags.get("foot",base)
@@ -47,6 +67,8 @@ for w in osmium.FileProcessor(sys.argv[1],osmium.osm.NODE|osmium.osm.WAY).with_l
     if not name and w.tags.get("ref","").isdigit() and h in ("trunk","primary","secondary"):
         network=w.tags.get("network","")
         if network=="JP:national":name="国道"+w.tags["ref"]+"号"
+    value=street_context(w.tags,h)
+    item=(street_ids[i].setdefault(name,len(street_ids[i])),value)
     previous=None
     gap=0
     direction=w.tags.get("oneway:foot","no")
@@ -61,6 +83,12 @@ for w in osmium.FileProcessor(sys.argv[1],osmium.osm.NODE|osmium.osm.WAY).with_l
         if previous is not None:
             if direction!="-1":edges[i].add((previous,a))
             if direction not in ("yes","1","true"):edges[i].add((a,previous))
+            if item!=(0,0):
+                saved=context[i]
+                # A conflicting pair of way tags is not reliable. Clear
+                # ambiguous data rather than picking an arbitrary name.
+                old=saved.get((previous,a),item)
+                saved[(previous,a)]=saved[(a,previous)]=item if old==item else (0,0)
             if bits:
                 info[i][(previous,a)]=bits
                 info[i][(a,previous)]=bits
@@ -85,6 +113,20 @@ for i,g in enumerate(graphs):
         for a in adj:out.write(struct.pack("<%dI"%len(a),*sorted(a)))
     node=bytes(flags.get(ref,0) for ref in g)
     attrs=bytes(info[i].get((j,k),0) for j,a in enumerate(adj) for k in sorted(a))
+    meta=context[i]
+    ids=street_ids[i]
+    assert len(ids)<65536
+    street=bytearray()
+    types=bytearray()
+    for a,group in enumerate(adj):
+        for b in sorted(group):
+            key,value=meta.get((a,b),(0,0))
+            street+=struct.pack("<H",key)
+            types.append(value)
+    names=json.dumps(list(ids),ensure_ascii=False,separators=(",",":")).encode()
+    content=b"WCTX"+struct.pack("<II",len(g),len(types))+street+types+names
+    (dest/f"walk-info-{i}.bin").write_bytes(gzip.compress(content,mtime=0))
+    print("guide",i,len(ids)-1,"named edges",sum(bool(k) for k in memoryview(street).cast("H")),Counter(v&7 for v in types),"unpaved",sum(bool(v&8) for v in types),"lit",sum(bool(v&16) for v in types),"unlit",sum(bool(v&32) for v in types),flush=True)
     (dest/f"attributes-{i}.bin").write_bytes(gzip.compress(node+attrs,mtime=0))
     print(i,len(g),len(edges[i]),'cross/signal',sum(x>0 for x in node),'steps',sum(x&1 for x in attrs),flush=True)
 with gzip.GzipFile(dest/"road-labels.bin","wb",mtime=0) as out:out.write(json.dumps(roads,ensure_ascii=False,separators=(",",":")).encode())

@@ -1,7 +1,7 @@
 """Compress pedestrian road graph without changing OSM connectivity or node order.
 python scripts/walk-pack.py <intermediate directory from paths.py>
 """
-import gzip, sys, struct
+import gzip, sys, struct, hashlib
 from pathlib import Path
 import numpy as np
 src=Path(sys.argv[1])
@@ -31,6 +31,12 @@ for area in range(4):
     b+=deg.astype('u1').tobytes()
     b+=varints(dest-np.repeat(np.arange(n),deg))
     b+=attrs
+    # Link the optional name and sidewalk records to this exact edge order.
+    guide=gzip.decompress((src/f'walk-info-{area}.bin').read_bytes())
+    assert struct.unpack_from('<4sII',guide)==(b'WCTX',n,m)
+    assert len(guide)>12+3*m
+    tagged=guide+hashlib.sha256(b).digest()
+    Path(f'public/walk-info-{area}.bin').write_bytes(gzip.compress(tagged,compresslevel=9,mtime=0))
     packed=gzip.compress(b,compresslevel=9,mtime=0)
     Path(f'public/walk-{area}.bin').write_bytes(packed)
     print(area,n,m,len(packed))

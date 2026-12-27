@@ -393,6 +393,7 @@ export function createMap(view: MapState, events: Events) {
         true,
       );
   }
+  let sectionCenter=0.4
   let lastAction: Action = "region";
   let manual = false;
   function move(action: Action) {
@@ -421,6 +422,20 @@ export function createMap(view: MapState, events: Events) {
       const roomX=Math.max(W-118,168),roomY=Math.max(H-290,H*.44)
       const extent=Math.max(6, (site?size.x:5.6)*H/roomX,(site?size.z:5.6)*H/roomY)
       animate({x:mid.x+extent*21/H,z:mid.z+extent*9/H,yaw:0,pitch:Math.PI/2,extent})
+      return
+    }
+    if(action==="section"&&view.journey?.section){
+      const box=new T.Box3()
+      for(const point of view.journey.section.path)box.expandByPoint(project(point.lon,point.lat))
+      const size=box.getSize(new T.Vector3()),mid=box.getCenter(new T.Vector3())
+      // Fit between header and controls. On landscape phones the review
+      // controls occupy a single row, while long names can wrap on portrait.
+      const panel=el("mapCard")
+      const free=panel.offsetTop>0?Math.min(H,panel.offsetTop):H*.75
+      sectionCenter=Math.max(.2,free/2/H)
+      const width=Math.max(W-116,W*.62),height=Math.max(60,free-38)
+      const extent=Math.max(3.8,1.14*size.x*H/width,1.14*size.z*H/height)
+      animate({x:mid.x,z:mid.z,extent,pitch:1.12,yaw:0})
       return
     }
     if (action === "journey") {
@@ -578,8 +593,8 @@ export function createMap(view: MapState, events: Events) {
     canvas.dataset.tilt = String(Math.round(90 - (pitch * 180) / Math.PI));
 
     const reading = selected >= 0;
-    const off = mobile() ? view.reach ? -22 : view.journey ? 21 : 0 : 0;
-    const centerY = view.reach ? (H<350?.38:Math.max(.35,.5-75/H)) :
+    const off = mobile() ? view.reach||view.journey?.section ? -22 : view.journey ? 21 : 0 : 0;
+    const centerY = view.journey?.section ? sectionCenter : view.reach ? (H<350?.38:Math.max(.35,.5-75/H)) :
       view.journey && mobile() && el("mapGrade") ? (H<400?.47:.39) : view.picking || view.journey || reading
         ? 0.5
         : mobile() && H > W
@@ -949,6 +964,22 @@ export function createMap(view: MapState, events: Events) {
       lines += "</g>";
       if(trip.legs.length===1||trip.legs[0].length>.5)circles(trip.legs[0].path[0], "発", "#00586a", 12);
       if(trip.legs.length===1||trip.legs.at(-1)!.length>.5)circles(trip.legs.at(-1)!.path.at(-1)!, "着", "#ce3e52", 12);
+      if(trip.section){
+        const points=trip.section.path.map(pathPoint)
+        let path="",connected=false
+        for(const p of points){
+          if(!p.visible){connected=false;continue}
+          path+=(connected?"L":"M")+p.x+" "+p.y
+          connected=true
+        }
+        const color=trip.section.color
+        lines+=`<g id="walk-section" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${path}" stroke="#132f4a" stroke-width="13"/><path d="${path}" stroke="white" stroke-width="10"/><path d="${path}" stroke="${color}" stroke-width="6"/>`
+        for(const p of [points[0],points.at(-1)!])if(p.visible){
+          lines+=`<circle cx="${p.x}" cy="${p.y}" r="7" stroke="white" stroke-width="3" fill="${color}"/>`
+          rects.push([p.x-11,p.y-11,p.x+11,p.y+11])
+        }
+        lines+="</g>"
+      }
       if (trip.focus) {
         const m=pathPoint(trip.focus)
         if(m.visible){
@@ -1124,7 +1155,7 @@ export function createMap(view: MapState, events: Events) {
   }
   el("reset").onclick = () =>
     move(
-      view.journey
+      view.journey?.section?"section":view.journey
         ? "journey"
         : view.reach ? "reach" : view.campus ? "campus" : selected >= 0
           ? "school"
@@ -1312,7 +1343,7 @@ export function createMap(view: MapState, events: Events) {
     view,
     view.picking
       ? "pick"
-      : view.journey
+      : view.journey?.section ? "section" : view.journey
         ? "journey"
         : view.reach ? "reach" : view.campus ? "campus" : selected >= 0
           ? "school"

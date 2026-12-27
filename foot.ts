@@ -7,6 +7,7 @@ export type Route = {
   length: number;
   gaps: [number, number];
   elevation?: (number | null)[]; // at each vertex, raw GSI ground elevation
+  refs?: number[]; // Original CSR edge indices, in walking order
   flags?: number[]; // per edge. Crossings and signals refer to the arrival node
 };
 export type Snap = {
@@ -289,6 +290,7 @@ export class Network {
             gaps: [s.gap, e.gap],
             elevation: [this.at(s), this.at(e)],
             flags: [this.attributes[s.edge]],
+            refs: [s.edge],
           };
         continue;
       }
@@ -379,10 +381,12 @@ export class Network {
             continue;
           const path = [e.point],
             elevation = [this.at(e)],
+            refs = [e.edge],
             flags = [this.attributes[e.edge]];
           for (let j = id; j >= 0; j = prev[j]) {
             path.push(this.coord(j));
             elevation.push(this.elevation(j));
+            refs.push(via[j]);
             flags.push(this.attributes[via[j]] | this.flags[j]);
           }
           path.push(s.point);
@@ -392,6 +396,7 @@ export class Network {
             path: path.reverse(),
             gaps: [s.gap, e.gap],
             flags: flags.reverse(),
+            refs: refs.reverse(),
             elevation: elevation.reverse(),
           };
         }

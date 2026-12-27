@@ -884,3 +884,75 @@ test("全71校の徒歩圏で通常・階段回避の710点を、独立した順
  }
  assert.equal(tested,710)
 })
+
+import {readRoadIndex} from "./walk-info.ts"
+import {inspectRoad,roadSlice} from "./road-review.ts"
+test("全4地域の歩道・照明・通り名を326経路に照合し、未登録区間を欠落させない",async()=>{
+ let count=0,named=0,checks=0,withoutLighting=0
+ for(let area=0;area<4;area++){
+   const g=network(area),meta=loadWalk("walk-info-"+area),lookup=await readRoadIndex(meta,g)
+   assert.throws(()=>lookup([-1]))
+   assert.throws(()=>lookup([g.edges.length]))
+   assert.throws(()=>lookup([NaN]))
+   for(const school of catalog.filter(s=>s.island===area)){
+     const to=campus(school.short)
+     for(const stop of accessData[school.short]){
+       const leg=g.route(stop,to)
+       assert.equal(leg.refs.length,leg.path.length-1)
+       const notes=lookup(leg.refs)
+       for(const [j,{flags}] of notes.entries()){
+         assert.equal(Boolean(leg.flags[j]&steps),(flags&7)===2,school.name+" "+stop.name)
+       }
+       const review=inspectRoad(leg,notes)
+       assert.ok(Math.abs(review.lit+review.unlit+review.unlitUnknown-leg.length)<.001)
+       assert.ok(Math.abs(review.totals.reduce((a,b)=>a+b,0)-leg.length)<.001)
+       let offset=0
+       for(const row of review.groups.paths){
+         assert.equal(row.start,offset)
+         offset=row.end
+       }
+       assert.ok(Math.abs(leg.length-offset)<.001)
+       for(const [tab,rows] of Object.entries(review.groups)){
+         let last=-1
+         rows.forEach((s,at)=>{
+           const part=roadSlice({review,tab,at})
+           assert.equal(part.path[0],leg.path[s.first])
+           assert.equal(part.path.at(-1),leg.path[s.last])
+           assert.ok(s.start>=last&&s.start<s.end&&s.end<leg.length+.001)
+           last=s.start
+         })
+       }
+       count++
+       if(review.groups.names.length)named++
+       if(review.groups.checks.length)checks++
+       if(review.unlit>0)withoutLighting++
+     }
+   }
+   const stale=meta.slice(0)
+   new Uint8Array(stale)[stale.byteLength-1]^=1
+   await assert.rejects(readRoadIndex(stale,g),/順序/)
+   await assert.rejects(readRoadIndex(stale.slice(0,12),g),/件数/)
+ }
+ assert.deepEqual({count,named,checks,withoutLighting},{count:326,named:163,checks:29,withoutLighting:3})
+})
+test("通り名の中断・帰り道・歩道の有無と照明の有無を独立して扱う",async()=>{
+ const net=network(0),lookup=await readRoadIndex(loadWalk("walk-info-0"),net)
+ const s=campus("首里")
+ for(const reverse of [false,true]){
+    const leg=reverse?net.route(s,station(6)):net.route(station(6),s)
+    const notes=lookup(leg.refs)
+    const r=inspectRoad(leg,notes)
+    const names=r.groups.names.map(p=>p.label)
+    assert.deepEqual(reverse?names.reverse():names,["国際通り","蔡温橋","国際通り","崇元寺通り","大道通り","県道50号線"])
+    assert.throws(()=>inspectRoad(leg,notes.slice(1)),/区間数/)
+ }
+ const leg={length:40,gaps:[0,0],path:[0,1,2,3,4].map(x=>({lon:127+x*.0001,lat:26.2}))}
+ const r=inspectRoad(leg,[0,5|16,4|32|8,6].map(flags=>({flags,name:""})))
+ assert.equal(r.groups.names.length,0)
+ assert.equal(r.groups.paths.length,4)
+ assert.equal(r.groups.checks.length,3)
+ assert.equal(Math.round(r.unlitUnknown),20)
+ assert.equal(Math.round(r.totals[0]),10)
+ assert.equal(Math.round(r.totals[4]),10)
+ assert.equal(Math.round(r.totals[5]),10)
+})

@@ -910,6 +910,80 @@ async function reach(p,mobile,urls){
  await snap(p,"walk-area-aerial")
  assert.ok(!urls.some(u=>/[?&](lon|lat|from|to)=/.test(u)))
 }
+async function review(p,mobile,urls){
+ await p.goto(path("shuri"))
+ await act(p,"routeSchool")
+ await nearby(p,"県庁前駅")
+ await p.waitForSelector(".review-button")
+ assert.ok(!urls.some(u=>u.includes("/walk-info-")))
+ // Simulate an unavailable optional guide. The original walk and retry must survive.
+ await p.route("**/walk-info-0.bin",r=>r.abort(),{times:1})
+ await act(p,"review")
+ await p.waitForSelector("#modal[open] [data-act=review]")
+ assert.match(await read(p,"#modal"),/再試行/)
+ assert.match(await read(p,".walk-top"),/3\.79 km/)
+ await act(p,"review","#modal")
+ await p.waitForSelector(".road-rows button")
+ assert.match(await read(p,".review"),/国際通り/)
+ assert.match(await read(p,".review"),/歩道の有無は不明/)
+ assert.match(await read(p,".review"),/県道50号線/)
+ await snap(p,"review-list")
+ await act(p,"reviewSpan")
+ await waitMap(p)
+ await p.waitForSelector("#walk-section")
+ assert.match(await read(p,".road-card"),/国際通り/)
+ // Read the rendered SVG path synchronously. WebKit may replace an SVG
+ // node between Playwright selector resolution and getBoundingClientRect().
+ const {box,world,card}=await p.evaluate(()=>{
+   const world=document.querySelector("#world").getBoundingClientRect().toJSON()
+   const card=document.querySelector(".road-card").getBoundingClientRect().toJSON()
+   const line=document.querySelector("#walk-section path")
+   const svg=line.ownerSVGElement.getBoundingClientRect()
+   const {x,y,width,height}=line.getBBox()
+   return {world,card,box:{x:x+svg.x,y:y+svg.y,width,height}}
+ })
+ const fits=Math.max(box.width/world.width,box.height/(card.y-world.y))>.5
+ assert.ok(fits&&box.x>world.x&&box.x+box.width<world.x+world.width&&box.y>=world.y&&box.y+box.height<card.y,JSON.stringify({box,world,card}))
+ await snap(p,"review-section")
+ await p.click('[data-act=stepSpan][data-id="1"]')
+ await waitMap(p)
+ assert.match(await read(p,".road-card"),/蔡温橋/)
+ await snap(p,"review-bridge")
+ await act(p,"reviewBack")
+ assert.equal(await p.evaluate(()=>document.activeElement.dataset.id),"1")
+ await p.click('[data-act=reviewTab][data-key=paths]')
+ assert.ok(await p.locator(".road-rows button").count()>5)
+ await act(p,"reviewSpan")
+ await waitMap(p)
+ await act(p,"endSpan")
+ await p.waitForSelector(".walk-top")
+ await p.click('[data-act=mode][data-key=rail]')
+ await ready(p)
+ await p.click('[data-act=review][data-id="2"]')
+ await p.waitForSelector(".review")
+ assert.match(await read(p,".review"),/降りてから歩く道/)
+ await act(p,"close","#modal")
+ await p.click('[data-act=mode][data-key=bus]')
+ await ready(p)
+ for(const id of [0,2]){
+   await p.click(`[data-act=review][data-id="${id}"]`)
+   await p.waitForSelector(".review")
+   assert.match(await read(p,".review"),id===0?/乗るまでに歩く道/:/降りてから歩く道/)
+   await act(p,"reviewSpan")
+   await waitMap(p)
+   await p.waitForSelector("#walk-section")
+   await act(p,"endSpan")
+ }
+ await p.click('[data-act=mode][data-key=walk]')
+ await ready(p)
+ await nearby(p,"首里駅")
+ await act(p,"review")
+ await p.waitForSelector(".review")
+ assert.match(await read(p,".review"),/歩道なしの記録/)
+ assert.match(await read(p,".road-rows"),/照明なしの記録/)
+ await snap(p,"review-checks")
+ assert.ok(!urls.some(u=>/[?&](lon|lat|from|to)=/.test(u)))
+}
 try{
  for(const w of widths){
    await run("geo",w,geo)
@@ -926,6 +1000,7 @@ try{
    await run("sites",w,sites)
    await run("access",w,access)
    await run("reach",w,reach)
+   await run("review",w,review)
    await run("commute",w,commute)
  }
 }finally{await b.close()}

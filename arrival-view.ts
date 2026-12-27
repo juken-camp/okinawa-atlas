@@ -50,7 +50,7 @@ export function planClock(p:Planner){
  <div class="clock-fields">${timeInput("time",reverse?"目的地の到着目標":"学校の到着目標",g.time)}${minutePicker("early","早めに着く余裕",g.early)}</div>
  ${trip?`<div class="clock-service">
  ${minutePicker("boarding",trip.kind==="rail"?"駅に早く着く時間":"バス停に早く着く時間",g.boarding)}
- <h5>${trip.kind==="rail"?"調べた列車の時刻を入れる（任意）":"調べたバスの時刻を入れる"}</h5>
+ <h4>${trip.kind==="rail"?"調べた列車の時刻を入れる（任意）":"調べたバスの時刻を入れる"}</h4>
  <p>${safe(trip.board)} → ${safe(trip.exit)}</p>
  <div class="clock-fields">${timeInput("depart","乗車時刻",service?.depart??"")}${timeInput("arrive","降車時刻",service?.arrive??"")}</div>
  ${trip.kind==="rail"?'<p class="hint">降車時刻が空欄のときは標準乗車時間で計算します。</p>':""}

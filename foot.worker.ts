@@ -1,15 +1,17 @@
+import {readRoadIndex,type RoadIndex,type RoadNote} from "./walk-info.ts"
 import type {WalkingArea} from "./reach.ts"
 import {listedStops,accessFromStops,type AccessPoint} from "./school-access.ts"
 import type {Point} from "./explore.ts"
 import {Network,type Coord,type Route} from "./foot.ts"
 import {direct,railway,type Trip,type Line} from "./transit.ts"
 import {profile,cutOff,type Summary} from "./commute.ts"
-type Input={ticket:number; area:number; from:Coord;noSteps:boolean;pace:number}&({mode:"access"}|{mode:"reach"}|{mode:"batch";targets:Coord[]}|{mode:"walk"|"bus"|"rail";to:Coord})
+type Input={ticket:number; area:number; from:Coord;noSteps:boolean;pace:number}&({mode:"guide";refs:number[]}|{mode:"access"}|{mode:"reach"}|{mode:"batch";targets:Coord[]}|{mode:"walk"|"bus"|"rail";to:Coord})
 export type RequestData=Input extends infer I?I extends Input?Omit<I,"ticket">:never:never
-export type Results={ticket:number;reach?:WalkingArea|null;access?:AccessPoint[];route?:Route|null;trips?:Trip[];summaries?:(Summary|null)[];error?:boolean}
+export type Results={ticket:number;guide?:RoadNote[];reach?:WalkingArea|null;access?:AccessPoint[];route?:Route|null;trips?:Trip[];summaries?:(Summary|null)[];error?:boolean}
 let cache:{area:number;loaded:Promise<Network>}|undefined
 let buses:Promise<Line[]>|undefined
 let stops:Promise<Point[]>|undefined
+const guides=new WeakMap<Network,Promise<RoadIndex>>()
 async function load(name:string) {
  const url=new URL(name+".bin",self.location.href.replace(/assets\/[^/]*$/,""))
  const res=await fetch(url)
@@ -31,7 +33,15 @@ self.onmessage=async ({data}:{data:Input})=>{
  try{
    if(!cache||cache.area!==area)cache={area,loaded:network(area)}
    const net=await cache.loaded
-   if(data.mode==="reach"){
+   if(data.mode==="guide"){
+     // Optional information has its own retry path. The route, profile and
+     // directions remain usable even if a separate metadata tile is missing.
+     try{
+       if(!guides.has(net))guides.set(net,load("walk-info-"+area).then(r=>r.arrayBuffer()).then(b=>readRoadIndex(b,net)))
+       const index=await guides.get(net)!
+       reply({guide:index(data.refs)})
+     }catch{guides.delete(net);reply({error:true})}
+   }else if(data.mode==="reach"){
      const reach=net.walkingArea(from,noSteps)
      self.postMessage({ticket,reach},{transfer:reach?[reach.segments.buffer]:[]})
    }else if(data.mode==="access"){

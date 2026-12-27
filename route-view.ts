@@ -1,3 +1,4 @@
+import {reviewButton} from "./road-view.ts"
 import {busGuide} from "./bus-guide.ts"
 import {planClock} from "./arrival-view.ts"
 import type {ClockState} from "./arrival.ts"
@@ -52,6 +53,7 @@ export function travelHelp(){
  return `<p>徒歩はOpenStreetMapの歩行可能な道路をたどった概算です。学校は代表点、鉄道は駅の代表点で、校門や駅の入口とずれる場合があります。両端と道路の間、乗り降り、待ち時間、信号や坂の影響は含みません。</p>
  <p>一覧では同じ地域で道路距離12km以内の候補を計算します。個別の経路は長距離にも対応。200m以内で道路につながらないときはピンを道路へ移してください。</p>
  <p>高低差は地理院の標高データから約20mごとに推定。約50mの範囲で5％以上の登り・下りを色分けします。橋・トンネル・標高欠測や短すぎる区間は勾配を判定できません。</p>
+ <p>「通学路の下見」では、徒歩区間ごとに通り名・歩道・照明などの記録を確認できます。記録がない区間は不明です。歩道の記録は片側だけの場合もあり、通行できることや夜道の安全性を示すものではありません。</p>
  <p>階段・横断・信号は地図に登録された箇所の目安です。階段を避けても段差解消・バリアフリーは保証できません。工事や通行規制、私有地の情報に漏れがあります。初めて通る道は明るい時間に保護者と下見してください。</p>
  <p>直通バスとモノレールは候補の一部です。運休・乗換・運行時刻・割引制度は反映していません。最新情報は各事業者にご確認ください。</p>`
 }
@@ -79,7 +81,7 @@ export function chart(r:Route,mini=false){
  <input type="range" aria-label="通学路の地点を地図で確認" min="0" max="${samples.length-1}" value="0" id="${gradeId}"></div>`
  if(mini)return `<div class="route-strip">${plot}<div class="readout"><span id="mapGradeText">スライダーで坂道を確認</span><button data-act="spot" class="text-link">${icon("pin",14)}拡大</button></div></div>`
  const partial=!summary.known?(summary.observedGain!=null?"標高が確認できた約"+Math.min(summary.coverage,99)+"%の区間の登りを集計。橋・トンネルや標高の欠測区間は含みません。":"標高が十分に分からないため、登りは計算できません。"):""
- return `<div class="profile"><div class="between"><h4>${icon("hill",17)}道の高低差</h4><small>推定　標高 ${min}〜${max} m</small></div>
+ return `<div class="profile"><div class="between"><h3>${icon("hill",17)}道の高低差</h3><small>推定　標高 ${min}〜${max} m</small></div>
  ${plot}
  <div class="readout"><span id="gradeText">スライダーで坂道を確認</span><button class="text-link" data-act="spot">${icon("pin",15)}地点を表示</button></div>
  ${slopeKey}
@@ -108,7 +110,7 @@ export function travelResult(p:Planner){
  const gapInfo=(a:number,b:number)=>`<p class="hint">道路までの未計算区間　出発側 ${meters(a)} ／ 到着側 ${meters(b)}</p>`
  if(mode==="walk"&&walk){
    const {summary:s}=profile(walk)
-   return `<div class="walk-top"><div><small>徒歩の目安</small><b>${walkEstimate(walk.length,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${showMap}${planClock(p)}${chart(walk)}
+   return `<div class="walk-top"><div><small>徒歩の目安</small><b>${walkEstimate(walk.length,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${showMap}${walk.length>=1?reviewButton(0):""}${planClock(p)}${chart(walk)}
    ${landmarks(walk)}${gapInfo(...s.gaps)}${settings}`
  }
  const walkPart=(leg:Route)=>leg.length<.5?"":`<div>${icon("walk",17)}徒歩 ${time(leg,pace)}　${meters(leg.length)}</div>`
@@ -122,6 +124,8 @@ export function travelResult(p:Planner){
  <small>${t.fare?"乗車 "+t.fare[1]+"分":"乗車区間 約"+meters(ride.length)}</small>
  ${t.stops.length?`<details><summary>途中の${t.kind==="bus"?"停留所":"駅"}（${t.stops.length}）</summary><ol>${t.stops.map(n=>"<li>"+safe(n)+"</li>").join("")}</ol></details>`:""}
  </div><strong>${safe(t.exit)} で降車</strong>${walkPart(last)}</div>${showMap}
+ ${first.length>=1?reviewButton(0,"乗車前の道を下見　"+meters(first.length)):""}
+ ${last.length>=1?reviewButton(2,"降車後の道を下見　"+meters(last.length)):""}
  ${t.fare?`<h4>ゆいレールの通学費</h4><p>普通運賃 ${t.fare[0]}円（片道）</p>
  <p>通学定期　1か月 <b>${t.fare[2].toLocaleString("ja-JP")}円</b> ／ 3か月 <b>${t.fare[3].toLocaleString("ja-JP")}円</b></p>
  <p class="hint">公式運賃表の額です。通学証明、対象区間や補助制度をご確認ください。</p>

@@ -23,6 +23,7 @@ const local=path=>{
 const manifest=JSON.parse(read("manifest.webmanifest"))
 assert.equal(manifest.name,brand)
 manifest.icons.forEach(i=>local(i.src))
+for(const part of ["walk","walk-info","elevation"])for(let i=0;i<4;i++)local(`${part}-${i}.bin`)
 let count=0,guides=0
 for(const s of [undefined,...catalog]){
  const slug=s?schoolPath(s):""

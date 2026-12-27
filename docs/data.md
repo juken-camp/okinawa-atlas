@@ -30,6 +30,7 @@ python scripts/admission-check.py koukou-index.html nyushi-index.html 09hijyu4.p
 
 - [Geofabrik 九州版](https://download.geofabrik.de/asia/japan/kyushu.html)の `kyushu-261217.osm.pbf` を加工。`public/walk-*.bin`、`public/road-labels.bin`、`public/bus.bin`、`rail.json` の線形と駅位置、OSM由来の位置や地物データは [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) の派生データベースで [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) に従います。リポジトリで加工データと手順を提供します。
 - 4地域の道路網707,190点を地域別に圧縮。Web Worker の A* で2地点間、Dijkstra 法で到達圏内の学校を探索します。歩行禁止タグ等を扱いますが、道の幅、現況、通行可否や安全性は現地で確認してください。登録漏れ、工事、私道、海を隔てる移動等により検索できないことがあります。端点から検索道路までの区間・信号待ちなどを含まない参考値です。
+- 通学路の下見は同じOSMの歩行用道路に紐付けた `public/walk-info-0.bin` 〜 `walk-info-3.bin` を使います。`scripts/paths.py` と `scripts/walk-pack.py` で道路網と同時に生成。対応する道路網の件数とSHA-256を検査し、不一致時は道路の記録を表示しません。通り名・照明（`lit=yes/no`）・路面（未舗装等の明示）・道の種類（歩行者用の道、横断、階段、歩道属性）は独立した項目です。`sidewalk=left/right` などは片側の記録も含みます。記録がない場合に歩道なし・照明なしとはみなしません。開始・終了位置が道路の途中にあるときは実際の経路と重なる部分だけを集計します。区間表示の端数は丸めるため、合計とわずかに異なることがあります。道幅、夜間の安全や現在の通行可否は現地で確認してください。
 - [国土地理院の標高タイル](https://maps.gsi.go.jp/development/demtile.html)を加工。DEM10Bと一部の5mメッシュから標高を補間した `public/elevation-*.bin` に706,584地点分を収録。606地点は欠測です。格納単位0.1mは精度を示しません。地形は道路面と異なるため橋・トンネル等の不確かな区間を集計から除き、短い距離の急変動を平滑化します。坂道の目安としてご覧ください。
 - バスは経路がつながる265区間から乗車順に合う直通候補を抽出します。時刻表、乗換、運賃、運休・廃止を反映していません。[ゆいレール](https://www.yui-rail.co.jp/)の各駅の運賃案内から普通運賃・通学1か月と3か月・標準乗車時間の数値を参照し、19駅342方向の整合性を確認。照合できない6か月の金額は掲載しません。駅や停留所までの道路距離と、乗車区間を分けて表示します。時刻・定期券の適用条件や実際の費用は事業者へご確認ください。
 

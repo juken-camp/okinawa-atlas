@@ -1,3 +1,6 @@
+import {inspectRoad,roadSlice,type RoadChoice,type RoadReview} from "./road-review.ts"
+import {reviewMap,reviewList,validReviewTab} from "./road-view.ts"
+import type {Route} from "./foot.ts"
 import {district} from "./locality.ts"
 import {walkBands,type ReachDisplay} from "./reach.ts"
 import {reachPanel,reachSettings} from "./reach-view.ts"
@@ -55,6 +58,8 @@ let placeResults:Point[]=[],near:Point[]=[]
 let world:ReturnType<typeof import("./map.ts")["createMap"]>|undefined
 let starting=false,gradeIndex=0
 let reach:ReachDisplay|undefined
+let inspection:RoadChoice|undefined
+const reviews=new WeakMap<Route,RoadReview>()
 // Adjusted school-side points live only in this tab. Never write them to
 // history, storage, the network or a shared comparison link.
 const entryPins=new Map<number,Point>()
@@ -159,7 +164,7 @@ function failMap(){
  app.classList.add("map-error")
  el("loading").textContent="3D地図の起動に失敗しました。高校一覧・比較・通学の検索をご利用ください。"
  el("loading").hidden=false
- if(reach){reach=undefined;mapOnly=false;cards();adjustPage()}
+ if(reach||mapOnly){reach=undefined;clearSpan();mapOnly=false;cards();adjustPage()}
  if(page==="map"||picking){page="list";mapOnly=picking=false;paint("keep")}
  toast("この環境では地図を表示できません。高校一覧と通学検索を利用できます。")
 }
@@ -305,11 +310,12 @@ function cards(){
  const box=el("mapCard")
  box.innerHTML=""
  const c=schoolCard,p=pointCard
- if(reach)box.innerHTML=reachPanel(reach,catalog[selected])
+ if(inspection&&journey?.section)box.innerHTML=reviewMap(inspection)
+ else if(reach)box.innerHTML=reachPanel(reach,catalog[selected])
  else if(c)box.innerHTML=`<button data-act="school" data-id="${c.index}" class="mini-main"><span class="thumb">${thumb(c,true)}</span><span><b>${safe(c.name)}</b><small>${c.city} ・ 学科と入試を見る</small></span></button><button class="light" data-act="cardRoute">${icon("route",18)}通学</button><button class="icon-button" data-act="closeMap" aria-label="閉じる">${icon("close")}</button>`
  if(c&&campus)box.innerHTML+=`<button data-act="campusEntry" class="site-select">${icon("pin",16)}通学ルートの学校側を指定する ${icon("right",15)}</button>`
  else if(p)box.innerHTML=`<div class="mini-main">${icon("pin")}<span><b>${safe(p.name)}</b><small>${safe(p.kind)}${p.kind==="住所"?"・代表点":""}</small></span></div><button data-act="cardStart" class="primary">出発地に</button><button class="icon-button" data-act="closeMap" aria-label="閉じる">${icon("close")}</button>`
- else if(journey&&mapOnly)box.innerHTML=miniRoute(plan)
+ else if(journey&&mapOnly&&!journey.section)box.innerHTML=miniRoute(plan)
  box.hidden=!box.innerHTML
  app.classList.toggle("has-card",!box.hidden)
  if(el("mapGrade"))syncProfile(gradeIndex)
@@ -325,7 +331,7 @@ function paint(action:Action="keep"){
 }
 function clearMap(){
  locating++
- reach=undefined;campus=false;selected=-1;schoolCard=pointCard=target=journey=undefined;mapOnly=picking=folded=false
+ inspection=undefined;reach=undefined;campus=false;selected=-1;schoolCard=pointCard=target=journey=undefined;mapOnly=picking=folded=false
 }
 function browse(next:Page,action:Action="region"){
  close();clearMap();page=mapFailed&&next==="map"?"list":next
@@ -344,6 +350,7 @@ function detail(index:number,push=true){
  paint("school")
 }
 function back(){
+ if(journey?.section){closeSpan();return}
  if(reach){endReach();return}
  if(page==="commute"&&comparisonReturn){returnToComparison();return}
  if(page==="commute"&&priorPage==="school"&&plan.school){const savedPage=fromPage;detail(plan.school.index,false);fromPage=savedPage;controls();return}
@@ -523,6 +530,7 @@ function updateChoices(){
  <button data-act="minutes" class="light full">${icon("filter",17)}徒歩時間から絞る</button>`
 }
 function resetTransport(){
+ inspection=undefined
  routing++
  gradeIndex=0;plan.busy=false;plan.walk=undefined;plan.trips=[];plan.tripIndex=0;plan.error=""
  journey=undefined
@@ -580,12 +588,12 @@ function originDialog(context:typeof onOrigin="plan"){
  loadPlaces().then(()=>{populate();void loadStopIndex().then(populate).catch(()=>{})}).catch(()=>{if(input.isConnected)el("placeCount").textContent="一部の施設情報を取得できませんでした"})
  input.focus()
 }
-let beforePick:{page:Page;selected:number;target?:Point;journey?:DisplayRoute;schoolCard?:School;pointCard?:Point;mapOnly:boolean;region:number;campus:boolean;reach?:ReachDisplay}|undefined
+let beforePick:{page:Page;selected:number;target?:Point;journey?:DisplayRoute;schoolCard?:School;pointCard?:Point;mapOnly:boolean;region:number;campus:boolean;reach?:ReachDisplay;inspection?:RoadChoice}|undefined
 function pick(entry?:School){
  if(mapFailed){toast("地図を表示できないため、施設や住所から選んでください");return}
  if(!modal.open)onOrigin=page==="commute"?"plan":"list"
  close()
- beforePick={page,selected,target,journey,schoolCard,pointCard,mapOnly,region,campus,reach}
+ beforePick={page,selected,target,journey,schoolCard,pointCard,mapOnly,region,campus,reach,inspection}
  clearMap()
  picking=true;placingEntry=!!entry;entrySchool=entry
  el("pickBox").querySelector("p")!.textContent=entry?entry.name+"の入口近くの道路に合わせてください":"地図を動かしてピンを合わせてください"
@@ -605,7 +613,7 @@ function pick(entry?:School){
 function endPick(){
  if(!picking)return
  picking=false
- if(beforePick){({page,selected,target,journey,schoolCard,pointCard,mapOnly,region,campus,reach}=beforePick)}
+ if(beforePick){({page,selected,target,journey,schoolCard,pointCard,mapOnly,region,campus,reach,inspection}=beforePick)}
  beforePick=undefined
  if(tableView())listBody()
  cards()
@@ -722,6 +730,7 @@ function routePoints(){
  return {from,to}
 }
 function applyRoute(){
+ inspection=undefined
  journey=undefined;target=undefined;pointCard=undefined
  const pts=routePoints()
  if(!pts)return
@@ -751,8 +760,74 @@ async function compute(){
  if(el("travelResult"))el("travelResult").innerHTML=travelResult(plan)
  applyRoute()
 }
+function clearSpan(){
+ if(journey)journey.section=undefined
+ inspection=undefined
+}
+function closeSpan(){
+ const i=inspection&&plan.mode!=="walk"&&inspection.review.leg===plan.trips[plan.tripIndex]?.legs[2]?2:0
+ clearSpan()
+ mapOnly=false
+ cards();draw("journey")
+ side.querySelector<HTMLElement>(`[data-act=review][data-id="${i}"]`)?.focus({preventScroll:true})
+}
+function showReview(back=false){
+ if(!inspection)return
+ const {tab,at}=inspection
+ show("通学路の下見",reviewList(inspection,mapFailed),"road-review")
+ if(back){
+   const row=modal.querySelector<HTMLElement>(`[data-act=reviewSpan][data-id="${at}"]`)
+   row?.scrollIntoView({block:"nearest"})
+   row?.focus({preventScroll:true})
+ }else{
+   const button=modal.querySelector<HTMLElement>(`[data-act=reviewTab][data-key="${tab}"]`)
+   button?.focus({preventScroll:true})
+ }
+}
+async function examineRoad(i:number){
+ if(!journey||!plan.school)return
+ const target=journey
+ const r=plan.mode==="walk"?plan.walk:plan.trips[plan.tripIndex]?.legs[i]
+ if(!r?.refs?.length||r.length<1)return
+ const title=plan.mode==="walk"?"学校から歩く道":i===2?"降りてから歩く道":"乗るまでに歩く道"
+ const context=plan.mode==="walk"&&!plan.reverse?"学校まで歩く道":title
+ let review=reviews.get(r)
+ if(!review){
+   show("通学路の下見",'<div class="busy" role="status">道路の記録を確認しています…</div>',"road-loading")
+   const box=modal.querySelector(".busy")!
+   const result=await request({mode:"guide",refs:r.refs,area:plan.school.island,pace:plan.pace,noSteps:plan.noSteps,from:r.path[0]})
+   if(!modal.open||!box.isConnected||journey!==target)return
+   if(!result.guide){
+     show("通学路の下見",`<p>道路の記録を読み込めませんでした。徒歩経路や高低差はそのまま確認できます。</p><button class="primary full" data-act="review" data-id="${i}">再試行</button>`)
+     return
+   }
+   review=inspectRoad(r,result.guide)
+   reviews.set(r,review)
+ }
+ if(journey.section)closeSpan()
+ inspection={review,title:context,tab:review.groups.checks.length?"checks":review.groups.names.length?"names":"paths",at:0}
+ showReview()
+}
+function highlightSpan(i:number){
+ if(!inspection||!journey||mapFailed)return
+ const focused=document.activeElement as HTMLElement|null
+ const prev=focused?.dataset.act==="stepSpan"?Number(focused.dataset.id):0
+ const choice={...inspection,at:i}
+ const section=roadSlice(choice)
+ if(!section)return
+ inspection=choice
+ close()
+ journey.focus=undefined
+ journey.section=section
+ mapOnly=small.matches
+ cards();draw("section")
+ const card=el("mapCard")
+ const control=prev&&card.querySelector<HTMLElement>(`[data-act=stepSpan][data-id="${prev}"]:enabled`)
+ ;(control||card.querySelector<HTMLElement>("[data-act=reviewBack]"))?.focus({preventScroll:true})
+}
 function routeMap(){
  if(!journey)return
+ clearSpan()
  if(mapFailed){toast("地図が表示できません。経路の詳細をご利用ください。");return}
  mapOnly=small.matches
  cards();draw("journey")
@@ -776,12 +851,14 @@ function slider(i:number){
  if(!journey||!plan.walk)return
  const p=profile(plan.walk).samples[i]
  if(!p)return
+ if(journey.section){clearSpan();cards();draw("journey")}
  syncProfile(i)
  journey.focus=p
  world?.highlight()
 }
 function spot(type:string,index:number){
  if(!journey||!plan.walk)return
+ clearSpan()
  if(mapFailed){toast("地図を表示できません。経路の詳細をご利用ください。");return}
  const {features,samples,steep}=profile(plan.walk)
  const feature=type==="feature"?features[index]:undefined
@@ -1040,7 +1117,8 @@ const action=(a:string,b:HTMLElement)=>{
  case "usePlace":setOrigin(placeResults[i]);break
  case "destinations":destinations();break
  case "destination":startPlan(s);break
- case "commute":if(mapOnly&&page==="commute"){mapOnly=false;cards();draw();break}
+ case "commute":if(journey?.section){closeSpan();break}
+   if(mapOnly&&page==="commute"){mapOnly=false;cards();draw();break}
    startPlan(schoolCard??catalog[selected]??plan.school);break
  case "pick":pick();break
  case "entry":pick(plan.school);break
@@ -1106,6 +1184,22 @@ const action=(a:string,b:HTMLElement)=>{
  case "mode":plan.mode=key as Travel;startPlan(plan.school);break
  case "retry":void compute();break
  case "travelHelp":show("通学ルートの見方",travelHelp());break
+ case "review":void examineRoad(i);break
+ case "reviewTab":
+   if(inspection&&validReviewTab(key)){
+     inspection.tab=key;inspection.at=0;showReview()
+   }
+   break
+ case "reviewSpan":highlightSpan(i);break
+ case "stepSpan":if(inspection)highlightSpan(inspection.at+i);break
+ case "reviewBack":{
+    const saved=inspection
+    closeSpan()
+    inspection=saved
+    showReview(true)
+    break
+ }
+ case "endSpan":closeSpan();break
  case "journey":routeMap();break
  case "steep":case "feature":case "spot":spot(a,i);break
  case "closeMap":if(pointCard){pointCard=target=undefined;cards();draw()}else browse("map","keep");break
@@ -1171,13 +1265,14 @@ document.addEventListener("change",event=>{
 window.addEventListener("keydown",e=>{
  if(e.key==="Escape"&&!modal.open&&!document.querySelector("dialog[open]")){
    if(picking)cancelPick()
+   else if(journey?.section)closeSpan()
    else if(reach)endReach()
    else if(mapOnly){mapOnly=false;cards();draw()}
    else if(page==="school"||page==="commute")back()
    else if(pointCard||schoolCard)browse("map","keep")
  }
 })
-small.addEventListener("change",()=>{folded=false;mapOnly=!!reach;adjustPage();if(isSearchPage())listBody();cards();draw()})
+small.addEventListener("change",()=>{folded=false;mapOnly=!!reach||!!journey?.section&&small.matches;adjustPage();if(isSearchPage())listBody();cards();draw()})
 window.addEventListener("afterprint",()=>el("printArea").replaceChildren())
 function resolveLocation(traversal=false){
  const match=location.pathname.match(/\/school\/([^/]+)\/?$/)
