@@ -114,6 +114,7 @@ export function prepare(
     centerX: number,
     centerZ: number,
     target?: Point,
+    reach=false,
   ) => {
     let html = "",
       num = 0;
@@ -133,7 +134,7 @@ export function prepare(
       Math.hypot(m.pos.x - centerX, m.pos.z - centerZ) / m.zoom;
     near.sort((a, b) => rank(a) - rank(b));
     for (const { pos, name, type, zoom, id } of [...marks, ...near]) {
-      if (num >= (small ? 13 : 28)) break;
+      if (num >= (reach ? small ? 7 : 15 : small ? 13 : 28)) break;
       if (px > zoom || used.has(name)) continue;
       pos.y = height(pos.x, pos.z);
       const p = pos.clone().project(camera);

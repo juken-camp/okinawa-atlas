@@ -829,3 +829,58 @@ test("比較する直通バスの範囲は収録した乗り場に合わせ、�
  travel.routes.bus.clear()
  assert.doesNotMatch(body("travel"),/候補なし/)
 })
+
+import {forWalkBands,reverseCoverage,walkBands} from "./reach.ts"
+test("徒歩圏は学校に向かう向きで探索し、立体交差・途中の片道・階段を跨いで色を塗らない",()=>{
+ // The road 2→3 crosses the school edge on the map, but has no shared node.
+ const g={n:6,xy:Int32Array.of(0,0,100,0,50,-50,50,50,0,50,0,80),
+          offsets:Uint32Array.of(0,1,1,2,2,3,4),edges:Uint32Array.of(1,3,0,4),attributes:Uint8Array.of(0,0,steps,0)}
+ const target={a:0,b:1,t:.5,point:{lon:.00005,lat:0},gap:12,length:100,edge:0}
+ const streets=(mask=0)=>reverseCoverage(g,[0,1,2,3,4,5],target,false,1,1,80,mask)
+ assert.deepEqual([...streets().segments],[.00005,0,0,0,0,50,0,0,50,0,.00003,80])
+ assert.deepEqual([...streets(steps).segments],[.00005,0,0,0,0,50])
+ const both={...g,offsets:Uint32Array.of(0,1,2,3,3,4,5),edges:Uint32Array.of(1,0,3,0,4),attributes:Uint8Array.of(0,0,0,steps,0)}
+ const r=reverseCoverage(both,[0,1,2,3,4,5],target,false,1,1,40,0)
+ assert.equal(r.segments.length,12)
+ assert.deepEqual([r.segments[3],r.segments[9]].sort((a,b)=>a-b),[.00001,.00009])
+ assert.equal(r.gap,12)
+})
+test("徒歩圏の5分境界を同じ道路の途中で正確に区切り、歩く速さだけを変えられる",()=>{
+ const path={limit:2000,segments:Float64Array.of(0,0,100,17,0,1800)}
+ for(const pace of [60,70,80,90,100])for(const m of walkBands){
+   const cuts=[]
+   forWalkBands(path,pace,m,(band,x,y,x2,y2,c,d)=>cuts.push([band,x,x2,c,d]))
+   assert.equal(cuts.length,m/5)
+   assert.equal(cuts.at(-1)[4],Math.min(1800,m*pace))
+   for(const [i,x,x2,cost,end] of cuts){
+     assert.ok(Math.abs((x2-x)*100-(end-cost))<1e-6)
+     assert.equal(i?cuts[i-1][4]:100,cost)
+     assert.ok(end<=(i+1)*5*pace)
+   }
+ }
+})
+test("全71校の徒歩圏で通常・階段回避の710点を、独立した順方向の個別経路と照合",()=>{
+ let tested=0
+ for(let k=0;k<4;k++){
+   const g=network(k)
+   for(const school of catalog.filter(s=>s.island===k))for(const flag of [false,true]){
+     const s={...school,campus:true},r=g.walkingArea(s,flag)
+     assert.ok(r?.segments.length,school.short)
+     assert.equal(r.changed,["球陽","美来工科"].includes(school.short))
+     assert.ok(r.gap>=0&&r.gap<200)
+     const a=r.segments
+     assert.equal(a.length%6,0)
+     for(let i=0;i<a.length;i+=6)assert.ok(a[i+2]>=0&&a[i+2]<a[i+5]&&a[i+5]<=2000.00001)
+     for(let i=0;i<5;i++){
+       const j=Math.floor((i+.5)*(a.length/6)/5)*6
+       const from={lon:(a[j]+a[j+3])/2,lat:(a[j+1]+a[j+4])/2}
+       const leg=g.route(from,s,flag)
+       const expected=(a[j+2]+a[j+5])/2
+       assert.ok(leg&&Math.abs(leg.length-expected)<.25,school.short+" "+String(flag)+" "+expected)
+       if(flag)assert.ok(!leg.flags.some(v=>v&steps))
+       tested++
+     }
+   }
+ }
+ assert.equal(tested,710)
+})

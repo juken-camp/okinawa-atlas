@@ -60,7 +60,10 @@ export function detailPage(s:School,f:Filter,saved:boolean,compared:string[],mat
  ${s.isPrivate&&contact.exam?external(contact.exam,"高校の入試案内","light full"):""}
  ${!s.admission?'<p class="warn">高校からの一般募集はありません。</p>':""}
  <button data-act="routeSchool" class="primary full">${icon("route")}${origin&&time!=null?"徒歩 約"+time+"分・通学路を見る":"この高校への通学ルート"} ${icon("right",17)}</button>
- <button data-act="campus" class="site-link full">${icon("layers",18)}${siteOf(s)?.gates.length?"校地と入口を地図で確認":siteOf(s)?.kind==="校地"||siteOf(s)?.kind==="共用校地"?"校地と周辺道路を確認":"学校周辺を拡大して見る"}${icon("right",16)}</button>
+ <div class="area-actions">
+ <button data-act="campus" class="site-link">${icon("layers",17)}${siteOf(s)?.gates.length?"校地と入口":siteOf(s)?.kind==="校地"||siteOf(s)?.kind==="共用校地"?"校地と周辺道路":"学校周辺を拡大"}</button>
+ <button data-act="reach" class="site-link">${icon("walk",18)}徒歩圏を見る</button>
+ </div>
  <div id="nearby"></div>
  ${assistance(s.isPrivate)}
  ${s.guide?`<section class="guide">

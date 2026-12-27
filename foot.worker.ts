@@ -1,11 +1,12 @@
+import type {WalkingArea} from "./reach.ts"
 import {listedStops,accessFromStops,type AccessPoint} from "./school-access.ts"
 import type {Point} from "./explore.ts"
 import {Network,type Coord,type Route} from "./foot.ts"
 import {direct,railway,type Trip,type Line} from "./transit.ts"
 import {profile,cutOff,type Summary} from "./commute.ts"
-type Input={ticket:number; area:number; from:Coord;noSteps:boolean;pace:number}&({mode:"access"}|{mode:"batch";targets:Coord[]}|{mode:"walk"|"bus"|"rail";to:Coord})
+type Input={ticket:number; area:number; from:Coord;noSteps:boolean;pace:number}&({mode:"access"}|{mode:"reach"}|{mode:"batch";targets:Coord[]}|{mode:"walk"|"bus"|"rail";to:Coord})
 export type RequestData=Input extends infer I?I extends Input?Omit<I,"ticket">:never:never
-export type Results={ticket:number;access?:AccessPoint[];route?:Route|null;trips?:Trip[];summaries?:(Summary|null)[];error?:boolean}
+export type Results={ticket:number;reach?:WalkingArea|null;access?:AccessPoint[];route?:Route|null;trips?:Trip[];summaries?:(Summary|null)[];error?:boolean}
 let cache:{area:number;loaded:Promise<Network>}|undefined
 let buses:Promise<Line[]>|undefined
 let stops:Promise<Point[]>|undefined
@@ -30,7 +31,10 @@ self.onmessage=async ({data}:{data:Input})=>{
  try{
    if(!cache||cache.area!==area)cache={area,loaded:network(area)}
    const net=await cache.loaded
-   if(data.mode==="access"){
+   if(data.mode==="reach"){
+     const reach=net.walkingArea(from,noSteps)
+     self.postMessage({ticket,reach},{transfer:reach?[reach.segments.buffer]:[]})
+   }else if(data.mode==="access"){
      stops??=Promise.all([load("places").then(r=>r.json()),load("p11-22").then(r=>r.json())]).then(([places,ref])=>listedStops(places,ref))
      reply({access:accessFromStops(net,from,await stops,noSteps)})
    }else if(data.mode==="batch"){

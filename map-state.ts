@@ -1,3 +1,4 @@
+import type {ReachDisplay} from "./reach.ts"
 import type {Coord,Route} from "./foot.ts"
 import type {Point} from "./explore.ts"
 import type {Match} from "./catalog.ts"
@@ -12,10 +13,11 @@ export type MapState={
    target?:Point
    picking:boolean
    campus:boolean
+   reach?:ReachDisplay
    journey?:DisplayRoute
 }
-export type Action="results"|"keep"|"school"|"region"|"target"|"journey"|"pick"|"focus"|"campus"
-export type Events={school:(i:number)=>void,point:(point:Point)=>void,center:(point:Point)=>void,ready:()=>void,fail:()=>void}
+export type Action="results"|"keep"|"school"|"region"|"target"|"journey"|"pick"|"focus"|"campus"|"reach"
+export type Events={road:(p:Coord&{distance:number})=>void;reachError:()=>void;school:(i:number)=>void,point:(point:Point)=>void,center:(point:Point)=>void,ready:()=>void,fail:()=>void}
 export const limits = [
   [35, 67],[60, 150],[0, 1.7],[0, 400],[20, 50],[0,60]
 ]

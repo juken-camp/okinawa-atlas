@@ -809,6 +809,107 @@ async function access(p,mobile,urls){
   await ready(p)
   assert.match(await read(p,".endpoints"),/県庁前駅/)
 }
+async function reach(p,mobile,urls){
+ const area=async()=>{
+    await p.waitForFunction(()=>Number(document.querySelector("#world canvas")?.dataset.reach)>0)
+    await waitMap(p)
+    return Number(await p.locator("#world canvas").getAttribute("data-reach"))
+ }
+ const open=async name=>{
+    await p.goto(path(catalog[id(name)].slug))
+    await act(p,"reach")
+    return area()
+ }
+ const size=await open("首里")
+ assert.ok(size>1000)
+ assert.ok(await p.isVisible("#reach-anchor"))
+ assert.match(await read(p,".reach-panel"),/代表点までの約39 m/)
+ await snap(p,"walk-area")
+ // Require actual rendered roads in the WebGL screenshot. Sample a visible
+ // blue (5–10 min) segment and use its screen location for a real tap.
+ const pic=await p.screenshot({type:"png"})
+ const hit=await p.evaluate(async data=>{
+    const img=new Image()
+    img.src="data:image/png;base64,"+data
+    await img.decode()
+    const c=document.createElement("canvas")
+    c.width=innerWidth;c.height=innerHeight
+    const ctx=c.getContext("2d")
+    ctx.drawImage(img,0,0,c.width,c.height)
+    const map=document.querySelector("#world canvas"),rect=map.getBoundingClientRect()
+    const pixels=ctx.getImageData(0,0,c.width,c.height).data
+    const blue=(x,y)=>{
+       const i=4*(x+y*c.width)
+       return Math.abs(pixels[i]-36)+Math.abs(pixels[i+1]-87)+Math.abs(pixels[i+2]-206)<20
+    }
+    let total=0,position
+    for(let y=Math.ceil(rect.y)+5;y<rect.bottom-18;y++){
+      for(let x=Math.ceil(rect.x)+5;x<rect.right-5;x++){
+         if(!blue(x,y))continue
+         total++
+         if(position||document.elementFromPoint(x,y)!==map)continue
+         if([blue(x-1,y),blue(x+1,y),blue(x,y-1),blue(x,y+1)].filter(Boolean).length>=2)position={x,y}
+      }
+    }
+    return {position,total}
+ },pic.toString("base64"))
+ assert.ok(hit.total>80&&hit.position,JSON.stringify(hit))
+ await p.mouse.click(hit.position.x+.5,hit.position.y+.5)
+ await p.waitForSelector("#reach-spot")
+ const text=await read(p,".reach-result")
+ assert.match(text,/徒歩約(6|7|8|9|10)分/)
+ await snap(p,"walk-spot")
+ await act(p,"reachRoute","#mapCard")
+ await ready(p)
+ const len=text.match(/\d+ m/)[0]
+ assert.ok((await read(p,".walk-top")).includes(len),len+" vs "+await read(p,".walk-top"))
+ await act(p,"back",".section-head")
+ await act(p,"reach")
+ await area()
+ await p.click('[data-act=reachLimit][data-id="20"]')
+ await waitMap(p)
+ assert.ok(await area()>size)
+ await snap(p,"walk-area-20")
+ await p.click('[data-act=reachLimit][data-id="5"]')
+ await waitMap(p)
+ const five=await area()
+ assert.ok(five<size)
+ await act(p,"reachSettings")
+ await p.selectOption("#reachPace","60")
+ await p.check("#reachNoSteps")
+ await act(p,"applyReach")
+ assert.ok(await area()<five)
+ await snap(p,"walk-area-steps")
+ await act(p,"reachEntry")
+ await waitMap(p)
+ await act(p,"cancelPick")
+ await area()
+ assert.match(await read(p,".reach-panel"),/分速60m・階段回避/)
+ await act(p,"reachEntry")
+ await waitMap(p)
+ await p.click("#pickDone")
+ await area()
+ assert.match(await read(p,".reach-panel"),/指定点/)
+ await act(p,"reachSettings")
+ await act(p,"reachReset")
+ await area()
+ assert.match(await read(p,".reach-panel"),/代表点/)
+ await act(p,"endReach")
+ assert.ok(!await p.isVisible(".reach-panel"))
+ await act(p,"routeSchool")
+ await ready(p)
+ assert.equal(await p.inputValue("#pace"),"60")
+ assert.equal(await p.isChecked("#noSteps"),true)
+ await open("宮古")
+ await snap(p,"walk-area-island")
+ await p.click("#tilt")
+ await waitMap(p)
+ await p.click("#imagery")
+ await p.waitForFunction(()=>Number(document.querySelector("#imagerySource")?.dataset.tiles)>0)
+ await area()
+ await snap(p,"walk-area-aerial")
+ assert.ok(!urls.some(u=>/[?&](lon|lat|from|to)=/.test(u)))
+}
 try{
  for(const w of widths){
    await run("geo",w,geo)
@@ -824,6 +925,7 @@ try{
    await run("grades",w,grades)
    await run("sites",w,sites)
    await run("access",w,access)
+   await run("reach",w,reach)
    await run("commute",w,commute)
  }
 }finally{await b.close()}

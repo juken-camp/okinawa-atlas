@@ -1,3 +1,4 @@
+import {reverseCoverage,walkLimit} from "./reach.ts"
 // OSM node identity (including grade-separated crossings) is preserved.
 // Never draw a fabricated connection between a road and an address / campus.
 export type Coord = { lon: number; lat: number; campus?: boolean };
@@ -8,7 +9,7 @@ export type Route = {
   elevation?: (number | null)[]; // at each vertex, raw GSI ground elevation
   flags?: number[]; // per edge. Crossings and signals refer to the arrival node
 };
-type Snap = {
+export type Snap = {
   a: number;
   b: number;
   t: number;
@@ -126,7 +127,7 @@ export class Network {
     sx: number,
     sy: number,
     noSteps: boolean,
-    required?: number,
+    required?: number | "street",
   ) {
     const x = p.lon * 1e6,
       y = p.lat * 1e6;
@@ -165,7 +166,7 @@ export class Network {
           const gap = Math.hypot(xx - t * dx, yy - t * dy);
           if (
             gap < limit &&
-            (required === undefined || this.root(a) === required)
+            (required === undefined || (required === "street" ? this.component[this.root(a)] < -64 : this.root(a) === required))
           ) {
             best = {
               a,
@@ -201,6 +202,31 @@ export class Network {
     if (s.t === 0) return a;
     if (s.t === 1) return b;
     return a == null || b == null ? null : a + (b - a) * s.t;
+  }
+  walkingArea(to:Coord,noSteps=false,limit=walkLimit) {
+    if(!Number.isFinite(limit)||limit<=0||limit>walkLimit)return null
+    const sx=0.11132*Math.cos(to.lat*Math.PI/180),sy=0.1108
+    const initial=this.snap(to,sx,sy,noSteps)
+    if(!initial)return null
+    // Same 100 m fallback used by routes() at small isolated campus paths.
+    const alt=to.campus&&this.component[this.root(initial.a)]>=-64
+      ?this.snap(to,sx,sy,noSteps,"street"):undefined
+    const end=alt??initial
+    // An incoming edge to an in-range point can begin outside the box.
+    // Retain the 2,600 microdegree margin used for the long-edge index,
+    // and all origins in that index, even across the edge of a grid cell.
+    const x=end.point.lon*1e6,y=end.point.lat*1e6
+    const dx=limit/sx+2601,dy=limit/sy+2601
+    const starts=new Set(this.long)
+    for(let i=Math.floor((x-dx)/5000);i<=Math.floor((x+dx)/5000);i++){
+      for(let j=Math.floor((y-dy)/5000);j<=Math.floor((y+dy)/5000);j++){
+        for(const a of this.cells.get(i*65536+j)??[]){
+          if(Math.abs(this.xy[a*2]-x)<=dx&&Math.abs(this.xy[a*2+1]-y)<=dy)starts.add(a)
+        }
+      }
+    }
+    const area=reverseCoverage(this,starts,end,!!alt,sx,sy,limit,noSteps?steps:0)
+    return area.segments.length?area:null
   }
   // A* for a single destination, one bounded multi-target search when filtering.
   route(from: Coord, to: Coord, noSteps = false): Route | null {

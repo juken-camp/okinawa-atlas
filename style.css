@@ -1005,3 +1005,80 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
  .compare .dialog-body{padding-inline:12px}
  .compare-switch~.hint{font-size:11px}
 }
+
+.area-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.area-actions button{font-size:13px;color:#006561;padding-inline:4px}
+.reach-view #mapCard{display:block;width:min(453px,calc(100% - 24px));padding:10px 14px 7px;border-radius:20px}
+.reach-panel{font-size:13px}
+.reach-panel header,.reach-panel header strong,.reach-panel footer,.reach-result,.reach-wait{display:flex;align-items:center;gap:7px}
+.reach-panel header strong{flex:1;min-width:0;font-size:15px;gap:5px}
+.reach-panel header strong span{font-size:14px;line-height:1.4;text-wrap:balance}
+.reach-result b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reach-panel header strong svg{color:var(--teal)}
+.reach-options{background:#e7f5f3;color:#005f61;border-radius:12px;padding:6px 10px;font-size:12px;min-height:37px;gap:5px}
+.reach-panel .icon-button{background:#edf4f6;width:37px;height:37px;flex:none}
+.reach-bands{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:9px 0 7px}
+.reach-bands button{display:block;font-size:11px;min-height:42px;border-radius:11px;background:#f3f6f8;color:#425f70;position:relative;border:1.5px solid #dfebf0;padding:8px 1px 0}
+.reach-bands button:before{content:"";position:absolute;left:13%;right:13%;height:5px;top:6px;border-radius:4px;background:#bdcbd2}
+.reach-bands b{font-size:14px}
+.reach-bands .included:before{background:var(--band)}
+.reach-bands [aria-pressed=true]{color:var(--band);border-color:var(--band);background:#fff}
+.reach-hint{color:var(--ink);font-size:12px;margin-top:9px}
+.reach-panel footer{justify-content:space-between;font-size:11px;color:#465f70}
+.reach-panel footer button{white-space:nowrap;color:var(--deep);font-size:12px;min-height:33px;gap:3px}
+.reach-result{justify-content:space-between}
+.reach-result div{display:grid;flex:1;min-width:0}
+.reach-result small{font-size:11.5px}
+.reach-result .primary{font-size:12px;padding:9px;min-height:39px;gap:3px}
+.reach-wait{padding-block:10px;justify-content:space-between}
+.reach-help label{display:flex;align-items:center;gap:8px;margin-bottom:12px;min-height:39px}
+.reach-help select{min-width:0;flex:1}
+.reach-help li{list-style:none}
+.reach-help i{display:inline-block;height:5px;width:22px;border-radius:8px;vertical-align:middle}
+.reach-view #scale{bottom:237px}
+.reach-view #tools{top:38%;transform:translateY(-50%)}
+.reach-view #imagerySource{top:58px;bottom:auto}
+@media(max-width:840px){
+ .reach-view #scale{bottom:222px}
+ .reach-view #tools{top:36%}
+ .reach-panel header strong{font-size:14px}
+ .reach-view #mapCard{padding:9px 11px 5px}
+}
+@media(max-width:370px){
+ .reach-view #mapCard{width:calc(100% - 14px);padding:7px 9px 3px}
+ .reach-panel header strong{font-size:13px}
+ .reach-panel header strong svg{display:none}
+ .reach-options{font-size:11px;padding-inline:6px}
+ .reach-bands button{font-size:10px}
+ .reach-bands b{font-size:12px}
+ .reach-panel footer{font-size:10px}
+ .reach-view #scale{bottom:226px}
+ .area-actions button{font-size:12px;gap:4px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ .reach-view #mapCard{bottom:22px;padding:5px 9px;border-radius:14px;width:min(94%,700px)}
+ .reach-panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);column-gap:10px;align-items:center}
+ .reach-bands{margin:0;grid-row:1;grid-column:2;gap:4px}
+ .reach-bands button{font-size:10px;min-height:38px}
+ .reach-bands b{font-size:12px}
+ .reach-panel footer{grid-row:2;grid-column:2;font-size:10px}
+ .reach-panel header strong{font-size:13px}
+ .reach-panel header strong svg{display:none}
+ .reach-options{padding:5px}
+ .reach-hint{margin-top:0;font-size:11px}
+ .reach-result .primary{padding:7px;min-height:35px;font-size:11px}
+ .reach-result small{font-size:10px}
+ .reach-view #tools{top:32%}
+ .reach-view #imagerySource{top:7px;right:70px;left:auto}
+}
+
+
+@media(min-width:841px) and (max-width:1080px) and (max-height:540px){
+ .reach-view #side,.reach-view #unfold{display:none}
+}
+
+@media(max-width:370px),(max-height:540px){
+ .reach-panel header strong span{font-size:12px}
+ .reach-panel header strong{gap:0}
+ .reach-panel header strong svg{display:none}
+}

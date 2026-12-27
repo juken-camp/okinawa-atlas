@@ -207,7 +207,7 @@ export function createMap(view: MapState, events: Events) {
     el("imagery").querySelector("span")!.textContent = imagery
       ? "地図"
       : "航空";
-    if (imagery && !view.journey && !view.picking && !view.campus) {
+    if (imagery && !view.journey && !view.picking && !view.campus && !view.reach) {
       const core = inNahaCore(state.x, state.z);
       animate({
         ...state,
@@ -224,6 +224,23 @@ export function createMap(view: MapState, events: Events) {
   sun.position.set(-5, 7, -4);
   scene.add(sun);
   const overlay = new T.Scene();
+  let layer:ReturnType<typeof import("./reach-layer.ts")["reachLayer"]>|undefined
+  let loadingLayer=false
+  function showReach(meters:number){
+    if(view.reach?.area&&!layer&&!loadingLayer){
+      loadingLayer=true
+      import("./reach-layer.ts").then(({reachLayer})=>{
+        layer=reachLayer(overlay,project,height)
+        schedule()
+      }).catch(()=>{
+        loadingLayer=false
+        if(view.reach)events.reachError()
+      })
+    }
+    const count=layer?.update(view.reach,samples.length,meters)??0
+    if(view.reach)canvas.dataset.reach=String(count)
+    else if(canvas.hasAttribute("data-reach"))delete canvas.dataset.reach
+  }
   overlay.add(new T.AmbientLight(0xffffff, 1.92));
   const keyLight = new T.DirectionalLight(0xfff7e9, 2.14);
   keyLight.position.set(-4, 8, 5);
@@ -381,7 +398,21 @@ export function createMap(view: MapState, events: Events) {
   function move(action: Action) {
     if (action === "keep") return;
     manual = false;
+    const lastActionBefore=lastAction
     lastAction = action;
+    if(action==="reach"&&view.reach){
+      const r=view.reach
+      const origin=r.area?.anchor??r.endpoint
+      const {x,z}=project(origin.lon,origin.lat)
+      const radius=r.pace*r.minutes/(76.437*Math.cos(origin.lat*Math.PI/180))
+      // Leave room above the time legend and to the left of the zoom tools.
+      const roomX=Math.max(W-94,W*.65),roomY=H<350?Math.max(92,H-136):Math.max(H-220,H*.46)
+      const extent=Math.max(8,radius*2.12*H/Math.min(roomX,roomY))
+      const pitch=lastActionBefore==="reach"?state.pitch:1.21
+      const yaw=lastActionBefore==="reach"?state.yaw:0
+      animate({x,z,extent,pitch,yaw})
+      return
+    }
     if (action === "campus" && schools[selected]) {
       const school=schools[selected],site=siteOf(school)
       const box=new T.Box3()
@@ -547,8 +578,8 @@ export function createMap(view: MapState, events: Events) {
     canvas.dataset.tilt = String(Math.round(90 - (pitch * 180) / Math.PI));
 
     const reading = selected >= 0;
-    const off = view.journey && mobile() ? 21 : 0;
-    const centerY =
+    const off = mobile() ? view.reach ? -22 : view.journey ? 21 : 0 : 0;
+    const centerY = view.reach ? (H<350?.38:Math.max(.35,.5-75/H)) :
       view.journey && mobile() && el("mapGrade") ? (H<400?.47:.39) : view.picking || view.journey || reading
         ? 0.5
         : mobile() && H > W
@@ -688,7 +719,7 @@ export function createMap(view: MapState, events: Events) {
       o.r = 0;
 
       if (
-        !matches(i) ||
+        view.reach || !matches(i) ||
         Math.abs(p.z) > 1 ||
         view.picking ||
         (view.journey && i !== selected)
@@ -754,6 +785,7 @@ export function createMap(view: MapState, events: Events) {
       bars.filter((o) => o.model.visible).length,
     );
     canvas.dataset.chart = String(graph);
+    showReach(meters)
     renderer.autoClear = true;
     renderer.render(scene, cam);
     renderer.autoClear = false;
@@ -802,7 +834,7 @@ export function createMap(view: MapState, events: Events) {
         };
       };
     const site = view.picking ? siteOf(schools[target?.school??-1]) : siteOf(schools[selected])
-    if(site && (view.campus||view.picking||view.journey) && meters < 5){
+    if(site && (view.campus||view.picking||view.journey||view.reach) && meters < 5){
       const ring=outline(site).map(pathPoint)
       if(ring.length && ring.every(p=>p.visible)){
         const d="M"+ring.map(({x,y})=>x+" "+y).join("L")+"Z"
@@ -843,6 +875,20 @@ export function createMap(view: MapState, events: Events) {
         lines+="</g>"
         rects.push([sx-10,sy-10,sx+10,sy+10])
       }
+    }
+    if(view.reach){
+      const r=view.reach
+      const location=pathPoint(r.endpoint)
+      const end=r.area&&pathPoint(r.area.anchor)
+      const mark=(p:ReturnType<typeof pathPoint>,name:string,label:string,color:string,size:number)=>{
+         if(!p.visible)return
+         lines+=`<g id="${name}" transform="translate(${p.x} ${p.y})"><circle r="${size+3}" fill="#102e5326"/><circle r="${size}" fill="${color}" stroke="white" stroke-width="2.5"/>${label?`<text class="end" text-anchor="middle" y="4">${label}</text>`:""}</g>`
+         rects.push([p.x-size-4,p.y-size-4,p.x+size+4,p.y+size+4])
+      }
+      const apart=end&&Math.hypot(end.x-location.x,end.y-location.y)>22
+      if(apart)mark(location,"reach-school",r.adjusted?"点":"校","#123c54",11)
+      mark(end??location,"reach-anchor",apart?"":"着","#083e54",apart?6:13)
+      if(r.spot)mark(pathPoint(r.spot),"reach-spot","発","#bc284b",13)
     }
     const trip = view.journey;
     if (trip) {
@@ -1027,6 +1073,7 @@ export function createMap(view: MapState, events: Events) {
       x,
       z,
       target,
+      !!view.reach,
     );
     for (const [name, lon, lat] of places) {
       const screen = project(lon, lat).project(cam);
@@ -1079,7 +1126,7 @@ export function createMap(view: MapState, events: Events) {
     move(
       view.journey
         ? "journey"
-        : view.campus ? "campus" : selected >= 0
+        : view.reach ? "reach" : view.campus ? "campus" : selected >= 0
           ? "school"
           : target
             ? "target"
@@ -1231,6 +1278,13 @@ export function createMap(view: MapState, events: Events) {
       }
       return;
     }
+    if(view.reach){
+      if(!motion&&layer&&view.reach.area){
+        const hit=layer.pick(px,py,W,H,cam,e.pointerType==="touch"?15:10)
+        if(hit)events.road(hit)
+      }
+      return
+    }
     const d = (o: (typeof bars)[number]) => Math.hypot(o.x - px, o.y - py);
     const closest = bars.slice().sort((a, b) => d(a) - d(b))[0];
     if (d(closest) < Math.max(17, closest.r)) detail(bars.indexOf(closest));
@@ -1260,7 +1314,7 @@ export function createMap(view: MapState, events: Events) {
       ? "pick"
       : view.journey
         ? "journey"
-        : view.campus ? "campus" : selected >= 0
+        : view.reach ? "reach" : view.campus ? "campus" : selected >= 0
           ? "school"
           : target
             ? "target"
