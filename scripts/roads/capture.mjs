@@ -139,6 +139,9 @@ async function capture(course) {
         body: gzipSync(JSON.stringify(payload)),
       });
     }
+    if (+env.SLOW_SPAN > 0 && u.pathname.includes("/roads/b2/")) {
+      await new Promise((resolve) => setTimeout(resolve, +env.SLOW_SPAN));
+    }
     if (+env.SLOW_EXTRA > 0 && u.pathname.includes("/roads/")) {
       await new Promise((resolve) => setTimeout(resolve, +env.SLOW_EXTRA));
     }

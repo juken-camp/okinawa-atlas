@@ -39,15 +39,28 @@ export async function optionalPage(
   const task = new AbortController();
   const stop = () => task.abort();
   life.addEventListener("abort", stop, { once: true });
-  const timer = setTimeout(stop, type === "b2" ? 1400 : 15000);
+  // Bridge profiles can shift the eye by several metres. Give a slow
+  // phone time to fetch one before initial paint, but stay well inside
+  // the player's 12 s escape deadline even on a missing response.
+  const timer = setTimeout(stop, type === "b2" ? 4500 : 15000);
   try {
     const r = await fetch("./roads/" + type + "/" + id + ".bin", {
       signal: task.signal,
     });
     if (!r.ok || !r.body) return;
+    let body = r.body;
+    if (type === "b2") {
+      // Each current b2 file is under 1 KiB. Detach completed bytes
+      // from the network deadline before starting asynchronous inflate.
+      const bytes = await r.arrayBuffer();
+      clearTimeout(timer);
+      if (task.signal.aborted || bytes.byteLength > 16384) return;
+      body = new Blob([bytes]).stream();
+    }
     const data = await new Response(
-      r.body.pipeThrough(new DecompressionStream("gzip")),
+      body.pipeThrough(new DecompressionStream("gzip")),
     ).json();
+    if (life.aborted) return;
     if (
       Array.isArray(data) &&
       data[0] === (type === "v2" || type === "b2" ? 2 : 1)

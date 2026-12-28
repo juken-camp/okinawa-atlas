@@ -16,6 +16,8 @@ type Cells = Map<number, Segment[]>;
 type Tile = {
   roads: Cells;
   spans?: Span[];
+  packet?: ReturnType<typeof optionalPage>;
+  bridge?: { data: ArrayBuffer; rows: number[][]; links: Segment[] };
   paths?: Cells;
   rails: Segment[];
   life: AbortController;
@@ -53,6 +55,7 @@ function insert(cells: Cells, row: Segment) {
 // and keep the visible set independent of which tiles were seen before.
 export function roadPages(refresh: () => void) {
   const known = new Set(index);
+  const limits: Record<string, number[][]> = paths.spanLimits;
   const cache = new Map<string, Tile>();
   const sides = new Map<
     string,
@@ -101,6 +104,36 @@ export function roadPages(refresh: () => void) {
     }
     return lines;
   }
+  function applySpans(id: string, u: number, v: number, page: Tile) {
+    const { bridge, packet } = page;
+    if (!bridge || !packet) return;
+    page.spans = [];
+    delete page.bridge;
+    delete page.packet;
+    const { data, rows, links } = bridge;
+    void preparing(
+      packet
+        .then((message) => readSpans(data, rows, u, v, message))
+        .then((spans) => {
+          if (!spans || cache.get(id) !== page) return;
+          for (const span of spans)
+            for (const [i, k] of span.rows) {
+              const e = links[i],
+                a = span.line[k],
+                b = span.line[k + 1];
+              const forward = e[1] * 128 === a[0] && e[2] * 128 === a[1];
+              e[7] = {
+                span,
+                start: forward ? a[2] : b[2],
+                end: forward ? b[2] : a[2],
+              };
+            }
+          page.spans = spans;
+          refresh();
+        })
+        .catch(() => {}),
+    );
+  }
   async function lanes(id: string, u: number, v: number, page: Tile) {
     const { signal } = page.life;
     const packet = optionalPage("v2", id, signal);
@@ -126,31 +159,21 @@ export function roadPages(refresh: () => void) {
         links.push(row);
         insert(page.roads, row);
       }
-      // Land the span before the first visible frame. A slow bridge
-      // response expires independently of the ordinary lane attributes.
-      if (paths.b2.includes(id) && rows.some((r) => r[5] & BRIDGE)) {
-        void preparing(
-          optionalPage("b2", id, signal)
-            .then((packet) => readSpans(data, rows, u, v, packet))
-            .then((spans) => {
-              if (!spans || cache.get(id) !== page) return;
-              for (const span of spans)
-                for (const [i, k] of span.rows) {
-                  const e = links[i],
-                    a = span.line[k],
-                    b = span.line[k + 1];
-                  const forward = e[1] * 128 === a[0] && e[2] * 128 === a[1];
-                  e[7] = {
-                    span,
-                    start: forward ? a[2] : b[2],
-                    end: forward ? b[2] : a[2],
-                  };
-                }
-              page.spans = spans;
-              refresh();
-            })
-            .catch(() => {}),
-        );
+      if (paths.b2.includes(id)) {
+        // Retain only the lane bytes for the digest and references to
+        // bridge rows. A long drive can enter the bridge's approach well
+        // after fetching its street tile. No second request for lanes.
+        const chords: number[][] = new Array(rows.length),
+          edges: Segment[] = [];
+        for (let i = 0; i < rows.length; i++)
+          if (rows[i][5] & BRIDGE) {
+            chords[i] = rows[i];
+            edges[i] = links[i];
+          }
+        if (edges.length) {
+          page.bridge = { data, rows: chords, links: edges };
+          applySpans(id, u, v, page);
+        }
       }
       let published = false;
       const enrich = packet
@@ -227,6 +250,19 @@ export function roadPages(refresh: () => void) {
         } else {
           cache.delete(id);
           cache.set(id, page);
+        }
+        if (
+          !page.spans &&
+          !page.packet &&
+          limits[id]?.some(
+            ([a, b, c, d]) =>
+              x >= a - 13 && z >= b - 13 && x <= c + 13 && z <= d + 13,
+          )
+        ) {
+          // In range from the start: race lanes and the small packet.
+          // On approach from outside: reuse the already verified tile.
+          page.packet = optionalPage("b2", id, page.life.signal);
+          applySpans(id, u, v, page);
         }
         if (walking && !page.paths && paths.w1.includes(id)) {
           page.paths = new Map();
