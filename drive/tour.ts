@@ -3,6 +3,7 @@ import { bearings, steadyCamera, smoothReturn } from "./journey-camera";
 import { roadGeometry } from "./roads/ribbon.ts";
 import { tripMap } from "./trip-map";
 import { stroll } from "./roam";
+import { eyeCorrection, localFloor } from "./walk-height.ts";
 import { assetsPending, streetImage, dashboard } from "./drive-assets";
 import type { districtScene } from "./kokusai";
 type District = Awaited<ReturnType<typeof districtScene>>;
@@ -27,6 +28,16 @@ import type { Route } from "../foot.ts";
 import "./tour.css";
 
 const el = (id: string) => document.getElementById(id)!;
+// Keep each text-only label and its touch target intact during a drag, tap
+// or async map update. Avoid writing the same text into live controls every frame.
+function label(id: string, value: string) {
+  const node = el(id);
+  if (node.textContent === value) return;
+  const text = node.firstChild;
+  if (text?.nodeType === Node.TEXT_NODE && !text.nextSibling)
+    text.nodeValue = value;
+  else node.textContent = value;
+}
 const format = (seconds: number) =>
   Math.floor(seconds / 60) +
   ":" +
@@ -54,7 +65,7 @@ export function tour(
  <div id="landmark" hidden></div><div id="tripCompass"></div><button id="front">正面へ</button>
  <div class="cockpit"><div id="tripTools"><button id="moveControls" aria-label="操作パネルを移動。ドラッグまたはタップ">⠿ 移動</button><div id="lookTip"></div><button id="tripSound" aria-label="環境音" title="街や車、足音などの環境音を切り替え" aria-pressed="false"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4 5.5 9H2v6h3.5l5.5 5Z"/><path class="muted" d="m16 9 6 6m0-6-6 6"/><path class="audible" d="M15.5 8a6 6 0 0 1 0 8M19 4a11 11 0 0 1 0 16"/></svg><span>音なし</span></button><select id="weather" aria-label="時間帯・天候の演出"><option value="sun">昼</option><option value="sunset">夕暮れ</option><option value="night">夜</option><option value="rain">雨</option></select><button id="fold" aria-expanded="true" aria-label="操作をたたむ">⌄</button></div><span id="routeStatus" role="status"></span><div><b id="remain"></b><span id="clock"></span></div>
  <input id="seek" type="range" aria-label="再生位置" min="0" max="10000" value="0">
- <div class="playRow"><button id="play"></button><label><span id="paceLabel">徒歩</span> <input id="pace" type="number" min="1" max="12" step=".1" value="4.8"> km/h</label>
+ <div class="playRow"><button id="play"></button><label><span id="paceLabel">徒歩</span> <input id="pace" aria-label="移動速度（km/h）" type="number" min="1" max="12" step=".1" value="4.8"> km/h</label>
  <select id="speed" aria-label="再生速度"><option value="1">等速</option><option value="2">2倍</option><option value="5" selected>5倍</option><option value="10">10倍</option><option value="30">30倍</option><option value="60">60倍</option><option value="0">全体を1分</option></select>
  <button id="view">上空</button></div>
  <div class="tourInfo"><span id="notice"></span><button id="extraBuildings" aria-pressed="false">建物補完 ・ 切</button></div><small><span>© OpenStreetMap contributors</span> <span>· 国土地理院 · PLATEAU</span> <span class="coverBy">· © ESA WorldCover 2021</span> <a id="pilotSources" href="./kokusai/credits.txt" target="_blank" rel="noopener" hidden>出典詳細</a></small></div>`;
@@ -724,7 +735,8 @@ export function tour(
     canvas.dataset.roadTags = String(roadData.tags[Math.round(atIndex)]);
     canvas.dataset.lighting = String(roadData.roadLights ?? 0);
     canvas.dataset.flowers = String(roadData.planters ?? 0);
-    canvas.dataset.reflectedTrees=String(roadData.reflectedTrees ?? 0);
+    canvas.dataset.treeBeds = String(roadData.treeBeds ?? 0);
+    canvas.dataset.reflectedTrees = String(roadData.reflectedTrees ?? 0);
     canvas.dataset.roadMetres = widths.getX(Math.round(atIndex) * 2).toFixed(2);
     const sideMeters = city
       ? car
@@ -762,6 +774,23 @@ export function tour(
       ground +
       T.MathUtils.lerp(eye, 1.65, blend * blend) +
       0.00053 * Math.sin(stride * 2) * sway;
+    // Walking at an offset follows the visible surface under the camera.
+    // Pitch still uses the unmodified longitudinal grade. At full height,
+    // and in a car or the separately surveyed pilot, keep the same framing.
+    if (!city && !car && !roam.active && blend < 1) {
+      cam.position.y +=
+        ((1 - blend) *
+          eyeCorrection(
+            l.ribbon.geometry,
+            l.length,
+            fraction,
+            side * 69,
+            p.x,
+            p.z,
+            ground,
+          )) /
+        69;
+    }
     const rise = roadAt(fraction + 0.23 / (l.size || 1)) - ground;
     const wantedGrade = Math.atan2(
       T.MathUtils.clamp(rise, -0.045, 0.045) - eye - 0.009,
@@ -790,30 +819,16 @@ export function tour(
       "YXZ",
     );
     if (roam.active) {
-      // Follow the street crown near the route, terrain farther into side streets.
-      const attr = l.ribbon.geometry.getAttribute("position");
-      roam.step(dt, heading + yaw, (point) => {
+      roam.step(dt, heading + yaw, Number(walkSpeed), (point) => {
         if (city) return city.groundAt(point);
-        let sq = 0.4 ** 2,
-          y = ground;
-        for (
-          let i = Math.max(0, Math.floor(atIndex) - 38);
-          i <= Math.min(segments, atIndex + 38);
-          i++
-        ) {
-          const j = i * 2;
-          const d =
-            ((attr.getX(j) + attr.getX(j + 1)) * 0.5 - point.x) ** 2 +
-            ((attr.getZ(j) + attr.getZ(j + 1)) * 0.5 - point.z) ** 2;
-          if (d < sq) {
-            sq = d;
-            y = attr.getY(j);
-          }
-        }
-        return T.MathUtils.lerp(
-          y,
+        return localFloor(
+          l.ribbon.geometry,
+          l.length,
+          fraction,
+          point.x,
+          point.z,
+          ground,
           height(point.x, point.z),
-          T.MathUtils.smoothstep(Math.sqrt(sq), 0.085, 0.4),
         );
       });
       cam.rotation.x = tilt - 0.045;
@@ -829,7 +844,7 @@ export function tour(
     if (lift !== Number(high)) schedule();
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
-    lighting.frame(
+    const glow = lighting.frame(
       cam,
       now,
       playing,
@@ -840,6 +855,8 @@ export function tour(
       dir,
       T.MathUtils.clamp(rise / 0.23, -0.19, 0.19),
     );
+    canvas.dataset.litPools = String(glow?.lamps ?? 0);
+    canvas.dataset.litSources = String(glow?.halos ?? 0);
     if (city) {
       city.frame(60 + fraction * 500, canvas, streetTime, !car);
       el("landmark").hidden = true;
@@ -855,8 +872,8 @@ export function tour(
         yaw: cam.rotation.y,
         seconds: streetTime,
         metres: roam.active ? roam.metres : fraction * l.length,
-        moving: !warming && (playing || roam.moving),
-        speed: roam.active ? 4.8 : Number(car ? carSpeed : walkSpeed),
+        moving: !warming && (playing || (roam.active && roam.velocity > 0.05)),
+        speed: roam.active ? roam.velocity : Number(car ? carSpeed : walkSpeed),
         walk: !car || roam.active,
         lift: blend,
         wet: Boolean(wet.value),
@@ -897,30 +914,35 @@ export function tour(
     );
     if (update) {
       guideBar.hidden = !update.address && !update.note;
-      el("guideAddress").textContent = update.address || "経路周辺";
-      el("guideNote").textContent = update.note;
-      el("guideHeading").textContent = done ? "到着" : update.compass + "へ";
+      label("guideAddress", update.address || "経路周辺");
+      label("guideNote", update.note);
+      label("guideHeading", done ? "到着" : update.compass + "へ");
       if (roam.active)
         panel.querySelector("#onFoot strong")!.textContent =
           update.address || "周辺を散策";
     }
-    el("tripCompass").textContent =
+    label(
+      "tripCompass",
       (l.ribbon.geometry.userData.under[Math.round(atIndex)]
         ? "トンネル"
         : location || "") +
-      "　" +
-      ["北", "北東", "東", "南東", "南", "南西", "西", "北西"][
-        Math.round(bearing / 45) % 8
-      ] +
-      " " +
-      Math.floor(bearing) +
-      "°";
+        "　" +
+        ["北", "北東", "東", "南東", "南", "南西", "西", "北西"][
+          Math.round(bearing / 45) % 8
+        ] +
+        " " +
+        Math.floor(bearing) +
+        "°",
+    );
     el("front").hidden = !yaw && !tilt;
-    el("lookTip").textContent = done
-      ? "到着 ・ 再生で最初から"
-      : playing
-        ? "ドラッグで見回す"
-        : "停止中も見回せます";
+    label(
+      "lookTip",
+      done
+        ? "到着 ・ 再生で最初から"
+        : playing
+          ? "ドラッグで見回す"
+          : "停止中も見回せます",
+    );
     panel.classList.toggle("looking", !!yaw || !!tilt);
     const traveled = l.length * fraction;
     const rest = l.length - traveled;
@@ -955,33 +977,36 @@ export function tour(
           (cue.icon === "↱" ? "translate(24 0) scale(-1 1)" : "") +
           '" d="M18 21V10Q18 7 15 7H4M9 2L4 7L9 12"/></svg>';
     }
-    el("stage").textContent = done
-      ? "到着地点"
-      : car
-        ? "車で街を進む"
-        : "徒歩で街を進む";
-    el("tripName").textContent =
+    label("stage", done ? "到着地点" : car ? "車で街を進む" : "徒歩で街を進む");
+    label(
+      "tripName",
       done && destinationGap >= 5
         ? destination + "まで約" + Math.round(destinationGap) + " mは未計算"
         : city
           ? car
             ? "那覇・国際通り　500 m 実証区間"
             : "国際通りの歩道　500 m 実証区間"
-          : (car ? "車" : "徒歩") + "　" + destination + " まで";
-    el("remain").textContent =
+          : (car ? "車" : "徒歩") + "　" + destination + " まで",
+    );
+    label(
+      "remain",
       "残り " +
-      (remaining >= 1000
-        ? (remaining / 1000).toFixed(2) + " km"
-        : Math.round(remaining) + " m");
-    el("clock").textContent =
+        (remaining >= 1000
+          ? (remaining / 1000).toFixed(2) + " km"
+          : Math.round(remaining) + " m"),
+    );
+    label(
+      "clock",
       format(progress * total) +
-      " / " +
-      format(total) +
-      "　" +
-      Number(factor.toFixed(1)) +
-      "倍";
-    seek.value = String(Math.round(progress * 10000));
-    el("play").textContent = done ? "再び" : playing ? "一時停止" : "再生";
+        " / " +
+        format(total) +
+        "　" +
+        Number(factor.toFixed(1)) +
+        "倍",
+    );
+    const tick = Math.round(progress * 10000);
+    if (seek.valueAsNumber !== tick) seek.valueAsNumber = tick;
+    label("play", done ? "再び" : playing ? "一時停止" : "再生");
     if (!panel.classList.contains("panorama") && !roam.active)
       mini.frame(
         {

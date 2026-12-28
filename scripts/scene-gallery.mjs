@@ -1,6 +1,7 @@
 // Fixed stations on the same public sample routes, including ordinary islands.
 // Pass e.g. 3c:1850,4500 for Miyako by car at 18.5% and 45%.
 import { webkit, chromium } from "playwright";
+import { recordEye, traceStroll } from "./stroll-check.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
 const env = process.env,
@@ -33,6 +34,7 @@ try {
       reducedMotion: "reduce",
     });
     p.setDefaultTimeout(95000);
+    if (env.STROLL) await p.addInitScript(recordEye);
     if (env.MEASURE)
       await p.addInitScript(() => {
         if (!window.WebGL2RenderingContext) return;
@@ -245,6 +247,19 @@ try {
         }));
         const sample = { name, engine: engine.name(), width, height, ...data };
         await p.screenshot({ path: dir + "/" + name + ".jpg", quality: 94 });
+        if (env.STROLL) {
+          assert.ok(
+            env.HUD && !env.AERIAL,
+            "stroll needs visible, ground-level controls",
+          );
+          sample.stroll = await traceStroll(
+            f,
+            p,
+            +env.STROLL,
+            dir + "/" + name + "-stroll.jpg",
+            env.MOVE,
+          );
+        }
         if (env.MEASURE) {
           // Identical stationary camera at every sample. Exclude the first
           // two redraws; report the actual software/direct GL environment.
@@ -305,6 +320,28 @@ try {
               +sample.stats.reflectedTrees > 0,
               "actual street tree placements",
             );
+        }
+        if (env.EMITTERS) {
+          const { treeBeds, litPools, litSources } = sample.stats;
+          assert.ok(+treeBeds >= 0 && +treeBeds <= 28);
+          assert.ok(
+            +litPools >= 0 &&
+              +litPools <= 2 &&
+              +litSources >= 0 &&
+              +litSources <= 120,
+          );
+          if (weather !== "night" || env.AERIAL)
+            assert.equal(+litPools + +litSources, 0);
+          if (env.EMITTERS === "required") {
+            assert.ok(+treeBeds > 0, "rendered planting beds at this station");
+            if (weather === "night" && !env.AERIAL) {
+              assert.ok(
+                +litPools > 0,
+                "receivers in at least one actual lamp pool",
+              );
+              assert.ok(+litSources > 0, "local lights in the glow pass");
+            }
+          }
         }
         writeFileSync(dir + "/stations.json", JSON.stringify(results, null, 2));
         console.log(

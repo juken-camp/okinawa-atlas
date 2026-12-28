@@ -1141,3 +1141,6 @@ import "./tests/footing.test.mjs";
 import "./tests/fronds.test.mjs";
 import "./tests/grove.test.mjs";
 import "./tests/nearby.test.mjs";
+import "./tests/walking-space.test.mjs";
+import "./tests/tree-ground.test.mjs";
+import "./tests/emitters.test.mjs";

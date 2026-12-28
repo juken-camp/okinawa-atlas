@@ -5,6 +5,7 @@ import { preparing, streetImage } from "./drive-assets";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { light, night, wet } from "./light";
+import { registerLens } from "./emitters";
 import { silhouettes, attachSilhouette } from "./silhouette.ts";
 import { modelParts, type Part } from "./model-parts.ts";
 const models = new Map<string, Promise<Part[]>>();
@@ -139,7 +140,13 @@ function load(name: string, refresh: () => void) {
     );
   return models.get(name)!;
 }
-export function props(group: T.Group, name: string, refresh: () => void) {
+export function props(
+  group: T.Group,
+  name: string,
+  refresh: () => void,
+  parked = false,
+) {
+  const unlit: T.Material[] = [];
   const parts: {
     inst: T.InstancedMesh<T.BufferGeometry, T.MeshStandardMaterial>;
     base: T.Matrix4;
@@ -156,6 +163,13 @@ export function props(group: T.Group, name: string, refresh: () => void) {
           mesh.material,
           steering ? 24 : 12,
         );
+        const lightName = inst.material.name;
+        if (parked && (lightName === "Headlight" || lightName === "Tail")) {
+          // The GLB cache is shared with cars on the move.
+          inst.material = inst.material.clone();
+          inst.material.emissiveIntensity = 0;
+          unlit.push(inst.material);
+        } else if (!parked) registerLens(inst, base, lightName);
         if (name.endsWith("tree") && inst.material.name.endsWith("leaves"))
           breeze(inst, "leaf");
         lod?.(inst);
@@ -181,11 +195,11 @@ export function props(group: T.Group, name: string, refresh: () => void) {
       for (const { inst } of parts) {
         inst.count = 0;
         inst.instanceMatrix.needsUpdate = true;
-        if (inst.material.name === "Tail") {
+        if (!parked && inst.material.name === "Tail") {
           inst.material.emissive.setHex(0xe23122);
           inst.material.emissiveIntensity = night.value ? 1.41 : 0.055;
         }
-        if (inst.material.name === "Headlight") {
+        if (!parked && inst.material.name === "Headlight") {
           inst.material.emissive.setHex(0xddeeff);
           inst.material.emissiveIntensity = night.value ? 1.8 : 0.09;
         }
@@ -217,6 +231,12 @@ export function props(group: T.Group, name: string, refresh: () => void) {
       transform.updateMatrix();
       const seed = Math.sin(x * 179 + z * 117);
       if (name.endsWith("tree")) {
+        // Scanned trunks include a flat pale capture patch at their feet.
+        // Sink the bottom 1.65% and retain the same crown altitude. This is
+        // independent of the viewing direction and of near/far LOD changes.
+        const root = (h * 0.0165) / 69;
+        transform.position.y -= root;
+        transform.scale.y += root;
         transform.scale.x *= 1 + 0.115 * seed;
         transform.scale.z *= 1 - 0.085 * seed;
         transform.updateMatrix();
@@ -254,6 +274,7 @@ export function props(group: T.Group, name: string, refresh: () => void) {
     dispose() {
       alive = false;
       for (const { inst } of parts) inst.dispose();
+      for (const lens of unlit) lens.dispose();
     },
   };
 }

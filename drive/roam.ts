@@ -1,10 +1,15 @@
 import * as T from "three";
+import {
+  localBarriers,
+  radius,
+  walkStep,
+  type Barrier,
+} from "./walking-space.ts";
 
-// Extract a local collision neighbourhood once, when stepping out of a trip.
+// Refresh local collision edges as new parts of the neighbourhood arrive.
 // Coordinates are in map units (69 m). A 35 m radius keeps the loaded street
 // blocks, street furniture and the return point in the same neighbourhood.
-const radius = 35,
-  metres = 69;
+const metres = 69;
 export function stroll(
   panel: HTMLElement,
   scene: T.Scene,
@@ -27,7 +32,9 @@ export function stroll(
     input = new T.Vector2(),
     origin = new T.Vector3(),
     offset = new T.Vector2();
-  const nearby: number[][] = [];
+  let nearby: Barrier[] = [],
+    lastScan = -Infinity,
+    lastMove = 0;
   let active = false,
     dist = 0;
   function release() {
@@ -39,11 +46,13 @@ export function stroll(
   }
   function leave() {
     active = false;
+    lastMove = 0;
     release();
     panel.classList.remove("roaming");
-    panel.querySelector<HTMLElement>("#pCredit")!.hidden=true;
+    panel.querySelector<HTMLElement>("#pCredit")!.hidden = true;
     nearby.length = 0;
     offset.set(0, 0);
+    open.focus({ preventScroll: true });
     refresh();
   }
   open.onclick = () => {
@@ -52,29 +61,18 @@ export function stroll(
     active = true;
     panel.dataset.roam = "0";
     panel.classList.add("roaming");
-    panel.querySelector<HTMLElement>("#pCredit")!.hidden=false;
+    panel.querySelector<HTMLElement>("#pCredit")!.hidden = false;
+    lastScan = -Infinity;
+    lastMove = 0;
     origin.copy(cam.position);
-    scene.traverseVisible((obj) => {
-      const walls: number[] | undefined = obj.userData.walkWalls;
-      if (!walls) return;
-      for (let i = 0; i < walls.length; i += 4) {
-        const x = (walls[i] - origin.x) * metres,
-          z = (walls[i + 1] - origin.z) * metres,
-          X = (walls[i + 2] - origin.x) * metres,
-          Z = (walls[i + 3] - origin.z) * metres;
-        if (
-          Math.min(x, X) > radius + 1 ||
-          Math.max(x, X) < -radius - 1 ||
-          Math.min(z, Z) > radius + 1 ||
-          Math.max(z, Z) < -radius - 1
-        )
-          continue;
-        nearby.push([x, z, X - x, Z - z]);
-      }
-    });
+    panel.querySelector<HTMLElement>("#onFoot strong")!.textContent =
+      panel.querySelector("#guideAddress")?.textContent || "周辺を散策";
+    tools.querySelector("button")!.focus({ preventScroll: true });
+    refresh();
   };
   tools.querySelector("button")!.onclick = leave;
   stick.onpointerdown = (e) => {
+    if (!active) return;
     stick.setPointerCapture(e.pointerId);
     steer(e);
   };
@@ -107,16 +105,6 @@ export function stroll(
   window.addEventListener("keyup", (e) => {
     if (keys.delete(e.code)) refresh();
   });
-  function blocked(a: number, b: number) {
-    return nearby.some(([x, z, u, v]) => {
-      const t = T.MathUtils.clamp(
-        ((a - x) * u + (b - z) * v) / (u * u + v * v || 1),
-        0,
-        1,
-      );
-      return (a - x - t * u) ** 2 + (b - z - t * v) ** 2 < 0.45 ** 2;
-    });
-  }
   return {
     get metres() {
       return dist;
@@ -127,8 +115,16 @@ export function stroll(
     get active() {
       return active;
     },
+    get velocity() {
+      return lastMove;
+    },
     leave,
-    step(dt: number, heading: number, yAt: (p: T.Vector3) => number) {
+    step(
+      dt: number,
+      heading: number,
+      pace: number,
+      yAt: (p: T.Vector3) => number,
+    ) {
       const move = input
         .clone()
         .add(
@@ -139,17 +135,25 @@ export function stroll(
         )
         .clampLength(0, 1);
       let label = "";
+      lastMove = 0;
       if (move.lengthSq() > 0.002) {
+        // Walking keeps its own real-time pace. Driving and fast-forward
+        // multipliers do not leak into free movement.
+        const elapsed = Math.max(0, Math.min(dt, 140));
+        const clock = performance.now();
+        if (clock - lastScan > 550) {
+          nearby = localBarriers(scene, origin.x, origin.z);
+          lastScan = clock;
+        }
         move
           .rotateAround(new T.Vector2(), -heading)
-          .multiplyScalar(Math.min(dt, 140) * 0.00235);
-        const next = offset.clone().add(move);
-        if (next.length() > radius) label = "散策範囲の端です";
-        else if (blocked(next.x, next.y)) label = "建物の手前です";
-        else {
-          offset.copy(next);
-          dist += move.length();
-        }
+          .multiplyScalar((elapsed * pace) / 3600);
+        const next = walkStep(nearby, offset.x, offset.y, move.x, move.y);
+        if (next.edge) label = "散策範囲の端です";
+        else if (next.blocked && elapsed) label = "障害物の手前です";
+        offset.set(next.x, next.z);
+        dist += next.path;
+        lastMove = elapsed > 0 ? (3600 * next.path) / elapsed : 0;
         refresh();
       }
       const p = cam.position;

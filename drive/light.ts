@@ -1,3 +1,4 @@
+import { nightLights } from "./emitters";
 import { nextGust } from "./breeze";
 import * as T from "three";
 import { lightGrid, skyOffset, skyUv, sunDirection } from "./sun";
@@ -45,6 +46,7 @@ export function sky(
   // Scene distances here are in 69 m units. Inverse distance from the
   // camera would clip skin and shirts to pure white within a few metres.
   // A finite beam on the grille faces the route even during free look.
+  let streetSources: ReturnType<typeof nightLights> | undefined;
   const beams = new T.SpotLight(0xfff1d3, 0, 0.91, 0.62, 0.77, 0);
   let active = false,
     prev = 0;
@@ -248,9 +250,16 @@ export function sky(
         attribute.needsUpdate = true;
       }
       prev = now;
+      if (night.value && !streetSources && !street) {
+        streetSources = nightLights(scene);
+        streetSources.start();
+      }
+      return streetSources?.update(cam, night.value, lift);
     },
     stop() {
       active = false;
+      streetSources?.dispose();
+      streetSources = undefined;
       scene.remove(bounce, rain, sun.target, beams, beams.target);
       scene.environment = null;
       scene.environmentIntensity = 1;

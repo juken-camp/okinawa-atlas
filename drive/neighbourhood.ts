@@ -1,5 +1,6 @@
 import { routeStyle } from "./flow";
 import { supportSurface } from "./footing.ts";
+import { walkLift } from "./walk-height.ts";
 import { bridgeRails } from "./bridge";
 import { footTraffic, footfall, passOffset } from "./street-life";
 import { BRIDGE, NO_WALK } from "./street-profile";
@@ -97,8 +98,8 @@ export function neighbourhood(
   const trees = props(plants, "tree", refresh),
     lamps = props(plants, "street/road-lamp", refresh);
   const survey = roadSurvey(refresh);
-  const parkedCars = props(plants, "street/kei", refresh);
-  const parkedHatch = props(plants, "street/hatch", refresh);
+  const parkedCars = props(plants, "street/kei", refresh, true);
+  const parkedHatch = props(plants, "street/hatch", refresh, true);
   const roofProps = {
     reservoir: props(plants, "street/reservoir", refresh),
     condenser: props(plants, "street/condenser", refresh),
@@ -761,10 +762,31 @@ export function neighbourhood(
             )
           )
             return false;
+          // Use the vehicle's actual heading for a compact clearance
+          // rectangle when roaming. Shared actors only use the centre marker.
+          const a = longer ? 1.94 : 1.64,
+            b = longer ? 0.79 : 0.73;
+          const corner = (d: number, w: number) => [
+            (x + ox + dx * d + dz * w) / unit,
+            (z + oz + dz * d - dx * w) / unit,
+          ];
+          const corners = [
+            corner(a, b),
+            corner(a, -b),
+            corner(-a, -b),
+            corner(-a, b),
+          ];
+          for (let k = 0; k < 4; k++)
+            barriers.push(...corners[k], ...corners[(k + 1) % 4]);
           obstacles.push(x, z);
           return true;
         },
       );
+      for (let i = 0; i < obstacles.length; i += 2) {
+        const x = (obstacles[i] + ox) / unit,
+          z = (obstacles[i + 1] + oz) / unit;
+        barriers.push(x, z, x, z);
+      }
       canvas.dataset.parking = String(visible);
       canvas.dataset.roadAreas = String(surveyed);
       canvas.dataset.parked = String(parked);
@@ -832,6 +854,9 @@ export function neighbourhood(
           }
           const base = supportSurface(g, m / length, x + ox, z + oz, p.y, unit);
           if (!base) return;
+          // Pass the realised shoulder displacement, including avoidance.
+          const left = (x - p.x) * p.dz - (z - p.z) * p.dx;
+          base.y += walkLift(g, m, left);
           occupied.push(x, z);
           return {
             x,
@@ -878,6 +903,17 @@ export function neighbourhood(
     roots,
     get pageRevision() {
       return pageRevision;
+    },
+    fixtureBlocked(x: number, z: number) {
+      const a = x * unit - ox,
+        b = z * unit - oz;
+      return (
+        !noFixtures ||
+        Math.abs(a) >= 182 ||
+        Math.abs(b) >= 182 ||
+        noFixtures.contains(a, b) ||
+        !!localPlots?.water(a, b)
+      );
     },
     verge(x: number, z: number, dx: number, dz: number) {
       const u = x * unit - ox,

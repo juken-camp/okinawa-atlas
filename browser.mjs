@@ -1630,11 +1630,39 @@ const playback=kind=>async(p,mobile,urls)=>{
    await f.waitForSelector('#tour[data-lift="0.000"]')
    assert.equal(await f.inputValue("#seek"),atRest)
    await f.selectOption("#speed","0")
+   const usable=selector=>f.locator(selector).evaluate(b=>{
+     const r=b.getBoundingClientRect()
+     const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)
+     return Boolean(hit && b.contains(hit) && r.width>0 && r.height>0 &&
+       r.top>=-.5 && r.left>=-.5 && r.right<=innerWidth+.5 && r.bottom<=innerHeight+.5)
+   })
+   for(const b of ["#endTour","#stroll"]) assert.ok(await usable(b),b+" is reachable")
    await f.click("#stroll")
    await f.waitForSelector("#onFoot #stick:visible")
    assert.ok(await f.isVisible("#pCredit"))
+   assert.ok(await f.isVisible("#onFoot small"))
+   assert.ok(await usable("#onFoot div button"))
+   assert.ok(await usable("#stick"))
+   assert.ok(await f.evaluate(()=>{
+     const rect=s=>document.querySelector(s).getBoundingClientRect()
+     const a=rect("#stick"),b=rect("#pCredit")
+     return a.bottom<=b.top+.5 || a.right<=b.left+.5 || b.right<=a.left+.5
+   }),"credit clear of joystick")
+   const stick=await f.locator("#stick").boundingBox()
+   const cx=stick.x+stick.width*.5,cy=stick.y+stick.height*.5
+   await p.mouse.move(cx,cy)
+   await p.mouse.down()
+   await p.mouse.move(cx,cy-stick.width*.29,{steps:2})
+   await f.waitForFunction(()=>Number(document.querySelector("#tour").dataset.roam)>.55,null,{timeout:17000})
+   await p.mouse.up()
+   await frames(p)
+   const dist=()=>f.locator("#tour").getAttribute("data-roam")
+   const stop=await dist()
    await snap(p,"drive-stroll")
+   await frames(p)
+   assert.equal(await dist(),stop,"letting go stops movement")
    await f.click("#onFoot button:not(#stick)")
+   assert.equal(await f.inputValue("#seek"),atRest)
    await f.click("#panorama")
    await f.waitForSelector("#pCredit:visible")
    await snap(p,"drive-panorama")
@@ -1687,8 +1715,31 @@ const playback=kind=>async(p,mobile,urls)=>{
    await f.locator("#seek").evaluate(el=>{el.value="8150";el.dispatchEvent(new Event("input"))})
    await f.waitForFunction(()=>Number(document.querySelector("#seek").value)===8150)
    await snap(p,"drive-seek")
-   await f.click("#play")
-   await f.waitForFunction(()=>Number(document.querySelector("#seek").value)>8150)
+   if(school){
+     const button=f.locator("#play")
+     const box=await button.boundingBox()
+     assert.ok(box.width>=44 && box.height>=37)
+     await p.mouse.move(box.x+box.width/2,box.y+box.height/2)
+     await p.mouse.down()
+     const remained=await button.evaluate(async b=>{
+       const target=b.firstChild
+       // Make a real repaint while the press is pending, as for the
+       // arrival of a tile after a seek on a slow connection.
+       const seek=document.querySelector("#seek")
+       seek.dispatchEvent(new Event("input"))
+       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))
+       return target===b.firstChild
+     })
+     await p.mouse.up()
+     assert.ok(remained,"render keeps the touch target")
+     await f.waitForFunction(()=>Number(document.querySelector("#seek").value)>8150)
+     const paused=await button.boundingBox()
+     assert.ok(Math.abs(paused.x-box.x)<=1 && Math.abs(paused.width-box.width)<=1,
+       "playback controls stay put when their labels change")
+   }else{
+     await f.click("#play")
+     await f.waitForFunction(()=>Number(document.querySelector("#seek").value)>8150)
+   }
    if(school){
      await f.locator("#seek").evaluate(el=>{el.value="10000";el.dispatchEvent(new Event("input"))})
      await f.waitForFunction(()=>{

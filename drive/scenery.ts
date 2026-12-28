@@ -15,6 +15,8 @@ import { border, planter } from "./streetgarden";
 import { vegetationAt, landRevision } from "./relief";
 import { neighbourhood } from "./neighbourhood";
 import { coconut } from "./palm";
+import { treeBeds } from "./tree-bed";
+import { treeSize, treeSite } from "./tree-ground";
 import { grove, warmGrove } from "./window-grove";
 import { streetImage } from "./drive-assets";
 import { props } from "./props";
@@ -37,6 +39,7 @@ export function scenery(
     cars = traffic(scene, redraw);
   const group = new T.Group();
   scene.add(group);
+  const boundaries: number[] = (group.userData.walkWalls = []);
   const batches: T.InstancedMesh[] = [];
   function batch(
     geometry: T.BufferGeometry,
@@ -117,6 +120,8 @@ export function scenery(
 
   const tree = streetImage("tree.webp", "transparent", refresh);
   tree.colorSpace = T.SRGBColorSpace;
+  const beds = treeBeds(group, redraw);
+  batches.push(beds.mesh);
   const bush = planter(group, redraw, true);
   bush.count = 0;
   batches.push(bush);
@@ -143,6 +148,7 @@ export function scenery(
     yaw: number,
   ) {
     if (!tree.place(x, y, z, h, yaw)) return false;
+    boundaries.push(x, z, x, z);
     grove.place(tree === broad ? 1 : 0, x * 69, y * 69, z * 69, h, yaw);
     return true;
   }
@@ -158,6 +164,13 @@ export function scenery(
     pitch = 0,
   ) {
     if (m.count >= m.instanceMatrix.count) return;
+    if (m === palm || m === post || m === pole || m === crown)
+      boundaries.push(x, z, x, z);
+    if (m === wall) {
+      const dx = (Math.sin(yaw) * d) / 138,
+        dz = (Math.cos(yaw) * d) / 138;
+      boundaries.push(x - dx, z - dz, x + dx, z + dz);
+    }
     obj.position.set(x, y, z);
     obj.scale.set(w / 69, h / 69, d / 69);
     obj.rotation.set(pitch, yaw, 0, "YXZ");
@@ -248,6 +261,7 @@ export function scenery(
     source = at;
     for (const mesh of batches) mesh.count = 0;
     streets.roots.length = 0;
+    boundaries.length = 0;
     trees.clear();
     broad.clear();
     lamps.clear();
@@ -509,6 +523,7 @@ export function scenery(
             const h = width >= 7.4 ? 8.7 : kind === "park" ? 5.6 : 7.64;
             if (lamps.place(x, y, z, h, yaw + (side === 1 ? Math.PI : 0))) {
               streets.roots.push(x * 69, z * 69);
+              boundaries.push(x, z, x, z);
               roadLights++;
             }
           }
@@ -529,28 +544,51 @@ export function scenery(
           }
           if (!plan.tree || geo.userData.nearLane?.(x, z, 0.36)) continue;
           const k = (i * 113 + 341 + roadSeed + side * 2) % 17;
-          streets.roots.push(x * 69, z * 69);
           saplings++;
-          if (k % 3 === 0) {
+          if (k % 3 === 0 || k % 2 === 0) {
+            const leafy = k % 3 === 0;
             const h = 4.4 + 0.12 * (k % 9);
-            if (
-              Math.abs(i * 2 - length * t) < 87 &&
-              placeTree(
-                k % 2 ? broad : trees,
-                x,
-                y,
-                z,
-                h * (k % 2 ? 1.25 : 1.12),
-                yaw + k,
-              )
-            )
-              continue;
-            for (const angle of [yaw, yaw + Math.PI / 2])
-              add(crown, x, y + h / 138, z, h * 0.94, h, 1, angle);
-          } else if (k % 2 === 0) {
-            const scale = 0.79 + 0.029 * k;
-            add(palm, x, y, z, scale, scale, scale, yaw + k + i);
+            const scale = leafy ? h * (k % 2 ? 1.25 : 1.12) : 0.79 + 0.029 * k;
+            // Move the *illustrative* tree and its root flare together. Surveyed
+            // vegetation is not relocated. No bed on a path or in open land.
+            const pit =
+              kind === "urban" && width >= 4.5
+                ? treeSite(
+                    geo,
+                    i * 2,
+                    length,
+                    p.x,
+                    p.z,
+                    sx,
+                    sz,
+                    side,
+                    width,
+                    roadY,
+                    treeSize(!leafy ? "palm" : k % 2 ? "fig" : "leaf", scale),
+                    streets.fixtureBlocked,
+                  )
+                : undefined;
+            const tx = pit?.x ?? x,
+              ty = pit?.y ?? y,
+              tz = pit?.z ?? z;
+            streets.roots.push(tx * 69, tz * 69);
+            if (leafy) {
+              if (
+                away < 87 &&
+                placeTree(k % 2 ? broad : trees, tx, ty, tz, scale, yaw + k)
+              ) {
+                if (pit && away < 55) beds.place(pit, yaw);
+                continue;
+              }
+              for (const angle of [yaw, yaw + Math.PI / 2])
+                add(crown, tx, ty + h / 138, tz, h * 0.94, h, 1, angle);
+            } else {
+              const before = palm.count;
+              add(palm, tx, ty, tz, scale, scale, scale, yaw + k + i);
+              if (pit && palm.count > before && away < 55) beds.place(pit, yaw);
+            }
           } else {
+            streets.roots.push(x * 69, z * 69);
             // Match the planting bed to the local grade, including at the
             // base of a hill. Do not balance a miniature tree on its trunk.
             const delta =
@@ -581,6 +619,7 @@ export function scenery(
       roadLights,
       saplings,
       reflectedTrees: grove.count,
+      treeBeds: beds.mesh.count,
     });
     for (const mesh of batches) mesh.instanceMatrix.needsUpdate = true;
   }
