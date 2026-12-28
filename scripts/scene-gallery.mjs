@@ -59,7 +59,8 @@ try {
     console.log("Course", id);
     const errors = [];
     let skippedGuide = 0;
-    let failedTiles = 0;
+    let failedTiles = 0,
+      groveRequests = 0;
     p.on("pageerror", (e) => {
       console.error(e.stack ?? e.message);
       errors.push(e.message);
@@ -76,6 +77,10 @@ try {
     await p.route("**/*", (r) => {
       const url = new URL(r.request().url());
       if (url.origin !== new URL(base).origin) return r.abort();
+      if (url.pathname.endsWith("/street/reflection-grove.webp")) {
+        groveRequests++;
+        if (env.GROVE === "off") return r.abort();
+      }
       if (
         env.FIELDS === "off" &&
         /\/(meadow\.bin|island-field\.webp|soil(?:-normal)?\.webp|ground\.webp)$/.test(
@@ -287,6 +292,20 @@ try {
           assert.ok(sample.work.draws > 0 && sample.work.triangles > 0);
         }
         results.push(sample);
+        if (env.GROVE === "empty")
+          assert.equal(
+            +sample.stats.reflectedTrees,
+            0,
+            "street with no tree instances",
+          );
+        if (env.GROVE === "off" || env.GROVE === "required") {
+          assert.ok(groveRequests > 0, "window grove request");
+          if (env.GROVE === "required")
+            assert.ok(
+              +sample.stats.reflectedTrees > 0,
+              "actual street tree placements",
+            );
+        }
         writeFileSync(dir + "/stations.json", JSON.stringify(results, null, 2));
         console.log(
           name,

@@ -95,10 +95,38 @@ export const windowBays = `
             // Occasionally blank a whole bay for a vertical stair core;
             // the index is independent of floor, viewpoint and time.
             float core=step(.83,fract(bayIndex.x*.381+seed*.57))*step(.32,seed)*(1.-showDoor);
-            core*=sliding?1.:.72;
-            vec3 stair=plaster*(.79-.077*groove-.19*shoulder);
-            float slit=(1.-smoothstep(.046,.066+pixel.x,abs(modUV.x-.5)))*edgeY;
-            stair=mix(stair,metal*.53,slit*fadeRC);
+            // The RC wall of the staircase is opaque. Keep the
+            // ventilation screen recessed within the edge of the slab.
+            vec3 stair=plaster*(.93-.077*groove-.19*shoulder);
+            if(core>.5) {
+              vec2 panelUV=vec2((modUV.x-.5)*(sliding?2.24:3.15),modUV.y*1.39-.195);
+              float lip=min(.5-abs(panelUV.x),min(panelUV.y,1.-panelUV.y));
+              float edgeBlur=min(.13,max(pixel.x*2.,pixel.y));
+              float slit=smoothstep(-edgeBlur,edgeBlur,lip);
+              float ledge=(1.-smoothstep(.006,.026+edgeBlur,abs(lip+.027)))*fadeRC;
+              stair*=1.-.21*ledge;
+              // A 0.4 m flower-block, the same four-lobed aperture as
+              // the close-up Blender model. Oblique views see its return.
+              vec2 freq=vec2(3.,6.);
+              vec2 brick=fract((panelUV+vec2(.5,0.))*freq)-.5;
+              float blur=min(.5,max(pixel.x*8.,pixel.y*8.));
+              float gate=1.-smoothstep(.108,.51,blur);
+              float petal=brick.x*brick.y/max(.0001,dot(brick,brick));
+              float cutEdge=length(brick)-.4125+.8*petal*petal;
+              float hole=1.-smoothstep(-.017-blur*.34,.021+blur*.39,cutEdge);
+              float bevel=1.-smoothstep(.0,.046+blur*.29,abs(cutEdge));
+              vec2 slant=vec2(dot(eyePos,cross(viewUp,normalWall)),dot(eyePos,viewUp));
+              vec2 back=brick+.31*slant/max(.001,abs(dot(normalWall,eyePos)));
+              float through=1.-smoothstep(.187,.361+blur*.26,length(back));
+              vec3 cement=plaster*(.91-.13*gate*bevel*(1.+brick.y*2.));
+              vec3 returns=mix(cement*vec3(.49,.50,.52),vec3(.073,.081,.084),through);
+              vec3 fretwork=mix(cement,returns,mix(.35,hole,gate));
+              float entry=step(.42,fract(seed*7.86+bayIndex.x*.12));
+              float blades=sin(122.*panelUV.y)*gate;
+              vec3 vent=mix(metal*(.49+.115*blades),fretwork,entry);
+              vent*=.48+.52*smoothstep(-.01,.09,lip);
+              stair=mix(stair,vent,slit);
+            }
             wall=mix(wall,stair,core);
             glazingArea=opening*(1.-frame)*(1.-slat)*(1.-core);
             inset=opening*(1.-smoothstep(.0,.074,subEdge))*(1.-core);

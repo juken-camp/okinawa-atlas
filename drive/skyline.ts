@@ -55,7 +55,8 @@ export function reflections(
     `
  uniform sampler2D skyline,reflectionWall;
  uniform vec3 skylineCenter;
- vec3 cityReflection(vec3 viewPos,vec3 dir,vec3 background){
+ vec3 traceBuildings(vec3 viewPos,vec3 dir,vec3 background,out float depthM){
+  depthM=1e4;
   vec3 origin=(cameraPosition-vec3(vec4(viewPos,0.)*viewMatrix))*69.-skylineCenter;
   vec3 hit=vec3(0.);
   float visibility=0.;
@@ -67,6 +68,7 @@ export function reflections(
     vec4 sampleRoof=textureLod(skyline,coord,0.);
     vec2 levels=sampleRoof.rg*255.-96.;
     if(sampleRoof.a>.57 && p.y<levels.x && p.y>levels.y-.35){
+      depthM=distanceM;
       hit=vec3((p.x+p.z+skylineCenter.x+skylineCenter.z)/9.,(p.y-levels.y)/6.8,sampleRoof.b);
       visibility=(1.-smoothstep(29.,70.,distanceM))*smoothstep(0.,1.2,levels.x-p.y);
       break;
@@ -75,6 +77,10 @@ export function reflections(
   vec2 tile=floor(fract(hit.z*vec2(9.1,17.67))*2.);
   vec3 building=textureLod(reflectionWall,tile*.5+.01+.48*fract(hit.xy),3.4).rgb;
   return mix(background,building*.79+vec3(.027,.036,.048),visibility*.88);
+ }
+ vec3 cityReflection(vec3 viewPos,vec3 dir,vec3 background){
+  float depthM;
+  return traceBuildings(viewPos,dir,background,depthM);
  }
  ` + s.fragmentShader;
 }

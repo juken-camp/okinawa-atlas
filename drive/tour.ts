@@ -724,6 +724,7 @@ export function tour(
     canvas.dataset.roadTags = String(roadData.tags[Math.round(atIndex)]);
     canvas.dataset.lighting = String(roadData.roadLights ?? 0);
     canvas.dataset.flowers = String(roadData.planters ?? 0);
+    canvas.dataset.reflectedTrees=String(roadData.reflectedTrees ?? 0);
     canvas.dataset.roadMetres = widths.getX(Math.round(atIndex) * 2).toFixed(2);
     const sideMeters = city
       ? car

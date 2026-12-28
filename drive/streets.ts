@@ -5,6 +5,7 @@ import { patchSamples, cropColour, lagoonResponse } from "./island-surface";
 import { shoreRange } from "./coast";
 import { plotUniforms, plotUV } from "./plot-layer";
 import { reflections } from "./skyline";
+import {glassTrees} from "./window-grove";
 import { packed } from "../locality.ts";
 import { windowBays } from "./facade-shader";
 import { buildingSeed, elevation } from "./elevations";
@@ -408,6 +409,7 @@ function city(
     g.setAttribute("elevationUV", new T.Float32BufferAttribute(uv, 3));
     mat.onBeforeCompile = (shader) => {
       reflections(shader, () => {});
+      glassTrees(shader);
       shader.uniforms.tint = natural;
       shader.uniforms.night = night;
       shader.uniforms.entries = { value: doors };
@@ -471,6 +473,9 @@ function city(
           diffuseColor.rgb*=clamp(.81+.96*(aging.r-.19)+.66*(ledge-.19),.54,1.08);
           diffuseColor.rgb*=mix(vec3(.92,.87,.79),vec3(1.),smoothstep(.05,.18,ledge));
         }else{
+          vec3 normalWall=normalize(cross(dFdx(eyePos),dFdy(eyePos)));
+          float grazing=1.-min(1.,abs(dot(normalWall,normalize(eyePos))));
+          vec3 viewUp=viewMatrix[1].xyz;
           ${windowBays}
           float entranceId=clamp(role-1.,0.,3.);
           vec2 doorUV=vec2(.005+.99*fract(facade.x),.755-.25*entranceId+.24*clamp(facade.y*2.,0.,1.));
@@ -532,11 +537,16 @@ function city(
           float coat=(.18+.82*salt)*(1.-pane);
           float oxide=smoothstep(.19,.37,streak+.06*aging.r);
           diffuseColor.rgb*=mix(vec3(1.),vec3(.89,.80,.73),coat*drip*oxide);
-          vec3 normalWall=normalize(cross(dFdx(eyePos),dFdy(eyePos)));
-          float grazing=1.-min(1.,abs(dot(normalWall,normalize(eyePos))));
           // Reproject the same sky as the cabin glass. Vary blind heights by
           // window, holding them fixed as the camera turns or time changes.
-          vec3 ray=inverseTransformDirection(reflect(normalize(eyePos),normalWall),viewMatrix);
+          // Independently glazed panes: a very small tilt and a shallow
+          // bow, rather than one continuous mirror across the whole floor.
+          vec2 cell=vec2(modUV.x*(sliding?2.:3.),modUV.y);
+          vec2 bend=fract(cell)-.5;
+          float section=fract(dot(bayIndex,vec2(.7071,.315))+floor(cell.x)*.738+seed);
+          vec2 tilt=vec2(section-.5,fract(section*8.34)-.5)*.018 + bend*.017;
+          vec3 glazingNormal=normalize(normalWall+(cross(normalWall,viewUp)*tilt.x+viewUp*tilt.y)*fadeRC);
+          vec3 ray=inverseTransformDirection(reflect(normalize(eyePos),glazingNormal),viewMatrix);
           vec3 reflection=textureLod(glazing,domeUV(ray),1.).rgb;
           float reveal=fract(facade.y*2.);
           float blind=step(.64,lamp)*smoothstep(1.38-lamp,1.41-lamp,reveal);
@@ -568,18 +578,40 @@ function city(
             room+=vec3(.26,.24,.21)*panelLight*step(.45,lamp);
             // Blind slats disappear before their pitch falls below one pixel.
             float slat=cos(138.23*reveal)*(1.-smoothstep(.01,.026,footprint));
-            vec3 fabric=vec3(.29,.284,.247)*(.87+.13*slat)*(.66+.34*lamp);
-            room=mix(room,fabric,blind*.89);
+            // Blinds sit behind the framed panes. A group of neighbours
+            // share a type of fabric, not the exact same open height.
+            float fabricID=fract(shadeID*5.36+seed);
+            float curtainDepth=sliding?.071:.032;
+            vec2 projected=roomUV+drift*curtainDepth;
+            float closing=step(.49,fabricID)*smoothstep(.20+.49*lamp,.22+.49*lamp,projected.y);
+            float pulled=step(.47,fabricID)*smoothstep(.188+.21*lamp,.215+.21*lamp,abs(projected.x-.5));
+            float fold=cos(83.7*projected.x+sin(projected.x*14.4))*(1.-smoothstep(.022,.087,footprint));
+            vec3 linen=mix(vec3(.373,.359,.32),vec3(.39,.485,.501),shadeID);
+            vec3 fabric=linen*(sliding?.82+.18*fold:.87+.13*slat)*(.74+.26*lamp);
+            float veil=curtain?(sliding?pulled:closing):blind;
+            room*=.82+.27*shadeID;
+            room=mix(room,fabric,veil*.88*smoothstep(.0,curtainDepth,depth));
             diffuseColor.rgb=mix(diffuseColor.rgb,room,pane*nearby*(curtain?.87:.62));
           }
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.302,.246),.62*blind*pane*(1.-nearby));
           float fresnel=.042+.42*pow(grazing,4.);
           if(pane>.035){
-            vec3 outdoor=mix(vec3(.044,.065,.08),reflection,smoothstep(-.10,.33,ray.y));
-            if(length(eyePos)<1.12)outdoor=mix(outdoor,cityReflection(-eyePos,ray,outdoor),1.-smoothstep(.77,1.12,length(eyePos)));
+            vec3 street=mix(vec3(.091,.103,.105),vec3(.235,.248,.23),smoothstep(-.35,-.03,ray.y));
+            vec3 outdoor=mix(street,reflection,smoothstep(-.037,.106,ray.y));
+            float range=length(eyePos);
+            if(range<1.12){
+              float stopAt;
+              vec3 skylineImage=traceBuildings(-eyePos,ray,outdoor,stopAt);
+              if(range<.78 && treeCount>0.){
+                vec3 trees=reflectedPlants(eyePos,ray,stopAt,skylineImage);
+                skylineImage=mix(trees,skylineImage,smoothstep(.54,.78,range));
+              }
+              outdoor=mix(outdoor,skylineImage,1.-smoothstep(.77,1.12,range));
+            }
             // Environment highlights should stay visible in shade, instead
             // of multiplying the reflection by the direct light a second time.
-            totalEmissiveRadiance+=outdoor*pane*(fresnel+.078)*tint*tint*(1.-.65*night);
+            totalEmissiveRadiance+=outdoor*mix(vec3(.79,.97,.98),vec3(1.,.93,.835),seed)*pane
+             *(fresnel+.139)*tint*tint*(1.-.65*night);
           }
           float level=fract(floor(facade.y*2.)*.371+seed);
           diffuseColor.rgb*=.955+.065*level;

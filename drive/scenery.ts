@@ -15,6 +15,7 @@ import { border, planter } from "./streetgarden";
 import { vegetationAt, landRevision } from "./relief";
 import { neighbourhood } from "./neighbourhood";
 import { coconut } from "./palm";
+import { grove, warmGrove } from "./window-grove";
 import { streetImage } from "./drive-assets";
 import { props } from "./props";
 import { night, light } from "./light";
@@ -30,6 +31,7 @@ export function scenery(
 ) {
   // Queue before the warming gate. First shader compilation happens after it.
   groundTexture(redraw);
+  warmGrove(redraw);
   const streets = neighbourhood(scene, height, redraw);
   const roads = junctions(scene, height, redraw),
     cars = traffic(scene, redraw);
@@ -132,6 +134,18 @@ export function scenery(
   group.add(palm);
   batches.push(palm);
   const obj = new T.Object3D();
+  function placeTree(
+    tree: typeof broad,
+    x: number,
+    y: number,
+    z: number,
+    h: number,
+    yaw: number,
+  ) {
+    if (!tree.place(x, y, z, h, yaw)) return false;
+    grove.place(tree === broad ? 1 : 0, x * 69, y * 69, z * 69, h, yaw);
+    return true;
+  }
   function add(
     m: T.InstancedMesh,
     x: number,
@@ -156,6 +170,14 @@ export function scenery(
       obj.updateMatrix();
     }
     if (m === palm) {
+      grove.place(
+        2,
+        x * 69,
+        y * 69,
+        z * 69,
+        h * palm.geometry.boundingBox!.max.y,
+        yaw,
+      );
       const seed = Math.sin(185 * x - 124 * z);
       obj.scale.x *= 1 + 0.15 * seed;
       obj.scale.z *= 1 - 0.09 * seed;
@@ -231,6 +253,7 @@ export function scenery(
     lamps.clear();
     const here = at(t),
       wires: number[] = [];
+    grove.reset(here.x * 69, here.z * 69);
     const near = (x: number, z: number) =>
       Math.abs(x - here.x) < 4 && Math.abs(z - here.z) < 4;
     const supports = new Set<string>();
@@ -354,7 +377,8 @@ export function scenery(
               const h = 0.87 + 0.08 * Math.sin(i + s);
               add(palm, x, y, z, h, h, h, i * 5.4);
             } else if (i % 8 === 0 && cover === 2) {
-              (i % 16 ? broad : trees).place(
+              placeTree(
+                i % 16 ? broad : trees,
                 x,
                 y,
                 z,
@@ -511,7 +535,8 @@ export function scenery(
             const h = 4.4 + 0.12 * (k % 9);
             if (
               Math.abs(i * 2 - length * t) < 87 &&
-              (k % 2 ? broad : trees).place(
+              placeTree(
+                k % 2 ? broad : trees,
                 x,
                 y,
                 z,
@@ -551,7 +576,12 @@ export function scenery(
           }
         }
       }
-    Object.assign(geo.userData, { planters, roadLights, saplings });
+    Object.assign(geo.userData, {
+      planters,
+      roadLights,
+      saplings,
+      reflectedTrees: grove.count,
+    });
     for (const mesh of batches) mesh.instanceMatrix.needsUpdate = true;
   }
   return {
@@ -560,6 +590,7 @@ export function scenery(
     shore: streets.shore,
     dispose() {
       alive = false;
+      grove.reset(0, 0);
       streets.dispose();
       trees.dispose();
       broad.dispose();
