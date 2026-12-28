@@ -1,3 +1,4 @@
+import { acrossShader } from "./roads/sections.ts";
 import { roadSpan } from "./street-profile";
 import { reflections } from "./skyline";
 import * as T from "three";
@@ -32,7 +33,7 @@ export function roadMaterial(
   const overhead = { value: 0 },
     guide = { value: 1 };
   const vary =
-    "varying vec4 profile;varying vec2 pathUV,opening;varying float laneWidth,track,crossing,crossDirection;\n";
+    "varying vec4 profile;varying vec2 opening;varying float station;varying vec4 basis;flat varying vec4 sweep;varying float laneWidth,track,crossing,crossDirection;\n";
   m.onBeforeCompile = (s) => {
     reflections(s, redraw);
     Object.assign(s.uniforms, {
@@ -52,22 +53,26 @@ export function roadMaterial(
     });
     s.vertexShader =
       vary +
-      "attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
+      "attribute vec2 crossAxis;attribute vec4 sweepChange;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
       s.vertexShader.replace(
         "#include <uv_vertex>",
         `
  #include <uv_vertex>
- profile=streetInfo;pathUV=vec2((uv.x-.5)*${roadSpan.toFixed(1)},uv.y);opening=junction;track=offsetM;laneWidth=roadWidth;crossing=abs(crossingM);crossDirection=-sign(crossingM);
+ profile=streetInfo;profile.z=streetInfo.z>1.5?-1.:streetInfo.z;vec2 pathUV=vec2((uv.x-.5)*${roadSpan.toFixed(1)},uv.y);opening=junction;track=offsetM;laneWidth=roadWidth;crossing=abs(crossingM);crossDirection=-sign(crossingM);
+ station=uv.y;basis=vec4(crossAxis,crossAxis*pathUV.x);sweep=sweepChange;
  vMapUv=pathUV/6.35;vNormalMapUv=vMapUv;vRoughnessMapUv=vMapUv;vAoMapUv=vMapUv;
  `,
       );
     s.fragmentShader =
       vary +
+      acrossShader +
       "uniform vec2 phase;uniform float guide,overhead,wet;uniform bool walking;uniform sampler2D stone,slabs,pores;\n" +
       s.fragmentShader
         .replace(
           "#include <map_fragment>",
           `
+ vec2 pathUV=sweepUV(basis,sweep,station);
+ vec2 asphaltUV=pathUV/6.35;
  float x=abs(pathUV.x),edge=laneWidth*.5,along=pathUV.y;
  bool foot=laneWidth<2.6;
  float side=x-edge;
@@ -84,12 +89,12 @@ export function roadMaterial(
  float edgeBlend=smoothstep(.14,.7,mouth);
  bool paving=foot||(!entry&&side>=0.);
  vec2 slabUV=pathUV/3.3;
- vec2 p=vMapUv+phase;
+ vec2 p=asphaltUV+phase;
  p.x+=.28*sin(p.y*.74)+.17*cos(p.y*.6);
  vec3 road=texture2D(map,p).rgb;
- vec3 patina=texture2D(map,vMapUv.yx*1.67+phase).rgb;
+ vec3 patina=texture2D(map,asphaltUV.yx*1.67+phase).rgb;
  float repairs=smoothstep(-.7,.76,sin(p.y*1.42)+.43*cos(p.x*17.));
- vec3 patches=texture2D(map,vMapUv*.31+vec2(.4,.7)).rgb;
+ vec3 patches=texture2D(map,asphaltUV*.31+vec2(.4,.7)).rgb;
  float tone=clamp(.86+1.5*(patches.r-.12),.74,1.17);
  road=mix(road,patina,.14+.44*repairs)*vec3(.96,1.04,1.12)*tone;
  float lanes=floor(profile.x+.5);

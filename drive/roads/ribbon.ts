@@ -1,4 +1,5 @@
 import * as T from "three";
+import { sections, traceLimits, sweepBasis } from "./sections.ts";
 import { deck } from "../profile.ts";
 import { roadSpan } from "../street-profile.ts";
 
@@ -15,21 +16,32 @@ export function roadGeometry(
   const vertices: number[] = [],
     uv: number[] = [];
   const count = Math.min(100000, Math.max(2, Math.ceil(length / 1.5)));
+  const centres = new Float64Array((count + 1) * 2);
   for (let i = 0; i <= count; i++) {
-    const p = at(i / count),
-      v = at((i + 1) / count)
-        .sub(at((i - 1) / count))
-        .normalize()
-        .multiplyScalar(roadSpan / 138);
-    // Cut a level road cross-section through sloping terrain.
-    const y = height(p.x, p.z) + 0.002;
-    uv.push(0, (i * length) / count, 1, (i * length) / count);
-    vertices.push(p.x - v.z, y, p.z + v.x, p.x + v.z, y, p.z - v.x);
+    const { x, z } = at(i / count);
+    centres[2 * i] = x;
+    centres[2 * i + 1] = z;
+  }
+  const { angle, half } = sections(centres, length / count, walking);
+  for (let i = 0; i <= count; i++) {
+    const x = centres[2 * i],
+      z = centres[2 * i + 1];
+    const dx = (Math.sin(angle[i]) * half[i]) / 69,
+      dz = (-Math.cos(angle[i]) * half[i]) / 69;
+    const y = height(x, z) + 0.002;
+    const u = half[i] / roadSpan,
+      m = (i * length) / count;
+    uv.push(0.5 - u, m, 0.5 + u, m);
+    vertices.push(x - dx, y, z - dz, x + dx, y, z + dz);
   }
   const g = new T.BufferGeometry(),
     idx: number[] = [];
   for (let i = 0; i < count * 2; i += 2)
     idx.push(i, i + 1, i + 2, i + 2, i + 1, i + 3);
+  const { axes, change } = sweepBasis(centres, angle, length / count);
+  g.setAttribute("crossAxis", new T.BufferAttribute(axes, 2));
+  g.setAttribute("sweepChange", new T.BufferAttribute(change, 4));
+  g.userData.traceLimits = traceLimits(centres, length / count, half);
   g.userData.deck = deck(vertices, length);
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   g.setIndex(idx);
@@ -45,6 +57,7 @@ export function roadGeometry(
     "crossingM",
     new T.BufferAttribute(new Float32Array((count + 1) * 2).fill(20), 1),
   );
+  g.userData.source = new Uint8Array(count + 1);
   g.userData.under = new Uint8Array(count + 1);
   g.userData.tags = new Uint16Array(count + 1);
   g.setAttribute(

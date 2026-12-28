@@ -489,6 +489,7 @@ export function junctions(
           offset = T.MathUtils.clamp(offset, width / 2 + 0.38, width / 2 + 1.3);
         else offset = Math.min(0.6, offset);
       }
+      offset = Math.min(offset, geo.userData.traceLimits[n]);
       offsets.setX(2 * n, offset);
       offsets.setX(2 * n + 1, offset);
     }

@@ -1,0 +1,243 @@
+// Probe the actual meshes, CPU terrain cut and lateral trace used by tour.ts.
+// Requires ImageMagick for the 8 bit grayscale height field (read-only).
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { MathUtils } from "three";
+import { pathToFileURL } from "node:url";
+import { runModel, winding } from "./model.mjs";
+import { surfaceAt } from "./contact.mjs";
+import { plan, selected, station, pathAt } from "./courses.mjs";
+import { streetGrid } from "../../drive/verge.ts";
+import tiles from "../../tiles.json" with { type: "json" };
+
+const memo = new Map();
+export function terrain(area) {
+  if (memo.has(area)) return memo.get(area);
+  const file = "public/" + area + ".png";
+  const data = readFileSync(file);
+  const a = data.readUInt32BE(16),
+    b = data.readUInt32BE(20);
+  const pixels = execFileSync("magick", [file, "-depth", "8", "gray:-"]);
+  if (pixels.length !== a * b) throw Error("Height field size");
+  const [x, y, w, h] = tiles[area];
+  const mult =
+    (Math.cosh((1 - (y + h / 512) / 1024) * Math.PI) * 524288) / 40075017;
+  const heights = Float32Array.from(pixels, (n) => (n / 11) ** 2 * mult);
+  const sample = (wx, wz) => {
+    const u = ((wx - (x - 1752) * 256) / w) * (a - 1),
+      v = ((wz - (y - 868) * 256) / h) * (b - 1);
+    if (u < 0 || v < 0 || u >= a - 1 || v >= b - 1) return 0;
+    const i = Math.floor(u),
+      j = Math.floor(v);
+    const row = (k) => MathUtils.lerp(heights[k], heights[k + 1], u - i);
+    return MathUtils.lerp(row(j * a + i), row(j * a + i + a), v - j);
+  };
+  memo.set(area, sample);
+  return sample;
+}
+
+export function inspectCourse(c, inspect, extra = {}) {
+  const { route } = plan(c),
+    { length } = route;
+  const { at, size } = pathAt(route),
+    t = station(c, route).seek / 10000;
+  const height = terrain(c.area);
+  return runModel({
+    at,
+    length,
+    walking: c.mode === "walk",
+    t,
+    height,
+    inspect: (o) => inspect({ ...o, route, height, t, size, c }),
+    ...extra,
+  });
+}
+function audit({ c, g, at, length, height, t, size, scene, requests, roads }) {
+  const {
+    position: p,
+    roadWidth: w,
+    offsetM: offset,
+    uv,
+    junction,
+  } = g.attributes;
+  const count = p.count / 2 - 1,
+    mid = t * length;
+  const first = Math.max(0, Math.floor(((mid - 90) / length) * count));
+  const last = Math.min(count, Math.ceil(((mid + 90) / length) * count));
+  const origin = at(t);
+  const { deck } = g.userData;
+  const road = surfaceAt(g, origin.x, origin.z);
+  const surfaces = new Map();
+  const branch = scene.children.find((o) => o.geometry?.attributes.carriage);
+  const results = {
+    id: c.id,
+    triangles: winding(g, first, last),
+    route: winding(g),
+    maxWidthStep: 0,
+    maxOffsetStep: 0,
+    minSpan: Infinity,
+    openings: [[], []],
+    controls: [...roads.controls],
+    points: 0,
+    offMesh: 0,
+    deckMismatch: 0,
+    maxCameraGap: 0,
+    buried: 0,
+    deepCut: 0,
+    gradeMax: 0,
+    maxDepth: 0,
+    approach: 0,
+    jump: 0,
+    maxJump: 0,
+    requests: requests.length,
+  };
+  function ground(x, z) {
+    const a = Math.floor((origin.x + x / 69) / 128) * 128,
+      b = Math.floor((origin.z + z / 69) / 128) * 128;
+    const id = a + ":" + b;
+    if (!surfaces.has(id)) {
+      const grid = streetGrid(
+        a,
+        b,
+        Math.round(origin.x / 2) * 2,
+        Math.round(origin.z / 2) * 2,
+        height,
+        { at, length, t, deck },
+      );
+      surfaces.set(id, surfaceAt(grid, origin.x, origin.z, a, b));
+      grid.dispose();
+    }
+    return surfaces.get(id)(x, z);
+  }
+  function visible(a, b, c, u, v, w) {
+    const lerp = (attr, get = "getX") =>
+      attr[get](a) * u + attr[get](b) * v + attr[get](c) * w;
+    const width = lerp(g.attributes.roadWidth);
+    const dx = (lerp(uv) - 0.5) * 16.8;
+    const why = lerp(g.attributes.streetInfo, "getZ");
+    const narrow = why > 0.5 || lerp(g.attributes.streetInfo, "getW") > 0.5;
+    const lip = g.attributes.vergeM
+      ? lerp(g.attributes.vergeM, dx < 0 ? "getX" : "getY")
+      : width < 2.6
+        ? 0.16
+        : narrow
+          ? g.userData.walk
+            ? 1.29
+            : 0.64
+          : width < 4.5 && !g.userData.walk && why > -0.5
+            ? 0.45
+            : 1.95;
+    return Math.abs(dx) <= width / 2 + lip;
+  }
+  const lane = branch && surfaceAt(branch.geometry, origin.x, origin.z);
+  for (let i = first; i <= last; i++) {
+    const m = (i * length) / count,
+      j = i * 2;
+    const d =
+      Math.hypot(p.getX(j + 1) - p.getX(j), p.getZ(j + 1) - p.getZ(j)) * 69;
+    results.minSpan = Math.min(results.minSpan, d);
+    if (i > first) {
+      results.maxOffsetStep = Math.max(
+        results.maxOffsetStep,
+        Math.abs(offset.getX(j) - offset.getX(j - 2)),
+      );
+      results.maxWidthStep = Math.max(
+        results.maxWidthStep,
+        Math.abs(w.getX(j) - w.getX(j - 2)),
+      );
+      results.gradeMax = Math.max(
+        results.gradeMax,
+        (Math.abs(p.getY(j) - p.getY(j - 2)) * 69 * count) / length,
+      );
+    }
+    for (let side = 0; side < 2; side++) {
+      const value = side ? junction.getY(j) : junction.getX(j);
+      if (value <= 0.5) continue;
+      const prev = results.openings[side].at(-1);
+      if (prev && m - prev[1] < 1.6) prev[1] = m;
+      else results.openings[side].push([m, m]);
+      const factor = ((side ? 1 : -1) * w.getX(j)) / 2 / d;
+      const x =
+        ((p.getX(j + 1) + p.getX(j)) / 2 -
+          origin.x +
+          (p.getX(j + 1) - p.getX(j)) * factor) *
+        69;
+      const z =
+        ((p.getZ(j + 1) + p.getZ(j)) / 2 -
+          origin.z +
+          (p.getZ(j + 1) - p.getZ(j)) * factor) *
+        69;
+      const y = lane?.(x, z);
+      if (y !== undefined) {
+        const diff = Math.abs(y - p.getY(j) * 69);
+        results.approach++;
+        if (diff > 0.12) results.jump++;
+        results.maxJump = Math.max(results.maxJump, diff);
+      }
+    }
+  }
+  // Interpolate between sections too. A high local slope can produce an
+  // error at the actual player even if both vertices agree with the deck.
+  // Keep the 0.5 m bins centred: Float32 roundoff at the exact open end
+  // is not a hole. Check endpoints themselves in the contract tests.
+  for (
+    let m = (first * length) / count + 0.25;
+    m <= (last * length) / count;
+    m += 0.5
+  ) {
+    const t = m / length,
+      index = t * count;
+    const delta = 0.095 / size;
+    const dir = at(t + delta)
+      .sub(at(t - delta * 0.55))
+      .normalize();
+    const r = at(t).sub(origin).multiplyScalar(69);
+    const off = MathUtils.lerp(
+      offset.getX(2 * Math.floor(index)),
+      offset.getX(2 * Math.ceil(index)),
+      index % 1,
+    );
+    const x = r.x + dir.z * off,
+      z = r.z - dir.x * off;
+    const surface = road(x, z, visible),
+      y = deck(t) * 69;
+    results.points++;
+    if (surface === undefined) {
+      if (process.env.TRACE)
+        console.error(
+          c.id,
+          m,
+          "off",
+          x,
+          z,
+          off,
+          road(x, z),
+          w.getX(2 * Math.round(index)),
+        );
+      results.offMesh++;
+    } else {
+      const diff = Math.abs(surface - y);
+      if (diff > 0.12) results.deckMismatch++;
+      results.maxCameraGap = Math.max(results.maxCameraGap, diff);
+    }
+    const level = ground(x, z);
+    if (level === undefined) throw Error("No terrain " + m);
+    const depth = (surface ?? y) - level;
+    if (depth < -0.01) results.buried++;
+    if (depth > 0.6) results.deepCut++;
+    results.maxDepth = Math.max(results.maxDepth, depth);
+  }
+  return results;
+}
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  for (const c of selected()) {
+    console.log(
+      JSON.stringify(await inspectCourse(c, audit), (_, v) =>
+        typeof v === "number" ? +v.toFixed(4) : v,
+      ),
+    );
+  }
+}
