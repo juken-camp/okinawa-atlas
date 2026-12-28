@@ -1,10 +1,11 @@
+import {decodeBook} from "./place-book.ts"
 import {catalog} from "./catalog.ts"
 import {coursesById,maxCompare} from "./school-view.ts"
 import {type Point} from "./explore.ts"
 import {areaOf} from "./map-state.ts"
 import type {RequestData,Results} from "./foot.worker.ts"
 
-export const keys={saved:"atlas.saved.v1",home:"atlas.home.v1",compare:"atlas.compare.v1",notes:"atlas.notes.v1"}
+export const keys={saved:"atlas.saved.v1",home:"atlas.home.v1",compare:"atlas.compare.v1",notes:"atlas.notes.v1",places:"atlas.places.v1"}
 export function store(key:string,value:unknown){
  try{
   if(value==null)localStorage.removeItem(key)
@@ -15,6 +16,7 @@ export function store(key:string,value:unknown){
 function read(key:string){
  try{return JSON.parse(localStorage.getItem(key)??"null")}catch{return null}
 }
+export const savedPlaces=()=>decodeBook(read(keys.places))
 export function savedSchools(){
  const data=read(keys.saved)
  return new Set(catalog.map(s=>s.short).filter(n=>Array.isArray(data)&&data.includes(n)))

@@ -1,0 +1,221 @@
+/* The same saved places fit in the two route pickers and the drive picker. */
+.outing-shortcuts {
+  flex-wrap: wrap;
+}
+.outing-shortcuts [data-act="book"] {
+  color: var(--deep);
+}
+.outing-shortcuts button {
+  white-space: nowrap;
+}
+.place-library,
+.my-places,
+.book-title {
+  overflow-wrap: anywhere;
+}
+.place-library {
+  line-height: 1.6;
+}
+.place-library p {
+  margin: 8px 0 14px;
+}
+.place-library .hint {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.book-title {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-weight: 500;
+}
+.book-title b {
+  color: var(--navy);
+  font-size: 15px;
+}
+.book-title small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  margin-top: 3px;
+}
+.place-library .book-hint {
+  margin: 8px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.book-location {
+  padding: 14px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.book-location > div,
+.book-add,
+.book-target,
+.book-use,
+.book-edit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.book-location .icon-button {
+  min-height: 44px;
+  width: 44px;
+  background: var(--soft);
+  color: var(--deep);
+}
+.book-trip {
+  display: flex;
+  gap: 8px;
+  margin-top: 11px;
+}
+.book-trip button {
+  flex: 1;
+  background: var(--soft);
+  color: var(--navy);
+  font-size: 14px;
+  border-radius: 12px;
+  min-height: 44px;
+}
+.book-trip button + button {
+  background: var(--sea);
+  color: var(--deep);
+}
+.book-candidates {
+  margin-bottom: 14px;
+  border-radius: 15px;
+  background: var(--sea);
+}
+.book-add,
+.book-use {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  text-align: left;
+  line-height: 1.55;
+  color: var(--deep);
+}
+.book-add + button,
+.book-use {
+  border-top: 1px solid #c9e3e0;
+}
+.book-add span {
+  flex: 1;
+  font-size: 12px;
+}
+.book-add b {
+  display: block;
+  margin-top: 2px;
+  color: var(--navy);
+  font-size: 15px;
+}
+.book-target {
+  border-radius: 14px;
+  background: var(--soft);
+  padding: 14px;
+  color: var(--deep);
+}
+.book-field {
+  display: block;
+  font-weight: 700;
+  margin-top: 21px;
+  font-size: 14px;
+}
+.book-field input {
+  display: block;
+  border: 1px solid #adc6cd;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 16px;
+  min-height: 47px;
+  width: 100%;
+  margin-top: 7px;
+  font-weight: 500;
+}
+.book-edit {
+  margin-top: 22px;
+}
+.book-edit button {
+  min-height: 46px;
+  padding: 10px 16px;
+}
+.book-edit button + button {
+  flex: 1;
+}
+.book-remove {
+  display: flex;
+  color: #a7313b;
+  font-size: 13px;
+  min-height: 44px;
+  margin: 20px auto 0;
+}
+.my-places {
+  margin: 10px 0;
+  background: #f0faf8;
+  border-radius: 12px;
+}
+.my-places summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 6px 14px;
+  color: var(--deep);
+  font-weight: 700;
+  font-size: 14px;
+}
+.my-places summary::-webkit-details-marker {
+  display: none;
+}
+.my-places summary svg:last-child {
+  margin-left: auto;
+}
+.my-places details[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+.my-places .book-title b {
+  font-size: 14px;
+}
+.poi-card .bookmark-pin {
+  color: var(--deep);
+  background: var(--sea);
+}
+@media (max-width: 390px) {
+  .outings .outing-shortcuts:has([data-act="outingHome"]) {
+    gap: 1px;
+  }
+  .outings .outing-shortcuts:has([data-act="outingHome"]) button {
+    padding-inline: 2px;
+    font-size: 12px;
+    gap: 2px;
+  }
+}
+@media (max-width: 355px) {
+  .outings
+    .outing-shortcuts:has([data-act="outingHome"])
+    button:not([data-act="book"])
+    svg {
+    display: none;
+  }
+}
+
+#bookError:empty {
+  display: none;
+}
+#bookError:not(:empty),
+.book-message {
+  margin: 8px 0 14px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #edf8f4;
+  color: var(--deep);
+  font-size: 13px;
+  line-height: 1.6;
+  font-weight: 700;
+}
+#bookError:not(:empty) {
+  background: #fff1e6;
+  color: #87421c;
+}

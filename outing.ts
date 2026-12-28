@@ -72,6 +72,7 @@ export function outingPage(
     <div class="outing-shortcuts">
       <button data-act="outingGPS">${icon("gps", 15)}現在地から</button>
       ${home ? `<button data-act="outingHome">${icon("home", 15)}自宅から</button>` : ""}
+      <button data-act="book">${icon("bookmark",15)}場所の保存</button>
       ${origin || destination ? `<button data-act="resetPoints">${icon("reset", 14)}クリア</button>` : ""}
     </div>
     <div class="mode-tabs places-modes">${modes.map(([key, label]) => `<button data-act="transport" data-key="${key}" aria-pressed="${key === mode}">${icon(key, 18)}${label}</button>`).join("")}</div>

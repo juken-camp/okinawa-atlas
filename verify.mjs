@@ -1146,3 +1146,4 @@ import "./tests/tree-ground.test.mjs";
 import "./tests/emitters.test.mjs";
 import "./tests/utility-network.test.mjs";
 import "./tests/wall-span.test.mjs";
+import "./tests/place-book.test.mjs";

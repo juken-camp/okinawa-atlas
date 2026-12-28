@@ -3,7 +3,9 @@ import { placeDistrict, type Point, routeLocation as coordinate } from "../explo
 import { searchAt } from "../place-search.ts";
 import { addressCaption } from "../address-search.ts";
 import { areaOf } from "../map-state.ts";
-import { request } from "../session.ts";
+import { request, savedPlaces } from "../session.ts";
+import { bookmarked, findSaved } from "../place-book.ts";
+import { attachPlaces } from "../place-library.ts";
 import { icon, options } from "../ui.ts";
 import { meters, separation } from "../commute.ts";
 import { safe } from "../catalog.ts";
@@ -355,6 +357,7 @@ export function launch(input: Launch) {
       true,
     );
     const q = box("rideSearch") as HTMLInputElement;
+    attachPlaces(q, savedPlaces(), true);
     const ref = ends[n] ?? ends[n ? 0 : 1];
     searchAt(q,ref,true,(ps,note) => {
       if (token !== task) return;
@@ -370,7 +373,7 @@ export function launch(input: Launch) {
               "件"
             : ref
               ? ref.name + "の周辺"
-              : "近くの地点");
+              : "地図の中心付近");
       box("rideMatches").innerHTML = choices
         .map(
           (p, i) =>
@@ -584,6 +587,13 @@ export function launch(input: Launch) {
         input.pin(n, ends[n] ?? ends[n ? 0 : 1], (p) => {
           if (!finished) select(n, p);
         });
+        break;
+      }
+      case "bookmark": {
+        if (choosing === undefined) return;
+        const record = findSaved(savedPlaces(), b.dataset.key ?? "");
+        if (record) select(choosing, bookmarked(record));
+        else choose(choosing);
         break;
       }
       case "select":

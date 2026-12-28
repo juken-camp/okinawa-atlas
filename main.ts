@@ -30,7 +30,10 @@ import {searchHead,resultRow,filterTags,filterContent,zoneSub,mobileSearch,legen
 import {detailPage,comparePage,chooser,coursesById,maxCompare} from "./school-view.ts"
 import {gradeReadout,plannerPage,placeDialog,placeNames,miniRoute,pickerRows,travelHelp,travelResult,type Planner,type Travel} from "./route-view.ts"
 import {dates,metricHelp,help,streetKey} from "./support.ts"
-import {keys,store,readCompare,readNotes,myHome,savedSchools,filterCompare,shareUrl,request,disposeWorker} from "./session.ts"
+import "./place-library.css"
+import {bookmarked,canBookmark,findSaved,placeKey,placeLimit,putPlace,type SavedPlace} from "./place-book.ts"
+import {attachPlaces,bookmarkEditor,placeLibrary,removeBookmark} from "./place-library.ts"
+import {keys,store,savedPlaces,readCompare,readNotes,myHome,savedSchools,filterCompare,shareUrl,request,disposeWorker} from "./session.ts"
 import {bindPhoto} from "./photos.ts"
 import {profile,separation,walkingTime,type Summary} from "./commute.ts"
 import type {Trip} from "./transit.ts"
@@ -126,6 +129,7 @@ modal.addEventListener("close",()=>{
  if(modal.open)return
  if(modal.contains(el("notice"))){el("notice").hidden=true;app.append(el("notice"))}
  if(modal.dataset.kind==="places-dialog")locating++
+ editingPlace=undefined
  if(shared&&!picking){
     shared=null
     if(isSearchPage()){
@@ -240,6 +244,7 @@ function listBody(){
  el("resultCount").innerHTML=`<b>${results.length}</b>校 <small>${results.reduce((n,m)=>n+m.courses.length,0)}学科・課程</small>`
  let prefix=""
  if(plan.origin)prefix=`<button data-act="origin" class="origin-row">${icon("flag",16)}<span>${safe(plan.origin.name)}から　${batchStatus||"徒歩 分速"+plan.pace+"m"}</span>${icon("edit",15)}</button>`
+ if(page==="saved"&&savedPlaces().length)prefix=`<button class="origin-row" data-act="book">${icon("bookmark",16)}<span>保存した場所</span>${icon("right",16)}</button>`+prefix
  el("dirMode")?.remove()
  if(page==="list"&&small.matches)el("resultCount").insertAdjacentHTML("afterend",`<button id="dirMode" data-act="tableMode" class="text-link">${icon("list",14)}${smallTable?"学校別へ":"学科別へ"}</button>`)
  if(tableView()){
@@ -333,7 +338,9 @@ function cards(){
  else if(c)box.innerHTML=`<button data-act="school" data-id="${c.index}" class="mini-main"><span class="thumb">${thumb(c,true)}</span><span><b>${safe(c.name)}</b><small>${c.city} ・ 学科と入試を見る</small></span></button><button class="light" data-act="cardRoute">${icon("route",18)}通学</button><button class="icon-button" data-act="closeMap" aria-label="閉じる">${icon("close")}</button>`
  if(c&&campus)box.innerHTML+=`<button data-act="campusEntry" class="site-select">${icon("pin",16)}通学ルートの学校側を指定する ${icon("right",15)}</button>`
  else if(p)box.innerHTML=`<div class="poi-card">
-   <div><div class="mini-main">${icon("pin")}<span><b>${safe(p.name)}</b><small>${safe(p.kind)}${p.kind==="住所"?"・代表点":""}　${safe(placeDistrict(p))}</small></span></div><button class="icon-button" data-act="closeMap" aria-label="閉じる">${icon("close")}</button></div>
+   <div><div class="mini-main">${icon("pin")}<span><b>${safe(p.name)}</b><small>${safe(p.kind)}${p.kind==="住所"?"・代表点":""}　${safe(placeDistrict(p))}</small></span></div>
+    ${canBookmark(p)?`<button class="icon-button bookmark-pin" data-act="newBookmark" data-key="card" aria-label="この場所を保存・編集">${icon("bookmark",19)}</button>`:""}
+    <button class="icon-button" data-act="closeMap" aria-label="閉じる">${icon("close")}</button></div>
    <div><button data-act="fromPlace" class="light">${icon("flag",16)}ここから</button>
     <button data-act="toPlace" class="primary">${icon("route",16)}行き方</button>
     <button data-act="cardStart" class="quiet">${icon("school",16)}通学</button></div>
@@ -607,11 +614,51 @@ type TripEnd="from"|"to"
 let onOrigin:"plan"|"list"|"compare"|"filter"|TripEnd="plan"
 const tripEnd=(v:string):v is TripEnd=>v==="from"||v==="to"
 const outingPoint=(v:TripEnd)=>v==="from"?outing.origin:outing.destination
+let editingPlace:{item:SavedPlace;existing:boolean}|undefined
+function openBook(message=""){
+ editingPlace=undefined
+ const notice=message?`<p class="book-message" role="status">${safe(message)}</p>`:""
+ show("保存した場所",notice+placeLibrary(savedPlaces(),isOuting()?outing.origin:undefined,isOuting()?outing.destination:undefined),"place-library-dialog")
+}
+function editPlace(point?:Point){
+ if(!canBookmark(point)){openBook();return}
+ const stored=findSaved(savedPlaces(),placeKey(point))
+ const item=stored??{point,alias:""}
+ editingPlace={item,existing:!!stored}
+ show(stored?"保存した場所を編集":"場所を保存",bookmarkEditor(item,!!stored),"place-editor")
+ el("bookAlias").addEventListener("keydown",event=>{
+   if(event.key==="Enter"&&!event.isComposing){
+     event.preventDefault()
+     modal.querySelector<HTMLButtonElement>("[data-act=saveBookmark]")?.click()
+   }
+ })
+}
+function updateBook(remove=false){
+ if(!editingPlace)return
+ const {item,existing}=editingPlace,key=placeKey(item.point)
+ const book=savedPlaces(),current=findSaved(book,key)
+ if(existing!==!!current||current&&current.alias!==item.alias){
+   openBook("保存内容が変わりました。もう一度お選びください。");return
+ }
+ const next=remove?book.filter(p=>placeKey(p.point)!==key):putPlace(book,item.point,val("bookAlias"))
+ const fail=(message:string)=>{
+   const box=el("bookError")
+   box.textContent=message
+   box.scrollIntoView({block:"nearest"})
+ }
+ if(!next){fail(`保存できるのは${placeLimit}件までです。不要な場所を削除してください。`);return}
+ if(!store(keys.places,next.length?next:null)){
+   fail((remove?"削除":"保存")+"できませんでした。ブラウザの保存設定をご確認ください。");return
+ }
+ if(page==="saved")listBody()
+ openBook(remove?"この場所を削除しました":"このブラウザに保存しました")
+}
 function choosePoint(end:TripEnd,category=""){
  onOrigin=end
  const current=outingPoint(end),other=outingPoint(end==="from"?"to":"from")
  show(end==="from"?"出発地を選ぶ":"目的地を選ぶ",placeDialog(current,plan.home,discovery()),"places-dialog")
  const input=el("placeQuery") as HTMLInputElement
+ attachPlaces(input,savedPlaces())
  input.value=category
  input.addEventListener("input",()=>{const body=input.closest(".dialog-body");if(body)body.scrollTop=0})
  const compareRoads=placeTimes(input,el("places"),el("nearTools"),other,end==="from",outing)
@@ -632,6 +679,7 @@ function originDialog(context:typeof onOrigin="plan"){
  if(context!=="filter"||!modal.open||modal.dataset.kind!=="filter-dialog")editing=undefined
  show(plan.reverse&&context==="plan"?"学校からの目的地を選ぶ":"通学の出発地を選ぶ",placeDialog(plan.origin,plan.home),"places-dialog")
  const input=el("placeQuery") as HTMLInputElement
+ attachPlaces(input,savedPlaces())
  const destination=plan.school&&context==="plan"?plan.school:catalog[selected]
  searchAt(input,plan.origin??(destination?schoolPoint(destination.index):undefined),false,(ps,note)=>{
    placeResults=ps
@@ -1315,6 +1363,20 @@ const action=(a:string,b:HTMLElement)=>{
    break
  }
  case "adjustPoint":if(tripEnd(key))pick(undefined,key);break
+ case "book":openBook();break
+ case "findToSave":choosePoint("to");break
+ case "newBookmark":editPlace(key==="card"?pointCard:tripEnd(key)?outingPoint(key):undefined);break
+ case "editBookmark":editPlace(findSaved(savedPlaces(),key)?.point);break
+ case "saveBookmark":updateBook();break
+ case "forgetBookmark":if(editingPlace?.existing)show("保存した場所を削除",removeBookmark(editingPlace.item),"book-confirm");break
+ case "deleteBookmark":updateBook(true);break
+ case "bookFrom":case "bookTo":case "useBookmark":{
+   const record=findSaved(savedPlaces(),key)
+   if(!record){toast("この場所は削除されています。");break}
+   if(a!=="useBookmark")onOrigin=a==="bookFrom"?"from":"to"
+   setOrigin(bookmarked(record))
+   break
+ }
  case "outingGPS":onOrigin="from";geolocate();break
  case "outingHome":if(plan.home){onOrigin="from";setOrigin(plan.home)}break
  case "swapPoints":[outing.origin,outing.destination]=[outing.destination,outing.origin];startOuting();break
@@ -1396,7 +1458,7 @@ const action=(a:string,b:HTMLElement)=>{
     if(isOuting())startOuting();else if(page==="commute")renderPlanner()
     toast("この端末から自宅を削除しました")
    }break
- case "deleteData":show("端末の保存データを削除",'<p>保存した高校、学科の比較、自宅、メモをこのブラウザから削除します。操作は取り消せません。</p><div class="row-actions"><button class="light" data-act="close">キャンセル</button><button class="danger" data-act="confirmDelete">すべて削除</button></div>');break
+ case "deleteData":show("端末の保存データを削除",'<p>保存した高校と場所、学科の比較、自宅、メモをこのブラウザから削除します。操作は取り消せません。</p><div class="row-actions"><button class="light" data-act="close">キャンセル</button><button class="danger" data-act="confirmDelete">すべて削除</button></div>');break
  case "confirmDelete":{
     if(!Object.values(keys).every(k=>persist(k,null)))break
     outing.origin=outing.destination=undefined;outing.clock=createClock();resetTransport(outing)
