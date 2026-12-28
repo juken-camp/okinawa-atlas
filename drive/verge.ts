@@ -49,42 +49,65 @@ export function streetGrid(
     return l;
   };
   const { at, t, length, deck } = route;
-  for (
-    let i = Math.max(0, Math.floor(length * t - 410));
-    i <= Math.min(length * t + 410, length);
-    i += 2
-  ) {
-    const p = at(i / length),
-      x = p.x - left,
-      z = p.z - top;
-    const y = deck(i / length) - 0.0018;
-    const a = first(xs, x - 0.24),
-      b = first(zs, z - 0.24);
-    for (let j = b; j < zs.length && zs[j] <= z + 0.24; j++)
-      for (let k = a; k < xs.length && xs[k] <= x + 0.24; k++) {
-        const id = j * xs.length + k,
-          old = v.getY(id);
-        if (old <= y) continue;
-        const d = (xs[k] - x) ** 2 + (zs[j] - z) ** 2;
-        v.setY(
-          id,
-          T.MathUtils.lerp(y, old, T.MathUtils.smoothstep(d, 0.014, 0.0576)),
-        );
+  // Select the closest point first. Repeatedly taking a lower height from
+  // *every* sample in a 16 m radius used to dig a trench uphill. Project
+  // onto a segment so the crossfall does not change in two-metre steps.
+  const distance = new Float32Array(v.count).fill(Infinity);
+  const level = new Float32Array(v.count);
+  const start = Math.max(0, 2 * Math.floor((length * t - 480) / 2));
+  const end = Math.min(length, 2 * Math.ceil((length * t + 630) / 2));
+  const radius = 0.24;
+  let p = at(start / length),
+    y = deck(start / length);
+  for (let m = start; m < end; m += 2) {
+    const f = Math.min(end, m + 2) / length;
+    const q = at(f),
+      h = deck(f);
+    const x = p.x - left,
+      z = p.z - top,
+      dx = q.x - p.x,
+      dz = q.z - p.z;
+    const len2 = dx * dx + dz * dz || 1;
+    const a = first(xs, x + Math.min(0, dx) - radius);
+    const b = first(zs, z + Math.min(0, dz) - radius);
+    const lastX = x + Math.max(0, dx) + radius;
+    const lastZ = z + Math.max(0, dz) + radius;
+    for (let j = b; j < zs.length && zs[j] <= lastZ; j++)
+      for (let k = a; k < xs.length && xs[k] <= lastX; k++) {
+        const u = xs[k] - x,
+          w = zs[j] - z;
+        const s = T.MathUtils.clamp((u * dx + w * dz) / len2, 0, 1);
+        const d = (u - s * dx) ** 2 + (w - s * dz) ** 2;
+        const id = j * xs.length + k;
+        if (d >= radius * radius || d >= distance[id]) continue;
+        distance[id] = d;
+        level[id] = T.MathUtils.lerp(y, h, s);
       }
+    p = q;
+    y = h;
+  }
+  for (let i = 0; i < v.count; i++) {
+    if (!Number.isFinite(distance[i])) continue;
+    v.setY(i, cut(v.getY(i), level[i], distance[i]));
   }
   g.computeVertexNormals();
   return g;
 }
 
-// The same route cut used for the ground grid, evaluated in metres for
-// the roots, wall footings and fences placed on top of it.
-export function roadGrade(level: number, near: { d: number; y: number }) {
+function cut(ground: number, deck: number, d2: number) {
+  // Do not raise valleys or water to the height of a bridge. Cover the
+  // full 8.4 m half span plus interpolation between nearby grid vertices.
   return Math.min(
-    level,
+    ground,
     T.MathUtils.lerp(
-      near.y - 0.0018 * 69,
-      level,
-      T.MathUtils.smoothstep((near.d / 69) ** 2, 0.014, 0.0576),
+      deck - 0.0018,
+      ground,
+      T.MathUtils.smoothstep(d2, 0.0225, 0.0576),
     ),
   );
+}
+
+// The same cut for roots, wall footings and fences, in scene metres.
+export function roadGrade(level: number, near: { d: number; y: number }) {
+  return cut(level / 69, near.y / 69, (near.d / 69) ** 2) * 69;
 }

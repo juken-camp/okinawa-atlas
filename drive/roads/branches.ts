@@ -1,0 +1,174 @@
+import * as T from "three";
+import type { Graph, Link, Node, Segment } from "./network.ts";
+import type { Station } from "./openings.ts";
+import { BRIDGE, ONE_WAY, UNPAVED, laneCount } from "../street-profile.ts";
+
+// Project both sides of every joining strip onto the longitudinal grade.
+// The left and right edge can be several decimetres apart in height at a T.
+// Bin intervals, not samples: a stop or seek cannot change their phase.
+function surface(
+  samples: Station[],
+  geo: T.BufferGeometry,
+  height: (x: number, z: number) => number,
+) {
+  const grid = new Map<number, number[]>();
+  const pos = geo.attributes.position;
+  for (let i = 0; i < samples.length - 1; i++) {
+    const a = samples[i],
+      b = samples[i + 1];
+    const x0 = Math.floor(Math.min(a.x, b.x) * 2 - 0.68),
+      x1 = Math.floor(Math.max(a.x, b.x) * 2 + 0.68);
+    const z0 = Math.floor(Math.min(a.z, b.z) * 2 - 0.68),
+      z1 = Math.floor(Math.max(a.z, b.z) * 2 + 0.68);
+    for (let x = x0; x <= x1; x++)
+      for (let z = z0; z <= z1; z++) {
+        const id = x * 65536 + z;
+        if (!grid.has(id)) grid.set(id, []);
+        grid.get(id)!.push(i);
+      }
+  }
+  return (x: number, z: number, e: Link) => {
+    const ground = height(x, z) + 0.00095;
+    const group = grid.get(Math.floor(x * 2) * 65536 + Math.floor(z * 2));
+    if (!group) return { y: ground, gap: 2 };
+    let index = -1,
+      mix = 0,
+      dist = 0.34 ** 2;
+    for (const i of group) {
+      const a = samples[i],
+        b = samples[i + 1];
+      const dx = b.x - a.x,
+        dz = b.z - a.z;
+      const u = x - a.x,
+        v = z - a.z;
+      const f = Math.max(
+        0,
+        Math.min(1, (u * dx + v * dz) / (dx * dx + dz * dz || 1)),
+      );
+      const d = (u - f * dx) ** 2 + (v - f * dz) ** 2;
+      if (d < dist) {
+        dist = d;
+        index = i;
+        mix = f;
+      }
+    }
+    if (index < 0) return { y: ground, gap: 2 };
+    const a = samples[index],
+      b = samples[index + 1];
+    const s = mix < 0.5 ? a : b;
+    const h = T.MathUtils.lerp(
+      pos.getY(a.index * 2),
+      pos.getY(b.index * 2),
+      mix,
+    );
+    const d = Math.sqrt(dist) * 69;
+    const separate =
+      Boolean((s.bits ^ e.bits) & BRIDGE) || (s.link?.kind ?? 0) > 10;
+    if (separate && s.link !== e) return { y: ground, gap: 2 };
+    const edge = s.width / 2;
+    return {
+      y: T.MathUtils.lerp(
+        h - 0.018 / 69,
+        ground,
+        T.MathUtils.smoothstep(d, edge + 2.6, 22),
+      ),
+      gap: Math.min(2, d - edge - 1),
+    };
+  };
+}
+
+function cutback(p: Node) {
+  if (p.links.length < 3) return -0.95;
+  return Math.max(...p.links.map((e) => e.width)) * 0.5 + 0.35;
+}
+
+type Cross = { x: number; z: number; w: number; extend: number };
+function join(e: Link, p: Node): Cross {
+  const half = e.width * 0.5;
+  // A two-arm bend should have just one pair of coincident vertices. Use a
+  // shared mitre when both fragments are long enough to contain its tips.
+  if (p.links.length === 2) {
+    const q = p.links[0] === e ? p.links[1] : p.links[0];
+    const sign = (q.a === p) === (e.a === p) ? -1 : 1;
+    const u = q.dx * sign,
+      v = q.dz * sign;
+    const k = 1 + u * e.dx + v * e.dz;
+    const w = (e.width + q.width) * 0.25;
+    if (
+      k > 1.22 &&
+      (w * Math.abs(u * e.dz - v * e.dx)) / k <
+        Math.min(q.metres, e.metres) * 0.41
+    ) {
+      return {
+        x: ((v + e.dz) * w) / k,
+        z: (-(u + e.dx) * w) / k,
+        w,
+        extend: 0,
+      };
+    }
+  }
+  return {
+    x: e.dz * half,
+    z: -e.dx * half,
+    w: half,
+    extend: Math.min(0.38, e.metres * 0.18),
+  };
+}
+
+export function buildBranches(
+  visible: Iterable<Segment>,
+  graph: Graph,
+  samples: Station[],
+  geo: T.BufferGeometry,
+  height: (x: number, z: number) => number,
+) {
+  const project = surface(samples, geo, height);
+  const vertices: number[] = [],
+    strips: number[] = [],
+    paint: number[] = [],
+    idx: number[] = [];
+  for (const row of visible) {
+    const e = graph.links.get(row);
+    if (!e || e.kind > 10) continue;
+    const { a, b, dx, dz, metres, bits } = e;
+    const start = join(e, a),
+      end = join(e, b);
+    const lead = cutback(a),
+      tail = cutback(b);
+    const phase = ((a.x * dx + a.z * dz) * 69) % 8;
+    const one = Number(!!(bits & ONE_WAY)),
+      soil = Number(!!(bits & UNPAVED));
+    const lanes = Math.min(4, laneCount(bits) || (one && e.width < 5 ? 1 : 2));
+    const count = Math.ceil(metres / 7.2);
+    for (let i = 0; i <= count; i++) {
+      const f = i / count;
+      const m = f * (metres + start.extend + end.extend) - start.extend;
+      const px = a.x + (dx * m) / 69,
+        pz = a.z + (dz * m) / 69;
+      const ox = T.MathUtils.lerp(start.x, end.x, f) / 69;
+      const oz = T.MathUtils.lerp(start.z, end.z, f) / 69;
+      const w = T.MathUtils.lerp(start.w, end.w, f);
+      const k = vertices.length / 3;
+      for (const side of [-1, 1]) {
+        const x = px + side * ox,
+          z = pz + side * oz;
+        const { y, gap } = project(x, z, e);
+        vertices.push(x, y, z);
+        strips.push(
+          w * side,
+          phase + m,
+          w,
+          Math.min(m - lead, metres - m - tail, gap, 2),
+        );
+        paint.push(lanes, one, soil);
+      }
+      if (i) idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
+    }
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+  g.setAttribute("carriage", new T.Float32BufferAttribute(strips, 4));
+  g.setAttribute("markings", new T.Float32BufferAttribute(paint, 3));
+  g.setIndex(idx);
+  return g;
+}

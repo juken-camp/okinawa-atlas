@@ -34,9 +34,25 @@ export function installProbe(seed) {
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
     state.adapter = ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
     renderer.render = (scene, camera) => {
+      const screen = camera.userData.road && !renderer.getRenderTarget();
+      const pin =
+        screen &&
+        (state.steps ? state.pinnedRows?.[state.rows.length] : state.pin);
+      // Optional optical comparison. The route and all scene objects remain
+      // untouched. Render the screen pass at the reference pose and then
+      // restore the real pose before the player can see a change.
+      const current = pin && [
+        camera.position.clone(),
+        camera.quaternion.clone(),
+      ];
       const before = performance.now();
+      if (pin) {
+        camera.position.fromArray(pin.camera);
+        camera.rotation.set(...pin.euler, "YXZ");
+        camera.updateMatrixWorld(true);
+      }
       original(scene, camera);
-      if (!camera.userData.road || renderer.getRenderTarget()) return;
+      if (!screen) return;
       const submitted = performance.now();
       // Force command completion, including shader compilation, before timing.
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
@@ -73,7 +89,13 @@ export function installProbe(seed) {
         areasInMask: Number(c.dataset.roadAreas || 0),
         survey: g.userData.surveyCount ?? 0,
         source: g.userData.source?.[i] ?? 0,
+        ...(pin && { actual: current[0].toArray() }),
       });
+      if (pin) {
+        camera.position.copy(current[0]);
+        camera.quaternion.copy(current[1]);
+        camera.updateMatrixWorld(true);
+      }
       state.extract = () => {
         const samples = [],
           count = a.position.count / 2 - 1;
@@ -97,6 +119,10 @@ export function installProbe(seed) {
             a.streetInfo.getZ(j),
             a.crossingM.getX(j),
             g.userData.source?.[k] ?? 0,
+            a.vergeM?.getX(j) ?? null,
+            a.vergeM?.getY(j) ?? null,
+            a.paving?.getX(j) ?? null,
+            a.paving?.getY(j) ?? null,
           ]);
         }
         return { samples, scene: { ...c.dataset } };

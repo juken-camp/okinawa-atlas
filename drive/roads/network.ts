@@ -1,0 +1,125 @@
+import { crossWidth } from "../street-profile.ts";
+
+// Tile-local coordinates have been converted to scene units. Never snap
+// two nearby endpoints together here. The source resolution is 1/128 unit.
+export type Segment = [number, number, number, number, number, number];
+export type Point = { x: number; z: number };
+export type Node = Point & { links: Link[] };
+export type Link = {
+  a: Node;
+  b: Node;
+  dx: number;
+  dz: number;
+  metres: number;
+  width: number;
+  kind: number;
+  bits: number;
+};
+const cell = (x: number, z: number) =>
+  Math.floor(x * 4) * 65536 + Math.floor(z * 4);
+const nodeKey = (x: number, z: number) =>
+  Math.round(x * 128) * 2097152 + Math.round(z * 128);
+export const otherEnd = (e: Link, p: Node) => (e.a === p ? e.b : e.a);
+
+export function distanceSquared(x: number, z: number, e: Link) {
+  const u = (x - e.a.x) * 69,
+    v = (z - e.a.z) * 69;
+  const t = Math.max(0, Math.min(e.metres, u * e.dx + v * e.dz));
+  return (u - t * e.dx) ** 2 + (v - t * e.dz) ** 2;
+}
+
+// Build a small graph around the current route window, including incident
+// segments from adjacent source tiles. Only endpoints are graph vertices.
+export function network(rows: Iterable<Segment>) {
+  const nodes = new Map<number, Node>();
+  const cells = new Map<number, Link[]>();
+  const links = new Map<Segment, Link>();
+  const controls: Segment[] = [];
+  function endpoint(x: number, z: number) {
+    const key = nodeKey(x, z);
+    let p = nodes.get(key);
+    if (!p) {
+      p = { x, z, links: [] };
+      nodes.set(key, p);
+    }
+    return p;
+  }
+  for (const row of rows) {
+    const [kind, x, z, X, Z, bits] = row;
+    if (kind < 0) {
+      controls.push(row);
+      continue;
+    }
+    const len = Math.hypot(X - x, Z - z);
+    if (!len) continue;
+    const a = endpoint(x, z),
+      b = endpoint(X, Z);
+    // Repeated exports of the same endpoint pair are not separate arms.
+    if (
+      a.links.some(
+        (e) => otherEnd(e, a) === b && e.kind === kind && e.bits === bits,
+      )
+    )
+      continue;
+    const e = {
+      a,
+      b,
+      dx: (X - x) / len,
+      dz: (Z - z) / len,
+      metres: len * 69,
+      width: crossWidth(kind % 10, bits),
+      kind,
+      bits,
+    };
+    a.links.push(e);
+    b.links.push(e);
+    links.set(row, e);
+    const steps = Math.ceil(len * 8);
+    let previous = NaN;
+    for (let i = 0; i <= steps; i++) {
+      const key = cell(x + ((X - x) * i) / steps, z + ((Z - z) * i) / steps);
+      if (key === previous) continue;
+      previous = key;
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key)!.push(e);
+    }
+  }
+  // Spatial lookup is for matching positions, never for deciding topology.
+  function match(p: Point, dx: number, dz: number) {
+    let best: Link | undefined,
+      score = 1.15 ** 2;
+    const id = cell(p.x, p.z);
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const group = cells.get(id + i * 65536 + j);
+        if (!group) continue;
+        for (const e of group) {
+          const cross = dx * e.dz - dz * e.dx;
+          if (Math.abs(cross) > 0.88) continue;
+          const error = distanceSquared(p.x, p.z, e) + cross * cross * 0.8;
+          if (error < score) {
+            best = e;
+            score = error;
+          }
+        }
+      }
+    return best;
+  }
+  function nearLane(x: number, z: number, radius: number) {
+    const id = cell(x, z);
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const group = cells.get(id + i * 65536 + j);
+        if (!group) continue;
+        for (const e of group)
+          if (
+            e.kind < 10 &&
+            distanceSquared(x, z, e) < (e.width / 2 + radius) ** 2
+          )
+            return true;
+      }
+    return false;
+  }
+  return { nodes, links, controls, match, nearLane };
+}
+export type Graph = ReturnType<typeof network>;

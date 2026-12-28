@@ -1,5 +1,5 @@
 // BASE=http://127.0.0.1:4273/ SHOTS=shots/roads node scripts/roads/capture.mjs
-import { mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import { plan, selected, station } from "./courses.mjs";
@@ -40,6 +40,16 @@ addEventListener('message',event=>{
 async function capture(course) {
   const trip = plan(course);
   const point = station(course, trip.route);
+  const pin =
+    env.PIN_VIEW &&
+    JSON.parse(readFileSync(env.PIN_VIEW + "/" + course.id + "/stats.json"));
+  if (pin) {
+    assert.deepEqual(pin.viewport, viewport);
+    assert.equal(pin.course.id, course.id);
+    assert.equal(pin.point.seek, point.seek);
+    assert.equal(pin.length, trip.route.length);
+    assert.ok(pin.rows.length >= frames);
+  }
   const dir = out + "/" + course.id;
   if (env.RESUME && existsSync(dir + "/stats.json")) return;
   mkdirSync(dir, { recursive: true });
@@ -129,11 +139,22 @@ async function capture(course) {
     await settle();
     const views = {};
     async function render(name, action, param) {
+      if (pin) {
+        assert.ok(pin.views[name], name + " missing reference");
+        await f.evaluate((view) => (roadProbe.pin = view), pin.views[name]);
+      }
       const previous = await f.evaluate(() => roadProbe.count);
       await f.evaluate(action, param);
       await f.waitForFunction((n) => roadProbe.count > n, previous);
       await settle();
       views[name] = await f.evaluate(() => roadProbe.last);
+      if (pin) {
+        assert.equal(views[name].fov, pin.views[name].fov);
+        assert.deepEqual(views[name].camera, pin.views[name].camera);
+        assert.ok(
+          Math.abs(views[name].metres - pin.views[name].metres) < 0.001,
+        );
+      }
       await p.screenshot({ path: dir + "/" + name + ".jpg", quality: 94 });
     }
     await render("eye", () =>
@@ -186,6 +207,11 @@ async function capture(course) {
       await render("return", toggle, "view");
     }
     if (frames) {
+      if (pin)
+        await f.evaluate((rows) => {
+          roadProbe.pin = null;
+          roadProbe.pinnedRows = rows;
+        }, pin.rows);
       const start =
         {
           chatan: 37,
@@ -229,6 +255,12 @@ async function capture(course) {
       adapter: roadProbe.adapter,
     }));
     assert.equal(rows.length, frames);
+    if (pin)
+      for (const [k, r] of rows.entries()) {
+        assert.deepEqual(r.camera, pin.rows[k].camera);
+        assert.equal(r.fov, pin.rows[k].fov);
+        assert.ok(Math.abs(r.metres - pin.rows[k].metres) < 0.001);
+      }
     images.forEach((b, i) =>
       writeFileSync(
         dir + "/frame-" + String(i).padStart(3, "0") + ".jpg",
@@ -245,6 +277,7 @@ async function capture(course) {
       engine: wk ? "webkit" : "chromium",
       version: browser.version(),
       adapter,
+      pinned: !!pin,
       signals,
       transferBytes: transfer.reduce((s, r) => s + r[1], 0),
       encodedBytes: transfer.reduce((s, r) => s + r[2], 0),

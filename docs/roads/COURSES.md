@@ -72,3 +72,5 @@ node scripts/roads/overlay.mjs "$REF" "$SHOTS"
 国土地理院の[ベクトルタイル提供実験](https://maps.gsi.go.jp/development/vt_expt.html)の道路中心線（z15）と道路縁（z16）、[全国最新写真（シームレス）](https://maps.gsi.go.jp/development/ichiran.html)（z18）を加工。2026-12-28 に調整用の各点付近だけを取得。ファイルのパス・SHA-256・欠測はローカルの各点の JSON に残す。[国土地理院コンテンツ利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html)に従い、比較図は出典・加工を表示し原寸写真を Git や配信物に保存しない。端末からこれらの検証用通信は発生しない。
 
 比較図は北が上で各辺 110 m。右の道路面は国土交通省 PLATEAU 那覇市（2020年度）の内周を含む外形、橙の線は [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)（ODbL 1.0）。両者は描画入力。写真や地理院道路の取材時期は地点で異なり、歩道を含む道路縁と車線境界、分離帯を含む中心と片側車道の中心、道路上を通る構造物を混同しない。z15/16 の量子化はそれぞれ約 0.27/0.13 m、z18 の1画素は約 0.53 m で、測量上の位置精度を保証しない。
+
+完全に同じカメラから道路形状だけを比較する場合、別の SHOTS に出力して `PIN_VIEW="$OLD_SHOTS"` を追加する。検証用の描画直前に同じ位置・姿勢を読み、描画後に本来のカメラに戻す。経路と描画物は通常どおり更新し、計測器は距離、画角、ビューポートも照合する。stats.json に pinned と実際のカメラ位置 actual を保存する。この比較は操作や性能の判定には使わない。通常の走行評価は PIN_VIEW を指定せずに実行する。
