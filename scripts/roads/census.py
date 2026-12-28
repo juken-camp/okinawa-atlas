@@ -40,6 +40,25 @@ def classes(key):
 
 classes(lambda r: int(r[3]))
 classes(lambda r: (int(r[3]), int(r[122] or 0)))
+
+print("Two-lane rows, total, with shoulders, traffic, median, "
+      "footway widths (nonzero sides only), sections by number of footways")
+for kind in ("3", "4", "6"):
+    same = [[float(r[k]) for k in range(112, 118)] for r in rows
+            if r[3] == kind and r[122] == "2"
+            and all(r[k].strip() for k in range(112, 118))]
+    paths = [p for a in same for p in a[4:] if p > 0]
+    counts = [sum((int(a[4] > 0) + int(a[5] > 0)) == i for a in same)
+              for i in range(3)]
+    print(kind, len(same), [median(a[i] for a in same) for i in range(4)],
+          (len(paths), median(paths) if paths else "-"), counts)
+    for k, count in enumerate(counts):
+        group = [a for a in same if int(a[4] > 0) + int(a[5] > 0) == k]
+        if group:
+            print("  ", k, len(group),
+                  [median(a[i] for a in group) for i in range(3)],
+                  "median outer space per side",
+                  round(median((a[0] - a[2]) / 2 for a in group), 2))
 print("Section, road, from, to, lanes, width incl. sides, "
       "roadway incl. median/shoulder, lanes+stopping, median, footways")
 for row in rows:

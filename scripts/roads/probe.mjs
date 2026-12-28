@@ -177,6 +177,8 @@ export function installProbe(seed) {
           bars: bars
             ? [bars.getX(j), bars.getY(j), bars.getZ(j), bars.getW(j)]
             : null,
+          inferredMargins: g.userData.inferredMargins ?? 0,
+          openMargins: g.userData.openMargins ?? 0,
           facadeTapers: g.userData.facadeTapers ?? 0,
           facadeClips: g.userData.facadeClips ?? 0,
           poleStations: g.userData.poleStations,

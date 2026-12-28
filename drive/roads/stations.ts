@@ -14,6 +14,7 @@ import { clearance } from "./clearance.ts";
 import { source, AREA } from "./width.ts";
 import type { Area } from "../road-areas.ts";
 import { fitDividers, dividerSections } from "./divided.ts";
+import { connectMargins, openMargins } from "./margins.ts";
 import { fitFacades, wallLimits } from "./facades.ts";
 import { fitOutline } from "./outline.ts";
 import { fitSides, type SideSegment } from "./sidewalks.ts";
@@ -149,8 +150,25 @@ export function describe(
   }
   data.sideBasis ??= new Uint8Array(count + 1);
   data.sideBasis.fill(0, start, end + 1);
-  if (sides.length)
-    fitSides(samples, sides, data.sideBasis, data.source, graph);
+  data.inferredMargins = 0;
+  if (sides.length) {
+    const { ambiguous, clipped } = fitSides(
+      samples,
+      sides,
+      data.sideBasis,
+      data.source,
+      graph,
+    );
+    data.inferredMargins = connectMargins(
+      samples,
+      graph,
+      data.source,
+      data.sideBasis,
+      ambiguous,
+      clipped,
+      step,
+    );
+  }
   fitDividers(graph, samples, mouths);
   for (const side of ["vergeL", "vergeR"] as const) {
     smooth(samples, side, 2);
@@ -188,7 +206,16 @@ export function describe(
       : undefined,
   );
   if (data.walk) turnMargins(samples, data.source, step);
-  fitFacades(samples, geo, step, wallLimits(samples, walls));
+  const limits = wallLimits(samples, walls);
+  data.openMargins = openMargins(
+    samples,
+    graph,
+    data.source,
+    data.sideBasis,
+    limits,
+    step,
+  );
+  fitFacades(samples, geo, step, limits);
   const first = Math.max(0, Math.floor((t * length - 482) / step));
   const last = Math.min(count, Math.ceil((t * length + 632) / step));
   data.surveyCount = 0;

@@ -96,3 +96,10 @@ node --test tests/roads/*.test.mjs
 ## 一般道の法面
 
 2026-12-28、基点の標高場と既存の土地利用の区画を使用。`public/street/soil.webp` と `soil-normal.webp` は [本体クレジット](../../public/kokusai/credits.txt) の地表用の色・凹凸・粗さの統合素材。Poly Haven の [Gravel Ground 01](https://polyhaven.com/a/gravel_ground_01)、[Grass Path 3](https://polyhaven.com/a/grass_path_3) 等、[CC0](https://polyhaven.com/license)。本体の地形と同じテクスチャを共有し、追加配布なし。盛土・法尻の位置や仕上げは標高の不整合を埋める視覚的な推定。施工状況や擁壁の位置を表す測量データではない。
+
+### 全幅と外側の余白
+
+同じ沖縄県の調査を列112〜117（先頭0）で再集計した。2026-12-28確認。2車線の一般国道152区間で、全幅・車道部・車道の中央値は13・8・6.5 m、幅が正の歩道233側は3 m。一般県道385区間は12・7.5・6 m、574側は2.6 m。一般県道で調査表上の歩道が0・1・2側の区間はそれぞれ59・78・248、全幅の中央値は7・10・13.45 m。地図の歩道線の欠落を、この調査の0側に読み替えることはできない。
+
+- [道路構造令第8条](https://laws.e-gov.go.jp/law/345CO0000000320#Mp-At_8)の路肩の区分（第三種の0.75〜1.25 m、第四種の0.5 m等）も参照。両側に空地があり他の根拠が乏しい通過道路では推定1.25 mまで、片側の歩道が長く続く場合は対岸の未確認の余白を0.71 mまでとする試算に使った。道路の種級、現地の寸法、歩行可否を確定したものではない。
+- 地理院の[実験用ベクトルタイルの属性](https://github.com/gsi-cyberjapan/gsimaps-vector-experiment#属性等の仕様詳細)、[属性コード一覧](https://maps.gsi.go.jp/help/pdf/vector/attribute.pdf)、[データ仕様](https://maps.gsi.go.jp/help/pdf/vector/dataspec.pdf)を2026-12-28に確認。`orgGILvl` は出典地理情報レベル。精度の保証値ではない。`rnkWidth` 0〜4 は幅員区分で境界は3、5.5、13、19.5 m。実幅員 `Width` とは区別する。z15中心線の幅員区分とz16左右縁の間隔が一致するかも確認。調査時期や取得対象の違いがあり、道路縁が区分を外れる点も集計に残した。ゲームはこれらの中心線・縁・写真を取得しない。

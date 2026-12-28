@@ -67,7 +67,9 @@ function cuts(s: Station, lines?: SideSegment[]): Edges {
       d = distance - s.width * 0.5;
     // A negative distance would put the path *inside* the roadway.
     // Do not extend across a service lane, a plaza or a wide buffer.
-    if (distance > 8.04 || d < 0.28 || d > 5.1) continue;
+    // A parallel piece may just leave the ribbon. Keep it as continuity
+    // evidence only. No walk target or paving can be set outside the band.
+    if (distance > 9.2 || d < 0.28 || (distance <= 8.04 && d > 5.1)) continue;
     const old = out[side];
     if (old === null || (old && Math.abs(old.distance - distance) > 0.42)) {
       out[side] = null;
@@ -94,7 +96,7 @@ function supported(
   side: "l" | "r",
 ) {
   const value = all[i][side];
-  if (!value) return;
+  if (!value || value.distance > 8.04) return;
   const wide = value.distance - samples[i].width * 0.5 > 2.95;
   const radius = wide ? 6 : 3;
   const s = samples[i],
@@ -116,7 +118,8 @@ function supported(
   }
   if (near.length < (wide ? 7 : 4)) return;
   near.sort((a, b) => a - b);
-  return { ...value, distance: near[Math.floor(near.length / 2)] };
+  const distance = near[Math.floor(near.length / 2)];
+  return distance <= 8.04 ? { ...value, distance } : value;
 }
 
 export function fitSides(
@@ -127,7 +130,7 @@ export function fitSides(
   graph: Graph,
 ) {
   const map = new Map<number, SideSegment[]>();
-  const padding = 8.1 / 69;
+  const padding = 9.25 / 69;
   for (const e of edges) {
     const x = e.x + Math.min(0, e.u) - padding,
       z = e.z + Math.min(0, e.v) - padding;
@@ -139,12 +142,18 @@ export function fitSides(
         v.push(e);
       }
   }
+  const ambiguous = new Uint8Array(samples.length),
+    clipped = ambiguous.slice();
   const all = samples.map((s) => cuts(s, map.get(key(s.x, s.z))));
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i];
     if (s.span) continue;
     let parallel: ReturnType<Graph["parallels"]> | undefined;
     for (const side of ["l", "r"] as const) {
+      const bit = side === "l" ? 2 : 1;
+      const axis = all[i][side];
+      if (axis === null) ambiguous[i] |= bit;
+      if (axis && axis.distance > 8.04) clipped[i] |= bit;
       const hit = supported(samples, all, i, side);
       if (!hit) continue;
       const left = side === "l",
@@ -167,14 +176,17 @@ export function fitSides(
           break;
         }
       }
-      if (blocked) continue;
+      if (blocked) {
+        ambiguous[i] |= left ? 2 : 1;
+        continue;
+      }
       const gap = hit.distance - s.width * 0.5;
       // Most widths are missing. Only the path axis is observed. Estimate
       // its outer half inside the drawing limit, respecting PLATEAU edges.
       const measured = hit.code >> 8;
       const outer = measured
         ? measured / 20
-        : Math.max(0.63, Math.min(1.16, gap * 0.76));
+        : Math.max(0.63, Math.min(1.16, gap * 0.65 + 0.53));
       const extent = Math.min(8.31 - s.width * 0.5, gap + outer);
       if (sources[s.index] & AREA) {
         if (s[lip] < gap - 0.24) continue;
@@ -201,4 +213,5 @@ export function fitSides(
       }
     }
   }
+  return { ambiguous, clipped };
 }

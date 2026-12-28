@@ -57,21 +57,29 @@ function plane(at, m, length, scale) {
 function vector(cut, lines) {
   const centres = [],
     edges = [];
-  for (const { level, ftCode, orgGILvl, xy } of lines) {
+  for (const { level, ftCode, orgGILvl, rnkWidth, Width, xy } of lines) {
     if (level === 15 && [2701, 2703, 2704].includes(ftCode))
-      centres.push(...cut(xy));
+      centres.push(
+        ...cut(xy).map((x) => ({
+          x,
+          rank: rnkWidth,
+          width: Width,
+          origin: orgGILvl,
+        })),
+      );
     if (
       level === 16 &&
       [2201, 2203, 2204, 2241, 2243, 2244, 2401, 2403].includes(ftCode)
     )
       edges.push(...cut(xy).map((x) => ({ x, scale: Number(orgGILvl) })));
   }
-  const centre = nearest(centres);
+  const entry = centres.sort((a, b) => Math.abs(a.x) - Math.abs(b.x))[0];
+  const centre = entry?.x;
   if (
     centre == null ||
     Math.abs(centre) > 6 ||
     centres.some(
-      (x) => Math.abs(x - centre) > 1 && Math.abs(x) < Math.abs(centre) + 3,
+      ({ x }) => Math.abs(x - centre) > 1 && Math.abs(x) < Math.abs(centre) + 3,
     )
   )
     return;
@@ -90,8 +98,23 @@ function vector(cut, lines) {
     Math.abs((left + right) / 2 - centre) > 2
   )
     return { centre };
+  // The z15 axis and z16 edges need not describe the same survey.
+  // Report their agreement separately, NEVER change the scored set or
+  // use the centre-line class as the target for the edge distances.
+  const rank = entry.rank;
+  const bounds = [0, 3, 5.5, 13, 19.5, Infinity];
+  const width = left - right;
+  const conflict =
+    Number.isInteger(rank) && rank >= 0 && rank <= 4
+      ? width < bounds[rank] || width >= bounds[rank + 1]
+      : undefined;
   return {
     centre,
+    rank,
+    centreOrigin: entry.origin,
+    statedWidth: entry.width,
+    interval:
+      conflict === undefined ? "unknown" : conflict ? "outside" : "inside",
     left,
     right,
     level: [l.scale, r.scale].every((s) => s === 2500 || s === 5000)
@@ -221,7 +244,12 @@ for (const c of selected()) {
               : code & (8 | 128)
                 ? "range"
                 : "estimated";
-      totals[k].push({ ...r, level: target.level, group });
+      totals[k].push({
+        ...r,
+        level: target.level,
+        interval: target.interval,
+        group,
+      });
       rows[k].push(r);
     });
     if (process.env.TRACE === "json")
@@ -254,6 +282,7 @@ console.log(
       detail,
       totals: totals.map(sum),
       edgeScale: grouped("level"),
+      edgeInterval: grouped("interval"),
       evidence: grouped("group"),
     },
     null,
