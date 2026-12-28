@@ -1,7 +1,8 @@
+import { breeze } from "./breeze";
 import { produce } from "./produce";
 import { planter, covers } from "./streetgarden";
 import { streetReflection } from "./streetlight";
-import { pedestrians } from "./pedestrians";
+import { pedestrians, loadActors } from "./pedestrians";
 import { arcade } from "./streetfront";
 import { Batch, coconut } from "./palm";
 // Coordinates in this scene are metres. +X is right of the street, -Z is towards Makishi.
@@ -220,11 +221,7 @@ export async function districtScene(baking = false) {
     loader.loadAsync("./street/kei.glb"),
     loader.loadAsync("./street/taxi.glb"),
     baking ? null : texture(dir + "reflected.webp"),
-    read("walkers.bin").then((r) =>
-      new Response(
-        r.body!.pipeThrough(new DecompressionStream("gzip")),
-      ).arrayBuffer(),
-    ),
+    loadActors(),
     Promise.all([0, 1, 2, 3].map((i) => texture(dir + "walker" + i + ".webp"))),
     produce(texture, buildings),
   ]);
@@ -1040,6 +1037,8 @@ export async function districtScene(baking = false) {
         obj.material,
         locations.length,
       );
+      if (palm) breeze(mesh, "palm");
+      else if (obj.material.name.endsWith("leaves")) breeze(mesh, "leaf");
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       const mats = locations.map(([d, s], i) => {

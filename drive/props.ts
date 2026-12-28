@@ -1,3 +1,5 @@
+import { skyOffset, skyUv } from "./sun";
+import { breeze } from "./breeze";
 import { reflections } from "./skyline";
 import { preparing, streetImage } from "./drive-assets";
 import * as T from "three";
@@ -26,6 +28,7 @@ function windscreen(
       glassModel: { value: model },
       glassSky: { value: sky },
       glassTint: light,
+      skyOffset,
       wet,
     });
     reflections(s, refresh);
@@ -37,13 +40,15 @@ function windscreen(
       );
     s.fragmentShader =
       "uniform sampler2D glassSky; uniform vec3 glassTint; uniform float wet; varying vec3 cabin;\n" +
-      s.fragmentShader.replace(
-        "#include <opaque_fragment>",
-        `
+      s.fragmentShader
+        .replace("#include <common>", "#include <common>\n" + skyUv)
+        .replace(
+          "#include <opaque_fragment>",
+          `
      vec3 viewRay=normalize(vViewPosition);
      vec3 ray=inverseTransformDirection(reflect(-viewRay,normal),viewMatrix);
-     vec2 skyUV=equirectUv(ray)*vec2(4.,3.4)+vec2(.3,-1.7);
-     vec3 clouds=texture2D(glassSky,skyUV).rgb;
+     vec2 skyUV=domeUV(ray);
+     vec3 clouds=textureLod(glassSky,skyUV,1.).rgb;
      float angle=pow(1.-clamp(dot(normal,viewRay),0.,1.),4.);
      float cabH=smoothstep(.86,1.77,cabin.y);
      float head=1.-smoothstep(.008,.059,max(abs(abs(cabin.x)-.34)-.096,abs(cabin.y-1.29)-.081));
@@ -59,7 +64,7 @@ function windscreen(
        glassTint*glassTint*glint*(1.-.65*wet)*(.77+.23*mask);
      #include <opaque_fragment>
     `,
-      );
+        );
   };
 }
 function load(name: string, refresh: () => void) {
@@ -111,6 +116,8 @@ export function props(group: T.Group, name: string, refresh: () => void) {
       if (!alive) return;
       for (const { mesh, base, hub } of rows) {
         const inst = new T.InstancedMesh(mesh.geometry, mesh.material, 12);
+        if (name.endsWith("tree") && inst.material.name.endsWith("leaves"))
+          breeze(inst, "leaf");
         inst.frustumCulled = false;
         inst.castShadow = true;
         inst.receiveShadow = true;
@@ -162,17 +169,6 @@ export function props(group: T.Group, name: string, refresh: () => void) {
         transform.updateMatrix();
       }
       for (const { inst, base, hub } of parts) {
-        if (name.endsWith("tree") && inst.material.name.endsWith("leaves")) {
-          inst.setColorAt(
-            inst.count,
-            new T.Color(
-              0.78 + 0.13 * seed,
-              0.86 + 0.12 * seed,
-              0.68 - 0.09 * seed,
-            ),
-          );
-          inst.instanceColor!.needsUpdate = true;
-        }
         if (inst.material.name === "Paint") {
           inst.setColorAt(inst.count, new T.Color(paint));
           inst.instanceColor!.needsUpdate = true;

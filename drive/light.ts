@@ -1,4 +1,6 @@
+import { nextGust } from "./breeze";
 import * as T from "three";
+import { lightGrid, skyOffset, skyUv, sunDirection } from "./sun";
 import { readSky } from "./environment.ts";
 import { preparing } from "./drive-assets.ts";
 export const light = { value: new T.Vector3(1, 1, 1) },
@@ -40,7 +42,10 @@ export function sky(
   );
   rain.renderOrder = 13;
   rain.frustumCulled = false;
-  const beams = new T.SpotLight(0xffefc1, 0, 1.24, 0.66, 0.68, 1);
+  // Scene distances here are in 69 m units. Inverse distance from the
+  // camera would clip skin and shirts to pure white within a few metres.
+  // A finite beam on the grille faces the route even during free look.
+  const beams = new T.SpotLight(0xfff1d3, 0, 0.91, 0.62, 0.77, 0);
   let active = false,
     prev = 0;
   const mobile = matchMedia("(max-width: 850px)").matches;
@@ -54,41 +59,64 @@ export function sky(
     far: 7,
   });
   sun.shadow.camera.updateProjectionMatrix();
-  sun.shadow.bias = -0.00035;
-  sun.shadow.normalBias = 0.001;
+  sun.shadow.bias = mobile ? -0.00018 : -0.000095;
+  sun.shadow.normalBias = mobile ? 0.00067 : 0.00043;
+  const snapShadow = lightGrid();
+  const sunlight = { value: sunDirection(false, false) };
   const dusk = { value: 0 };
   dome.material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { dusk, wet, night });
+    Object.assign(shader.uniforms, { dusk, wet, night, sunlight, skyOffset });
     shader.vertexShader =
       "varying vec3 ray;\n" +
-      shader.vertexShader.replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\nray=position;",
-      );
+      shader.vertexShader
+        .replace(
+          "#include <project_vertex>",
+          "#include <project_vertex>\ngl_Position.z=gl_Position.w;",
+        )
+        .replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nray=position;",
+        );
     shader.fragmentShader =
-      "uniform float night,wet,dusk; varying vec3 ray;\n" +
-      shader.fragmentShader.replace(
-        "#include <opaque_fragment>",
-        `vec3 r=normalize(ray);
+      "uniform float night,wet,dusk; uniform vec3 sunlight; varying vec3 ray;\n" +
+      shader.fragmentShader
+        .replace("#include <common>", "#include <common>\n" + skyUv)
+        .replace(
+          "#include <map_fragment>",
+          "diffuseColor *= textureLod(map,domeUV(normalize(ray)),0.);",
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `vec3 r=normalize(ray);
    float band=exp(-abs(r.y)*4.);
    float cloud=dot(outgoingLight,vec3(.25,.6,.15));
    float midday=(1.-wet)*(1.-dusk)*(1.-night);
-   outgoingLight=mix(outgoingLight,mix(vec3(cloud),outgoingLight,.79),midday);
-   outgoingLight=mix(outgoingLight,vec3(.76,.85,.91),.51*midday*exp(-abs(r.y)*8.5));
+   outgoingLight=mix(outgoingLight,outgoingLight*vec3(.88,1.18,1.09),midday);
+   float toward=max(0.,dot(r,sunlight));
+   float glare=pow(toward,4.);
+   outgoingLight=mix(outgoingLight,vec3(.705,.815,.898),(.59+.12*glare)*midday*exp(-abs(r.y)*9.));
    outgoingLight=mix(outgoingLight,vec3(.22,.28,.35)*(.38+cloud),wet);
-   outgoingLight=mix(outgoingLight,vec3(1.,.22,.055)*(.6+cloud),band*dusk*.83);
-   float sun=length(r-normalize(vec3(1.,.14,-.38)));
-   outgoingLight+=dusk*vec3(1.,.68,.31)*(.65*exp(-sun*9.)+1.-smoothstep(.025,.031,sun));
+   outgoingLight=mix(outgoingLight,vec3(.91,.33,.123)*(.51+cloud),band*dusk*.45);
+   // Soft tropical haze, with a silver lining around bright cloud edges.
+   float sun=length(r-sunlight);
+   float radiance=.091*glare+.79*exp(-sun*10.)+1.75*exp(-sun*42.);
+   outgoingLight+=mix(vec3(1.,.954,.838),vec3(1.,.56,.245),dusk)
+        *(midday*.84+dusk)*(radiance*(.8+.47*cloud)+2.4*(1.-smoothstep(.009,.015,sun)));
    outgoingLight+=night*band*vec3(.014,.024,.055);
    #include <opaque_fragment>`,
-      );
+        );
   };
+  const still = matchMedia("(prefers-reduced-motion: reduce)");
   let street = false;
   function apply() {
     const w = mode.value;
     dusk.value = +(w === "sunset");
     wet.value = +(w === "rain");
     night.value = +(w === "night");
+    sunlight.value.copy(sunDirection(street, !!dusk.value));
+    const meridian = -Math.atan2(sunlight.value.z, sunlight.value.x);
+    skyOffset.value.set(meridian / (2 * Math.PI), dusk.value ? 0 : 0.5);
+    scene.environmentRotation.y = meridian + 2 * Math.PI * 0.0952;
     const sunset = w === "sunset",
       dark = night.value,
       r = wet.value;
@@ -110,20 +138,19 @@ export function sky(
       dark ? 0x112245 : sunset ? 0xffaf87 : r ? 0x8b99a9 : 0xffffff,
     );
     scene.fog = new T.FogExp2(
-      dark ? 0x162642 : r ? 0x96aabc : sunset ? 0xf8c396 : 0xc6d8e7,
-      r ? 0.59 : dark ? 0.36 : sunset ? 0.3 : 0.275,
+      dark ? 0x162642 : r ? 0x96aabc : sunset ? 0xf6c395 : 0xc4dbeb,
+      r ? 0.55 : dark ? 0.36 : sunset ? 0.32 : 0.255,
     );
     scene.environmentIntensity = dark ? 0.12 : r ? 0.45 : sunset ? 0.65 : 0.9;
-    bounce.intensity = dark ? 0 : r ? 0.19 : sunset ? 0.37 : 0.77;
+    bounce.intensity = dark ? 0 : r ? 0.19 : sunset ? 0.39 : 0.59;
     if (!dark && !r) {
       ambient.color.set(0xcbd9f3);
-      ambient.intensity = sunset ? 0.39 : 0.34;
-      scene.environmentIntensity = sunset ? 0.29 : 0.39;
-      sun.intensity = sunset ? 3.2 : 3.83;
+      ambient.intensity = sunset ? 0.32 : 0.21;
+      scene.environmentIntensity = sunset ? 0.295 : 0.415;
+      sun.intensity = sunset ? 3.47 : 4.03;
     }
 
     rain.visible = !!r;
-    beams.intensity = dark ? 0.77 : 0;
     redraw();
   }
   mode.onchange = apply;
@@ -160,6 +187,9 @@ export function sky(
       high: boolean,
       lift: number,
       deck: number,
+      driving: boolean,
+      travel: T.Vector3,
+      grade: number,
     ) {
       const p = cam.position,
         dir = cam.getWorldDirection(new T.Vector3());
@@ -175,20 +205,26 @@ export function sky(
       }
       sun.target.position.copy(p).addScaledVector(dir, 0.21 * (1 - lift));
       if (lift > 0) sun.target.position.y = deck + 0.024;
+      snapShadow(
+        sun.target.position,
+        sunlight.value,
+        (2 * radius) / sun.shadow.mapSize.x,
+      );
       sun.position
         .copy(sun.target.position)
-        .add(
-          mode.value === "sunset"
-            ? new T.Vector3(2.4, 1.1, -0.8)
-            : street
-              ? new T.Vector3(-1.42, 3, 1.53)
-              : new T.Vector3(-1.6, 2.7, -1.2),
-        );
-      beams.position.copy(p);
-      beams.target.position.copy(p).add(dir);
+        .addScaledVector(sunlight.value, 3.49);
+      beams.intensity = driving
+        ? 2.54 * night.value * (1 - T.MathUtils.smoothstep(lift, 0, 0.25))
+        : 0;
+      beams.position.copy(p).addScaledVector(travel, 0.012);
+      beams.position.y = deck + 0.011;
+      beams.target.position.copy(beams.position).add(travel);
+      beams.target.position.y = beams.position.y + grade - 0.027;
       rain.position.copy(p);
       rain.position.y -= 0.16;
       rain.visible = !!wet.value && !high;
+      if (playing && !still.matches && prev)
+        nextGust(Math.min(0.1, (now - prev) / 1000), !!wet.value);
       if (playing && rain.visible) {
         const d = Math.min(0.1, (now - prev) / 1000) * 0.28;
         for (let i = 1; i < drops.length; i += 6) {
@@ -204,6 +240,7 @@ export function sky(
       scene.remove(bounce, rain, sun.target, beams, beams.target);
       scene.environment = null;
       scene.environmentIntensity = 1;
+      scene.environmentRotation.y = 0;
       sun.castShadow = false;
       sun.position.set(-5, 7, -4);
       sun.target.position.set(0, 0, 0);

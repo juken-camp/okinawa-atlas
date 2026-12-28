@@ -1,8 +1,17 @@
+import audit from "../scripts/plateau-audit.json" with { type: "json" };
 // Index-aligned metadata is kept out of the survey footprint arrays. Extra
 // geometry is available without sending a route or tile ID to another host.
 type Frontage = [number, number[][], number[], number[][], number?];
 const facings = new WeakMap<number[], number>();
 const localGsi = new WeakSet<number[]>();
+// Only the ordered prefix verified against the 211 original PLATEAU B3DMs
+// is from the survey. OSM neighbours in these same files follow that prefix.
+const plateau = new WeakSet<number[]>();
+export function markSurvey(key: string, rows: number[][]) {
+  const count = audit[key as keyof typeof audit]?.rows ?? 0;
+  if (rows.length < count) return;
+  for (let i = 0; i < count; i++) plateau.add(rows[i]);
+}
 const schoolArea = new WeakSet<number[]>();
 
 export function combine(rows: number[][], data?: Frontage) {
@@ -36,6 +45,7 @@ export async function district(key: string) {
     load("blocks"),
     load("frontage").catch(() => undefined),
   ]);
+  markSurvey(key, base);
   return { rows: combine(base, data), lots: (data?.[3] || []) as number[][] };
 }
 
@@ -75,6 +85,7 @@ export function appearance(b: number[], variant: number) {
     family,
     entrance,
     industrial,
+    plateau: plateau.has(b),
     surveyed: localGsi.has(b),
     schoolArea: schoolArea.has(b),
   };

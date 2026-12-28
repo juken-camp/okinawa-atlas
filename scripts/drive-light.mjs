@@ -40,6 +40,21 @@ try {
     const { HDRLoader } = await import("/HDRLoader.js");
     const renderer = new T.WebGLRenderer();
     const original = await new HDRLoader().loadAsync("/sky.hdr");
+    // The sun is represented by our shadow-casting directional light.
+    // Preserve the HDR cloud highlights for reflections without baking a
+    // second, unshadowed sun into every rough surface.
+    const pixels = original.image.data;
+    for (let i = 0; i < pixels.length; i += 4) {
+      const peak = T.DataUtils.fromHalfFloat(
+        Math.max(pixels[i], pixels[i + 1], pixels[i + 2]),
+      );
+      const stop = 1.37 * Math.min(1, 21 / Math.max(1, peak));
+      for (let c = 0; c < 3; c++)
+        pixels[i + c] = T.DataUtils.toHalfFloat(
+          T.DataUtils.fromHalfFloat(pixels[i + c]) * stop,
+        );
+    }
+    original.needsUpdate = true;
     const filter = new T.PMREMGenerator(renderer);
     const cube = filter.fromEquirectangular(original);
     if (

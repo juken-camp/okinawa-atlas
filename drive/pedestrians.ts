@@ -1,7 +1,52 @@
 import * as T from "three";
 
 // Four decimated, fully clothed MakeHuman characters. Positions are in
-// 0.1 mm units; UV seams have been split during export in scripts/walkers.py.
+// 0.1 mm units; UV seams have been split during offline export.
+type Actors = { body: ArrayBuffer; shadows: Uint16Array[] };
+let source: Promise<Actors> | undefined;
+export function loadActors() {
+  if (!source) {
+    const depth = fetch("./kokusai/walker-shadows.bin")
+      .then(async (r) => {
+        if (!r.ok) return [];
+        return readCasts(await r.arrayBuffer());
+      })
+      .catch(() => []);
+    const body = fetch("./kokusai/walkers.bin").then((r) => {
+      if (!r.ok || !r.body) throw Error("walkers");
+      return new Response(
+        r.body.pipeThrough(new DecompressionStream("gzip")),
+      ).arrayBuffer();
+    });
+    source = Promise.all([body, depth])
+      .then(([body, shadows]) => ({ body, shadows }))
+      .catch((e) => {
+        source = undefined;
+        throw e;
+      });
+  }
+  return source;
+}
+
+// Small alternate index streams only. Missing or stale files fall back to
+// the full cast so older cache entries still have people and shadows.
+export function readCasts(data: ArrayBuffer) {
+  if (data.byteLength % 2 || data.byteLength > 50000) return [];
+  const a = new Uint16Array(data),
+    parts: Uint16Array[] = [];
+  let i = 0;
+  while (i < a.length && parts.length < 4) {
+    const n = a[i++],
+      count = a[i++];
+    if (!n || !count || count % 3 || count + i > a.length) return [];
+    const item = a.subarray(i - 2, i + count);
+    for (let k = 2; k < item.length; k++) if (item[k] >= n) return [];
+    parts.push(item);
+    i += count;
+  }
+  return i === a.length && parts.length === 4 ? parts : [];
+}
+
 const frames = 12;
 const smooth = T.MathUtils.smoothstep;
 function foot(q: number) {
@@ -15,6 +60,7 @@ function mesh(
   map: T.Texture,
   female: boolean,
   group: T.Group,
+  shadow?: Uint16Array,
 ) {
   const n = bytes.getUint32(start, true),
     count = bytes.getUint32(start + 4, true);
@@ -32,12 +78,21 @@ function mesh(
     uv[2 * i + 1] = 1 - bytes.getUint16(off + 8, true) / 65536;
     arm[i] = bytes.getUint8(off + 10) / 255;
   }
-  g.setIndex(
-    new T.BufferAttribute(new Uint16Array(bytes.buffer, end, count), 1),
-  );
+  const original = new Uint16Array(bytes.buffer, end, count);
+  const casting =
+    shadow?.[0] === n && shadow[1] < count ? shadow.subarray(2) : undefined;
+  const indices = casting ? new Uint16Array(count + casting.length) : original;
+  if (casting) {
+    indices.set(original);
+    indices.set(casting, count);
+    g.setDrawRange(0, count);
+  }
+  g.setIndex(new T.BufferAttribute(original, 1));
   g.setAttribute("uv", new T.BufferAttribute(uv, 2));
   g.setAttribute("position", new T.BufferAttribute(base, 3));
+  // Only the full-resolution pass contributes to the normals.
   g.computeVertexNormals();
+  if (casting) g.setIndex(new T.BufferAttribute(indices, 1));
   // Solve a two-link leg in the sagittal plane. Blend joint motion over
   // a short distance to deform the clothes too. The opposite arm leads.
   const hip = female ? 0.85 : 0.92,
@@ -110,6 +165,11 @@ function mesh(
   const actor = new T.Mesh(g, material);
   const inst = new T.InstancedMesh(g, material, 24);
   group.add(inst);
+  if (casting) {
+    inst.userData.castRange = true;
+    inst.onBeforeShadow = () => g.setDrawRange(count, casting.length);
+    inst.onAfterShadow = () => g.setDrawRange(0, count);
+  }
   inst.frustumCulled = false;
   inst.castShadow = inst.receiveShadow = true;
   inst.setMorphAt(0, actor);
@@ -123,13 +183,13 @@ export function pedestrians(
   ground: (s: number) => number,
   clear: (s: number, d: number) => boolean,
   shadow: T.MeshBasicMaterial,
-  data: ArrayBuffer,
+  { body: data, shadows }: Actors,
   maps: T.Texture[],
 ) {
   const bytes = new DataView(data);
   let start = 0;
   const actors = maps.map((map, i) => {
-    const model = mesh(bytes, start, map, i % 2 === 1, group);
+    const model = mesh(bytes, start, map, i % 2 === 1, group, shadows[i]);
     start = model.end;
     return model;
   });

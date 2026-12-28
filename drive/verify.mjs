@@ -569,6 +569,7 @@ test("屋上用Blenderモデルは各1プリミティブで、頂点色、法線
   }
 });
 
+import { markSurvey } from "./frontage.ts";
 import survey from "../scripts/plateau-audit.json" with { type: "json" };
 import areas from "./tran.json" with { type: "json" };
 import { lotRow } from "./parking.ts";
@@ -583,6 +584,13 @@ test("PLATEAU原版との照合済み建物タイルと配信版が一致する"
     assert.ok(
       rows.slice(0, audit.rows).every((b) => b.length >= 7 && b[0] >= 2),
     );
+    markSurvey(key, rows);
+    // Check every row including any OSM suffix. Do not count a copied
+    // footprint re-created for optional infill as a surveyed building.
+    assert.equal(rows.filter(b => appearance(b, 0).plateau).length, audit.rows);
+    assert.ok(appearance(rows[audit.rows - 1], 0).plateau);
+    if(rows[audit.rows]) assert.ok(!appearance(rows[audit.rows], 0).plateau);
+    assert.ok(!appearance([...rows[0]], 0).plateau);
     total += audit.rows;
   }
   assert.equal(total, 63475);

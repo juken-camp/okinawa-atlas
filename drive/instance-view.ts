@@ -18,10 +18,12 @@ function staging(mesh: T.InstancedMesh) {
     flags: new Uint8Array(size),
     before: mesh.onBeforeShadow,
     after: mesh.onAfterShadow,
-    forLight: () => {
+    forLight: (...args: Parameters<T.InstancedMesh["onBeforeShadow"]>) => {
+      if (mesh.userData.castRange) saved.before.apply(mesh, args);
       mesh.count = saved.depth;
     },
-    forEye: () => {
+    forEye: (...args: Parameters<T.InstancedMesh["onAfterShadow"]>) => {
+      if (mesh.userData.castRange) saved.after.apply(mesh, args);
       mesh.count = saved.eye;
     },
   };
@@ -63,13 +65,27 @@ export function instanceView() {
     if (sun.castShadow) sun.shadow.updateMatrices(sun);
     const lightVolume = sun.shadow.getFrustum();
     scene.traverseVisible((mesh) => {
+      if (mesh.userData.terrainView && mesh.layers.test(camera.layers)) {
+        mesh.userData.terrainView(cameraVolume);
+        return;
+      }
+      if (mesh.userData.buildingView && mesh.layers.test(camera.layers)) {
+        mesh.userData.buildingView(
+          cameraVolume,
+          sun.castShadow && mesh.castShadow ? lightVolume : undefined,
+          camera.matrixWorld.elements[12],
+          camera.matrixWorld.elements[14],
+        );
+        return;
+      }
       if (
         !(mesh instanceof T.InstancedMesh) ||
         mesh.frustumCulled ||
         !mesh.count ||
         !mesh.layers.test(camera.layers) ||
-        mesh.onBeforeShadow !== T.Object3D.prototype.onBeforeShadow ||
-        mesh.onAfterShadow !== T.Object3D.prototype.onAfterShadow
+        (!mesh.userData.castRange &&
+          (mesh.onBeforeShadow !== T.Object3D.prototype.onBeforeShadow ||
+            mesh.onAfterShadow !== T.Object3D.prototype.onAfterShadow))
       )
         return;
       const g = mesh.geometry;

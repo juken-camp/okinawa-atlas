@@ -1,7 +1,12 @@
+import { terrainView } from "./terrain-view";
+import { skyOffset, skyUv } from "./sun";
+import { buildingView, shellRange, type Shell } from "./building-view";
 import { shoreRange } from "./coast";
 import { plotUniforms, plotUV } from "./plot-layer";
 import { reflections } from "./skyline";
 import { packed } from "../locality.ts";
+import { windowBays } from "./facade-shader";
+import { buildingSeed, elevation } from "./elevations";
 import { appearance, district } from "./frontage";
 import { groundContact } from "./daylight";
 import { streetGrid } from "./verge";
@@ -182,6 +187,7 @@ function city(
     colors: number[] = [];
   const uv: number[] = [];
   const walls: number[] = [];
+  const shells: Shell[] = [];
   const roof = new T.Color("#fffdf7"),
     shade = new T.Color("#92aabe"),
     light = new T.Color("#ccdce5");
@@ -189,8 +195,9 @@ function city(
     vertices.push(x, y, z);
     colors.push(col.r, col.g, col.b);
   }
-  let gsiCount = 0, schoolCount = 0;
+  let gsiCount = 0, schoolCount = 0, plateauCount = 0;
   for (const b of build) {
+    const first = vertices.length/3;
     const shape: T.Vector2[] = [];
     for (let i = 1; i < b.length; i += 2)
       shape.push(new T.Vector2(b[i] / 128, b[i + 1] / 128));
@@ -201,13 +208,11 @@ function city(
       (tour
         ? Math.max(2, Math.min(120, b[0])) / 69
         : 0.18 + Math.min(120, b[0]) * 0.06);
-    // Stable hash even where neighbouring footprint coordinates are rounded.
-    let variant =
-      Math.imul(b[1] + 871, 73856093) ^ Math.imul(b[2] - 53, 19349663);
-    variant = (variant ^ (variant >>> 16)) >>> 0;
+    const variant = buildingSeed(b);
     const style = appearance(b, variant);
     if (style.surveyed) gsiCount++;
     if (style.schoolArea) schoolCount++;
+    if (style.plateau) plateauCount++;
     let ux = 1,
       uz = 0;
     if (tour) {
@@ -222,8 +227,11 @@ function city(
           longest = w;
         }
       }
-      const palette = ["#fff7df", "#e9f2f2", "#ffd9bd", "#f8f8ef", "#cbe5e6"];
-      light.set(palette[Math.floor(Math.abs(b[1] + b[2])) % palette.length]);
+      const palette = [
+        "#fff8eb", "#f2f3ef", "#fbe7d7", "#fbfaf4", "#e8f1f0",
+        "#efe4ce", "#ebebea", "#ffe7c6", "#fafaf2", "#e8e5d6"
+      ];
+      light.set(palette[variant % palette.length]);
       shade.copy(light).multiplyScalar(0.73);
       // Weathered concrete, waterproof membranes and occasional oxide finishes.
       const finish = [
@@ -267,34 +275,53 @@ function city(
             high - 2.6 / 69,
           ) - 0.055
         : ground - 0.38;
-      const col = d.y - a.y > (d.x - a.x) * 0.4 ? light : shade;
+      // At street level use the directional light and the sky, rather
+      // than darkening one arbitrary half of the normals a second time.
+      const col = tour || d.y - a.y > (d.x - a.x) * 0.4 ? light : shade;
       if (tour) {
         walls.push(a.x + left, a.y + top, d.x + left, d.y + top);
-        const { family, edge, entrance, industrial } = style;
-        const length = a.distanceTo(d) * 69;
-        const span = Math.max(1, Math.round(length / (industrial ? 13 : 9)));
-        // High bits describe the one bay with a door, or a plain service wall.
-        const door = edge === j && length >= 4 ? entrance : 0;
-        const code = industrial || length < 2.7 ? 5 : door;
-        const bay = door ? Math.min(62, Math.floor(span / 2)) : 0;
-        const panel = family + (variant % 83) * 4 + 512 * (code + 8 * bay);
-        const stories = Math.max(1, Math.round(((high - ground) * 69) / 3.4));
-        if (b[0] >= 6 && a.distanceTo(d) > 0.08) {
+        const length = a.distanceTo(d)*69;
+        const { layout, span, stories, id: panel, projection, slabStep, piers } =
+          elevation(style,variant,j,length,(high-ground)*69);
+        if (b[0] >= 4.2 && length > 4.7) {
           // Project a shallow concrete sunshade along the outside of this facade.
           const normal = new T.Vector2(d.y - a.y, a.x - d.x)
             .normalize()
-            .multiplyScalar(0.009 * winding);
+            .multiplyScalar(projection * winding / 69);
           const e = a.clone().add(normal),
             f = d.clone().add(normal);
-          const balcony = family >= 2 && !industrial && variant % 3 !== 0;
+          const balcony = layout===1 || layout===4;
+          if(piers) {
+            // Load-bearing fins give the recess real parallax. Use the same
+            // geometry buffer/shadow pass as the footprint, no extra draws.
+            const columns = Math.min(6,span*(layout===6?2:1));
+            const w = (layout===6?.135:balcony?.22:.285)/length;
+            const cap = high+.0038;
+            const depth = layout===3?.66:.95;
+            for(let i=0;i<=columns;i++){
+              if(i>0&&i<columns&&span>6)continue;
+              const t = Math.min(1-w,Math.max(0,i/columns-w/2));
+              const a0 = a.clone().lerp(d,t), a1 = a.clone().lerp(d,t+w);
+              const a2 = a1.clone().addScaledVector(normal,depth);
+              const a3 = a0.clone().addScaledVector(normal,depth);
+              const base = bottom + .018;
+              for(const [l,r,tint] of [[a0,a3,shade],[a3,a2,light],[a2,a1,shade]] as const){
+                const u = l.distanceTo(r);
+                for(const [v,y] of [[l,base],[l,cap],[r,cap],[l,base],[r,cap],[r,base]] as const) {
+                  push(v.x,y,v.y,tint);
+                  uv.push(v===l?0:u*13.,y*13.,-1);
+                }
+              }
+            }
+          }
           for (
             let floor = 1;
             floor <= stories;
-            floor += balcony && stories <= 7 ? 1 : Math.max(1, stories - 1)
+            floor += slabStep
           ) {
             const sill = ground + ((high - ground) * floor) / stories;
             const lip =
-              sill + (floor === stories ? 0.006 : balcony ? 0.005 : 0.0026);
+              sill + (floor === stories ? 0.0038 : balcony ? 0.0031 : 0.0022);
             for (const [v, y] of [
               [a, sill],
               [d, sill],
@@ -310,15 +337,12 @@ function city(
               [f, lip],
             ] as const) {
               push(v.x, y, v.y, y === sill ? shade : light);
-              uv.push(0, 0, -1);
+              uv.push((v.x+v.y)*14.,(y+(v===a||v===d?0:.005))*14.,-1);
             }
           }
         }
 
-        const floors = Math.max(
-          0.5,
-          Math.round(((high - ground) * 69) / 3.4) / 2,
-        );
+        const floors = stories/2;
         const baseA = groundAt[j],
           baseD = groundAt[(j + 1) % shape.length];
         // Keep each entrance on the local slope. Keep the roof horizontal.
@@ -355,6 +379,7 @@ function city(
       push(d.x, high, d.y, col);
       push(d.x, bottom, d.y, col);
     }
+    if(tour) shells.push(shellRange(vertices,first,left,top,style.plateau,style.schoolArea));
   }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
@@ -384,6 +409,7 @@ function city(
       shader.uniforms.concrete = { value: concrete };
       shader.uniforms.atlas = { value: facadeMap };
       shader.uniforms.glazing = { value: skyMap };
+      shader.uniforms.skyOffset = skyOffset;
       shader.uniforms.rainGloss = wet;
       Object.assign(shader.uniforms, streetPhoto);
       shader.vertexShader =
@@ -392,7 +418,7 @@ function city(
           .replace(
             "#include <uv_vertex>",
             `#include <uv_vertex>
-        vNormalMapUv=elevationUV.z< -1.5?elevationUV.xy*.22:elevationUV.z<0.?position.xz*16.:elevationUV.xy*vec2(2.6,1.8)+fract(elevationUV.z*.414);`,
+        vNormalMapUv=elevationUV.z< -1.5?elevationUV.xy*.22:elevationUV.z<0.?elevationUV.xy:elevationUV.xy*vec2(2.6,1.8)+fract(mod(elevationUV.z,512.)*.414);`,
           )
           .replace(
             "#include <begin_vertex>",
@@ -401,6 +427,7 @@ function city(
       shader.fragmentShader =
         "uniform sampler2D detailPhoto,glazing;varying vec2 roofUV;uniform vec3 tint;uniform float rainGloss,night;uniform sampler2D concrete,mineral;uniform sampler2D entries; uniform sampler2D atlas; varying vec3 facade; varying vec3 eyePos;\n" +
         shader.fragmentShader
+          .replace("#include <common>", "#include <common>\n" + skyUv)
           .replace(
             "#include <color_fragment>",
             `#include <color_fragment>
@@ -434,51 +461,16 @@ function city(
           diffuseColor.rgb*=1.+.14*ribs*step(.79,finish);
           diffuseColor.rgb*=1.-rainGloss*.29;
         }else if(facade.z<0.) {
-          diffuseColor.rgb*=clamp(.74+1.27*(aging.r-.18),.53,1.);
+          float ledge=texture2D(concrete,vNormalMapUv*vec2(3.65,.48)).r;
+          diffuseColor.rgb*=clamp(.81+.96*(aging.r-.19)+.66*(ledge-.19),.54,1.08);
+          diffuseColor.rgb*=mix(vec3(.92,.87,.79),vec3(1.),smoothstep(.05,.18,ledge));
         }else{
-          float packedFace=floor(facade.z+.5);
-          float style=floor(packedFace/512.);
-          float role=mod(style,8.);
-          float panel=mod(packedFace,4.);
-          vec2 origin=vec2(mod(panel,2.),floor(panel/2.))*.5;
-          // Mirror whole modules, never half a window. Preserve the UV gradient
-          // across seams so the GPU cannot blur adjacent atlas panels together.
-          float flip=step(.52,fract(dot(floor(facade.xy),vec2(.361,.711))+packedFace*.103));
-          vec2 local=fract(facade.xy);
-          local.x=mix(local.x,1.-local.x,flip);
-          vec2 coord=origin+.008+.484*local;
-          vec2 slope=.484*vec2(1.-2.*flip,1.);
-          vec3 wall=textureGrad(atlas,coord,dFdx(facade.xy)*slope,dFdy(facade.xy)*slope).rgb;
-          // Repeated windows need not imply repeated storefronts.
-          float seed=fract(floor(mod(packedFace,512.)*.25)*.618034);
-          // Jointed concrete parapets and tinted curtain walls.
-          vec2 moduleUV=fract(facade.xy*vec2(2.,2.));
-          vec2 seam=min(moduleUV,1.-moduleUV);
-          float revealAO=smoothstep(.0,.067,min(seam.x,seam.y));
-          float glazingArea=0.;
-          bool curtain=panel<1.5 && seed>.44 && role<4.5;
-          if(curtain){
-            float sill=seed>.78?.17:.29;
-            float mullion=abs(fract(moduleUV.x*3.+.5)-.5);
-            float opening=smoothstep(sill,sill+.013,moduleUV.y)*(1.-smoothstep(.88,.893,moduleUV.y));
-            float frame=(1.-smoothstep(.016,.043,mullion))*.75;
-            glazingArea=opening*(1.-frame);
-            float slab=smoothstep(.04,.12,moduleUV.y);
-            float glass=fract((floor(facade.y*2.)+floor(facade.x*6.))*.382+seed);
-            vec3 cladding=mix(vec3(.21,.23,.238),vec3(.61,.605,.56),slab)*(.77+.23*revealAO);
-            vec3 glazing=mix(vec3(.019,.058,.095),vec3(.066,.171,.259),glass);
-            glazing*=.52+.48*smoothstep(.02,.22,.91-moduleUV.y);
-            wall=mix(cladding,mix(glazing,vec3(.28,.31,.3),frame),opening)*(.83+.66*aging.r);
-          }else if(panel>1.5 && seed>.49){
-            wall*=mix(vec3(.71,.75,.72),vec3(1.08,1.15,1.2),revealAO);
-            wall=mix(wall,vec3(dot(wall,vec3(.3,.6,.1))),.43);
-          }
+          ${windowBays}
           float entranceId=clamp(role-1.,0.,3.);
-          float showDoor=step(.5,role)*step(abs(floor(facade.x)-floor(style/8.)),.1);
           vec2 doorUV=vec2(.005+.99*fract(facade.x),.755-.25*entranceId+.24*clamp(facade.y*2.,0.,1.));
           vec2 grad=facade.xy*vec2(.99,.48);
           vec3 entrance=textureGrad(entries,doorUV,dFdx(grad),dFdy(grad)).rgb;
-          wall=mix(wall,entrance,showDoor*(1.-smoothstep(.48,.5,facade.y)));
+          wall=mix(wall,entrance,hasEntry);
           // Paint on a service return, with joints and lower mineral staining.
           if(role>4.5) {
             vec2 joint=abs(fract(facade.xy*vec2(5.,2.)+.5)-.5);
@@ -498,18 +490,25 @@ function city(
               wall*=1.-inset*(.08+.52*opening);
             }
           }
-          float ao=.24+.76*smoothstep(-.03,.42,facade.y);
+          float ao=.22+.51*smoothstep(-.012,.094,facade.y)+.27*smoothstep(.0,.42,facade.y);
+          // Diffuse sky visibility under balcony slabs. Relative to each
+          // floor rather than an equirectangular screen-space gradient.
+          float corner=1.-smoothstep(.017,.143,sideStrip);
+          float under=1.-smoothstep(.018,.29,1.-storeyY);
+          float aoDepth=mix(.17,.38,step(3.5,layoutId)+step(.5,layoutId)*(1.-step(1.5,layoutId)));
+          ao*=1.-(.47*corner+.95*under)*aoDepth*fadeRC;
+          ao*=1.-.36*inset*(1.-hasEntry);
           wall=mix(aging,wall,smoothstep(-.012,.012,facade.y));
           // Runoff beneath horizontal joints; splash and moss at the plinth.
           vec2 spot=vec2(vNormalMapUv.x*2.32,vNormalMapUv.y*.36);
           float streak=texture2D(concrete,spot).r;
           float wash=smoothstep(.12,.37,streak+aging.r*.45);
           float drip=pow(fract(facade.y*2.+.013),4.);
-          float grime=clamp(1.+1.6*(aging.r-.22),.69,1.12);
+          float grime=clamp(1.+1.17*(aging.r-.18),.75,1.15);
           float splash=1.-smoothstep(-.04,.035+.094*wash,facade.y);
           vec3 cement=mix(wall,vec3(dot(wall,vec3(.26,.62,.12))),.12+.42*seed);
           cement*=mix(vec3(.74,.76,.64),vec3(1.),1.-splash);
-          cement*=1.-(.16+.32*wash)*drip;
+          cement*=1.-(.12+.35*wash)*drip;
           // Bleached painted bays with darker reveals and grime below the lip.
           float column=fract((floor(facade.x)+1.)*.391+seed);
           float coping=1.-smoothstep(.014,.046,abs(fract(facade.y*2.+.5)-.5));
@@ -518,17 +517,21 @@ function city(
           diffuseColor.rgb*=cement*grime*ao*(.83+.17*minerals.r);
           // Mask blue glass, leaving pale concrete, mullions and signage dark.
           float pane=smoothstep(.04,.14,wall.b-wall.r)*(1.-smoothstep(.17,.36,wall.r));
-          float hasEntry=showDoor*(1.-smoothstep(.48,.5,facade.y));
+
           if(curtain)pane=mix(glazingArea,pane,hasEntry);
-          vec2 bayCount=vec2(curtain?2.:3.,2.);
-          vec2 bayIndex=floor(facade.xy*bayCount);
-          float lamp=fract(sin(dot(bayIndex,vec2(23.33,8.11))+facade.z)*213.);
+          if(role>4.5)pane=0.;
+          // The concrete sample was calibrated on pale plaster. Keep it
+          // off glass and vary ageing per building rather than per storey.
+          float salt=fract(seed*9.303);
+          float coat=(.18+.82*salt)*(1.-pane);
+          float oxide=smoothstep(.19,.37,streak+.06*aging.r);
+          diffuseColor.rgb*=mix(vec3(1.),vec3(.89,.80,.73),coat*drip*oxide);
           vec3 normalWall=normalize(cross(dFdx(eyePos),dFdy(eyePos)));
           float grazing=1.-min(1.,abs(dot(normalWall,normalize(eyePos))));
           // Reproject the same sky as the cabin glass. Vary blind heights by
           // window, holding them fixed as the camera turns or time changes.
           vec3 ray=inverseTransformDirection(reflect(normalize(eyePos),normalWall),viewMatrix);
-          vec3 reflection=texture2D(glazing,equirectUv(ray)*vec2(4.,3.4)+vec2(.3,-1.7)).rgb;
+          vec3 reflection=textureLod(glazing,domeUV(ray),1.).rgb;
           float reveal=fract(facade.y*2.);
           float blind=step(.64,lamp)*smoothstep(1.38-lamp,1.41-lamp,reveal);
           // Recessed rooms in window space. Intersect a view ray with the
@@ -564,15 +567,17 @@ function city(
             diffuseColor.rgb=mix(diffuseColor.rgb,room,pane*nearby*(curtain?.87:.62));
           }
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.302,.246),.62*blind*pane*(1.-nearby));
-          float fresnel=.10+.38*grazing*grazing;
+          float fresnel=.042+.42*pow(grazing,4.);
           if(pane>.035){
             vec3 outdoor=mix(vec3(.044,.065,.08),reflection,smoothstep(-.10,.33,ray.y));
             if(length(eyePos)<1.12)outdoor=mix(outdoor,cityReflection(-eyePos,ray,outdoor),1.-smoothstep(.77,1.12,length(eyePos)));
-            diffuseColor.rgb+=outdoor*pane*(fresnel+.16)*tint*tint*(1.-.71*night);
+            // Environment highlights should stay visible in shade, instead
+            // of multiplying the reflection by the direct light a second time.
+            totalEmissiveRadiance+=outdoor*pane*(fresnel+.078)*tint*tint*(1.-.65*night);
           }
           float level=fract(floor(facade.y*2.)*.371+seed);
-          diffuseColor.rgb*=.91+.12*level;
-          float lit=smoothstep(.53,.8,lamp)*smoothstep(.46,.56,facade.y);
+          diffuseColor.rgb*=.955+.065*level;
+          float lit=smoothstep(.57,.85,lamp)*smoothstep(.46,.56,facade.y);
           glassMask=pane;
           diffuseColor.rgb*=1.-.39*lamp*pane;
           totalEmissiveRadiance+=vec3(.74,.38,.14)*night*pane*(.05+lit*roomLight)*(.48+wall.g);
@@ -581,7 +586,7 @@ function city(
           .replace(
             "#include <roughnessmap_fragment>",
             `#include <roughnessmap_fragment>
-        roughnessFactor=mix(clamp(minerals.g,.62,.98),.13,glassMask);
+        roughnessFactor=mix(clamp(minerals.g,.62,.98)-.19*rainGloss,.15,glassMask);
         if(facade.z< -1.5)roughnessFactor=mix(roughnessFactor,.31,rainGloss);
 `,
           )
@@ -597,9 +602,11 @@ function city(
   const mesh = new T.Mesh(g, mat);
   if (tour) {
     mesh.userData.gsiCount = gsiCount;
+    mesh.userData.plateauCount = plateauCount;
     mesh.userData.schoolCount = schoolCount;
     mesh.userData.walkWalls = walls;
     mesh.userData.footprints = build;
+    buildingView(mesh,shells);
   }
   return mesh;
 }
@@ -769,6 +776,7 @@ function block(
       const grid = streetGrid(left, top, i, j, height, cam.userData.road);
       surface.geometry.dispose();
       surface.geometry = grid;
+      surface.userData.terrainView = terrainView(grid, left, top);
     },
     size,
     buildings,
@@ -830,11 +838,12 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
   const added = new Map<string, ReturnType<typeof city>>();
   // The low-resolution map layer is hidden at street level. Count only the
   // detailed neighborhood meshes Three actually submits for the current eye.
-  let triangles = 0, schoolSubmitted = 0;
+  let triangles = 0, schoolSubmitted = 0, plateauSubmitted = 0;
   function submitted(this: T.Mesh, _renderer: T.WebGLRenderer, _scene: T.Scene,
     _camera: T.Camera, geometry: T.BufferGeometry) {
     schoolSubmitted += this.userData.schoolCount ?? 0;
-    triangles += (geometry.index?.count ?? geometry.getAttribute("position").count) / 3;
+    plateauSubmitted += this.userData.plateauCount ?? 0;
+    triangles += Math.min(geometry.drawRange.count,geometry.index?.count ?? geometry.getAttribute("position").count) / 3;
   }
   let revision = 0;
   function clearExtra() {
@@ -1005,6 +1014,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
   ) => {
     triangles = 0;
     schoolSubmitted = 0;
+    plateauSubmitted = 0;
     canvas.dataset.streetPhoto = String(
       updateStreetPhoto(cam.position.x, cam.position.z, tour, redraw),
     );
@@ -1143,10 +1153,12 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
   };
   return Object.assign(draw, {
     report(canvas: HTMLCanvasElement) {
-      // Count footprints in submitted batches. They may be occluded or out
-      // of frame within a batch; this is not a count of visible facades.
+      // Count submitted footprints intersecting the camera frustum.
+      // Buildings can occlude each other; this is not a pixel count.
       const buildings = String(schoolSubmitted);
       if (canvas.dataset.schoolBuildings !== buildings) canvas.dataset.schoolBuildings = buildings;
+      const plateau = String(plateauSubmitted);
+      if (canvas.dataset.plateauBuildings !== plateau) canvas.dataset.plateauBuildings = plateau;
       const count = String(triangles);
       if (canvas.dataset.streetTriangles !== count) canvas.dataset.streetTriangles = count;
     },

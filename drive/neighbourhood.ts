@@ -17,7 +17,7 @@ import { packed } from "../locality.ts";
 import { night } from "./light";
 import { props } from "./props";
 import { Batch } from "./palm";
-import { pedestrians } from "./pedestrians";
+import { pedestrians, loadActors } from "./pedestrians";
 import { arcade } from "./streetfront";
 import { lanternPaper } from "./lanterns";
 import { produce } from "./produce";
@@ -28,7 +28,6 @@ type Road = (t: number) => T.Vector3;
 type Ground = (x: number, z: number) => number;
 const unit = 69;
 // Reuse the same GPU buffers across legs and mode switches.
-let walkers: Promise<ArrayBuffer> | undefined;
 let shops: { x: number; z: number; kind: string }[] | undefined;
 let paper: T.Texture | undefined;
 const cache = new Map<string, Promise<Row[]>>();
@@ -108,14 +107,8 @@ export function neighbourhood(
     streetImage("kokusai/walker" + i + ".webp", "transparent", redraw),
   );
   const atlas = streetImage("kokusai/shops.webp", "#927a60", redraw);
-  walkers ??= fetch("./kokusai/walkers.bin").then((r) => {
-    if (!r.ok || !r.body) throw Error("walkers");
-    return new Response(
-      r.body.pipeThrough(new DecompressionStream("gzip")),
-    ).arrayBuffer();
-  });
   preparing(
-    walkers
+    loadActors()
       .then((data) => {
         if (!alive) return;
         animate = pedestrians(
@@ -130,9 +123,7 @@ export function neighbourhood(
         moving.children.at(-1)!.renderOrder = 12;
         refresh();
       })
-      .catch(() => {
-        walkers = undefined;
-      }),
+      .catch(() => {}),
   );
   preparing(
     loadPlaces()

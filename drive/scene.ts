@@ -28,7 +28,7 @@ async function run(ride: Ride) {
     );
   const compact = matchMedia("(pointer:coarse)").matches;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = T.PCFShadowMap;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.toneMapping = T.NeutralToneMapping;
   renderer.toneMappingExposure = 1.08;
   const canvas = renderer.domElement;

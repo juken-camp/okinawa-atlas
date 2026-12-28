@@ -20,7 +20,9 @@ https://polyhaven.com/a/island_tree_02
 https://polyhaven.com/a/asphalt_02
 https://polyhaven.com/a/concrete_pavement
 https://polyhaven.com/a/concrete_wall_004
-https://polyhaven.com/a/kloppenheim_06_puresky
+https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
+https://polyhaven.com/a/qwantani_sunset_puresky
+日中と夕方の空は上記のCC0 HDRパノラマを再投影・調整した演出で、沖縄の現地記録ではありません。
 環境光のHDR画像はThree.jsで事前に反射用のCubeUVへ変換し、最大128px/面に軽量化しました。
 https://polyhaven.com/a/food_lime_01
 https://polyhaven.com/a/food_apple_01
@@ -107,6 +109,7 @@ Zanaga, D., Van De Kerchove, R., Daems, D., De Keersmaecker, W., Brockmann, C., 
 https://polyhaven.com/a/island_tree_01
 https://polyhaven.com/a/island_tree_02
 https://polyhaven.com/a/island_tree_03
+近景の２種はBlender Cyclesで葉のまとまりをレンダリングし、元の枝葉の３次元分布に沿って配置しました。幹と枝の形状はmeshoptimizerで軽量化しています。
 
 地面の色・凹凸・粗さと隙間の陰影
 Poly Haven、CC0 https://polyhaven.com/license

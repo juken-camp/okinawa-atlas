@@ -1,0 +1,196 @@
+// Fixed stations on the same public sample routes, including ordinary islands.
+// Pass e.g. 3c:1850,4500 for Miyako by car at 18.5% and 45%.
+import { webkit, chromium } from "playwright";
+import { mkdirSync, writeFileSync } from "node:fs";
+import assert from "node:assert/strict";
+const env = process.env,
+  base = env.BASE || "http://127.0.0.1:4173/",
+  dir = env.SHOTS || "shots/streets";
+const width = +(env.WIDTH || 960),
+  height = +(env.HEIGHT || 540);
+const engine = env.ENGINE === "chromium" ? chromium : webkit;
+const chrome = engine === chromium;
+const browser = await engine.launch(
+  chrome
+    ? {
+        executablePath: env.CHROME || "/usr/bin/chromium",
+        args: ["--enable-unsafe-swiftshader"],
+      }
+    : { executablePath: webkit.executablePath() },
+);
+mkdirSync(dir, { recursive: true });
+const cases = process.argv.slice(2);
+const results = [];
+try {
+  for (const test of cases.length
+    ? cases
+    : ["1c:0,3200", "3c:1850", "5w:0", "4w:500", "6c:0", "7c:1700"]) {
+    const [id, stops] = test.split(":");
+    const p = await browser.newPage({
+      viewport: { width, height },
+      isMobile: width < 700,
+      hasTouch: width < 700,
+      reducedMotion: "reduce",
+    });
+    p.setDefaultTimeout(95000);
+    if (env.MEASURE)
+      await p.addInitScript(() => {
+        if (!window.WebGL2RenderingContext) return;
+        const proto = WebGL2RenderingContext.prototype;
+        const data = (window.__workload = { draws: 0, triangles: 0 });
+        for (const [k, count, instances] of [
+          ["drawArrays", 2],
+          ["drawElements", 1],
+          ["drawArraysInstanced", 2, 3],
+          ["drawElementsInstanced", 1, 4],
+        ]) {
+          const draw = proto[k];
+          proto[k] = function (...args) {
+            if (this.canvas.parentElement?.id === "world") {
+              data.draws++;
+              if (args[0] === this.TRIANGLES)
+                data.triangles +=
+                  (args[count] * (instances ? args[instances] : 1)) / 3;
+            }
+            return draw.apply(this, args);
+          };
+        }
+      });
+    console.log("Course", id);
+    const errors = [];
+    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("console", (e) => {
+      if (e.type() === "error" && /shader|invalid|webgl/i.test(e.text()))
+        errors.push(e.text().slice(0, 850));
+    });
+    await p.route("**/*", (r) =>
+      new URL(r.request().url()).origin === new URL(base).origin
+        ? r.continue()
+        : r.abort(),
+    );
+    await p.goto(base + "#drive");
+    const ride = (name) => p.locator('[data-ride="' + name + '"]');
+    if (id[0] !== "0") await ride("example").nth(+id[0]).click();
+    if (id[1] === "w") await ride("walk").click();
+    await ride("start").click();
+    await p.waitForSelector("#rideScreen.arrived,#rideMessage:not(:empty)");
+    assert.equal(await p.locator("#rideMessage").innerText(), "");
+    console.log("First paint", id);
+    const f = await (
+      await p.locator("#rideFrame").elementHandle()
+    ).contentFrame();
+    await f.evaluate(() => {
+      const e = (id) => document.getElementById(id);
+      if (e("play").textContent === "一時停止") e("play").click();
+      if (!e("tour").classList.contains("panorama")) e("panorama").click();
+    });
+    await f.waitForFunction(
+      () => document.querySelector("#play").textContent === "再生",
+    );
+    for (const pos of stops.split(",")) {
+      for (const weather of (env.WEATHER || "sun").split(",")) {
+        await f.evaluate(
+          ({ pos, weather }) => {
+            const e = (id) => document.getElementById(id);
+            e("weather").value = weather;
+            e("weather").dispatchEvent(new Event("change"));
+            e("seek").value = pos;
+            e("seek").dispatchEvent(new Event("input"));
+          },
+          { pos, weather },
+        );
+        await f.evaluate(
+          () =>
+            new Promise((done) => {
+              let i = 0;
+              function wait() {
+                if (++i === 4) done();
+                else requestAnimationFrame(wait);
+              }
+              wait();
+            }),
+        );
+        await p
+          .waitForLoadState("networkidle", { timeout: 2200 })
+          .catch(() => {});
+        await f.waitForFunction(
+          () =>
+            document.querySelector("#world canvas").dataset.mapReady ===
+              "true" ||
+            document.querySelector("#tour").classList.contains("pilot"),
+          undefined,
+          { timeout: 20000 },
+        );
+        const name = id + "-" + pos + "-" + weather;
+        const data = await f.evaluate(() => ({
+          address: document.querySelector("#guideAddress").textContent,
+          heading: document.querySelector("#tripCompass").textContent,
+          station: document.querySelector("#seek").value,
+          stats: { ...document.querySelector("#world canvas").dataset },
+        }));
+        const sample = { name, engine: engine.name(), width, height, ...data };
+        await p.screenshot({ path: dir + "/" + name + ".jpg", quality: 94 });
+        if (env.MEASURE) {
+          // Identical stationary camera at every sample. Exclude the first
+          // two redraws; report the actual software/direct GL environment.
+          sample.work = await f.evaluate(
+            async (count) => {
+              const seek = document.querySelector("#seek");
+              const canvas = document.querySelector("#world canvas");
+              const gl = canvas.getContext("webgl2");
+              const ext = gl.getExtension("WEBGL_debug_renderer_info");
+              const chip = ext
+                ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)
+                : "WebGL 2";
+              const w = window.__workload;
+              const frames = [];
+              let prev = await new Promise(requestAnimationFrame);
+              for (let i = -2; i < count; i++) {
+                w.draws = w.triangles = 0;
+                seek.dispatchEvent(new Event("input"));
+                const now = await new Promise(requestAnimationFrame);
+                if (i >= 0) frames.push({ ...w, dt: +(now - prev).toFixed(1) });
+                prev = now;
+              }
+              const median = (k) =>
+                frames.map((f) => f[k]).sort((a, b) => a - b)[
+                  Math.floor(frames.length / 2)
+                ];
+              return {
+                chip,
+                buffer: [canvas.width, canvas.height],
+                frames,
+                ms: median("dt"),
+                draws: median("draws"),
+                triangles: median("triangles"),
+              };
+            },
+            Math.max(3, +env.MEASURE || 7),
+          );
+          console.log(
+            "Measured",
+            sample.work.chip,
+            sample.work.ms,
+            sample.work.draws,
+            sample.work.triangles,
+          );
+          assert.ok(sample.work.draws > 0 && sample.work.triangles > 0);
+        }
+        results.push(sample);
+        writeFileSync(dir + "/stations.json", JSON.stringify(results, null, 2));
+        console.log(
+          name,
+          data.address,
+          data.heading,
+          data.stats.streetTriangles,
+          data.stats.mapErrors,
+        );
+        assert.equal(data.station, pos);
+        assert.deepEqual(errors, []);
+      }
+    }
+    await p.close();
+  }
+} finally {
+  await browser.close();
+}

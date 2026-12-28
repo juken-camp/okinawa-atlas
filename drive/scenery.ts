@@ -1,3 +1,4 @@
+import { breeze } from "./breeze";
 import {
   BRIDGE,
   DARK,
@@ -114,7 +115,9 @@ export function scenery(
 
   const tree = streetImage("tree.webp", "transparent", refresh);
   tree.colorSpace = T.SRGBColorSpace;
-  const bush = batch(new T.PlaneGeometry(1, 1), 0xffffff, 550, tree);
+  const bush = planter(group, redraw, true);
+  bush.count = 0;
+  batches.push(bush);
   const crown = batch(new T.PlaneGeometry(1, 1), 0xffffff, 240, tree);
   let seed = 4921;
   const model = coconut(
@@ -122,6 +125,7 @@ export function scenery(
     redraw,
   ).children[0] as T.Mesh;
   const palm = new T.InstancedMesh(model.geometry, model.material, 48);
+  breeze(palm, "palm");
   palm.count = 0;
   palm.frustumCulled = false;
   palm.receiveShadow = palm.castShadow = true;
@@ -144,7 +148,7 @@ export function scenery(
     obj.scale.set(w / 69, h / 69, d / 69);
     obj.rotation.set(pitch, yaw, 0, "YXZ");
     obj.updateMatrix();
-    if (m === flowers) {
+    if (m === flowers || m===bush) {
       const v = Math.sin(x * 113 + z * 73);
       obj.scale.y *= 1 + 0.19 * v;
       obj.rotation.y += v * 0.065 + (v > 0 ? Math.PI : 0);
@@ -194,9 +198,6 @@ export function scenery(
     const n = Math.floor((length * t) / 20);
     (crown.material as T.MeshBasicMaterial).color.setRGB(
       ...light.value.toArray(),
-    );
-    (bush.material as T.MeshBasicMaterial).color.copy(
-      (crown.material as T.MeshBasicMaterial).color,
     );
     if (previousNight !== night.value) {
       previousNight = night.value;
@@ -515,7 +516,16 @@ export function scenery(
           } else if (k % 2 === 0) {
             const scale = 0.79 + 0.029 * k;
             add(palm, x, y, z, scale, scale, scale, yaw + k + i);
-          } else add(bush, x, y + 0.006, z, 1.45, 1.36, 1, yaw);
+          } else {
+            // Match the planting bed to the local grade, including at the
+            // base of a hill. Do not balance a miniature tree on its trunk.
+            const delta = (geo.userData.deck(Math.min(1,(i*2+1)/length))-
+                geo.userData.deck(Math.max(0,(i*2-1)/length)))*34.5;
+            const grade=-Math.atan(delta), stretch=.94+.15*Math.sin(i);
+            const urban=width>=4.5 && !(profile & (UNPAVED | NO_WALK));
+            if (urban) add(wall,x,y,z,.88,.33,1.48*stretch,yaw,grade);
+            add(bush,x,y+(urban?.13:0)/69,z,.83,1.04+.13*Math.cos(i),1.18*stretch,yaw,grade);
+          }
         }
       }
     Object.assign(geo.userData, { planters, roadLights, saplings });

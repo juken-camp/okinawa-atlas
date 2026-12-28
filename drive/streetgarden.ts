@@ -1,3 +1,4 @@
+import { breeze } from "./breeze";
 import * as T from "three";
 import { Batch } from "./palm";
 import { streetImage } from "./drive-assets";
@@ -6,7 +7,7 @@ type Point = [number, number, number];
 // Interleave small crowns, rather than one camera-facing sprite. Cycles
 // bakes the occlusion of each cluster from CC0 meshes in verge-assets.py.
 // Normal and sun shadows still respond to the street and time of day.
-export function planter(group: T.Group, redraw = () => {}) {
+export function planter(group: T.Group, redraw = () => {}, hedge = false) {
   const bed = new Batch();
   function fan(
     u: number,
@@ -22,7 +23,7 @@ export function planter(group: T.Group, redraw = () => {}) {
       ez = Math.sin(angle);
     const corner = (a: number, t: number): Point => [
       u + a * w * ex - ez * t * tilt,
-      base + t * h,
+      base + t * h - (hedge ? 0.172 : 0),
       v + a * w * ez + ex * t * tilt,
     ];
     const x = (tile % 2) * 0.5,
@@ -47,12 +48,12 @@ export function planter(group: T.Group, redraw = () => {}) {
     const a = 2.4 * i,
       u = ((i % 2) - 0.5) * 0.45 + 0.03 * Math.cos(a),
       v = (Math.floor(i / 2) - 1) * 0.41 + 0.03 * Math.sin(a);
-    const height = 0.28 + 0.056 * Math.cos(3.71 * i);
+    const height = (hedge ? 0.505 : 0.28) + 0.056 * Math.cos(3.71 * i);
     for (const d of [a, a + 1.6]) {
       fan(u, v, 0.7, height, d, 1, 0.15, 0.088);
       fan(u, v, 0.56, 0.175, d + 0.8, 3, 0.145, 0.12);
     }
-    if (i === 0 || i === 3 || i === 5) {
+    if (hedge ? i === 2 || i === 3 : i === 0 || i === 3 || i === 5) {
       fan(u, v, 0.49, 0.36 + height * 0.45, a + 0.6, 0, 0.155, -0.08);
       fan(u, v, 0.5, 0.37 + height * 0.45, a + 2.1, 0, 0.15, 0.06);
       fan(u, v - 0.16, 0.4, 0.06, 0, 2, 0.34 + height * 0.41, 0.36);
@@ -87,7 +88,7 @@ export function planter(group: T.Group, redraw = () => {}) {
           "#include <color_fragment>",
           `
         #include <color_fragment>
-        diffuseColor.rgb*=mix(vec3(.34,.42,.26),vec3(1.13,1.19,1.),smoothstep(.16,.46,leaf.x));
+        diffuseColor.rgb*=mix(vec3(.26,.34,.16),vec3(.97,1.04,.96),smoothstep(.04,.46,leaf.x));
         if(diffuseColor.r>diffuseColor.g*1.65 && leaf.y<.48){
           diffuseColor.rgb=mix(vec3(.1,.24,.034),vec3(.81,.7,.53),step(.32,leaf.y)) * max(.1,diffuseColor.r);
         }
@@ -105,6 +106,7 @@ export function planter(group: T.Group, redraw = () => {}) {
   const plants = new T.InstancedMesh(sample.geometry, m, 128);
   plants.receiveShadow = plants.castShadow = true;
   plants.frustumCulled = false;
+  breeze(plants, "hedge");
   group.add(plants);
   return plants;
 }

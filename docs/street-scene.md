@@ -1,0 +1,55 @@
+# ３Ｄの景観と検証方法
+
+## 観察対象と合格条件
+
+学校写真は `photos.json` に記載した現地写真、路上風景は国土交通省の PLATEAU VIEW 那覇市と[地理院地図の空中写真](https://maps.gsi.go.jp/)を参照する。住宅・校舎の外壁は淡いコンクリートだけで均一に光らず、梁・庇の下の暗がりと開口部の映り込み、花ブロック、室外機、潮風によるくすみがある。`public/schools/21.jpg`・`52.jpg` の廊下の奥行き、`03.jpg`・`09.jpg` の樹冠と地面の明暗を手がかりにした。これらは建物の外観と光の参考例。路上の同じ視点を撮影した正解画像ではない。
+
+- 学校と街区の座標・高さ・候補経路を動かさず、同じ標本の表示町名と方位を確認する。
+- 中層街区では隣接棟の全面が同じ窓の反復にならない。幅2.7m未満の壁に広い窓を貼らず、入口は正面一か所に絞る。再訪・視点移動・昼夜切替でも模様は固定する。
+- 輪郭と樹皮の割れ、低木が浮く見え方、人物の足底、木陰と庇の影、太陽の方向を静止画と再生の両方で確認する。画面外の建物の影を落とさない不具合がないこと。
+- WebKit と Chromium の少なくとも一方で比較画像を保存する。シェーダーエラー、地図失敗、真っ暗な初期表示、欠けた操作ボタンを見逃さない。性能は同一機材・同じ画角・同じブラウザで比較し、実機以外の結果を実機の速度として公表しない。
+
+## データと推定
+
+那覇市の４区画は `scripts/plateau.py B3DM_DIR --audit` で元の211ファイルから取り出した先頭の63,475件を照合済み。`npm test` で公開バイナリのハッシュを再検査する。同じ区画内のOSM、国土地理院補完は別扱い。追加取得を選ばない場合も同じ処理で判別できる。`canvas.dataset.plateauBuildings` はカメラの視野と外接箱が交わり Three.js の色パスに送った該当物件数。他の建物による遮蔽は判別していない。国際通りの実証区間は別方式で `plateauFeatures`・`plateauTriangles`・`photoWalls` に記録される。
+
+都市全体の輪郭・高さの出典、標高・航空写真・地表被覆の範囲は [データ仕様](data.md) を参照。通常区間で窓、店舗、壁材、柱や換気口、屋上設備、屋根の汚れを実測とは扱わない。外観や用途の参考になりそうな地図属性がなければ、寸法と安定した座標ハッシュから立面を選ぶ。花や樹種、枝葉の揺れ、太陽と空気の色は演出。太陽は撮影日時の再現ではない。
+
+## 再現
+
+1. Node.js 24 で `npm ci`、`npm run check`、`npm test` と `npm run build` を実行。`npm run preview -- --port 4173` で同じビルドを配信する。
+2. Playwright の WebKit が利用できる環境で次を実行。コース番号に `c`（車）か `w`（徒歩）を付け、コロンの後は経路の進捗率を１万分率で指定。スライダーで停止し、再生速度の揺れを除く。`stations.json` に視点と描画統計を記録。Chromium は `ENGINE=chromium CHROME=/path/to/chromium` で選択できる。
+
+```sh
+SHOTS=shots/after node scripts/scene-gallery.mjs 1c:0,800,3200 5w:0,5500 3c:1850,4500 4w:500,6200 6c:0,4700 7c:1700,7500 2w:1500,5200 0c:1000
+WIDTH=393 HEIGHT=852 MEASURE=7 SHOTS=shots/mobile node scripts/scene-gallery.mjs 1c:800 2w:1500 3c:1850 7c:1700
+WEATHER=sun,sunset,rain,night SHOTS=shots/light node scripts/scene-gallery.mjs 1c:800 3c:1850 4w:6200
+```
+
+`MEASURE` は指定回数の静止再描画を行い、影と色を含む WebGL の描画呼び出し、三角形数、連続フレームの間隔を集計する。ブラウザのキャッシュやソフトウェア描画の負荷に時間は左右される。計測用のAPIラッパーを本番のページには含めない。
+
+## 樹木の再生成
+
+[Poly Haven Island Tree 01](https://polyhaven.com/a/island_tree_01)・[02](https://polyhaven.com/a/island_tree_02)（CC0）各1KのglTFと参照画像を、元のファイル構成のまま同じディレクトリに保存。Blender 4.3.2のCyclesで元モデルの葉から密度の違う16種類の枝葉を焼き、元の葉の三次元分布に沿って配置する。Blender はバックグラウンド実行でジオメトリ、UV、カメラ、レンダリングを制御できるので、常駐のMCPサーバーは必要としない。
+
+```sh
+blender -b --factory-startup -t 2 --python-exit-code 1 -P scripts/leaf-bake.py -- /path/to/ASSETS
+python scripts/tree-canopy.py /path/to/ASSETS /path/to/OUT
+```
+
+後段はNumPy、ImageMagick、meshoptimizer の gltfpack（npm 1.3.0）を使用。幹と枝の比率を別に指定し、幹は色・法線・粗さ・遮蔽を保持。`tree.glb` が `public/tree.glb`、`broad.glb` が `public/kokusai/tree.glb` に対応。テストと上記の目視確認を実施してから採用する。
+
+## 天空と反射
+
+昼は [Kloofendal 48d Partly Cloudy](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky)、夕方は [Qwantani Sunset](https://polyhaven.com/a/qwantani_sunset_puresky) の全天球HDR（ともにPoly Haven、CC0）。同じ雲を反転して継ぐ方式を外し、空、建物の窓、車のガラスに同じ方角を使う。方位は演出で、太陽高度は素材に合わせる。日中の間接光に使うHDRは1Kを `scripts/sky.hdr` に保存。太陽円盤に相当する上限を抑えて直接光との二重計上を避けている。夕方・夜間・雨の間接光はこれに色と強度を付けた近似。
+
+```sh
+node scripts/sky-dome.mjs kloofendal_48d_partly_cloudy_puresky_4k.hdr qwantani_sunset_puresky_2k.hdr public/trip-sky.webp
+node scripts/drive-light.mjs
+```
+
+## 描画の負荷を抑える仕組み
+
+建物をカメラと光源の視野に分け、両方で必要な建物は同じ頂点とインデックスを共有する。画面外から影だけが落ちる場合も残す。地形は既存の頂点・法線と三角形の順序を維持したまま、視野に重なる部分を描く。道路側の地形生成やデータの形式には依存しない。
+
+歩行者４人の表示用メッシュは各7,852〜7,853面。投影する影だけは、同じ関節・足の位置・動作に追従する別インデックスを使う。`node scripts/actor-shadows.mjs` で、同梱のMakeHuman由来モデルとmeshoptimizer 0.22.0から `public/kokusai/walker-shadows.bin` を再生成可能。全員分25,192バイト。初期姿勢での簡略化誤差の指標は最大11mm、各1,048〜1,050面。追加ファイルの読み込みに失敗した場合は元のモデルで影を作る。

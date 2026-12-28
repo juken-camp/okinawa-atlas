@@ -1353,7 +1353,11 @@ const playback=kind=>async(p,mobile,urls)=>{
  }else{
    assert.equal(status.mapErrors,"0")
    assert.ok(+status.tiles>0&&+status.streetTriangles>0)
-   if(school)assert.ok(+status.schoolBuildings>0,"school-area GSI batch was not submitted")
+   if(school) {
+     // Departure is Kumoji, well outside the destination school. Test the
+     // visible PLATEAU shells here and the school-detail GSI near arrival.
+     await f.waitForFunction(()=>+document.querySelector("#world canvas").dataset.plateauBuildings>0)
+   }
  }
  // Do not wait for two frames of GPU compositing before requesting pause.
  await f.locator("#play").evaluate(b=>b.click())
@@ -1409,6 +1413,16 @@ const playback=kind=>async(p,mobile,urls)=>{
    await snap(p,"drive-seek")
    await f.click("#play")
    await f.waitForFunction(()=>Number(document.querySelector("#seek").value)>8150)
+   if(school){
+     await f.locator("#seek").evaluate(el=>{el.value="10000";el.dispatchEvent(new Event("input"))})
+     await f.waitForFunction(()=>{
+       const canvas=document.querySelector("#world canvas")
+       return document.querySelector("#guideAddress").textContent.includes("首里") &&
+          canvas.dataset.mapReady==="true" && +canvas.dataset.schoolBuildings>0
+     })
+     assert.equal(await f.inputValue("#seek"),"10000")
+     await snap(p,"drive-school-arrival")
+   }
  }
  await f.click("#endTour")
  await p.waitForSelector("#rideFrame",{state:"detached"})

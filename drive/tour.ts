@@ -366,7 +366,9 @@ export function tour(
       depthWrite: false,
     }),
   );
-  dome.renderOrder = -10;
+  // Draw the sky behind opaque surfaces. Shaded pixels can then be
+  // rejected by the depth buffer before sampling the atmospheric dome.
+  dome.renderOrder = 100;
   const lighting = sky(scene, dome, schedule);
   let streetTime = 0,
     previousProgress = 0;
@@ -506,9 +508,7 @@ export function tour(
     scene.background = new T.Color(0xc7eeff);
     if (!dome.material.map) {
       const texture = streetImage("trip-sky.webp", "#87d9fc", schedule);
-      texture.wrapS = T.MirroredRepeatWrapping;
-      texture.repeat.set(4, 3.4);
-      texture.offset.set(0.3, -1.7);
+      texture.wrapS = T.RepeatWrapping;
       texture.colorSpace = T.SRGBColorSpace;
       dome.material.map = texture;
     }
@@ -765,7 +765,7 @@ export function tour(
     if (lift !== Number(high)) schedule();
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
-    lighting.frame(cam, now, playing, high, blend, ground);
+    lighting.frame(cam, now, playing, high, blend, ground, car && !roam.active, dir, T.MathUtils.clamp(rise / 0.23,-.19,.19));
     // Advance background traffic in simulated seconds. Switching speed or
     // stepping onto the sidewalk at rest should not teleport pedestrians.
     streetTime += (progress - previousProgress) * total;
