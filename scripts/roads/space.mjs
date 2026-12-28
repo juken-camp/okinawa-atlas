@@ -2,8 +2,8 @@
 // Collect possible blockers with a prism along the viewer's trace. Visible
 // foliage/people have transparent pixels and actors can be moving, so check
 // every candidate against the pictures. Not a substitute for a depth test.
-export function installSpace() {
-  if (window === parent) return;
+export function installSpace(target = window) {
+  if (typeof window !== "undefined" && window === parent) return;
   function intersects(verts, station) {
     const { x, y, z, dx, dz, half, low, high } = station;
     let p = verts.map(([X, Y, Z]) => [
@@ -39,7 +39,7 @@ export function installSpace() {
     }
     return true;
   }
-  window.inspectRoadSpace = (scene, main, camera) => {
+  target.inspectRoadSpace = (scene, main, camera, range, margin = 0.47) => {
     const { at, length, t, deck } = camera.userData.road;
     const g = main.geometry,
       { position, offsetM, roadWidth } = g.attributes;
@@ -58,8 +58,8 @@ export function installSpace() {
     const look = g.userData.look ?? 0.095 / (count * longest || 1);
     const points = [],
       index = new Map();
-    const lo = Math.ceil(2 * Math.max(0, focus - 52)),
-      hi = Math.floor(2 * Math.min(length, focus + 52));
+    const lo = range?.[0] ?? Math.ceil(2 * Math.max(0, focus - 52)),
+      hi = range?.[1] ?? Math.floor(2 * Math.min(length, focus + 52));
     let minY = Infinity,
       maxY = -Infinity,
       minX = Infinity,
@@ -111,7 +111,7 @@ export function installSpace() {
         add({
           ...meta,
           mode: "bore",
-          half: roadWidth.getX(2 * Math.round(i)) * 0.5 + 0.47,
+          half: roadWidth.getX(2 * Math.round(i)) * 0.5 + margin,
           low: 0.2,
           high: 4.52,
         });
@@ -138,9 +138,10 @@ export function installSpace() {
         kind: geom.type,
         material: obj.material?.type,
         colour: obj.material?.color?.getHexString(),
-        texture: texture.startsWith(location.origin)
-          ? new URL(texture).pathname
-          : "",
+        texture:
+          texture && texture.startsWith(globalThis.location?.origin)
+            ? new URL(texture).pathname
+            : "",
         alpha: !!obj.material?.alphaTest,
         attributes: Object.keys(geom.attributes).join(","),
         instances: obj.isInstancedMesh ? obj.count : 0,

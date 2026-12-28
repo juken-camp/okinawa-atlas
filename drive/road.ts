@@ -33,6 +33,7 @@ export function roadMaterial(
   });
   const overhead = { value: 0 },
     guide = { value: 1 };
+  m.userData.overhead = overhead;
   const vary = `
  flat varying vec4 profile, finish, mark;
  varying vec2 opening,lips;
@@ -59,7 +60,7 @@ export function roadMaterial(
     });
     s.vertexShader =
       vary +
-      "attribute vec2 crossAxis,vergeM;attribute vec4 sweepChange,paving,markM,stationChange,crossPaint;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
+      "attribute vec2 crossAxis,vergeM,cover;attribute vec4 sweepChange,paving,markM,stationChange,crossPaint;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
       s.vertexShader.replace(
         "#include <uv_vertex>",
         `
@@ -74,7 +75,7 @@ export function roadMaterial(
  opening=junction;track=offsetM;laneWidth=roadWidth;lips=vergeM;
  station=uv.y;basis=vec4(crossAxis,crossAxis*pathUV.x);sweep=sweepChange;grad=stationChange;
  stripes=crossPaint;
- vMapUv=position.xz;vNormalMapUv=pathUV/6.35;vAoMapUv=vNormalMapUv;
+ vMapUv=position.xz;vNormalMapUv=pathUV/6.35;vAoMapUv=cover;
  // Roughness shares the asphalt UV. Carry continuous shoulder widths
  // here without another pair of varyings on mobile. The surface class
  // itself is a flat attribute and must not be interpolated.
@@ -87,6 +88,12 @@ export function roadMaterial(
       paintShader +
       "uniform vec2 phase;uniform float guide,overhead,wet;uniform bool walking;uniform sampler2D stone,slabs,pores;\n" +
       s.fragmentShader
+        // Reuse the spare UV pair rather than exceed the interpolator
+        // budget on a mobile GPU. The ARM map follows the normal map.
+        .replace(
+          "#include <aomap_fragment>",
+          T.ShaderChunk.aomap_fragment.replaceAll("vAoMapUv", "vNormalMapUv"),
+        )
         .replace(
           "#include <map_fragment>",
           `
@@ -214,12 +221,13 @@ export function roadMaterial(
         .replace(
           "#include <roughnessmap_fragment>",
           `
+ float roadWet=wet*(1.-vAoMapUv.x*(1.-vAoMapUv.y*.71));
  float roughnessFactor=roughness*texture2D(roughnessMap,vNormalMapUv).g;
  vec3 stoneARM=texture2D(pores,slabUV).rgb;
  if(paving||finish.w==1.){roughnessFactor=stoneARM.g;diffuseColor.rgb*=stoneARM.r;}
- roughnessFactor=mix(max(.46,roughnessFactor),.23+.1*repairs+.06*tone,wet);
- roughnessFactor=mix(roughnessFactor,.46-.18*wet,grate);
- diffuseColor.rgb*=1.-.38*wet;
+ roughnessFactor=mix(max(.46,roughnessFactor),.23+.1*repairs+.06*tone,roadWet);
+ roughnessFactor=mix(roughnessFactor,.46-.18*roadWet,grate);
+ diffuseColor.rgb*=1.-.38*roadWet;
  `,
         )
         .replace(
@@ -235,7 +243,7 @@ export function roadMaterial(
           vec3 grain=texture2D(normalMap,p).xyz*2.-1.;
           vec3 slabN=texture2D(slabs,slabUV).xyz*2.-1.;
           vec3 surfaceN=paving||finish.w==1.?slabN:grain;
-          surfaceN.xy*=normalScale*(1.-.56*wet);
+          surfaceN.xy*=normalScale*(1.-.56*roadWet);
           if(!entry&&!foot&&!shoulderOnly)surfaceN.x+=sign(pathUV.x)*(.3*exp(-abs(side-.17)*66.)-.7*exp(-abs(side)*48.));
           normal=normalize(tbn*surfaceN);
         `,
@@ -243,11 +251,22 @@ export function roadMaterial(
         .replace(
           "#include <opaque_fragment>",
           `
- if(wet>.01&&!paving&&length(vViewPosition)<.94){
+ if(roadWet>.01&&!paving&&length(vViewPosition)<.94){
     vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
     vec3 mirror=cityReflection(vViewPosition,ray,vec3(.217,.289,.347));
     float incidence=1.-max(dot(normalize(vViewPosition),normal),0.);
-    outgoingLight=mix(outgoingLight,mirror,.39*wet*incidence*incidence*(.25+.75*repairs));
+    outgoingLight=mix(outgoingLight,mirror,.39*roadWet*incidence*incidence*(.25+.75*repairs));
+ }
+ if(vAoMapUv.x>0.){
+    // Built-in tunnel lights are a pair every ten metres. Their pools
+    // remain attached to the road when seeking or changing the weather.
+    float lamp=.5+.5*cos(along*.62831853);
+    float under=1.-smoothstep(1.4,3.6,abs(x-1.932));
+    vec3 bulbs=vec3(.39,.328,.249)*(.42+.58*lamp)*(.65+.35*under);
+    vec3 ambient=vec3(.194,.201,.25);
+    vec3 shade=diffuseColor.rgb*(ambient+bulbs);
+    float windowLight=.8*vAoMapUv.y;
+    outgoingLight=mix(outgoingLight,mix(shade,outgoingLight,windowLight),vAoMapUv.x*(1.-overhead));
  }
  float dist=abs(pathUV.x-sizeM.x);
  float arrow=fract(along/7.+dist*.165);

@@ -47,6 +47,37 @@ function limitSlope(
   }
 }
 
+// At the start of a wider bore, let the shoulder widen on the open
+// approach. Otherwise the width filter pinches the first lining box
+// and abruptly gains up to a whole lane just inside the entrance.
+function widenApproach(samples: Station[], step: number) {
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i];
+    if ((s.link?.kind ?? 0) < 15 || s.width < 4) continue;
+    for (const sign of [-1, 1]) {
+      if ((samples[i + sign]?.link?.kind ?? 0) > 10) continue;
+      for (let j = 1; j * step < 18; j++) {
+        const q = samples[i + j * sign];
+        if (
+          !q?.link ||
+          q.link.kind < 5 ||
+          q.link.kind > 10 ||
+          q.link.detail?.dm ||
+          q.span ||
+          s.dx * q.dx + s.dz * q.dz < 0.91
+        )
+          break;
+        const gap = s.width - q.width;
+        if (gap < 0 || gap > 3.55) break;
+        q.width = Math.max(
+          q.width,
+          s.width - 0.19 * Math.max(0, j * step - 1.45),
+        );
+      }
+    }
+  }
+}
+
 function smooth(
   samples: Station[],
   field: "width" | "offset" | "vergeR" | "vergeL",
@@ -142,6 +173,7 @@ export function describe(
   if (data.bridgeCount) for (const s of samples) spanSection(geo, s);
   // Only vary the shape. Do not average a bridge flag or lane count onto
   // a neighbouring road. A small margin keeps rolling windows consistent.
+  widenApproach(samples, step);
   smooth(samples, "width", 2);
   limitSlope(samples, "width", step * 0.7);
   for (const s of samples) if (!s.span) verges(s);

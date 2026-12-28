@@ -51,3 +51,27 @@ if (bends.has(id)) return
 ```
 
 現段階ではタグ欠落だけで126地点を一括除外しない。新データがなくても既存動作を保つ。採用時は単独点、複数の線を支える柱、電線のたるみが残ること、両方向の車・徒歩、散策の当たり判定を再検査。検査側の `power-check.mjs` にも同じ入力を渡す。
+
+## 坑内の既存の壁と降雨
+
+**本体で対応が必要**。道路側では地図の線形に沿う内壁と坑口を描き、走行・歩行位置と散策の壁を調整した。基点の `scenery.ts` では2 mごとに長さ2.6 mの箱を立てるので、曲がりの内側で既存の箱の小口が白い内壁を突き抜ける。[宜名真の徒歩・修正後の右端](blind-wall.jpg)。幅員属性を大きくすれば箱も動くが、車道の端・周囲の建物・停止線の位置まで変わる。箱全体のマテリアルやインスタンスも共有物のため変更していない。
+
+1. `drive/scenery.ts` の `under` 節内の `edge` 計算だけを次のように変更する案。天井も同じ値で延長される。既存の灯具、路幅、箱の数は維持。
+
+```ts
+const k = Math.round(((i * 2) / length) * (widths.count / 2 - 1))
+const clad = (geo.getAttribute("cover")?.getX(2 * k) ?? 0) > .95
+const y = roadY, edge = width * .5 + .84 + (clad ? .46 : 0)
+```
+
+`BACKING=1 node scripts/roads/tunnel-space.mjs` で元の壁形状を再現。さらに `THROUGH=1` で長距離10経路。車道までの侵入0だが、左右47 cmを含めると短距離16、長距離6断面が重なる。両方に `RECESS=1` を付けた試算では0、0。道路側の新しいメッシュ単体の結果は [TUNNELS.md](TUNNELS.md) に記載。未適用案はCPU上の比較に限る。採用時は徒歩で宜名真659 mとタクジ420 mを左右に見回して、天井との隙間や曲線の内側に灰色の線が残らないことを確認。上空にも戻って確認する。
+
+2. 道路材では遮蔽された区間の反射や明るさを変えられる。視点に追随する雨粒は共通の `light.ts` が描くため、天井の真下でも残り得る。対応案は `drive/tour.ts` の `lighting.frame` 呼び出しに末尾引数を足す。
+
+```ts
+const shelter = city ? 0 :
+  (l.ribbon.geometry.getAttribute("cover")?.getX(2 * Math.round(atIndex)) ?? 0)
+lighting.frame(cam, now, playing, high, blend, ground, shelter)
+```
+
+`drive/light.ts` の `frame` の最後に `shelter = 0` を追加し、`rain.visible = !!wet.value && !high && shelter < .9` とする。既存の路面の濡れは変えない。粒が入口で一斉に消える副作用がある。入口でのみ粒の不透明度も補間する方法もある。採用時は雨天で坑外→入口→中央→出口→上空と逆向きのシーク、国際通りや属性のない道路での雨、乾燥時を比較。

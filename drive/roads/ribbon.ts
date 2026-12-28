@@ -116,6 +116,12 @@ export function roadGeometry(
   );
   g.userData.source = new Uint8Array(count + 1);
   g.userData.under = new Uint8Array(count + 1);
+  // Shelter and residual daylight. Keep both in a single normalized
+  // attribute. This is the last available slot at WebGL 2's minimum.
+  g.setAttribute(
+    "cover",
+    new T.BufferAttribute(new Uint8Array((count + 1) * 4), 2, true),
+  );
   g.userData.tags = new Uint16Array(count + 1);
   g.setAttribute(
     "streetInfo",

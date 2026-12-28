@@ -739,3 +739,33 @@ PIN_VIEW="$OLD_SHOTS" PIN_DECK=1 COURSES=pass-omoto-car STATION=49 START_M=37 no
 COURSES=pass-takuji-walk-rev STATION=57 START_M=51 node scripts/roads/capture.mjs
 COURSES=nago-east-car STATION=4417 START_M=4406 FRAMES=15 node scripts/roads/capture.mjs
 ```
+
+## 26　トンネルの入口と照明
+
+仮説は、約2 mごとの黒い箱では山との取付と連続する内壁が表せず、日照を遮った部分も坑外の光を受けることが違和感の主因、というもの。基準は25。比較資料、寸法の根拠、CPU検査は [TUNNELS.md](TUNNELS.md)。`lining.test.mjs` の坑口・照明・解放の3件を赤で確認し、曲線試作後に宜名真と伊祖でも再現。
+
+- `shelter.ts` で実際の坑口の候補と外光の割合を計算、`lining.ts` で車道と並行に内壁、丸みのある天井、擁壁と法面を作成。`tunnels.ts` と `road.ts` で化粧板、漏水の筋、目地、配管、照明の影響を経路の距離に固定。表示窓に最大2メッシュ。坑内・坑外で歩行帯のつながりと隣の標本の向きも確認。
+- 最初は直線の壁を手前まで伸ばした。タクジ入口では進路が約24°曲がるため、車・人と51断面、左右47 cm込みの車道と4断面で接触。開口の向きと裾を接近方向に合わせて0、4。それでも内壁の断面が黒い縦棒に見えた。入口から壁に沿って縮め、曲がりの内側も確認して0、0。通過10経路を加えた195,715 / 89,082断面で新しいメッシュの接触0。
+- タクジ入口37〜約84 mの走行15コマと、同じ方向の71・241・397・423 mで各12コマを比較。立ち止まったときと走行位置の投影は同じ。入口の描画回数35 → 37、三角形194,788 → 207,556。中央33 → 35、161,652 → 174,420。うみそら北53 mは14 → 16、151,009 → 169,385。いずれも同一位置で視点と回転の差0。
+- 中央241 m、393×852の風景表示で8ビットJPEGの輝度中央値（Pillow L、画面左上基準の比率で切り出し）。壁側 x=12〜24%、y=37〜44.5% は昼・夕・雨・夜の順に22/48/28/34 → 75/75/76/75、路面 x=32〜48%、y=62〜74% は32/24/54/98 → 21/21/21/21。外光の変化が抑えられた一方、深い場所で夜の前照灯まで弱くなる。次の材質調整で屋内の照明を見直す。
+- 宜名真の徒歩では659 m前後の12コマで向きは同じ、横位置補正は最大0.198 m。開始と終了にカメラ近くの別々の断面全体を調べ、壁の接触は両方で2 → 0。タクジ徒歩ではほかの歩行者モデルとの交差は残る（35.5、36、451.5 m）。共有側の小口と雨粒は [本体への提案](INTEGRATION.md#坑内の既存の壁と降雨) に分けた。
+
+![入口と連続コマ](portal.jpg)
+![試作と壁のつながりの修正](returns.jpg)
+![坑内中央の4条件](conduit.jpg)
+![海底部と横を向いた時](sea-light.jpg)
+![宜名真の曲線と歩行位置](blind-wall.jpg)
+
+```sh
+# BASE、SHOTS を各実行に合わせて指定
+export SIDE=1 SPACE=1 FRAMES=12
+COURSES=tunnel STATION=44 START_M=37 WEATHER=sunset,rain,night FRAMES=15 node scripts/roads/capture.mjs
+COURSES=tunnel STATION=71 START_M=54 node scripts/roads/capture.mjs
+COURSES=tunnel STATION=241 START_M=230 WEATHER=sunset,rain,night node scripts/roads/capture.mjs
+COURSES=tunnel STATION=397 START_M=370 node scripts/roads/capture.mjs
+COURSES=tunnel STATION=423 START_M=406 WEATHER=night node scripts/roads/capture.mjs
+COURSES=pass-umisora-n-car STATION=53 START_M=32 node scripts/roads/capture.mjs
+COURSES=pass-ginama-walk STATION=659 START_M=653 node scripts/roads/capture.mjs
+COURSES=pass-takuji-walk STATION=47 START_M=43 node scripts/roads/capture.mjs
+COURSES=pass-takuji-walk STATION=420 START_M=412 node scripts/roads/capture.mjs
+```

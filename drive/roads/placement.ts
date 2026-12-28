@@ -92,6 +92,28 @@ function fitView(
   length: number,
 ) {
   const reach = Math.ceil(13 / step);
+  // Same discrete wall boxes as the shared scenery. A panel is 2.6 m
+  // long and its tangent is forward-looking. At a kink its inner face
+  // can be closer than the continuous wall inferred from the road width.
+  const panels = new Map<number, { p: Vector3; d: Vector3; gap: number }>();
+  if (walk && samples.some((s) => (s.link?.kind ?? 0) > 10)) {
+    const start = samples[0];
+    for (
+      let j = Math.floor(start.m / 2);
+      j <= Math.ceil(samples[samples.length - 1].m / 2);
+      j++
+    ) {
+      const m = j * 2;
+      const s = samples[Math.round(m / step) - start.index];
+      if (!s || (s.link?.kind ?? 0) <= 10) continue;
+      const p = at(m / length),
+        d = at((m + 2) / length)
+          .sub(p)
+          .normalize();
+      if (d.lengthSq() > 0.5)
+        panels.set(j, { p, d, gap: s.width * 0.5 + 0.68 });
+    }
+  }
   const edge = (s: Station, side: number, outer: boolean) =>
     side *
     (0.5 * s.width +
@@ -121,6 +143,25 @@ function fitView(
     let u = (a.x - p.x) * 69 + a.nx * r,
       v = (a.z - p.z) * 69 + a.nz * r;
     let safe = Math.abs(off);
+    if (panels.size) {
+      const mid = Math.round(t * length * 0.5);
+      for (let j = mid - 3; j <= mid + 3; j++) {
+        const face = panels.get(j);
+        if (!face) continue;
+        const dx = (p.x - face.p.x) * 69,
+          dz = (p.z - face.p.z) * 69;
+        const cross = x * face.d.z - z * face.d.x;
+        if (Math.abs(cross) < 0.75) continue;
+        const along = Math.abs(
+          (dx + x * off * side) * face.d.x + (dz + z * off * side) * face.d.z,
+        );
+        if (along > 1.72) continue;
+        const inside = (dx * face.d.z - dz * face.d.x) * side;
+        const turn = Math.abs(x * face.d.x + z * face.d.z);
+        const space = face.gap - inside - 0.32 - 0.27 * turn;
+        safe = Math.min(safe, space / Math.abs(cross));
+      }
+    }
     for (let k = start + 1; k <= end; k++) {
       a = samples[k];
       r = edge(a, side, outer);
@@ -265,11 +306,26 @@ export function passageWalk(samples: Station[], step: number) {
     s.offset = Math.sign(s.offset) * Math.min(room, Math.abs(s.offset));
     for (const dir of [-1, 1]) {
       if ((samples[i + dir]?.link?.kind ?? 0) > 10) continue;
+      // The standard straight backing projects 1.3 m past the first
+      // section. At a bend, allow for the inside corner and camera sway
+      // before the transition, while retaining the same shoulder.
+      const inner = samples[i - dir * 2],
+        outer = samples[i + dir * 3];
+      const turn =
+        inner && outer
+          ? (inner.dx * outer.dz - inner.dz * outer.dx) * Math.sign(s.offset)
+          : 0;
+      const inset = Math.max(0, Math.min(0.36, (turn - 0.12) * 1.27));
+      s.offset =
+        Math.sign(s.offset) * Math.min(Math.abs(s.offset), room - inset * 0.42);
       for (let k = 1; k <= reach; k++) {
         const q = samples[i + k * dir];
         if (!q || (q.link?.kind ?? 0) > 10 || q.dx * s.dx + q.dz * s.dz < 0.74)
           break;
-        const bound = room + 0.105 * Math.max(0, k * step - 2.5);
+        const bound =
+          room +
+          0.105 * Math.max(0, k * step - 2.5) -
+          inset * Math.max(0, Math.min(1, 1.4 - (k * step) / 8));
         q.offset = Math.sign(q.offset) * Math.min(bound, Math.abs(q.offset));
       }
     }

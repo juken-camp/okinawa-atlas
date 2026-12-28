@@ -1,5 +1,6 @@
 import { buildingWalls } from "./roads/facades.ts";
 import { fitGrades } from "./roads/grades.ts";
+import { tunnels } from "./roads/tunnels.ts";
 import { roadDetails } from "./roads/details.ts";
 import { roadSurvey } from "./road-areas.ts";
 import { paintShader } from "./roads/paint.ts";
@@ -117,10 +118,12 @@ export function junctions(
   surface.frustumCulled = false;
   scene.add(surface);
   const details = roadDetails(scene, height, redraw);
+  const lining = tunnels(scene, redraw);
   const mouths = new Set<number>(),
     controls = new Map<number, number>();
   function update(at: Path, length: number, t: number, geo: T.BufferGeometry) {
     if (disposed || !(length > 0)) return false;
+    lining.show();
     const p = at(t),
       center = key(p.x, p.z),
       areas = survey(p.x * 69, p.z * 69);
@@ -164,6 +167,7 @@ export function junctions(
     );
     surface.userData.walkWalls = geo.userData.poleWalls;
     geo.userData.guardRails = rails;
+    lining.update(geo, at, length, station);
     details.update(samples, geo, p.x, p.z, length, station, at);
     const mesh = buildBranches(near, graph, samples, geo, height);
     surface.geometry.dispose();
@@ -184,6 +188,7 @@ export function junctions(
       path = undefined;
       pages.dispose();
       details.dispose();
+      lining.dispose();
       surface.removeFromParent();
       surface.geometry.dispose();
       surface.material.dispose();
