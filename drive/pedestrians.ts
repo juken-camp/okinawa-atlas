@@ -1,4 +1,5 @@
 import * as T from "three";
+import { indexLevel } from "./index-level.ts";
 
 // Four decimated, fully clothed MakeHuman characters. Positions are in
 // 0.1 mm units; UV seams have been split during offline export.
@@ -204,11 +205,9 @@ function mesh(
   const actor = new T.Mesh(g, material);
   const inst = new T.InstancedMesh(g, material, 24);
   group.add(inst);
-  if (casting) {
-    inst.userData.castRange = true;
-    inst.onBeforeShadow = () => g.setDrawRange(count, casting.length);
-    inst.onAfterShadow = () => g.setDrawRange(0, count);
-  }
+  // Simplified at less than ~40 pixels per actor. Near pedestrians and
+  // their clothing retain all original facets.
+  if (casting) indexLevel(inst, count, casting.length, 42);
   inst.frustumCulled = false;
   inst.castShadow = inst.receiveShadow = true;
   inst.setMorphAt(0, actor);

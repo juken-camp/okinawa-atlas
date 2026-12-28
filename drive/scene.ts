@@ -1,4 +1,5 @@
 import "./stage.css";
+import { frameBudget } from "./frame-budget.ts";
 import * as T from "three";
 import { readSky } from "./environment.ts";
 import { instanceView } from "./instance-view.ts";
@@ -20,6 +21,7 @@ async function run(ride: Ride) {
   // Software-only WebGL and phones have much less headroom than a desktop GPU.
   // Limit the framebuffer *before* the first draw as well as during playback.
   const gl = renderer.getContext();
+  const queue = "fenceSync" in gl ? gl : undefined;
   const info = gl.getExtension("WEBGL_debug_renderer_info");
   const software =
     info &&
@@ -27,6 +29,7 @@ async function run(ride: Ride) {
       String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)),
     );
   const compact = matchMedia("(pointer:coarse)").matches;
+  const budget = frameBudget(Boolean(software), compact);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.toneMapping = T.NeutralToneMapping;
@@ -60,7 +63,8 @@ async function run(ride: Ride) {
   sun.position.set(-5, 7, -4);
   scene.add(new T.AmbientLight(0xffffff, 2.15), sun);
   const clip = instanceView();
-  scene.onBeforeRender = (_, root, cam) => clip.start(root, cam, sun);
+  scene.onBeforeRender = (_, root, cam) =>
+    clip.start(root, cam, sun, canvas.height);
   const samples: Elevation[] = [];
   function height(x: number, z: number) {
     for (const at of samples) {
@@ -95,9 +99,8 @@ async function run(ride: Ride) {
   );
   let w = 0,
     h = 0,
-    previous = 0,
-    slow = 0,
-    scale = 1;
+    submittedAt = 0,
+    submitted: WebGLSync | null = null;
   function schedule() {
     if (playing && !ended && !pending && !awaitingStart)
       pending = requestAnimationFrame(render);
@@ -114,29 +117,19 @@ async function run(ride: Ride) {
         H = root.clientHeight;
       if (!W || !H) return;
       const moving = player.moving;
-      if (moving && previous) {
-        const dt = now - previous;
-        slow = dt > 65 ? slow + 1 : 0;
-        if (slow >= 4) {
-          scale = Math.max(0.62, scale * 0.8);
-          slow = 0;
+      // A slow compositor can leave multiple complete city scenes queued.
+      // Do not block the main thread or wait on a readback. Keep only the
+      // newest position and let the browser handle input in between.
+      if (submitted && queue) {
+        const status = queue.clientWaitSync(submitted, 0, 0);
+        if (status === queue.TIMEOUT_EXPIRED && now - submittedAt < 900) {
+          schedule();
+          return;
         }
+        queue.deleteSync(submitted);
+        submitted = null;
       }
-      previous = moving ? now : 0;
-      const budget = software
-        ? moving
-          ? 212000
-          : 550000
-        : compact
-          ? moving
-            ? 810000
-            : 1320000
-          : moving
-            ? 1250000
-            : 2450000;
-      const ratio =
-        Math.min(devicePixelRatio, 2, Math.sqrt(budget / (W * H))) *
-        (moving ? scale : 1);
+      const ratio = budget.ratio(now, W, H, devicePixelRatio, moving);
       if (w !== W || h !== H || ratio !== renderer.getPixelRatio()) {
         // Update size and ratio in one allocation, particularly on rotation.
         renderer.setDrawingBufferSize(W, H, ratio);
@@ -152,6 +145,10 @@ async function run(ride: Ride) {
         renderer.render(scene, eye);
       } finally {
         clip.restore();
+      }
+      if (queue && moving && painted && (software || budget.level >= 1)) {
+        submittedAt = now;
+        submitted = queue.fenceSync(queue.SYNC_GPU_COMMANDS_COMPLETE, 0);
       }
       canvas.dataset.environment =
         scene.environment?.mapping === T.CubeUVReflectionMapping
@@ -189,7 +186,10 @@ async function run(ride: Ride) {
     }
   }
   new ResizeObserver(schedule).observe(root);
-  document.addEventListener("visibilitychange", schedule);
+  document.addEventListener("visibilitychange", () => {
+    budget.reset();
+    schedule();
+  });
   districts.then(schedule);
   const city = ride.pilot
     ? await (await import("./kokusai.ts")).districtScene()

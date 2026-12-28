@@ -55,7 +55,15 @@ export function instanceView() {
     matrix = new T.Matrix4(),
     bound = new T.Sphere();
   // Called from Scene.onBeforeRender, after Three updated world matrices.
-  function start(scene: T.Scene, camera: T.Camera, sun: T.DirectionalLight) {
+  function start(
+    scene: T.Scene,
+    camera: T.Camera,
+    sun: T.DirectionalLight,
+    height = Infinity,
+  ) {
+    const view = camera.matrixWorldInverse.elements;
+    const focal = height * camera.projectionMatrix.elements[5] * 0.5;
+    const perspective = camera.projectionMatrix.elements[11] === -1;
     cameraVolume.setFromProjectionMatrix(
       matrix.multiplyMatrices(
         camera.projectionMatrix,
@@ -75,6 +83,7 @@ export function instanceView() {
           sun.castShadow && mesh.castShadow ? lightVolume : undefined,
           camera.matrixWorld.elements[12],
           camera.matrixWorld.elements[14],
+          focal,
         );
         return;
       }
@@ -98,7 +107,8 @@ export function instanceView() {
         buffers.set(mesh, b);
       }
       const shadow = sun.castShadow && mesh.castShadow;
-      let both = 0,
+      let diameter = 0,
+        both = 0,
         eyeOnly = 0,
         lightOnly = 0;
       for (let i = 0; i < mesh.count; i++) {
@@ -111,11 +121,23 @@ export function instanceView() {
         const bits =
           +cameraVolume.intersectsSphere(bound) +
           (shadow && lightVolume.intersectsSphere(bound) ? 2 : 0);
+        if (bits & 1 && mesh.userData.projectedSize) {
+          const { x, y, z } = bound.center;
+          const depth = -(view[2] * x + view[6] * y + view[10] * z + view[14]);
+          const radius = bound.radius;
+          // The nearest point of the bounding sphere is conservative at
+          // the near plane. Measure in actual framebuffer pixels.
+          const pixels =
+            (2 * focal * radius) /
+            (perspective ? Math.max(0.00001, depth - radius) : 1);
+          diameter = Math.max(diameter, pixels);
+        }
         b.flags[i] = bits;
         if (bits === 3) both++;
         else if (bits === 1) eyeOnly++;
         else if (bits === 2) lightOnly++;
       }
+      mesh.userData.projectedSize?.(diameter);
       if (both === mesh.count || (!shadow && eyeOnly === mesh.count)) return;
       b.count = mesh.count;
       b.casts = mesh.castShadow;

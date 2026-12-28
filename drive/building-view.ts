@@ -9,6 +9,8 @@ export type Shell = {
   end: number;
   plateau: boolean;
   school: boolean;
+  trim: number[];
+  detailCount: number;
 };
 export function shellRange(
   vertices: number[],
@@ -17,13 +19,24 @@ export function shellRange(
   top: number,
   plateau: boolean,
   school: boolean,
+  trim: number[] = [],
 ): Shell {
   const bounds = new T.Box3();
   const v = new T.Vector3();
   for (let i = first * 3; i < vertices.length; i += 3)
     bounds.expandByPoint(v.fromArray(vertices, i));
   bounds.translate(v.set(left, 0, top)).expandByScalar(0.001);
-  return { first, end: vertices.length / 3, bounds, plateau, school };
+  let detailCount = 0;
+  for (let k = 0; k < trim.length; k += 2) detailCount += trim[k + 1] - trim[k];
+  return {
+    first,
+    end: vertices.length / 3,
+    bounds,
+    plateau,
+    school,
+    trim,
+    detailCount,
+  };
 }
 
 export function buildingView(mesh: T.Mesh, rows: Shell[]) {
@@ -54,11 +67,22 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
     sun?: T.Frustum,
     x = 0,
     z = 0,
+    focal = Infinity,
   ) => {
+    // Keep the roof and the complete surveyed footprint at every range.
+    // The extra 13–28 cm column or sill is below one pixel at this depth.
+    // Never switch in the local moving shadow footprint.
+    const cutoff = Math.max(112, 0.245 * focal) / 69;
     let changed = !ready;
     for (let k = 0; k < rows.length; k++) {
       const b = rows[k].bounds;
-      const value = +frustum.intersectsBox(b) + (sun?.intersectsBox(b) ? 2 : 0);
+      let value = +frustum.intersectsBox(b) + (sun?.intersectsBox(b) ? 2 : 0);
+      if (value && rows[k].detailCount) {
+        const dx = Math.max(0, b.min.x - x, x - b.max.x);
+        const dz = Math.max(0, b.min.z - z, z - b.max.z);
+        const range = cutoff * (flags[k] & 4 ? 1 : 1.1);
+        if (dx * dx + dz * dz > range * range) value |= 4;
+      }
       if (value !== flags[k]) {
         flags[k] = value;
         changed = true;
@@ -88,10 +112,10 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
       school = 0;
     eye = depth = both = 0;
     for (let k = 0; k < rows.length; k++) {
-      const f = flags[k];
+      const f = flags[k] & 3;
       if (!f) continue;
       const row = rows[k],
-        length = row.end - row.first;
+        length = row.end - row.first - (flags[k] & 4 ? row.detailCount : 0);
       if (f === 1) eye += length;
       else if (f === 2) depth += length;
       else both += length;
@@ -104,11 +128,18 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
       b = depth,
       c = depth + both;
     for (const k of order) {
-      const f = flags[k];
+      const f = flags[k] & 3;
       if (!f) continue;
       const row = rows[k];
       let out = f === 2 ? a : f === 1 ? c : b;
-      for (let i = row.first; i < row.end; i++) indices[out++] = i;
+      let start = row.first;
+      if (flags[k] & 4) {
+        for (let i = 0; i < row.trim.length; i += 2) {
+          for (; start < row.trim[i]; start++) indices[out++] = start;
+          start = row.trim[i + 1];
+        }
+      }
+      for (; start < row.end; start++) indices[out++] = start;
       if (f === 2) a = out;
       else if (f === 1) c = out;
       else b = out;

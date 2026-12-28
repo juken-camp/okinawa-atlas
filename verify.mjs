@@ -1128,3 +1128,5 @@ import "./tests/places.test.mjs"
 import "./tests/elevations.test.mjs"
 
 import "./tests/motion.test.mjs"
+
+import "./tests/performance.test.mjs";

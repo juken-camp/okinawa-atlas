@@ -198,6 +198,7 @@ function city(
   let gsiCount = 0, schoolCount = 0, plateauCount = 0;
   for (const b of build) {
     const first = vertices.length/3;
+    const trim: number[] = [];
     const shape: T.Vector2[] = [];
     for (let i = 1; i < b.length; i += 2)
       shape.push(new T.Vector2(b[i] / 128, b[i + 1] / 128));
@@ -284,6 +285,8 @@ function city(
         const { layout, span, stories, id: panel, projection, slabStep, piers } =
           elevation(style,variant,j,length,(high-ground)*69);
         if (b[0] >= 4.2 && length > 4.7) {
+          // Only these inferred projections are optional at a distance.
+          trim.push(vertices.length/3);
           // Project a shallow concrete sunshade along the outside of this facade.
           const normal = new T.Vector2(d.y - a.y, a.x - d.x)
             .normalize()
@@ -340,6 +343,7 @@ function city(
               uv.push((v.x+v.y)*14.,(y+(v===a||v===d?0:.005))*14.,-1);
             }
           }
+          trim.push(vertices.length/3);
         }
 
         const floors = stories/2;
@@ -379,7 +383,7 @@ function city(
       push(d.x, high, d.y, col);
       push(d.x, bottom, d.y, col);
     }
-    if(tour) shells.push(shellRange(vertices,first,left,top,style.plateau,style.schoolArea));
+    if(tour) shells.push(shellRange(vertices,first,left,top,style.plateau,style.schoolArea,trim));
   }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));

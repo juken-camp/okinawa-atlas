@@ -5,12 +5,8 @@ import { preparing, streetImage } from "./drive-assets";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { light, night, wet } from "./light";
-type Part = {
-  mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
-  base: T.Matrix4;
-  hub?: T.Vector3;
-  steering?: boolean;
-};
+import { silhouettes, attachSilhouette } from "./silhouette.ts";
+import { modelParts, type Part } from "./model-parts.ts";
 const models = new Map<string, Promise<Part[]>>();
 // Use the same sky texture as the dome. Only the glass fragments sample it.
 // Model-space metres keep the simulated cabin aligned with each Blender mesh
@@ -116,86 +112,28 @@ function lacquer(mesh: Part["mesh"], refresh: () => void) {
   };
 }
 
-// gltfpack batches both wheels by material. Retain one indexed half and
-// mirror its placement via a half-turn, avoiding extra draw calls. The hub
-// pivot is shared by the tyre and its thin outboard rim, not the rim centre.
-function splitAxle(parts: Part[]) {
-  const front = parts.filter((p) => p.hub && p.hub.z < 0);
-  const tyre = front.find((p) => p.mesh.material.name === "Tyre");
-  if (!tyre || !front.every((p) => p.mesh.geometry.index)) return;
-  const v = new T.Vector3();
-  let left = Infinity,
-    right = -Infinity;
-  const split = front.map((p) => {
-    const geom = p.mesh.geometry,
-      src = geom.index!,
-      positive: number[] = [];
-    const axis = (i: number) =>
-      v
-        .fromBufferAttribute(geom.getAttribute("position"), i)
-        .applyMatrix4(p.base).x;
-    for (let i = 0; i < src.count; i += 3) {
-      const a = src.getX(i),
-        b = src.getX(i + 1),
-        c = src.getX(i + 2);
-      if (axis(a) <= 0) continue;
-      positive.push(a, b, c);
-      if (p === tyre)
-        for (const j of [a, b, c]) {
-          const x = axis(j);
-          left = Math.min(x, left);
-          right = Math.max(x, right);
-        }
-    }
-    return { p, positive };
-  });
-  if (
-    !(right > left && left > 0.1) ||
-    split.some((row) => !row.positive.length)
-  )
-    return;
-  for (const { p, positive } of split) {
-    const half = p.mesh.geometry.clone();
-    half.setIndex(positive);
-    p.mesh.geometry = half;
-    p.hub!.x = (left + right) / 2;
-    p.steering = true;
-  }
-}
 function load(name: string, refresh: () => void) {
   if (!models.has(name))
     models.set(
       name,
-      new GLTFLoader().loadAsync("./" + name + ".glb").then(({ scene }) => {
-        scene.updateMatrixWorld(true);
-        const bounds = new T.Box3().setFromObject(scene),
-          h = bounds.max.y - bounds.min.y;
-        const normalized = new T.Matrix4()
-          .makeScale(1 / h, 1 / h, 1 / h)
-          .multiply(new T.Matrix4().makeTranslation(0, -bounds.min.y, 0));
-        const parts: Part[] = [];
-        scene.traverse((child) => {
-          if (child instanceof T.Mesh) {
-            // gltfpack can insert a quantisation node between mesh and pivot.
-            let hub: T.Vector3 | undefined;
-            child.traverseAncestors((a) => {
-              if (a.name.startsWith("Axle"))
-                hub = new T.Vector3()
-                  .setFromMatrixPosition(a.matrixWorld)
-                  .applyMatrix4(normalized);
-            });
-            if (child.material.name === "Paint") lacquer(child, refresh);
-            if (child.material.name === "Smoked glass") {
-              windscreen(child, refresh);
-            }
-            parts.push({
-              hub,
-              mesh: child,
-              base: normalized.clone().multiply(child.matrixWorld),
-            });
-          }
-        });
-        splitAxle(parts);
+      Promise.all([
+        new GLTFLoader().loadAsync("./" + name + ".glb"),
+        silhouettes(),
+      ]).then(([{ scene }, levels]) => {
+        const parts = modelParts(scene);
+        for (const part of parts) {
+          const { mesh } = part;
+          const threshold = name.endsWith("tree")
+            ? 48
+            : part.hub
+              ? 16
+              : mesh.material.name === "Paint"
+                ? 56
+                : 30;
+          part.lod = attachSilhouette(mesh.geometry, levels, threshold);
+          if (mesh.material.name === "Paint") lacquer(mesh, refresh);
+          if (mesh.material.name === "Smoked glass") windscreen(mesh, refresh);
+        }
         return parts;
       }),
     );
@@ -212,7 +150,7 @@ export function props(group: T.Group, name: string, refresh: () => void) {
   preparing(load(name, refresh))
     .then((rows) => {
       if (!alive) return;
-      for (const { mesh, base, hub, steering } of rows) {
+      for (const { mesh, base, hub, steering, lod } of rows) {
         const inst = new T.InstancedMesh(
           mesh.geometry,
           mesh.material,
@@ -220,6 +158,7 @@ export function props(group: T.Group, name: string, refresh: () => void) {
         );
         if (name.endsWith("tree") && inst.material.name.endsWith("leaves"))
           breeze(inst, "leaf");
+        lod?.(inst);
         inst.frustumCulled = false;
         inst.castShadow = true;
         inst.receiveShadow = true;

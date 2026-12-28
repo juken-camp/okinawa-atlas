@@ -1,5 +1,5 @@
 // Offline only. Reuse the animated positions and UVs of the CC0 source.
-// The depth map samples ~15 cm. Never simplify the colour pass.
+// The depth map samples ~15 cm. Only distant actors with a small screen footprint reuse these indices for colour.
 import { MeshoptSimplifier } from "meshoptimizer";
 import { readFileSync, writeFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
