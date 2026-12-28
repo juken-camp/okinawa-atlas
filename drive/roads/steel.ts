@@ -1,3 +1,4 @@
+import type { Pickets } from "./pickets.ts";
 import { Vector3 } from "three";
 import type { Details } from "./details.ts";
 import type { Alignment } from "./bridges.ts";
@@ -65,6 +66,7 @@ function member(
 // recorded structural types. Member sizes and coatings are illustrative.
 export function raisedArch(
   b: Details,
+  slats: Pickets,
   at: Alignment,
   a: Through,
   r: number,
@@ -79,7 +81,6 @@ export function raisedArch(
   const flange: Coating = crossed
     ? [0x6d7b84, 0x98aeae, 0xc9dad7]
     : [0x70102a, 0xac1f42, 0xd45368];
-  const cable: Coating = [0x49555a, 0x647682, 0xa1afb1];
   const spread = width / 2 + (crossed ? 0.81 : 0.65);
   const toSpan = (t: number) => at(a.start + t * d);
   const lo = toSpan(0).top - 0.29,
@@ -143,7 +144,7 @@ export function raisedArch(
           if (tip < 0.04 || tip > 0.96) continue;
           const v = base(side, t),
             u = top(side, tip);
-          member(b, [v, u], 0.079, 0.079, cable);
+          slats.wire(v, u);
           member(b, [v, v.clone().lerp(u, 0.072)], 0.165, 0.165, flange);
         }
       } else {

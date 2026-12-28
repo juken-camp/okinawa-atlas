@@ -104,3 +104,27 @@ for (const [name, m] of [
     },
   );
 }
+
+test("even on cropped trips the deck rests on abutments at both ends", async () => {
+  for (const name of ["warumi", "ikei", "sesoko", "aka"]) {
+    await inspectCourse(find(name + "-car"), async ({ scene, at, update }) => {
+      const mesh = scene.getObjectByName("road-details");
+      for (const t of [0, 1]) {
+        await update(t);
+        mesh.updateMatrixWorld(true);
+        const p = at(t + ((t ? -1 : 1) * 0.8) / find(name + "-car").structure);
+        p.y = -3 / 69;
+        const ray = new Raycaster(p, new Vector3(0, 1, 0));
+        const first = ray.intersectObject(mesh, false)[0];
+        assert.ok(
+          first && first.distance * 69 < 2,
+          name +
+            " end " +
+            t +
+            " height " +
+            ((first?.distance ?? Infinity) * 69 - 3),
+        );
+      }
+    });
+  }
+});

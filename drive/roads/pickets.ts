@@ -19,10 +19,16 @@ export function pickets(scene: T.Scene) {
   material.onBeforeCompile = (s) => {
     s.uniforms.wet = wet;
     s.vertexShader =
-      "varying vec2 bar;\n" +
+      "varying vec2 bar;attribute vec3 wire;\n" +
       s.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nbar=uv;",
+        `#include <begin_vertex>
+       bar=uv;
+       if(uv.y<0.){
+         vec3 view=cameraPosition-(modelMatrix*vec4(position,1.)).xyz;
+         vec3 transverse=cross(wire,view);
+         transformed+=uv.x*transverse/max(1.e-6,length(transverse));
+       }`,
       );
     s.fragmentShader =
       "varying vec2 bar; uniform float wet;\n" +
@@ -33,6 +39,21 @@ export function pickets(scene: T.Scene) {
     vec2 bdx=dFdx(bar),bdy=dFdy(bar);
     vec3 face=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
     float cosA=abs(dot(face,normalize(vViewPosition)));
+    if(bar.y<0.){
+      // Integrate a 79 mm cylinder across a pixel instead of either
+      // rounding the projection up to a full pixel or losing it.
+      float size=max(.001,length(vec2(bdx.x,bdy.x)));
+      float radius=.0395;
+      float d=abs(bar.x);
+      float area=clamp((radius-d)/size+.5,0.,1.)-clamp((-radius-d)/size+.5,0.,1.);
+      // Thin dark wires wash out when subpixel opacity is blended
+      // against bright sky. Keep the same footprint and gently lift
+      // contrast as the diameter falls below one pixel.
+      float unresolved=smoothstep(.064,.18,size);
+      diffuseColor.a*=mix(area,sqrt(max(0.,area)),.52*unresolved);
+      float side=bar.x/max(size,radius);
+      diffuseColor.rgb*=.145+.235*exp(-6.*(side-.16)*(side-.16));
+    }else{
     float pitch=dot(vec2(bdx.x,bdy.x),vec2(bdx.x,bdy.x));
     float c=clamp(.155+.115*sqrt(max(0.,1.-cosA*cosA))/max(.16,cosA),.155,.84);
     float px=clamp(sqrt(pitch),.002,1.);
@@ -40,6 +61,7 @@ export function pickets(scene: T.Scene) {
     float a=clamp((.5*c-d)/px+.5,0.,1.)*min(1.,c/px);
     diffuseColor.a*=mix(a,c,smoothstep(.34,.96,px));
     diffuseColor.rgb*=mix(.64,1.,smoothstep(.02,.22,bar.y))*(.88+.12*cosA);
+    }
     roughnessFactor-=.16*wet;`,
       );
   };
@@ -51,8 +73,24 @@ export function pickets(scene: T.Scene) {
   scene.add(mesh);
   const position: number[] = [],
     uv: number[] = [],
+    direction: number[] = [],
     idx: number[] = [];
   return {
+    // Use the same translucent pass as the balustrade. The endpoints
+    // and axis are in structural metres; expansion happens in the
+    // plane perpendicular to the sight line in the vertex shader.
+    wire(a: T.Vector3, b: T.Vector3) {
+      const k = position.length / 3;
+      const d = b.clone().sub(a).normalize();
+      for (const p of [a, b]) {
+        for (const w of [-0.68, 0.68]) {
+          position.push(p.x, p.y, p.z);
+          direction.push(d.x, d.y, d.z);
+          uv.push(w, -1);
+        }
+      }
+      idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
+    },
     edge(
       s: Station,
       ox: number,
@@ -69,6 +107,7 @@ export function pickets(scene: T.Scene) {
       // after a seek or a trip in the opposite direction.
       const t = (s.span?.m ?? s.m) / 0.16667;
       uv.push(t, 0, t, 1);
+      direction.push(0, 0, 0, 0, 0, 0);
       if (!start) idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
     },
     finish(x: number, z: number) {
@@ -77,10 +116,11 @@ export function pickets(scene: T.Scene) {
       const g = (mesh.geometry = new T.BufferGeometry());
       g.setAttribute("position", new T.Float32BufferAttribute(position, 3));
       g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+      g.setAttribute("wire", new T.Float32BufferAttribute(direction, 3));
       g.setIndex(idx);
       mesh.position.set(x, 0, z);
       mesh.visible = !!idx.length;
-      position.length = uv.length = idx.length = 0;
+      position.length = uv.length = idx.length = direction.length = 0;
     },
     dispose() {
       mesh.removeFromParent();

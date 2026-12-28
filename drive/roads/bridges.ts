@@ -1,4 +1,5 @@
 import type { Details, SectionPoint } from "./details.ts";
+import type { Pickets } from "./pickets.ts";
 import type { Station } from "./openings.ts";
 import { levelAt, type Span } from "./spans.ts";
 import { raisedArch } from "./steel.ts";
@@ -190,6 +191,7 @@ function render(
   span: Span,
   b: Details,
   steel: Details,
+  slats: Pickets,
   from: number,
   to: number,
 ) {
@@ -204,7 +206,7 @@ function render(
     a.start < to &&
     (a.kind === "langer" || a.kind === "nielsen")
   ) {
-    raisedArch(steel, at, a, r, width);
+    raisedArch(steel, slats, at, a, r, width);
   }
   const drop = underArch(b, span, at, r);
   const knots: number[] = [],
@@ -250,6 +252,48 @@ function render(
         [r + w - 0.27, y, 0x656c6f],
       ];
     });
+  // Even a trip starting exactly on the first expansion joint must have
+  // something beneath the end of the deck. Bury the foot below terrain.
+  for (const dir of [1, -1]) {
+    if (dir > 0 ? from > 5 : to < start - 5) continue;
+    const s = at(dir > 0 ? 0 : start),
+      h = s.top;
+    b.post(
+      s,
+      -2.7,
+      r,
+      dir * 0.64,
+      width + 0.46,
+      2.8,
+      h + 1.45,
+      0x84877f,
+      0xb1ada3,
+    );
+    b.post(
+      s,
+      h - 1.45,
+      r,
+      dir * 0.64,
+      width + 0.74,
+      3.24,
+      1.19,
+      0x858781,
+      0xbfbeb6,
+    );
+    for (const hand of [-1, 1]) {
+      b.post(
+        s,
+        -2.69,
+        r + hand * (width * 0.5 + 0.01),
+        -dir * 2.91,
+        0.5,
+        4.38,
+        h + 2.05,
+        0x888777,
+        0xaaa89e,
+      );
+    }
+  }
   let count = 0;
   for (let i = 0; i + 1 < seats.length; i++) {
     const m = seats[i];
@@ -285,6 +329,7 @@ function render(
 export function bridges(
   b: Details,
   steel: Details,
+  slats: Pickets,
   samples: Station[],
   station: number,
 ) {
@@ -300,6 +345,6 @@ export function bridges(
   }
   let count = 0;
   for (const { span, from, to } of ranges.values())
-    count += render(span, b, steel, from, to);
+    count += render(span, b, steel, slats, from, to);
   return count;
 }

@@ -187,7 +187,7 @@ export function roadDetails(scene: T.Scene) {
         walls,
       );
       const steel = new Details(x, z);
-      geo.userData.piers = bridges(batch, steel, samples, station);
+      geo.userData.piers = bridges(batch, steel, slats, samples, station);
       raised.geometry.dispose();
       raised.geometry = steel.bake();
       raised.position.set(steel.ox, 0, steel.oz);
