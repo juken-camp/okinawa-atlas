@@ -59,6 +59,10 @@ npm run preview
 BASE=http://127.0.0.1:4173/ WIDTHS="393 1366" ONLY=drivePilot,driveCar,driveWalk,driveBus npm run browser
 ```
 
+## 道路の並行開発
+
+[道路用の開発依頼](docs/road-lab-goal.md) と [本体での統合手順](docs/road-integration.md) を参照してください。専用clone、固定基点、変更許可リストを使います。道路側から main や本番には反映しません。
+
 ## 更新と復元
 
 [開発記録](PROGRESS.md)・[データの出典、利用条件、更新手順](docs/data.md)を併せて確認してください。写真・地図・プログラムのライセンスは個別に異なります。
