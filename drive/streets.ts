@@ -1,6 +1,7 @@
 import { terrainView } from "./terrain-view";
 import { skyOffset, skyUv } from "./sun";
 import { buildingView, shellRange, type Shell } from "./building-view";
+import { patchSamples, cropColour, lagoonResponse } from "./island-surface";
 import { shoreRange } from "./coast";
 import { plotUniforms, plotUV } from "./plot-layer";
 import { reflections } from "./skyline";
@@ -698,8 +699,7 @@ function block(
       float mapped=within*min(1.,dot(parcel,vec4(1.))+sealed);
       field=clamp(field*(1.-mapped)+parcel*within,0.,1.);
       float mappedSand=smoothstep(.149,.207,base.r-base.b)*(1.-green);
-      vec3 noise=swatch(xy*.219+vec2(.3,.1),vec2(0.,1.));
-      float soilPatch=clamp(.38+noise.r*1.9,.53,1.38);
+      ${patchSamples}
       float activity=pavement*(1.-mappedSand)*(1.-water);
       float excess=2.*gsi.g-gsi.r-gsi.b;
       float shaded=field.r*smoothstep(.008,.038,excess)*(1.-smoothstep(.19,.36,gsi.g))*gsi.a;
@@ -710,12 +710,7 @@ function block(
       vec3 limestone=mix(tiles*.89,earth*.84,.52);
       groundColor=mix(groundColor,limestone,field.a*activity);
       groundColor=mix(groundColor,turf*vec3(1.05,.89,1.07)*soilPatch,grass);
-      // Differentiate tilled ground and scrub at oblique angles. Suppress
-      // furrows beyond their image-space sampling limit.
-      float row=dot(ground,vec2(.8,.6))*.86;
-      float till=sin(row*6.283+noise.g*1.16)*(1.-smoothstep(.17,.53,fwidth(row)));
-      vec3 fieldColour=mix(earth*vec3(.68,.53,.45),turf*vec3(1.,.96,.85),clamp(.48+till*.18+plants*.42,.17,1.));
-      groundColor=mix(groundColor,fieldColour*soilPatch,field.b*activity);
+      ${cropColour}
       vec3 leafLitter=mix(earth*vec3(.34,.29,.20),turf*vec3(.70,.71,.76),.51);
       groundColor=mix(groundColor,leafLitter*soilPatch,wood);
       // Street contact RGB encodes attenuation, parking surface and paint.
@@ -728,8 +723,6 @@ function block(
       float depth=69./gl_FragCoord.w;
       vec3 local=pow(groundColor,vec3(2.2))*.83;
       // A z14 aerial pixel is larger than a car. Retain close surface contrast.
-      vec3 detail=swatch(xy.yx*.17,vec2(0.,1.));
-      float variation=clamp(.93+1.45*(detail.r-.27),.62,1.29);
       local*=variation;
       vec3 colour=mix(local,local*.22+gsi.rgb*1.06,gsi.a*(.26+.60*smoothstep(10.,84.,depth)));
       colour=mix(colour,local*.13+gsi.rgb*.88,coverage*.6*smoothstep(20.,100.,depth));
@@ -745,18 +738,7 @@ function block(
       colour=mix(colour,shoulder,boundary*.89);
       water*=1.-boundary;
       ${soilResponse}
-      // Avoid subpixel highlights and seams from repeating an entire sand
-      // texture on the lagoon. Dampen wavelets as the pixel footprint grows.
-      float chop=(detail.g-.28)*.065;
-      float ripples=(earth.r-.77)*(1.-smoothstep(.09,.54,length(fwidth(xy))));
-      vec3 waterColour=mix(vec3(.027,.236,.245),vec3(.063,.158,.215),smoothstep(8.,107.,depth));
-      waterColour+=vec3(.75,.89,1.)*clamp(chop+ripples*.31,-.026,.065);
-      float lagoon=tideCoverage*(1.-smoothstep(0.,19.,shoreM));
-      waterColour=mix(waterColour,vec3(.059,.318,.317),lagoon*.6);
-      float runUp=abs(shoreM-.74-.43*chop-.23*clamp(ripples*4.,-1.,1.));
-      float spray=1.-smoothstep(.045,.61+min(fwidth(shoreM),.6),runUp);
-      waterColour+=spray*lagoon*mix(.038,.31,mappedSand)*(.67+.54*noise.g);
-      diffuseColor.rgb=mix(colour,waterColour,water);
+      ${lagoonResponse}
       ${distant ? 'diffuseColor.a*=1.-smoothstep(3.62,7.13,length(vViewPosition));' : ''}`,
         ).replace("#include <normal_fragment_begin>",soilNormals);
       if(distant) shader.fragmentShader=shader.fragmentShader.replace("#include <fog_fragment>",`

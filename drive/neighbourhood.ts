@@ -1,6 +1,7 @@
 import { routeStyle } from "./flow";
 import { bridgeRails } from "./bridge";
-import { BRIDGE } from "./street-profile";
+import { footTraffic, footfall, passOffset } from "./street-life";
+import { BRIDGE, NO_WALK } from "./street-profile";
 import { plotWalls } from "./plot-wall";
 import { nearPlots } from "./plot-layer";
 import { serviceLines } from "./service-lines";
@@ -8,9 +9,10 @@ import { bakeSkyline } from "./skyline";
 import { roadSurvey } from "./road-areas";
 import { roofSite } from "./rooftop";
 import { bakeContact } from "./daylight";
-import { landRevision } from "./relief";
+import { coverAt, landRevision } from "./relief";
 import { protectedLand } from "./cover";
 import { wildPlants } from "./wild";
+import { loadMeadow, plantEye } from "./meadow";
 import * as T from "three";
 import { preparing, streetImage } from "./drive-assets";
 import { loadPlaces, points } from "../explore.ts";
@@ -79,6 +81,13 @@ export function neighbourhood(
   };
   for (const name of ["grove", "foliage"])
     streetImage("street/" + name + ".webp", "transparent", redraw);
+  // Optional small blade models must never block the first street frame.
+  let herbs: Awaited<ReturnType<typeof loadMeadow>> = [];
+  void loadMeadow().then((plants) => {
+    if (!alive || !plants.length) return;
+    herbs = plants;
+    refresh();
+  });
   const trees = props(plants, "tree", refresh),
     lamps = props(plants, "street/road-lamp", refresh);
   const survey = roadSurvey(refresh);
@@ -209,6 +218,10 @@ export function neighbourhood(
       }
     });
   }
+  const admit = footTraffic();
+  const occupied: number[] = [];
+  const habitat = (x: number, z: number) =>
+    coverAt((x + ox) / unit, (z + oz) / unit);
   let ox = 0,
     oz = 0,
     fronts = 0,
@@ -251,6 +264,7 @@ export function neighbourhood(
     const cx = cam.position.x * unit,
       cz = cam.position.z * unit,
       station = length * t;
+    plantEye.value.copy(cam.position);
     requestPages(cx, cz);
     const areas = survey(cx, cz);
     const widths = g.getAttribute("roadWidth"),
@@ -603,7 +617,9 @@ export function neighbourhood(
         },
         obstacles,
         redraw,
+        herbs,
       );
+      canvas.dataset.bladeGroups = String(wild.blades);
       canvas.dataset.canopy = String(wild.trees);
       canvas.dataset.sprigs = String(wild.low);
       canvas.dataset.servicePoles = String(
@@ -708,6 +724,8 @@ export function neighbourhood(
       });
     }
     fruit?.frame(oz - cz, cx - ox);
+    occupied.length = 0;
+    const style = routeStyle(at(0));
     const n =
       animate?.(
         station,
@@ -717,12 +735,18 @@ export function neighbourhood(
           const p = sample(m);
           if (
             p.under ||
-            !!(p.tags & BRIDGE) ||
+            !!(p.tags & (BRIDGE | NO_WALK)) ||
             p.w >= 9 ||
             (p.w >= 2.6 && p.w < 4.5 && !g.userData.walk)
           )
             return;
           if (id % 3 === 1 || (p.w < 2.6 && id % 4 === 2)) return;
+          if (
+            !admit(id, style, station, m, () =>
+              footfall(p, habitat, homes, fronts),
+            )
+          )
+            return;
           const walk = p.w < 2.6;
           const width = walk ? 0.62 : p.w / 2 + (dir > 0 ? 0.54 : 1.25);
           const offset =
@@ -732,22 +756,26 @@ export function neighbourhood(
           // Pass a walker at shoulder distance. Ease outwards over several
           // metres, never into a lane or through a known wall or tree.
           const gap = Math.hypot(cx - ox - x, cz - oz - z);
-          if (gap < 4.1) {
+          if (gap < 6.5) {
             const observer = (cx - ox - p.x) * p.dz - (cz - oz - p.z) * p.dx;
-            const delta = side * (offset - observer);
-            const give =
-              Math.min(walk ? 0.34 : 0.61, Math.max(0, 0.83 - delta)) *
-              (1 - T.MathUtils.smoothstep(gap, 0.92, 4.1));
-            const px = x + side * give * p.dz,
-              pz = z - side * give * p.dx;
-            if (Math.abs(delta) < 0.85 && !blocked(px, pz, 0.405)) {
+            const shift =
+              side * passOffset(p.w, gap, side * observer, side * offset);
+            const px = p.x + shift * p.dz,
+              pz = p.z - shift * p.dx;
+            if (!blocked(px, pz, 0.435)) {
               x = px;
               z = pz;
             }
-            if (Math.hypot(cx - ox - x, cz - oz - z) < 0.395) return;
+            if (Math.hypot(cx - ox - x, cz - oz - z) < 0.5) return;
           }
           if (blocked(x, z, 0.435)) return;
-          if (homes + fronts < 3 && id % 3 !== 0 && !walk) return;
+          // At bends and converging paths, avoid yielding two walkers on
+          // top of one another even if they have different route stations.
+          for (let j = 0; j < occupied.length; j += 2) {
+            if ((x - occupied[j]) ** 2 + (z - occupied[j + 1]) ** 2 < 0.62 ** 2)
+              return;
+          }
+          occupied.push(x, z);
           return {
             x,
             z,
@@ -755,7 +783,7 @@ export function neighbourhood(
             yaw: Math.atan2(p.dx * dir, p.dz * dir),
           };
         },
-        routeStyle(at(0)),
+        style,
       ) ?? 0;
     canvas.dataset.streetPeople = String(n);
   }

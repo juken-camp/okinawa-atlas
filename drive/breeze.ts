@@ -3,10 +3,10 @@ import * as T from "three";
 // Wind is local scene time: independent of route scrubbing and accelerated
 // replay. No idle redraws or autonomous timers. The depth pass sees the
 // exact same deformation as the colour pass.
-const phase = { value: 0 };
+export const windClock = { value: 0 };
 const gust = { value: 1 };
 export function nextGust(seconds: number, rain: boolean) {
-  phase.value += seconds;
+  windClock.value += seconds;
   gust.value = rain ? 1.85 : 1;
 }
 type Branch = "palm" | "leaf" | "hedge";
@@ -50,7 +50,7 @@ export function breeze(mesh: T.InstancedMesh, kind: Branch) {
     material.customProgramCacheKey = () => key + "-breeze-" + kind;
     material.onBeforeCompile = (s, renderer) => {
       previous(s, renderer);
-      Object.assign(s.uniforms, { windSpan: range, windTime: phase, gust });
+      Object.assign(s.uniforms, { windSpan: range, windTime: windClock, gust });
       s.vertexShader =
         "uniform vec3 windSpan; uniform float windTime, gust;\n" +
         s.vertexShader.replace(

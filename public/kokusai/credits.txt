@@ -99,6 +99,8 @@ https://polyhaven.com/a/palm_tree_bark
 https://polyhaven.com/a/periwinkle_plant
 https://polyhaven.com/a/shrub_04
 https://polyhaven.com/a/grass_bermuda_01
+https://polyhaven.com/a/grass_medium_01
+近景では Grass Medium 01 のうち4種の茎と葉を実形状のまま軽量化し、色、比率、風による揺れを調整。畑や草地の作物・樹種・風向の現地調査ではありません。
 樹皮は色と法線を縮小加工。草花は元の立体モデルと透過素材を Blender Cycles で描画し、交差する複数の曲面に使用。
 
 通常ルートの樹林・草地・耕作地など
@@ -146,3 +148,6 @@ https://creativecommons.org/licenses/by/4.0/
 樹冠の高さや個体の位置、建物外観、光と霞は推定・演出。
 @mapbox/martini 0.2.0 © 2019 Mapbox
 https://okinawa-map.jp/martini-LICENSE.txt
+
+海は地図上の水域・海岸と国土地理院「全国最新写真（シームレス）」の色を参考に、波の傾きや空の反射を計算したイメージです。実際の海況や水深、潮位を示すものではありません。
+歩行者の配置には周辺の建物と ESA WorldCover の土地被覆を利用。人数・外観・通行方向は演出です。

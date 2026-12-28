@@ -1,38 +1,45 @@
 import { streetImage } from "./drive-assets";
 import * as T from "three";
-let terrain: T.Texture | undefined;
-export function groundTexture(redraw: () => void) {
-  if (!terrain) {
-    terrain = streetImage("ground.webp", "#9a9d9b", redraw, false);
-    terrain.anisotropy = 4;
-  }
-  return terrain;
-}
-// Keep the sample away from adjacent swatches, even at a shallow angle.
+import { windClock } from "./breeze";
+import { lagoonNormals } from "./island-surface";
+import { terrainSwatches, soilSwatches } from "./ground-atlas";
+export const groundTexture = (redraw: () => void) =>
+  terrainSwatches("ground.webp", 0x9a9d9b, redraw);
 export const swatch = `
-uniform sampler2D terrainDetail;
+uniform highp sampler2DArray terrainDetail;
 vec3 swatch(vec2 p,vec2 quadrant){
- vec2 uv=.009+.482*fract(p)+quadrant*.5;
- return textureGrad(terrainDetail,uv,.482*dFdx(p),.482*dFdy(p)).rgb;
+ return texture(terrainDetail,vec3(p,quadrant.x+2.*quadrant.y)).rgb;
 }
 `;
 
 // Keep the new grade/material maps independent of the route ribbon. Only
 // one colour + one XY-normal/roughness sampler for all four types of land.
 export function soilTextures(redraw: () => void) {
+  const field = streetImage(
+    "street/island-field.webp",
+    "#808080",
+    redraw,
+    false,
+  );
+  field.wrapS = field.wrapT = T.RepeatWrapping;
+  field.anisotropy = 1;
   return {
-    soilColour: { value: streetImage("street/soil.webp", "#817d6a", redraw) },
+    windTime: windClock,
+    islandField: { value: field },
+    soilColour: { value: soilSwatches(redraw) },
     soilNormal: {
-      value: streetImage("street/soil-normal.webp", "#8080d2", redraw, false),
+      value: terrainSwatches("street/soil-normal.webp", 0x8080d2, redraw),
     },
   };
 }
 
 export const soilSamples = `
-uniform sampler2D soilColour,soilNormal;
+uniform highp sampler2DArray soilColour,soilNormal;
+uniform sampler2D islandField;
+uniform float windTime;
 uniform float wet;
-vec3 soilSample(sampler2D atlas,vec2 coords,vec2 tile){
-  return textureGrad(atlas,tile*.5+.004+.492*fract(coords),.492*dFdx(coords),.492*dFdy(coords)).rgb;
+vec3 soilSample(highp sampler2DArray atlas,vec2 coords,vec2 tile){
+  return texture(atlas,vec3(coords,tile.x+2.*tile.y)).rgb;
 }
 `;
 
@@ -46,7 +53,9 @@ export const soilResponse = `
       float loose=openLand*max(field.a,smoothstep(.035,.096,gsi.r-gsi.b)*gsi.a);
       float undergrowth=max(wood,field.b);
       vec2 blockUV=vec2(mix(step(.3,loose),step(.33,undergrowth),step(.25,vegetation)),1.-step(.25,vegetation));
-      vec2 t=ground/5.52;
+      // Break up the soil swatch without shifting parcel boundaries.
+      // Both frequencies are continuous at x/z district boundaries.
+      vec2 t=ground/5.52+vec2(.52,-.29)*fieldNoise;
       vec3 worn=soilSample(soilColour,t,blockUV);
       vec3 bump=soilSample(soilNormal,t,blockUV);
       vec3 macro=soilSample(soilColour,t.yx*.25,blockUV);
@@ -56,7 +65,7 @@ export const soilResponse = `
       vec3 grit=mix(paving,worn*vec3(.94,.97,1.04),loose);
       vec3 naturalBed=mix(grit,worn*vec3(.61,.87,.56),vegetation);
       float nearGround=1.-smoothstep(28.,147.,depth);
-      float coverStrength=openLand*(.41+.39*nearGround);
+      float coverStrength=openLand*(.36+.42*nearGround);
       vec3 stain=naturalBed*(.71+min(macro.g*1.9,.48));
       colour=mix(colour,mix(colour*.59+.49*stain,stain,.63),coverStrength);
       // Ground projections must not transplant stale cars onto parking
@@ -66,9 +75,14 @@ export const soilResponse = `
 `;
 export const soilNormals = `
       #include <normal_fragment_begin>
-      vec2 facets=(bump.rg*2.-1.)*mix(.38,.74,vegetation);
+      // Measured neutral XY of each downloaded normal tile. In particular
+      // the loose gravel JPEG was encoded around 184, not 128. An uncorrected
+      // sample would lean the whole surface towards one corner.
+      vec2 neutral=mix(vec2(.499),vec2(.522),blockUV.x);
+      neutral=mix(neutral,mix(vec2(.5),vec2(.721,.719),blockUV.x),blockUV.y);
+      vec2 facets=(bump.rg-neutral)*mix(.85,1.37,vegetation);
       normal=normalize(normal+(viewMatrix[0].xyz*facets.x-viewMatrix[2].xyz*facets.y)*openLand*nearGround);
       roughnessFactor=mix(.85,clamp(bump.b,.58,1.),openLand);
       roughnessFactor=mix(roughnessFactor,.37,wet*(1.-.7*wildWeight));
-      roughnessFactor=mix(roughnessFactor,.25,water);
+      ${lagoonNormals}
 `;

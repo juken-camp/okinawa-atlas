@@ -1,3 +1,4 @@
+import { Meadow, fieldWind, type loadMeadow } from "./meadow";
 import { roadGrade } from "./verge";
 import * as T from "three";
 import { streetImage } from "./drive-assets";
@@ -11,9 +12,8 @@ type Point = [number, number, number];
 type Line = (x: number, z: number) => { d: number; w: number; y: number };
 
 function leafMaterial(texture: string, refresh: () => void, cutoff: number) {
-  const m = new T.MeshStandardMaterial({
+  const m = new T.MeshLambertMaterial({
     map: streetImage("street/" + texture + ".webp", "transparent", refresh),
-    roughness: 0.9,
     side: T.DoubleSide,
     alphaTest: cutoff,
     alphaToCoverage: true,
@@ -35,6 +35,15 @@ function leafMaterial(texture: string, refresh: () => void, cutoff: number) {
         vec3 tint=mix(vec3(.67,.61,.54),mix(vec3(.68,.89,.66),vColor.rgb,.62),chlorophyll);
         diffuseColor.rgb*=tint*age;
       `,
+      );
+    else
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <color_fragment>",
+        `
+        #include <color_fragment>
+        float basal=smoothstep(.026,.42,vMapUv.y);
+        diffuseColor.rgb*=mix(.44,1.32,basal);
+        `,
       );
     s.fragmentShader = s.fragmentShader.replace(
       "#include <normal_fragment_begin>",
@@ -60,10 +69,13 @@ export function wildPlants(
   mature: (x: number, z: number, h: number) => boolean,
   feet: number[],
   refresh: () => void,
+  herbs: Awaited<ReturnType<typeof loadMeadow>>,
 ) {
   const woods = new Batch(),
     grass = new Batch();
   const mobile = innerWidth < 800;
+  const blades = new Meadow(herbs, mobile ? 2080 : 3980);
+  const sway: number[] = [];
   let closeTrees = 0;
   let trees = 0,
     low = 0;
@@ -137,16 +149,30 @@ export function wildPlants(
     cover: number,
   ) {
     const shrub = cover === 2 || (cover === 1 && seed % 5 === 0);
-    const w = shrub ? h * 1.65 : Math.max(0.6, h * 0.95);
-    const tint = shrub ? 0x8bb957 : seed & 8 ? 0xadc85e : 0xd6d77f;
-    for (let k = 0; k < 3; k++) {
-      const a = k * 1.047 + (seed % 179);
-      const dx = w * Math.cos(a),
-        dz = w * Math.sin(a);
+    const crop = cover === 3;
+    const near = x * x + z * z < 16 * 16;
+    const blade = near && !shrub;
+    const w = shrub ? h * 1.65 : Math.max(0.48, h * (crop ? 1.21 : 0.87));
+    const tint = shrub
+      ? 0x8fb76c
+      : [0xabcc68, 0xb1cc83, 0xcdcc74, 0xb9cb95, 0xd1da76][(seed >>> 8) % 5];
+    // Tall narrow leaves along a mapped field, near the walking camera.
+    // Shapes have depth even as a clump moves across the field of view.
+    if (blade) blades.add(x, z, y, h * (crop ? 0.94 : 1.06), seed, !crop);
+    const sides = near ? 3 : 2;
+    for (let k = 0; k < sides; k++) {
+      const a =
+        (k * Math.PI) / sides +
+        (crop ? 2.214 + (((seed >>> 9) % 71) - 35) * 0.008 : seed % 179);
+      const span = k && crop ? w * 0.69 : w;
+      const dx = span * Math.cos(a),
+        dz = span * Math.sin(a);
       const u = 0.503,
         v = shrub ? 0.64 : 0.022,
         top = shrub ? 0.88 : 0.475;
-      const floor = y - 0.15 * h - 0.05;
+      const floor = y - 0.11 * h - 0.043;
+      const force = (shrub ? 0.028 : 0.11) * h;
+      sway.push(0, 0, force, 0, force, force);
       grass.quad(
         [x - dx, floor, z - dz],
         [x + dx, floor, z + dz],
@@ -211,18 +237,25 @@ export function wildPlants(
     }
     if (low >= maxLow || d > 90 * 90) continue;
     const crop = cover === 3;
+    const patch =
+      0.5 +
+      0.24 * Math.cos(0.18 * (ox + x) + 0.11 * (oz + z)) +
+      0.26 * Math.sin(0.063 * (ox + x) - 0.17 * (oz + z));
     const h =
-      (crop ? 1.24 : cover === 2 ? 1.13 : 0.39) * (0.64 + (seed % 76) * 0.012);
+      (crop ? 0.78 + 0.63 * patch : cover === 2 ? 1.13 : 0.39) *
+      (0.7 + (seed % 76) * 0.0085);
     if (cover === 1 && seed % 3) continue;
     clump(x, z, y, h, seed, cover);
     low++;
     if (d < 52 * 52) {
       // Fill nearby field margins in short groups, keeping the same setbacks.
-      const n = crop ? 6 : cover === 2 ? 2 : 4;
+      const n = crop ? (d < 21 * 21 ? 10 : 4) : cover === 2 ? 2 : 4;
       for (let k = 1; k <= n && low < maxLow; k++) {
         const a = 2.4 * k + (seed % 71);
-        const u = x + 2.2 * Math.cos(a),
-          v = z + 1.6 * Math.sin(a);
+        const across = ((k % 3) - 1) * 1.15 + 0.24 * Math.sin(a);
+        const along = (Math.floor(k / 3) - 1) * 1.39 + 0.31 * Math.cos(a);
+        const u = x + (crop ? across * 0.8 - along * 0.6 : 2.2 * Math.cos(a)),
+          v = z + (crop ? across * 0.6 + along * 0.8 : 1.6 * Math.sin(a));
         if (
           vegetationAt((u + ox) / 69, (v + oz) / 69, plot(u, v)) !== cover ||
           reserved(u, v)
@@ -233,7 +266,7 @@ export function wildPlants(
         clump(
           u,
           v,
-          ground(u, v) + y - level,
+          roadGrade(ground(u, v), p),
           h * (0.84 + 0.14 * Math.cos(a)),
           seed + k,
           cover,
@@ -243,6 +276,10 @@ export function wildPlants(
     }
   }
   if (woods.p.length) woods.mesh(leafMaterial("grove", refresh, 0.29), fixed);
-  if (grass.p.length) grass.mesh(leafMaterial("foliage", refresh, 0.36), fixed);
-  return { trees, low };
+  if (grass.p.length) {
+    const mesh = grass.mesh(leafMaterial("foliage", refresh, 0.36), fixed)!;
+    fieldWind(mesh, sway, true);
+  }
+  blades.mesh(fixed);
+  return { trees, low, blades: blades.count };
 }

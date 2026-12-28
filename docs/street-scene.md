@@ -113,3 +113,26 @@ SURVEY=required node scripts/scene-gallery.mjs 9w:4400,8200
 SURVEY=hold node scripts/scene-gallery.mjs 9w:4400
 SURVEY=off RELIEF=off node scripts/scene-gallery.mjs 9w:4400
 ```
+
+## 水面・草地・人通り
+
+同一視点で色・法線・照明・航空写真を別々に描いたところ、糸満の水面の格子状の点は拡散色に含まれていた。近景の砂の表面を波にも繰り返していたことと、縮小された地表の画像に隣の材質が混ざることを分けて処理した。
+
+- `drive/ground-atlas.ts` は砂・舗装・葉などを、読み込み時に４層のテクスチャ配列に分ける。各層は別々に縮小する。読み込みが失敗しても１画素の代替を持たせる。手前と遠景は同じテクスチャを共有する。
+- `drive/island-surface.ts` は海岸のマスクを維持する。風による波の傾きに２つの向きと周期を使い、照明と環境マップで反射を変える。地理院写真の水と整合する色だけをごく一部に使う。波の傾きと畑の色むらは１枚の256角画像の別チャンネル。粒子の追加・別カメラ・時間更新専用のタイマーは使わない。波・風・収穫時期・水深を観測したデータではない。
+- `drive/meadow.ts` は[Poly Haven の Grass Medium 01](https://polyhaven.com/a/grass_medium_01)（CC0）の４つのメッシュを使用。各三角形の内側から採色し、頂点色に変換した。草葉の詳細は16m以内、計2,080三角形（PC 3,980）以下。茎の根元を固定し、同じ風と視点で本体と影を更新する。森林や草地等の候補範囲は従来の土地被覆、地理院写真と地図から選び、個々の株は演出とする。
+- `drive/street-life.ts` は中心線から左右15・31mの計８点で土地被覆を読み、沿道の建物・店舗数と合わせて人通りの目安にする。１棟の差や表示範囲の更新で、カメラのそばの通行人数が急に変わらないようにする。狭い場所ですれ違うときは歩道の範囲で間隔を取る。実際の利用者数や交通量ではない。
+
+`scripts/field-check.py` は固定した上空画像の海面と畑を切り出し、高周波成分の周期的なピークを調べる。比較範囲は橋・岸・文字を避けた画素単位の固定矩形で、向きや高さ・解像度を変更したら位置を再確認する。単色化で合格しないよう輝度と分散も調べる。画像の写実性を保証する指標ではない。傾き、海岸の位置、木の影、遠景との接続は目視で比較する。
+
+```sh
+# Python 3 / NumPy / Pillow。ビルド時の再生成だけに使用
+python scripts/island-texture.py
+python scripts/meadow.py /tmp/grass-medium --download
+node --test tests/island-surface.test.mjs
+export BASE=http://127.0.0.1:4173/
+AERIAL=1 WEATHER=sun,sunset,rain,night SHOTS=/tmp/shores node scripts/scene-gallery.mjs 4w:6200 6c:4700
+python scripts/field-check.py /tmp/shores
+FIELDS=required node scripts/scene-gallery.mjs 4w:6200 7c:7500
+FIELDS=off node scripts/scene-gallery.mjs 4w:6200
+```

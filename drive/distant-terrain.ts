@@ -1,7 +1,7 @@
 import Martini from "@mapbox/martini";
 import * as T from "three";
 import { distantView } from "./distant-view.ts";
-import { streetImage } from "./drive-assets.ts";
+import { soilSwatches } from "./ground-atlas.ts";
 
 type Height = (x: number, z: number) => number;
 type Layers = Map<number, Uint16Array>;
@@ -218,7 +218,7 @@ export function landscape(
   const material = new T.ShaderMaterial({
     uniforms: {
       lit: direction,
-      soil: { value: streetImage("street/soil.webp", "#817d6a", refresh) },
+      soil: { value: soilSwatches(refresh) },
       air: haze,
       lightScale: { value: sun.intensity },
       density: { value: 0.25 },
@@ -244,7 +244,7 @@ export function landscape(
       gl_Position.z=min(gl_Position.z,gl_Position.w*(1.-.000038/(1.+length(q)*.044)));
    }`,
     fragmentShader: `
-   uniform sampler2D soil;
+   uniform highp sampler2DArray soil;
    uniform vec3 air,lit;
    uniform float lightScale,density;
    varying vec3 relative,region,world,slope;
@@ -264,8 +264,8 @@ export function landscape(
      // Derivatives across a wrapped UV must not select an unrelated mip.
      vec2 uv=world.xz*.005+world.y*.003;
      vec2 variation=mat2(.67,-.74,.74,.67)*uv*3.15;
-     float spot=textureGrad(soil,vec2(.016)+.467*fract(uv),dFdx(uv)*.467,dFdy(uv)*.467).g;
-     float detail=textureGrad(soil,vec2(.016,.516)+.467*fract(variation),dFdx(variation)*.467,dFdy(variation)*.467).r;
+     float spot=texture(soil,vec3(uv,0.)).g;
+     float detail=texture(soil,vec3(variation,2.)).r;
      float shade=.45+.87*sunFace+clamp((spot-.14)*1.56+(detail-.112)*1.21,-.25,.34)*(.24+.76*trees)*(1.-smoothstep(40.,127.,d));
      vec3 terrain=mix(land*shade,vec3(.037,.19,.235),sea);
      float brightness=lightScale<.3?.021:.35+.65*smoothstep(.44,3.,lightScale);

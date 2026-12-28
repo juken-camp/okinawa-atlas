@@ -58,17 +58,31 @@ try {
       });
     console.log("Course", id);
     const errors = [];
-    p.on("pageerror", (e) => errors.push(e.message));
+    p.on("pageerror", (e) => {
+      console.error(e.stack ?? e.message);
+      errors.push(e.message);
+    });
     p.on("console", (e) => {
+      if (e.type() === "error") console.error(e.text().slice(0, 700));
       if (e.type() === "error" && /shader|invalid|webgl/i.test(e.text()))
         errors.push(e.text().slice(0, 850));
     });
     let paused = env.SURVEY === "hold";
     const held = [];
-    let surveyRequests = 0;
+    let surveyRequests = 0,
+      fieldRequests = 0;
     await p.route("**/*", (r) => {
       const url = new URL(r.request().url());
       if (url.origin !== new URL(base).origin) return r.abort();
+      if (
+        env.FIELDS === "off" &&
+        /\/(meadow\.bin|island-field\.webp|soil(?:-normal)?\.webp|ground\.webp)$/.test(
+          url.pathname,
+        )
+      ) {
+        fieldRequests++;
+        return r.abort();
+      }
       if (url.pathname.includes("/settlements/")) {
         surveyRequests++;
         if (env.SURVEY === "off") return r.abort();
@@ -246,6 +260,16 @@ try {
           data.stats.streetTriangles,
           data.stats.mapErrors,
         );
+        if (env.FIELDS === "off") {
+          assert.ok(fieldRequests >= 5);
+          assert.equal(+data.stats.bladeGroups, 0);
+        }
+        if (env.FIELDS === "required") {
+          assert.ok(
+            +data.stats.bladeGroups > 0,
+            "3D grass models were used near observer",
+          );
+        }
         if (env.SURVEY === "off") {
           assert.ok(surveyRequests > 0);
           assert.equal(+data.stats.regionalBuildings, 0);
