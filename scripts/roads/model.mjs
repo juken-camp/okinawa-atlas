@@ -48,6 +48,7 @@ export async function runModel({
   paths,
   sides,
   survey,
+  utilities,
   at = testPath,
   length = 90,
   walking = false,
@@ -100,6 +101,7 @@ export async function runModel({
       : new Response(null, { status: 404 });
   };
   const g = roadGeometry(at, length, walking, height);
+  if (utilities) g.userData.utilities = utilities;
   const scene = new Scene();
   const ribbon = withRibbon ? new Mesh(g) : undefined;
   if (ribbon) scene.add(ribbon);

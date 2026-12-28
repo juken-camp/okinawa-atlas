@@ -92,15 +92,21 @@ function fitView(
   length: number,
 ) {
   const reach = Math.ceil(13 / step);
-  const edge = (s: Station, side: number) =>
+  const edge = (s: Station, side: number, outer: boolean) =>
     side *
-    (0.5 * s.width + (walk ? (side > 0 ? s.vergeL : s.vergeR) - 0.145 : -0.78));
+    (0.5 * s.width +
+      (walk
+        ? (side > 0 ? s.vergeL : s.vergeR) - 0.145
+        : (s.apron ?? 0) - (outer ? 0 : 0.78)));
   function limit(i: number, f: number) {
     const s = samples[i],
       q = samples[Math.min(samples.length - 1, i + 1)];
     const off = s.offset + (q.offset - s.offset) * f;
     if (Math.abs(off) < 0.1) return;
     const side = Math.sign(off);
+    // On a tight corner use the actual sweep of the outer edge.
+    // Measure the vehicle half-width along the camera's lateral ray.
+    const outer = !walk && (s.apron !== undefined || q.apron !== undefined);
     const t = (s.m + (q.m - s.m) * f) / length;
     const p = at(t),
       d = at(Math.min(1, t + look))
@@ -111,13 +117,13 @@ function fitView(
     const start = Math.max(0, i - reach),
       end = Math.min(samples.length - 1, i + reach);
     let a = samples[start],
-      r = edge(a, side);
+      r = edge(a, side, outer);
     let u = (a.x - p.x) * 69 + a.nx * r,
       v = (a.z - p.z) * 69 + a.nz * r;
     let safe = Math.abs(off);
     for (let k = start + 1; k <= end; k++) {
       a = samples[k];
-      r = edge(a, side);
+      r = edge(a, side, outer);
       const U = (a.x - p.x) * 69 + a.nx * r,
         V = (a.z - p.z) * 69 + a.nz * r;
       const dx = U - u,
@@ -126,7 +132,7 @@ function fitView(
       const m = (u * z - v * x) / det;
       if (m >= 0 && m <= 1) {
         const gap = (u * dz - v * dx) / det;
-        if (gap > 0) safe = Math.min(safe, gap);
+        if (gap > 0) safe = Math.min(safe, gap - (outer ? 0.84 : 0));
       }
       u = U;
       v = V;
@@ -167,13 +173,16 @@ function fitView(
 function ease(samples: Station[], step: number, walk: boolean) {
   const limit = step * (walk ? 0.224 : 0.18);
   const turn = step * step * (walk ? 0.058 : 0.041);
-  const q = Float64Array.from(samples, (s) => Math.abs(s.offset));
-  for (let i = 1; i < q.length; i++) {
-    if (samples[i].offset * samples[i - 1].offset < 0) {
-      q[i] = Math.min(q[i], limit * 0.5);
-      q[i - 1] = Math.min(q[i - 1], limit * 0.5);
+  const q = Float64Array.from(samples, (s) =>
+    walk ? Math.abs(s.offset) : s.offset,
+  );
+  if (walk)
+    for (let i = 1; i < q.length; i++) {
+      if (samples[i].offset * samples[i - 1].offset < 0) {
+        q[i] = Math.min(q[i], limit * 0.5);
+        q[i - 1] = Math.min(q[i - 1], limit * 0.5);
+      }
     }
-  }
   // Sweep in both directions so the result is stable through a reversal.
   for (let k = 0; k < 8; k++) {
     for (const sign of [1, -1]) {
@@ -201,7 +210,7 @@ function ease(samples: Station[], step: number, walk: boolean) {
   for (let i = q.length - 2; i >= 0; i--)
     q[i] = Math.min(q[i], q[i + 1] + limit);
   for (let i = 0; i < q.length; i++)
-    samples[i].offset = Math.sign(samples[i].offset) * q[i];
+    samples[i].offset = walk ? Math.sign(samples[i].offset) * q[i] : q[i];
 }
 
 export type Placement = {
@@ -216,20 +225,29 @@ export function limitPosition(
   step: number,
   at: (t: number) => Vector3,
   length: number,
+  clear?: () => (() => boolean) | undefined,
 ) {
-  fitView(samples, step, data.walk, data.look, at, length);
-  for (const s of samples) {
-    const left = s.offset >= 0;
-    const bound = data.walk
-      ? s.width < 2.6
-        ? 0.32
-        : s.width * 0.5 + Math.max(0, (left ? s.vergeL : s.vergeR) - 0.14)
-      : Math.max(0, s.width / 2 - 0.85);
-    const trace = left
-      ? data.traceLimits
-      : (data.rightLimits ?? data.traceLimits);
-    s.offset =
-      Math.sign(s.offset) * Math.min(bound, Math.abs(s.offset), trace[s.index]);
-  }
+  const fit = () => {
+    fitView(samples, step, data.walk, data.look, at, length);
+    for (const s of samples) {
+      const left = s.offset >= 0;
+      const bound = data.walk
+        ? s.width < 2.6
+          ? 0.32
+          : s.width * 0.5 + Math.max(0, (left ? s.vergeL : s.vergeR) - 0.14)
+        : Math.max(0, s.width / 2 + (s.apron ?? 0) - 0.85);
+      const trace = left
+        ? data.traceLimits
+        : (data.rightLimits ?? data.traceLimits);
+      s.offset =
+        Math.sign(s.offset) *
+        Math.min(bound, Math.abs(s.offset), trace[s.index]);
+    }
+  };
+  fit();
+  const trim = clear?.();
+  if (clear && !data.walk && samples.some((s) => s.apron !== undefined)) fit();
   ease(samples, step, data.walk);
+  if (trim)
+    for (let n = 0; n < 3 && trim(); n++) ease(samples, step, data.walk);
 }

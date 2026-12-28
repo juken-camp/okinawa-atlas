@@ -151,6 +151,9 @@ export function installProbe(seed) {
           bars: bars
             ? [bars.getX(j), bars.getY(j), bars.getZ(j), bars.getW(j)]
             : null,
+          poleStations: g.userData.poleStations,
+          hardPoles: g.userData.hardPoles,
+          pinches: g.userData.pinches,
           guards: g.userData.guards,
           wallSegments: (part?.userData.walkWalls?.length ?? 0) / 4,
           raisedM: g.userData.raisedM ?? 0,

@@ -23,6 +23,8 @@ export type Station = Point & {
   left: number;
   right: number;
   offset: number;
+  apron?: number;
+  narrowed?: boolean;
   span?: Located;
   shoulderL?: number;
   shoulderR?: number;

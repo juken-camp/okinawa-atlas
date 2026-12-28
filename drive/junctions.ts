@@ -31,7 +31,8 @@ export function junctions(
     last = "",
     station = -Infinity,
     geometry: T.BufferGeometry | undefined,
-    path: Path | undefined;
+    path: Path | undefined,
+    utilities: number[][][] | undefined;
   // Same asphalt, sun and indirect occlusion on the perpendicular streets.
   const asphalt = streetImage(
     "kokusai/asphalt_02Diffuse.webp",
@@ -124,10 +125,12 @@ export function junctions(
       center === last &&
       path === at &&
       geo === geometry &&
+      geo.userData.utilities === utilities &&
       Math.abs(station - t * length) < 65
     )
       return false;
     geometry = geo;
+    utilities = geo.userData.utilities;
     station = t * length;
     dirty = false;
     last = center;
@@ -149,10 +152,12 @@ export function junctions(
       t,
       mouths,
       controls,
+      height,
       foot.size ? network(foot) : undefined,
       areas,
       sides,
     );
+    surface.userData.walkWalls = geo.userData.poleWalls;
     geo.userData.guardRails = rails;
     details.update(samples, geo, p.x, p.z, length, station, at);
     const mesh = buildBranches(near, graph, samples, geo, height);
@@ -168,6 +173,7 @@ export function junctions(
       if (disposed) return;
       disposed = true;
       geometry = undefined;
+      utilities = undefined;
       path = undefined;
       pages.dispose();
       details.dispose();

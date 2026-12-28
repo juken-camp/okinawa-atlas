@@ -11,6 +11,7 @@ import { BRIDGE } from "../../drive/street-profile.ts";
 import { streetGrid } from "../../drive/verge.ts";
 import tiles from "../../tiles.json" with { type: "json" };
 
+const utilities = JSON.parse(readFileSync("public/power.json"));
 const memo = new Map();
 export function terrain(area) {
   if (memo.has(area)) return memo.get(area);
@@ -50,6 +51,7 @@ export function inspectCourse(c, inspect, extra = {}) {
     walking: c.mode === "walk",
     t,
     height,
+    utilities,
     inspect: (o) => inspect({ ...o, route, height, t, size, c }),
     ...extra,
   });

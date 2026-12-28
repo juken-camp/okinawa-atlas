@@ -9,6 +9,7 @@ import {
 import { openings, type Station } from "./openings.ts";
 import { distanceSquared, type Graph } from "./network.ts";
 import { spanSection } from "./grades.ts";
+import { supports, avoidSupports, pinch, turnMargins } from "./supports.ts";
 import { clearance } from "./clearance.ts";
 import { source, AREA } from "./width.ts";
 import type { Area } from "../road-areas.ts";
@@ -67,6 +68,7 @@ export function describe(
   t: number,
   mouths: Set<number>,
   controls: Map<number, number>,
+  height: (x: number, z: number) => number,
   paths?: Graph,
   areas: Area[] = [],
   sides: SideSegment[] = [],
@@ -162,10 +164,28 @@ export function describe(
     controls,
   );
   data.dividers = dividerSections(samples);
+  const passes = supports(samples, geo, height);
   if (data.walk) walkingPositions(samples);
-  else for (const s of samples) s.offset = carPosition(s);
+  if (passes.length) pinch(samples, passes, geo);
+  // A vehicle may need the extra asphalt at an acute corner. A walker
+  // should follow the continuous verge, not fan out into the mouth of
+  // the intersection. Use the same final outline for both.
+  if (!data.walk) {
+    turnMargins(samples, data.source, step);
+    for (const s of samples) s.offset = carPosition(s);
+  }
   smooth(samples, "offset", data.walk ? 2 : 4);
-  limitPosition(samples, data as Placement, step, at, length);
+  limitPosition(
+    samples,
+    data as Placement,
+    step,
+    at,
+    length,
+    passes.length
+      ? () => avoidSupports(samples, passes, geo, at, length)
+      : undefined,
+  );
+  if (data.walk) turnMargins(samples, data.source, step);
   const first = Math.max(0, Math.floor((t * length - 482) / step));
   const last = Math.min(count, Math.ceil((t * length + 632) / step));
   data.surveyCount = 0;
