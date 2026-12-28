@@ -128,9 +128,9 @@ export function roadPages(refresh: () => void) {
       }
       // Land the span before the first visible frame. A slow bridge
       // response expires independently of the ordinary lane attributes.
-      if (paths.b1.includes(id) && rows.some((r) => r[5] & BRIDGE)) {
+      if (paths.b2.includes(id) && rows.some((r) => r[5] & BRIDGE)) {
         void preparing(
-          optionalPage("b1", id, signal)
+          optionalPage("b2", id, signal)
             .then((packet) => readSpans(data, rows, u, v, packet))
             .then((spans) => {
               if (!spans || cache.get(id) !== page) return;

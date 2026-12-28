@@ -1,4 +1,4 @@
-道路の追加データ public/roads/v2、public/roads/w1、public/roads/s1、public/roads/b1
+道路の追加データ public/roads/v2、public/roads/w1、public/roads/s1、public/roads/b2
 
 © OpenStreetMap contributors   https://www.openstreetmap.org/copyright
 Open Data Commons Open Database License (ODbL) 1.0
@@ -14,7 +14,7 @@ scripts/roads/sidewalks.py and scripts/roads/bridges.py.
 
 橋の寸法の照合は沖縄県「沖縄県の離島架橋2016」を参照。
 https://www.pref.okinawa.lg.jp/machizukuri/dorokotsu/1012976/1013000/1035613/1020538.html
-橋の縦断・欄干・取付部は本マップ独自の推定模型です。
+橋の縦断・欄干・取付部・アーチや橋脚は本マップ独自の推定模型です。
 計画図・写真を含みません。詳しくは docs/roads/BRIDGES.md を参照。
 
 道路・歩道の地図記録には欠測や時期の差があります。

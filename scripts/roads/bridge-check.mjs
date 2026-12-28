@@ -7,12 +7,12 @@ import { readFileSync, readdirSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { levelAt } from "../../drive/roads/spans.ts";
 const specs = new Map();
-for (const f of readdirSync("public/roads/b1")) {
-  const packet = JSON.parse(gunzipSync(readFileSync("public/roads/b1/" + f)));
+for (const f of readdirSync("public/roads/b2")) {
+  const packet = JSON.parse(gunzipSync(readFileSync("public/roads/b2/" + f)));
   for (const b of packet[3]) specs.set(b.way, b);
 }
 const fmt = (n) => Number(n.toFixed(3));
-const offline = process.env.NO_SPANS ? ["roads/b1/"] : [];
+const offline = process.env.NO_SPANS ? ["roads/b2/"] : [];
 for (const c of bridgeRoutes()) {
   if (process.env.COURSES && !process.env.COURSES.split(",").includes(c.id))
     continue;

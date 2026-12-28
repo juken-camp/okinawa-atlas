@@ -29,7 +29,7 @@ const valid = (v: number, a: number, b: number) =>
   Number.isSafeInteger(v) && v >= a && v <= b;
 
 export async function optionalPage(
-  type: "v2" | "w1" | "s1" | "b1",
+  type: "v2" | "w1" | "s1" | "b2",
   id: string,
   life: AbortSignal,
 ) {
@@ -39,7 +39,7 @@ export async function optionalPage(
   const task = new AbortController();
   const stop = () => task.abort();
   life.addEventListener("abort", stop, { once: true });
-  const timer = setTimeout(stop, type === "b1" ? 1400 : 15000);
+  const timer = setTimeout(stop, type === "b2" ? 1400 : 15000);
   try {
     const r = await fetch("./roads/" + type + "/" + id + ".bin", {
       signal: task.signal,
@@ -48,7 +48,11 @@ export async function optionalPage(
     const data = await new Response(
       r.body.pipeThrough(new DecompressionStream("gzip")),
     ).json();
-    if (Array.isArray(data) && data[0] === (type === "v2" ? 2 : 1)) return data;
+    if (
+      Array.isArray(data) &&
+      data[0] === (type === "v2" || type === "b2" ? 2 : 1)
+    )
+      return data;
   } catch {
     // Local tiles, an older build or offline mode. Never block the route.
   } finally {

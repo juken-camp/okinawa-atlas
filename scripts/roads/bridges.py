@@ -1,6 +1,6 @@
-"""Build local b1 pages from the original lane graph and bridge dimensions.
+"""Build local b2 pages from the original lane graph and bridge dimensions.
 
-python3 scripts/roads/bridges.py /path/to/b1
+python3 scripts/roads/bridges.py /path/to/b2
 The geometry is an illustration. For sources, dates, assumptions, verification
 and omitted structures see docs/roads/BRIDGES.md. No road graph is modified.
 """
@@ -68,7 +68,7 @@ SPANS = [
       [500, 24.86, -3.233], [762, 16.39, -3.233]]),
     # 伊計島 → 宮城島.
     (170543818, (3763, 9373), 198.35, [6, .5, .75, 2, 0],
-     [36, 36, 90, 36.35],
+     [36.35, 90, 36, 36],
      [[0, 10, 4.5], [116, 13.45, 0], [198.35, 11, -4.5]]),
     # 伊平屋島 → 野甫島.
     (114362242, (-6711, -118261), 320, [6, .5, .75, 3, 0],
@@ -79,6 +79,18 @@ SPANS = [
      [33, 33, 36, 36, 64.5, 125, 64.5, 36, 36, 33, 33],
      [[0, 9, 3.4], [265, 16.15, 0], [530, 9, -3.4]]),
 ]
+
+
+# Distances measured in the same direction as the section above.
+# Ikei starts at A2, the OPPOSITE end to the prefecture's bearing table.
+# Rise refers to the chord of the raised arch. For a deck arch, "drops"
+# gives the offset between the road and the springing at either end.
+ARCHES = {
+    170543818: dict(kind="langer", start=36.85, end=125.85, rise=13.5, bays=10),
+    416330687: dict(kind="nielsen", start=286.8, end=426.3, rise=20, bays=14),
+    164326074: dict(kind="deck", start=43.7, end=253.7, drops=[27.5, 36.0]),
+    123891404: dict(kind="balanced", start=138, end=392, drop=12.2, wing=64.5),
+}
 
 
 def source_graph():
@@ -132,10 +144,12 @@ def build(target):
         for name, rows in refs.items():
             pages[name].append(dict(way=way, rows=rows, line=line, section=section,
                                     supports=supports, grade=grade))
+            if way in ARCHES:
+                pages[name][-1]["arch"] = ARCHES[way]
         print(way, len(line)-1, round(d, 1), length, *sorted(refs))
     target.mkdir(exist_ok=True, parents=True)
     for name, records in pages.items():
-        packet = [1, *sources[name], records]
+        packet = [2, *sources[name], records]
         raw = json.dumps(packet, separators=(",", ":")).encode()
         (target/(name + ".bin")).write_bytes(gzip.compress(raw, mtime=0))
 

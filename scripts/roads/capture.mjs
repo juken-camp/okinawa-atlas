@@ -120,7 +120,7 @@ async function capture(course) {
       return route.fulfill({ contentType: "text/html", body: pageSource });
     if (
       (noSurvey && u.pathname.includes("/tran/")) ||
-      (env.NO_SPANS === "1" && u.pathname.includes("/roads/b1/")) ||
+      (env.NO_SPANS === "1" && u.pathname.includes("/roads/b2/")) ||
       (env.NO_SIDES === "1" && u.pathname.includes("/roads/s1/")) ||
       (noExtra && u.pathname.includes("/roads/"))
     ) {
@@ -264,6 +264,35 @@ async function capture(course) {
     const toggle = (id) => document.getElementById(id).click();
     if (env.QUICK !== "1") {
       await render("clear", toggle, "panorama");
+      // Diagnostic section from offshore. Keep it separate from all
+      // playable camera metrics. Takes a signed distance and target height
+      // in metres. Only the final screen pass is viewed from this location.
+      if (env.FLANK) {
+        const { centre, deck, euler } = views.clear;
+        const r = Number(env.FLANK),
+          h = Number(env.AIM || 0);
+        const yaw = euler[1] + (Math.sign(r) * Math.PI) / 2;
+        if (!pin)
+          await f.evaluate((pose) => (roadProbe.pin = pose), {
+            camera: [
+              centre[0] + (Math.sin(yaw) * Math.abs(r)) / 69,
+              deck + Number(env.HEIGHT_M || 2) / 69,
+              centre[2] + (Math.cos(yaw) * Math.abs(r)) / 69,
+            ],
+            euler: [
+              Math.atan2(h - Number(env.HEIGHT_M || 2), Math.abs(r)),
+              yaw,
+              0,
+            ],
+          });
+        await render("flank", () =>
+          document.getElementById("seek").dispatchEvent(new Event("input")),
+        );
+        if (!pin)
+          await f.evaluate(() => {
+            roadProbe.pin = null;
+          });
+      }
       if (course.id === "itoman" || env.SIDE === "1") {
         await render("left", () => {
           for (let i = 0; i < 9; i++)

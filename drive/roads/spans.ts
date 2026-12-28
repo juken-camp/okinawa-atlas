@@ -4,7 +4,13 @@ import { matchingPage } from "./supplement.ts";
 // Centre line in the original 1/128-unit grid. Third coordinate is
 // engineering chainage, not a distance along the current user's trip.
 type Knot = [number, number, number];
+export type Arch = { start: number; end: number } & (
+  | { kind: "langer" | "nielsen"; rise: number; bays: number }
+  | { kind: "deck"; drops: [number, number] }
+  | { kind: "balanced"; drop: number; wing: number }
+);
 export type Span = {
+  arch?: Arch;
   way: number;
   rows: [number, number][];
   line: Knot[];
@@ -17,6 +23,43 @@ export type Located = { span: Span; m: number; along: boolean };
 
 const tuple = (v: unknown, n: number): v is number[] =>
   Array.isArray(v) && v.length === n && v.every(Number.isFinite);
+function archShape(a: Arch, length: number) {
+  if (
+    !a ||
+    !Number.isFinite(a.start) ||
+    !Number.isFinite(a.end) ||
+    a.start < 0 ||
+    a.end > length ||
+    a.end - a.start < 35 ||
+    a.end - a.start > 300
+  )
+    return false;
+  switch (a.kind) {
+    case "langer":
+    case "nielsen":
+      return (
+        Number.isSafeInteger(a.bays) &&
+        a.bays >= 6 &&
+        a.bays <= 24 &&
+        Number.isFinite(a.rise) &&
+        a.rise >= 8 &&
+        a.rise <= 35
+      );
+    case "deck":
+      return tuple(a.drops, 2) && a.drops.every((d) => d >= 6 && d <= 50);
+    case "balanced":
+      return (
+        Number.isFinite(a.wing) &&
+        a.wing >= 16 &&
+        a.wing < 0.4 * (a.end - a.start) &&
+        Number.isFinite(a.drop) &&
+        a.drop >= 5 &&
+        a.drop <= 25
+      );
+    default:
+      return false;
+  }
+}
 function shape(s: Span) {
   if (
     !s ||
@@ -62,6 +105,7 @@ function shape(s: Span) {
     end = p[2];
   }
   if (
+    (s.arch !== undefined && !archShape(s.arch, end)) ||
     end < 70 ||
     end > 5000 ||
     Math.abs(s.supports.reduce((a, v) => a + v, 0) - end) > 0.02
@@ -96,7 +140,7 @@ export async function readSpans(
   if (
     !packet ||
     packet.length !== 4 ||
-    packet[0] !== 1 ||
+    packet[0] !== 2 ||
     packet[2] !== rows.length ||
     !Array.isArray(packet[3]) ||
     packet[3].length > 32 ||

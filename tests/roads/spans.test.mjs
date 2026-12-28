@@ -54,7 +54,7 @@ function packet(f) {
   const get = (kind) => gunzipSync(readFileSync("public/" + kind + "/" + f));
   const [u, v] = f.slice(0, -4).split("-").map(Number);
   const data = get("lanes");
-  const message = JSON.parse(get("roads/b1"));
+  const message = JSON.parse(get("roads/b2"));
   const decode = async (p = message) =>
     readSpans(data, JSON.parse(data), u - 3504, v - 1736, p);
   return { decode, message };
@@ -62,7 +62,7 @@ function packet(f) {
 test("each page agrees with the immutable lane order, direction and geometry", async () => {
   const ways = new Set();
   let edges = 0;
-  for (const f of readdirSync("public/roads/b1")) {
+  for (const f of readdirSync("public/roads/b2")) {
     const { decode } = packet(f);
     const spans = await decode();
     assert.ok(spans?.length);
@@ -80,7 +80,7 @@ test("each page agrees with the immutable lane order, direction and geometry", a
 test("do not attach surplus geometry or grades from a stale or malformed file", async () => {
   const { decode, message } = packet("3473-1757.bin");
   for (const change of [
-    (p) => (p[0] = 2),
+    (p) => (p[0] = 1),
     (p) => (p[1] = "0".repeat(64)),
     (p) => p[2]--,
     (p) => p[3][0].rows[0][0]++,
@@ -88,6 +88,25 @@ test("do not attach surplus geometry or grades from a stale or malformed file", 
     (p) => (p[3][0].grade[1][1] = NaN),
     (p) => (p[3][0].grade[2][1] = 56),
     (p) => (p[3][0].supports[0] = 0),
+    (p) => (p[3][0].arch = null),
+    (p) =>
+      (p[3][0].arch = {
+        kind: "langer",
+        start: 28,
+        end: 125,
+        rise: 16,
+        bays: 50000,
+      }),
+    (p) =>
+      (p[3][0].arch = { kind: "deck", start: 6, end: 175, drops: [8, null] }),
+    (p) =>
+      (p[3][0].arch = {
+        kind: "balanced",
+        start: 115,
+        end: 25,
+        drop: 8,
+        wing: 35,
+      }),
     (p) => (p[3][0].section[2] = 9),
     (p) => p[3][0].grade.reverse(),
     (p) => (p[3][0].grade[1] = null),
@@ -116,11 +135,11 @@ test("a crossing, lateral path and zero direction do not acquire the road profil
     undefined,
   );
 });
-test("no profile request on unrelated tiles, safe heights without b1", async () => {
+test("no profile request on unrelated tiles, safe heights without b2", async () => {
   await inspectCourse(
     courses.find((c) => c.id === "kume"),
     ({ requests }) => {
-      assert.ok(!requests.some((name) => name.includes("roads/b1/")));
+      assert.ok(!requests.some((name) => name.includes("roads/b2/")));
     },
   );
   const c = { ...courses.find((c) => c.id === "kouri"), metres: 850 };
@@ -131,7 +150,7 @@ test("no profile request on unrelated tiles, safe heights without b1", async () 
       assert.ok(!g.userData.bridgeCount);
       assert.equal(g.userData.deck(t), g.userData.initialDeck(t));
     },
-    { offline: ["roads/b1/"] },
+    { offline: ["roads/b2/"] },
   );
 });
 

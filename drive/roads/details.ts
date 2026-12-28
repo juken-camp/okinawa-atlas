@@ -1,3 +1,4 @@
+import { bridges } from "./bridges.ts";
 import { structures } from "./parapets.ts";
 import { pickets } from "./pickets.ts";
 import { simplifyRails } from "./chords.ts";
@@ -7,6 +8,7 @@ import { groundContact } from "../daylight";
 import { wet } from "../light";
 
 type Section = [number, number, number][];
+export type SectionPoint = Pick<Station, "x" | "z" | "nx" | "nz">;
 // Keep vertex coordinates in local metres. At the ends of the archipelago
 // a world-space float can lose several cm, enough to swallow a bevel.
 export class Details {
@@ -20,15 +22,18 @@ export class Details {
     this.ox = Math.floor(x);
     this.oz = Math.floor(z);
   }
-  row(s: Station, h: number, profile: Section, along = 0) {
+  vertex(x: number, y: number, z: number, hex: number) {
+    this.position.push(x, y, z);
+    let color = this.colors.get(hex);
+    if (!color) this.colors.set(hex, (color = new T.Color(hex)));
+    this.tint.push(color.r, color.g, color.b);
+  }
+  row(s: SectionPoint, h: number, profile: Section, along = 0) {
     const i = this.position.length / 3,
       x = (s.x - this.ox) * 69 - s.nz * along,
       z = (s.z - this.oz) * 69 + s.nx * along;
     for (const [d, y, hex] of profile) {
-      this.position.push(x + s.nx * d, h + y, z + s.nz * d);
-      let color = this.colors.get(hex);
-      if (!color) this.colors.set(hex, (color = new T.Color(hex)));
-      this.tint.push(color.r, color.g, color.b);
+      this.vertex(x + s.nx * d, h + y, z + s.nz * d, hex);
     }
     return i;
   }
@@ -50,7 +55,7 @@ export class Details {
   // A short prism aligned to the local route tangent. Vertical faces
   // remain plumb on a hill. The top and base may use different tints.
   post(
-    s: Station,
+    s: SectionPoint,
     y: number,
     r: number,
     along: number,
@@ -150,7 +155,14 @@ export function roadDetails(scene: T.Scene) {
   mesh.name = "road-details";
   mesh.visible = false;
   mesh.receiveShadow = true;
-  scene.add(mesh);
+  // Only the steel which actually passes overhead casts shadows. Do
+  // not submit a kilometre of the submerged foundation to a shadow map.
+  const raised = new T.Mesh(new T.BufferGeometry(), material);
+  raised.name = "road-steel";
+  raised.scale.copy(mesh.scale);
+  raised.castShadow = raised.receiveShadow = true;
+  raised.visible = false;
+  scene.add(mesh, raised);
   return {
     update(
       samples: Station[],
@@ -174,6 +186,12 @@ export function roadDetails(scene: T.Scene) {
         station,
         walls,
       );
+      const steel = new Details(x, z);
+      geo.userData.piers = bridges(batch, steel, samples, station);
+      raised.geometry.dispose();
+      raised.geometry = steel.bake();
+      raised.position.set(steel.ox, 0, steel.oz);
+      raised.visible = steel.faces.length > 0;
       mesh.userData.walkWalls = walls;
       slats.finish(batch.ox, batch.oz);
       mesh.geometry.dispose();
@@ -183,6 +201,8 @@ export function roadDetails(scene: T.Scene) {
     },
     dispose() {
       slats.dispose();
+      raised.removeFromParent();
+      raised.geometry.dispose();
       mesh.removeFromParent();
       mesh.geometry.dispose();
       material.dispose();
