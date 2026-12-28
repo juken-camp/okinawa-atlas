@@ -99,6 +99,9 @@ export function neighbourhood(
   });
   const trees = props(plants, "tree", refresh),
     lamps = props(plants, "street/road-lamp", refresh);
+  // Use the second already packed island tree only when the nearby
+  // estimates call for a broad crown. Isolated routes need not load it.
+  let broad: ReturnType<typeof props> | undefined;
   const survey = roadSurvey(refresh);
   const parkedCars = props(plants, "street/kei", refresh, true);
   const parkedHatch = props(plants, "street/hatch", refresh, true);
@@ -312,6 +315,7 @@ export function neighbourhood(
       root.position.set(ox / unit, 0, oz / unit);
       clean(fixed);
       trees.clear();
+      broad?.clear();
       lamps.clear();
       for (const model of Object.values(roofProps)) model.clear();
       let rooftops = 0;
@@ -628,19 +632,25 @@ export function neighbourhood(
         ground,
         nearest,
         parcels.at,
+        parcels.site,
+        parcels.canopyAt,
         (x, z) =>
           parcels.water(x, z) ||
           reserved.contains(x, z) ||
           !!g.userData.nearLane?.((x + ox) / unit, (z + oz) / unit, 1.2),
         blocked,
-        (x, z, h) => {
-          const ok = trees.place(
-            (x + ox) / unit,
-            ground(x, z) / unit,
-            (z + oz) / unit,
-            h,
-            x + ox,
-          );
+        (x, z, h, seed) => {
+          const full = (seed >>> 21) % 3 === 1;
+          if (full) broad ??= props(plants, "kokusai/tree", refresh);
+          const place = (tree: typeof trees) =>
+            tree.place(
+              (x + ox) / unit,
+              ground(x, z) / unit,
+              (z + oz) / unit,
+              h,
+              x + ox,
+            );
+          const ok = (full && broad && place(broad)) || place(trees);
           if (ok) obstacles.push(x, z);
           return ok;
         },
@@ -650,6 +660,11 @@ export function neighbourhood(
       );
       canvas.dataset.bladeGroups = String(wild.blades);
       canvas.dataset.canopy = String(wild.trees);
+      canvas.dataset.greenSites = String(parcels.greens);
+      canvas.dataset.canopyPages = String(parcels.canopyPages);
+      canvas.dataset.crownHeights = String(wild.estimated);
+      canvas.dataset.crownAnchors = String(wild.supported);
+      canvas.dataset.groveModels = String(wild.closeTrees);
       canvas.dataset.sprigs = String(wild.low);
       canvas.dataset.servicePoles = String(
         serviceLines(
@@ -960,6 +975,7 @@ export function neighbourhood(
       parkedCars.dispose();
       parkedHatch.dispose();
       trees.dispose();
+      broad?.dispose();
       yard.dispose();
       indirect.dispose();
       lamps.dispose();

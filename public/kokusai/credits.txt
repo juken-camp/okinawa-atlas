@@ -157,3 +157,17 @@ https://okinawa-map.jp/martini-LICENSE.txt
 
 窓に映る街路樹は、上記 Poly Haven（island_tree_01、island_tree_02、CC0）と
 本サイトのヤシを Blender で４方向から描いた近似です。植栽は演出です。
+
+
+公園・学校周辺と樹冠高（ドライブ）
+公園・遊び場、学校敷地、競技場、プール、駐車場の輪郭は © OpenStreetMap contributors。
+https://www.openstreetmap.org/copyright
+加工データ（ODbL 1.0） https://github.com/juken-camp/okinawa-atlas/blob/main/public/street/green-spaces.bin
+
+High Resolution Canopy Height Maps by WRI and Meta, accessed 28 December 2026.
+Meta and World Resources Institute (WRI) – 2024. High Resolution Canopy Height Maps (CHM).
+Source imagery for CHM © 2016 Maxar. CC BY 4.0.
+https://registry.opendata.aws/dataforgood-fb-forests/
+https://creativecommons.org/licenses/by/4.0/
+樹冠高の予測値を加工し、対応する地表の範囲に絞って小区画の高さ・密度・樹冠の偏りに集約しています。
+個々の木の現在の位置・高さを測量したものではありません。樹種・樹形や植栽の間隔は推定です。

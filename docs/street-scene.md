@@ -223,3 +223,17 @@ SKY=off SHOTS=shots/base node scripts/scene-gallery.mjs 2w:1500
 SKY=required PROBE=1 SHOTS=shots/sky node scripts/scene-gallery.mjs 2w:1500,5200 1c:800,1070 3c:4500
 SKY=required WEATHER=rain,sunset,night SHOTS=shots/weather node scripts/scene-gallery.mjs 2w:1500 1c:800
 ```
+
+## 公園と樹冠
+
+那覇市久米二丁目、松山通り沿いを地理院の空中写真（z17 の 112020/55638、112021/55638）と照合した。福州園の緑は反映されていたが、反対側の松山公園は通常地図に輪郭があってもドライブでは舗装に見えていた。次の処理を地名・経路・島ごとの分岐なしで適用した。
+
+1. `scripts/green-spaces.mjs` が通常地図 `public/streets` にある OSM の閉じた輪郭を重複除去する。公園・遊び場 1,023 件、学校敷地 372 件と、それらの外接矩形にかかる競技場 347 件、駐車場 920 件、プール 199 件。後の 3 種では木を置かない。敷地の境界だけで緑地と決めず、公園の芝は航空写真の緑の色差、学校の木は写真か樹林の根拠を必要とする。輪郭の精度は元の通常地図と同じ。`public/street/green-spaces.bin` は © OpenStreetMap contributors、ODbL 1.0。道路担当が使う土地分類の配列は書き換えない。
+2. [High Resolution Canopy Height Maps, Meta and World Resources Institute (WRI), 2024](https://registry.opendata.aws/dataforgood-fb-forests/) の [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) の樹冠高推定を 2026-12-28 に取得した。元画像 © 2016 Maxar は収録していない。読んだのは推定結果と品質指標。`forests/v1/alsgedi_global_v6_float/chm/` の QuadKey z9 の 11 枚（各 65536 × 65536、EPSG:3857）を GDAL で開き、測地座標を確認。WRI の集計値 `_clouds.tif` が 0、`_p95.tif` が 100 以上 3600 以下の範囲だけを採用した（EPSG:4326、1/4000 度、cm 換算、65535 は除外）。那覇周辺では別添のネイティブ `.msk` の真偽と粗い雲判定・正の高さが整合しない部分があった。マスクを反転して採用する処理は行わない。集計値の格子より細かな雲・撮影年の差・建物の誤分類は残り得る。
+3. `scripts/island-canopy.py` は 8 × 8 ピクセルを 1 セルに集約する。最もまとまった 4 × 4 の四分区画に 2 m 以上の画素が 6 個以上ある場合に、高い方から 3 番目（2〜36 m）を段階化。1 バイトに高さ（上限表示 23 m）、密度と偏りを格納する。`public/canopy/sources.json` に元 TIFF と展開後データの SHA-256 を記録。103 枚合計 9,045,927 バイト、非ゼロのセル数 14,670,854。木の本数を表す値ではない。
+4. ドライブ開始後に周囲の区画だけを取得し、移動先から離れた要求は中止する。格子は z12 に対応、1 枚 1,024 × 1,024、展開後 1 MiB、最大 4 枚。県内の地表マスクと同じ座標系で、モデル上は 8.625 m 間隔。3 m 以上の推定値を ESA WorldCover、地理院の空中写真または OSM 土地利用と照合し、建物、道路に近い位置、水面や農地などを除外する。樹種、幹の位置と形は推定。近い木は既存の立体モデルをスマホ最大 3 本、PC 最大 5 本まで、遠方では葉の抜けた軽量表現を用いる。追加データの取得失敗時は従来の植生で描画を続ける。
+
+### 再現方法
+
+- オフライン照合は `node scripts/green-spaces.mjs --check`、`python3 scripts/island-canopy.py`（NumPy）、`node --test tests/canopy.test.mjs`。再作成は `node scripts/green-spaces.mjs --write` と `python3 scripts/island-canopy.py --build --dir <検証先>`（GDAL 3.10、NumPy 2、WRI の公開データへの通信が必要）。樹冠高だけを試す場合は `--tile 3500-1738` を追加し、別フォルダでハッシュを照合する。
+- `PROBE=1 CROWNS=required node scripts/scene-gallery.mjs 2w:5100,5200,5600 3c:4500 7c:1700` で推定値が生成された場所を確認する。`CROWNS=off` は試験中だけ 2 種の追加素材を遮断。`PAN=8` は横を見る条件、`AERIAL=1` は上空。前後比較では同じ経路、同じ順番、同じ画角で移動する。歩行者や近景の更新中心が変わるため、単独での途中シークと直前の地点からの連続移動は比較しない。

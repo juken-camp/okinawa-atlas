@@ -1,3 +1,5 @@
+import { canopyStream } from "./canopy.ts";
+import { readSpaces, spaceCoverage, type GreenSite } from "./green-spaces.ts";
 import { coastField, seaAt, type ShoreRow } from "./coast";
 import * as T from "three";
 import index from "../map-index.json";
@@ -16,6 +18,15 @@ import {
 } from "./plots";
 
 const seen = new Set(index);
+let openSpaces: Promise<GreenSite[]> | undefined;
+function greenSites() {
+  return (openSpaces ??= packed<number[][]>("street/green-spaces")
+    .then(readSpaces)
+    .catch(() => {
+      openSpaces = undefined;
+      return [];
+    }));
+}
 const cache = new Map<string, Promise<Plot[]>>();
 function page(id: string) {
   const hit = cache.get(id);
@@ -44,6 +55,15 @@ export function nearPlots(refresh: () => void) {
     dirty = true,
     alive = true;
   let pages: Plot[][] = [];
+  let sites: GreenSite[] = [];
+  const spaces = spaceCoverage();
+  const crowns = canopyStream(seen, refresh);
+  preparing(greenSites()).then((data) => {
+    if (!alive || !data.length) return;
+    sites = data;
+    dirty = true;
+    refresh();
+  });
   let x0 = NaN,
     z0 = NaN,
     surfaces = 0,
@@ -70,6 +90,7 @@ export function nearPlots(refresh: () => void) {
   edge.needsUpdate = true;
   shore.value = edge;
   function update(ox: number, oz: number, rows: ShoreRow[]) {
+    crowns.update(ox, oz);
     const ids: string[] = [];
     for (
       let i = Math.floor((ox - 420) / 8832);
@@ -113,12 +134,17 @@ export function nearPlots(refresh: () => void) {
       surfaces = local.land.length;
       paintPlots(cells, local.land, x, z);
       plotPixels(cells, pixels);
+      spaces.paint(sites, x, z, cells, pixels);
       origin.value.set(x / 69, z / 69);
       tex.needsUpdate = true;
     }
     return {
       walls,
       surfaces,
+      greens: spaces.greens,
+      canopyAt: crowns.at,
+      canopyPages: crowns.ready,
+      site: (x: number, z: number) => spaces.use(x + (ox - x0), z + (oz - z0)),
       edges,
       water: (x: number, z: number) =>
         edges > 0 &&
@@ -131,6 +157,7 @@ export function nearPlots(refresh: () => void) {
     update,
     dispose() {
       alive = false;
+      crowns.dispose();
       if (mask.value === tex) mask.value = null;
       if (shore.value === edge) shore.value = null;
       edge.dispose();

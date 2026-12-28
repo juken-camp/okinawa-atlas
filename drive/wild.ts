@@ -3,7 +3,16 @@ import { roadGrade } from "./verge";
 import * as T from "three";
 import { streetImage } from "./drive-assets";
 import { Batch } from "./palm";
-import { vegetationAt } from "./relief";
+import { coverAt, photoAt, vegetationAt } from "./relief";
+import {
+  acceptCrown,
+  crownAnchor,
+  crownDensity,
+  crownStep,
+  plantHeight,
+  seedAt,
+} from "./canopy.ts";
+import { excludedSpace } from "./green-spaces.ts";
 
 // This layer represents *habitat*, not an inventory of individual trees.
 // Decisions are anchored to the map grid so a camera turn, seek or reversal
@@ -64,9 +73,11 @@ export function wildPlants(
   ground: (x: number, z: number) => number,
   nearest: Line,
   plot: (x: number, z: number) => number,
+  site: (x: number, z: number) => number,
+  canopyAt: (x: number, z: number) => number,
   reserved: (x: number, z: number) => boolean,
   objectAt: (x: number, z: number, r: number) => boolean,
-  mature: (x: number, z: number, h: number) => boolean,
+  mature: (x: number, z: number, h: number, seed: number) => boolean,
   feet: number[],
   refresh: () => void,
   herbs: Awaited<ReturnType<typeof loadMeadow>>,
@@ -76,7 +87,9 @@ export function wildPlants(
   const mobile = innerWidth < 800;
   const blades = new Meadow(herbs, mobile ? 2080 : 3980);
   const sway: number[] = [];
-  let closeTrees = 0;
+  let closeTrees = 0,
+    estimated = 0,
+    supported = 0;
   let trees = 0,
     low = 0;
   const maxTrees = mobile ? 350 : 590,
@@ -194,11 +207,61 @@ export function wildPlants(
     d: number;
     seed: number;
     cover: number;
+    crown: number;
+    anchored: boolean;
   }[] = [];
   const extent = mobile ? 124 : 164;
+  // Actual metre coordinates of the original CHM cells, including on
+  // islands west of the origin. A residual sparse crown gets at most one
+  // anchor. In stands it is the density, not a made-up inventory, that is
+  // rendered. Existing protected plots, coast and travel clearances win.
+  const occupied = new Set<number>();
+  const key = (i: number, j: number) => i * 262144 + j;
+  for (
+    let i = Math.floor((ox - extent) / crownStep);
+    i * crownStep < ox + extent;
+    i++
+  ) {
+    for (
+      let j = Math.floor((oz - extent) / crownStep);
+      j * crownStep < oz + extent;
+      j++
+    ) {
+      const code = canopyAt((i + 0.5) / 8, (j + 0.5) / 8);
+      if (!code) continue;
+      const anchor = crownAnchor(i, j, code);
+      const x = anchor.x - ox,
+        z = anchor.z - oz,
+        d = x * x + z * z;
+      if (d > extent * extent) continue;
+      const sx = anchor.x / 69,
+        sz = anchor.z / 69;
+      if (
+        !acceptCrown(
+          code,
+          site(x, z),
+          plot(x, z),
+          coverAt(sx, sz),
+          photoAt(sx, sz),
+        ) ||
+        reserved(x, z)
+      )
+        continue;
+      occupied.add(key(i, j));
+      candidates.push({
+        x,
+        z,
+        d,
+        seed: anchor.seed,
+        cover: 2,
+        crown: code,
+        anchored: true,
+      });
+    }
+  }
   for (let i = Math.floor((ox - extent) / 6); i * 6 < ox + extent; i++) {
     for (let j = Math.floor((oz - extent) / 6); j * 6 < oz + extent; j++) {
-      const seed = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) >>> 0;
+      const seed = seedAt(i, j);
       const X = i * 6 + ((seed >>> 9) % 49) * 0.1,
         Z = j * 6 + ((seed >>> 22) % 49) * 0.1;
       const x = X - ox,
@@ -206,11 +269,41 @@ export function wildPlants(
         d = x * x + z * z;
       if (d > extent * extent) continue;
       const cover = vegetationAt(X / 69, Z / 69, plot(x, z));
-      if (!cover || (cover !== 2 && d > 97 * 97) || reserved(x, z)) continue;
-      candidates.push({ x, z, d, seed, cover });
+      if (
+        !cover ||
+        (cover !== 2 && d > 97 * 97) ||
+        excludedSpace(site(x, z)) ||
+        reserved(x, z)
+      )
+        continue;
+      const k = key(Math.floor(X / crownStep), Math.floor(Z / crownStep));
+      const code =
+        cover === 2 && occupied.has(k) ? canopyAt(X / 69, Z / 69) : 0;
+      if (code && crownDensity(code) < 2) continue;
+      candidates.push({ x, z, d, seed, cover, crown: code, anchored: false });
     }
   }
-  for (const { x, z, d, seed, cover } of candidates.sort((a, b) => a.d - b.d)) {
+  const crowns = new Map<number, { x: number; z: number }[]>();
+  // Keep old dense cover where there is no height estimate. Where there
+  // is one, avoid placing trees right on top of each other.
+  function crowded(x: number, z: number) {
+    const i = Math.floor(x / 4),
+      j = Math.floor(z / 4);
+    for (let u = i - 1; u <= i + 1; u++)
+      for (let v = j - 1; v <= j + 1; v++) {
+        const list = crowns.get(key(u, v));
+        if (list?.some((a) => (a.x - x) ** 2 + (a.z - z) ** 2 < 3.8 ** 2))
+          return true;
+      }
+    const k = key(i, j),
+      group = crowns.get(k);
+    if (group) group.push({ x, z });
+    else crowns.set(k, [{ x, z }]);
+    return false;
+  }
+  for (const { x, z, d, seed, cover, crown, anchored } of candidates.sort(
+    (a, b) => a.d - b.d,
+  )) {
     if (trees >= maxTrees && low >= maxLow) break;
     const q = nearest(x, z);
     if (q.d < q.w * 0.5 + 2.45 || (d < 70 ** 2 && objectAt(x, z, 1.45)))
@@ -220,12 +313,17 @@ export function wildPlants(
     const level = ground(x, z);
     const y = roadGrade(level, q);
     if (cover === 2 && trees < maxTrees) {
-      const h = 4.1 + ((seed >>> 13) % 50) * 0.123;
+      const h = plantHeight(crown, seed);
+      if (crown) {
+        if (crowded(x, z)) continue;
+        estimated++;
+        if (anchored) supported++;
+      }
       if (
         closeTrees < (mobile ? 3 : 5) &&
-        d < 24 * 24 &&
+        d < (crown ? 46 : 24) ** 2 &&
         Math.abs(level - y) < 0.15 &&
-        mature(x, z, h)
+        mature(x, z, h, crown ? seed : 0)
       ) {
         closeTrees++;
         trees++;
@@ -258,6 +356,7 @@ export function wildPlants(
           v = z + (crop ? across * 0.6 + along * 0.8 : 1.6 * Math.sin(a));
         if (
           vegetationAt((u + ox) / 69, (v + oz) / 69, plot(u, v)) !== cover ||
+          excludedSpace(site(u, v)) ||
           reserved(u, v)
         )
           continue;
@@ -281,5 +380,5 @@ export function wildPlants(
     fieldWind(mesh, sway, true);
   }
   blades.mesh(fixed);
-  return { trees, low, blades: blades.count };
+  return { trees, low, blades: blades.count, estimated, supported, closeTrees };
 }

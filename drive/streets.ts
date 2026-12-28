@@ -729,6 +729,11 @@ function block(
       float shoreM=(coast.r*2.-1.)*(1.-coast.g)*${shoreRange}.;
       float seaSide=smoothstep(-.48,.48,shoreM);
       water=mix(water,seaSide,tideCoverage);
+      // Simultaneous red + green is an OSM park boundary. A park may
+      // include plazas and playgrounds. Keep them paved unless supported
+      // by a colour signal from an aerial photograph or land cover.
+      float garden=clamp(parcel.r+parcel.g-1.,0.,1.);
+      parcel.rg=max(vec2(0.),parcel.rg-garden);
       float sealed=smoothstep(1.04,1.91,parcel.g+parcel.b);
       parcel.gb=max(vec2(0.),parcel.gb-sealed);
       float mapped=within*min(1.,dot(parcel,vec4(1.))+sealed);
@@ -741,6 +746,11 @@ function block(
       float growth=activity*(1.-.75*coverage*(1.-max(plants,shaded)));
       float wood=field.r*growth;
       float grass=max(max(green,plants*pavement)*(1.-mapped),field.g*growth);
+      // Sun-bleached park turf has a small excess-green signal even in
+      // midsummer. Do not brighten sealed areas or make roofs into grass.
+      float meadow=garden*within*activity*coverage*smoothstep(.004,.022,excess)
+        *(1.-smoothstep(.025,.063,gsi.b-gsi.g));
+      grass=max(grass,meadow);
       groundColor=mix(groundColor,street*1.14,sealed*activity*within);
       vec3 limestone=mix(tiles*.89,earth*.84,.52);
       groundColor=mix(groundColor,limestone,field.a*activity);
@@ -773,6 +783,10 @@ function block(
       colour=mix(colour,shoulder,boundary*.89);
       water*=1.-boundary;
       ${soilResponse}
+      // Camera-facing detail comes from the existing rough turf scan. Keep
+      // GSI's macro colours in the overhead view, not the blurred capture.
+      colour=mix(colour,worn*vec3(.39,.89,.295)*(.64+macro.g),
+        clamp(meadow*vegetation*nearGround*.83,0.,1.));
       ${lagoonResponse}
       ${distant ? 'diffuseColor.a*=1.-smoothstep(3.62,7.13,length(vViewPosition));' : ''}`,
         ).replace("#include <normal_fragment_begin>",soilNormals);

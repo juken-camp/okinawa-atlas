@@ -99,17 +99,19 @@ const fieldAt = (x: number, z: number) =>
 export function coverAt(x: number, z: number) {
   return fieldAt(x, z)?.world?.[coverCell(x, z)] ?? 0;
 }
+export function photoAt(x: number, z: number) {
+  const u = Math.floor((x - streetPhoto.photoOrigin.value.x) * 64);
+  const v = Math.floor((z - streetPhoto.photoOrigin.value.y) * 64);
+  return localGreen && u >= 0 && v >= 0 && u < 768 && v < 768
+    ? localGreen[u + v * 768]
+    : 255;
+}
 export function vegetationAt(x: number, z: number, plot = 0) {
   const field = fieldAt(x, z),
     index = coverCell(x, z);
   const key = field?.world?.[index] ?? 0,
     coarse = field?.coarse?.[index] ?? 255;
-  const u = Math.floor((x - streetPhoto.photoOrigin.value.x) * 64);
-  const v = Math.floor((z - streetPhoto.photoOrigin.value.y) * 64);
-  const detail =
-    localGreen && u >= 0 && v >= 0 && u < 768 && v < 768
-      ? localGreen[u + v * 768]
-      : 255;
+  const detail = photoAt(x, z);
   return plotHabitat(
     plot,
     habitat(key, coarse === 255 ? 0 : coarse, detail === 255 ? -1 : detail),

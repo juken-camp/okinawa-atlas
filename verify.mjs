@@ -1148,3 +1148,4 @@ import "./tests/utility-network.test.mjs";
 import "./tests/wall-span.test.mjs";
 import "./tests/place-book.test.mjs";
 import "./tests/sky-exposure.test.mjs";
+import "./tests/canopy.test.mjs";

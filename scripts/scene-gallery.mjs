@@ -129,6 +129,12 @@ try {
     await p.route("**/*", (r) => {
       const url = new URL(r.request().url());
       if (url.origin !== new URL(base).origin) return r.abort();
+      if (
+        env.CROWNS === "off" &&
+        (url.pathname.includes("/canopy/") ||
+          url.pathname.endsWith("/street/green-spaces.bin"))
+      )
+        return r.abort();
       if (env.SKY === "off" && /\/exposure\.worker[-.]/.test(url.pathname))
         return r.abort();
       if (env.SUPPORTS === "off" && url.pathname.endsWith("/power.json"))
@@ -294,6 +300,13 @@ try {
             undefined,
             { timeout: 10000 },
           );
+        if (env.CROWNS === "required")
+          await f.waitForFunction(
+            () =>
+              +document.querySelector("#world canvas").dataset.crownAnchors > 0,
+            undefined,
+            { timeout: 12000 },
+          );
         const data = await f.evaluate(() => ({
           address: document.querySelector("#guideAddress").textContent,
           note: document.querySelector("#guideNote").textContent,
@@ -391,6 +404,17 @@ try {
             );
         }
         if (env.SKY === "off") assert.equal(+sample.stats.skySites, 0);
+        if (env.CROWNS) {
+          const n = +sample.stats.crownHeights,
+            anchored = +sample.stats.crownAnchors;
+          assert.ok(
+            anchored >= 0 && anchored <= n && n <= +sample.stats.canopy,
+          );
+          if (env.CROWNS === "off") {
+            assert.equal(n, 0);
+            assert.equal(+sample.stats.greenSites, 0);
+          }
+        }
         if (env.SUPPORTS) {
           const {
             mappedSupports,
