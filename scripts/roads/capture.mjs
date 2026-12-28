@@ -81,7 +81,36 @@ async function capture(course) {
     }
   });
   await p.addInitScript(installProbe, seed);
-  await p.route("**/*", (route) => {
+  if (env.TRACE_IO)
+    await p.addInitScript(() => {
+      if (window === parent) return;
+      const native = window.fetch.bind(window);
+      const io = (window.roadIO = []);
+      window.fetch = async (resource, init) => {
+        const url = String(resource);
+        if (!/^\.\/(roads|lanes|tran)\//.test(url))
+          return native(resource, init);
+        const entry = { url, start: performance.now() };
+        io.push(entry);
+        init?.signal?.addEventListener(
+          "abort",
+          () => {
+            entry.abort = performance.now();
+          },
+          { once: true },
+        );
+        try {
+          const response = await native(resource, init);
+          entry.headers = performance.now();
+          entry.status = response.status;
+          return response;
+        } catch (error) {
+          entry.error = error.name;
+          throw error;
+        }
+      };
+    });
+  await p.route("**/*", async (route) => {
     const u = new URL(route.request().url());
     if (u.origin !== base.origin) return route.abort();
     if (u.pathname === "/__road_lab")
@@ -92,6 +121,9 @@ async function capture(course) {
     ) {
       blocked.push(u.pathname);
       return route.abort();
+    }
+    if (+env.SLOW_EXTRA > 0 && u.pathname.includes("/roads/")) {
+      await new Promise((resolve) => setTimeout(resolve, +env.SLOW_EXTRA));
     }
     return route.continue();
   });
@@ -182,6 +214,34 @@ async function capture(course) {
         ]),
     );
     save(dir + "/resources.json", transfer);
+    if (env.TRACE_IO)
+      save(
+        dir + "/io.json",
+        await f.evaluate(() => {
+          return {
+            now: performance.now(),
+            fetch: window.roadIO,
+            events: performance
+              .getEntriesByType("resource")
+              .filter((r) => /\/(roads|lanes|tran)\//.test(r.name))
+              .map(
+                ({
+                  name,
+                  startTime,
+                  responseStart,
+                  responseEnd,
+                  transferSize,
+                }) => ({
+                  name: new URL(name).pathname,
+                  startTime,
+                  responseStart,
+                  responseEnd,
+                  transferSize,
+                }),
+              ),
+          };
+        }),
+      );
     const toggle = (id) => document.getElementById(id).click();
     if (env.QUICK !== "1") {
       await render("clear", toggle, "panorama");

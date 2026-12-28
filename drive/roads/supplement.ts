@@ -25,10 +25,18 @@ type Data = { details: Map<number, Detail>; rails: number[][] };
 const valid = (v: number, a: number, b: number) =>
   Number.isSafeInteger(v) && v >= a && v <= b;
 
-export async function optionalPage(type: "v1" | "w1", id: string) {
-  if (!files[type].includes(id)) return;
+export async function optionalPage(
+  type: "v1" | "w1",
+  id: string,
+  life: AbortSignal,
+) {
+  if (life.aborted || !files[type].includes(id)) return;
+  // A blocking render may postpone delivery of a completed fetch. The
+  // first-paint budget is separate from the lifetime of the response.
   const task = new AbortController();
-  const timer = setTimeout(() => task.abort(), 1800);
+  const stop = () => task.abort();
+  life.addEventListener("abort", stop, { once: true });
+  const timer = setTimeout(stop, 15000);
   try {
     const r = await fetch("./roads/" + type + "/" + id + ".bin", {
       signal: task.signal,
@@ -42,6 +50,7 @@ export async function optionalPage(type: "v1" | "w1", id: string) {
     // Local tiles, an older build or offline mode. Never block the route.
   } finally {
     clearTimeout(timer);
+    life.removeEventListener("abort", stop);
   }
 }
 

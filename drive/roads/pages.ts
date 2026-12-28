@@ -6,7 +6,27 @@ import type { Segment } from "./network.ts";
 import { optionalPage, readDetails, readPaths } from "./supplement.ts";
 
 type Cells = Map<number, Segment[]>;
-type Tile = { roads: Cells; paths?: Cells; rails: Segment[] };
+type Tile = {
+  roads: Cells;
+  paths?: Cells;
+  rails: Segment[];
+  life: AbortController;
+};
+
+// Hold initial paint briefly to coalesce a fast supplemental response.
+// If slower, show the ordinary road first. The request may still supply
+// attributes for this exact tile later, including while paused after seek.
+async function firstFrame(job: Promise<void>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const elapsed = new Promise<void>((done) => {
+    timer = setTimeout(done, ms);
+  });
+  try {
+    await Promise.race([job, elapsed]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const cell = (x: number, z: number) => Math.floor(x) * 65536 + Math.floor(z);
 
 function insert(cells: Cells, row: Segment) {
@@ -27,18 +47,17 @@ export function roadPages(refresh: () => void) {
   const known = new Set(index);
   const cache = new Map<string, Tile>();
   async function lanes(id: string, u: number, v: number, page: Tile) {
-    const packet = optionalPage("v1", id);
+    const { signal } = page.life;
+    const packet = optionalPage("v1", id, signal);
     try {
-      const response = await fetch("./lanes/" + id + ".bin");
+      const response = await fetch("./lanes/" + id + ".bin", { signal });
       if (!response.ok || !response.body || cache.get(id) !== page) return;
       const data = await new Response(
         response.body.pipeThrough(new DecompressionStream("gzip")),
       ).arrayBuffer();
       const rows: number[][] = JSON.parse(new TextDecoder().decode(data));
-      const extra = await readDetails(data, rows, await packet).catch(
-        () => undefined,
-      );
       if (cache.get(id) !== page) return;
+      const links: Segment[] = [];
       for (let i = 0; i < rows.length; i++) {
         const [k, a, b, c = a, d = b, flags = 0] = rows[i];
         const row: Segment = [
@@ -49,26 +68,41 @@ export function roadPages(refresh: () => void) {
           v * 128 + d / 128,
           flags,
         ];
-        const detail = extra?.details.get(i);
-        if (detail) row[6] = detail;
+        links.push(row);
         insert(page.roads, row);
       }
-      for (const [x, z, X, Z] of extra?.rails ?? [])
-        page.rails.push([
-          0,
-          u * 128 + x / 1024,
-          v * 128 + z / 1024,
-          u * 128 + X / 1024,
-          v * 128 + Z / 1024,
-          0,
-        ]);
-      refresh();
+      let published = false;
+      const enrich = packet
+        .then((message) => {
+          if (signal.aborted || !message) return;
+          return readDetails(data, rows, message);
+        })
+        .then((extra) => {
+          if (!extra || cache.get(id) !== page) return;
+          for (const [i, detail] of extra.details) links[i][6] = detail;
+          for (const [x, z, X, Z] of extra.rails)
+            page.rails.push([
+              0,
+              u * 128 + x / 1024,
+              v * 128 + z / 1024,
+              u * 128 + X / 1024,
+              v * 128 + Z / 1024,
+              0,
+            ]);
+          if (published) refresh();
+        })
+        .catch(() => {
+          /* Keep original rows after a failed check. */
+        });
+      await firstFrame(enrich, 50);
+      published = true;
+      if (cache.get(id) === page) refresh();
     } catch {
       // No retry loop on a missing source tile. Keep the route fallback.
     }
   }
   async function walk(id: string, u: number, v: number, page: Tile) {
-    const rows = readPaths(id, await optionalPage("w1", id));
+    const rows = readPaths(id, await optionalPage("w1", id, page.life.signal));
     if (cache.get(id) !== page || !rows.length) return;
     for (const [a, b, dx, dz, bits] of rows) {
       const x = u * 128 + a / 256,
@@ -105,7 +139,7 @@ export function roadPages(refresh: () => void) {
         if (!known.has(id) && !(walking && paths.w1.includes(id))) continue;
         let page = cache.get(id);
         if (!page) {
-          page = { roads: new Map(), rails: [] };
+          page = { roads: new Map(), rails: [], life: new AbortController() };
           cache.set(id, page);
           if (known.has(id)) void preparing(lanes(id, u, v, page));
         } else {
@@ -114,7 +148,7 @@ export function roadPages(refresh: () => void) {
         }
         if (walking && !page.paths && paths.w1.includes(id)) {
           page.paths = new Map();
-          void preparing(walk(id, u, v, page));
+          void preparing(firstFrame(walk(id, u, v, page), 300));
         }
         for (let i = -11; i <= 11; i++)
           for (let j = -11; j <= 11; j++) {
@@ -133,8 +167,18 @@ export function roadPages(refresh: () => void) {
     }
     // At most four tiles intersect the window. Keep neighbours warm on
     // a boundary without retaining a full cross-island route's data.
-    while (cache.size > 6) cache.delete(cache.keys().next().value!);
+    while (cache.size > 6) {
+      const [key, old] = cache.entries().next().value!;
+      cache.delete(key);
+      old.life.abort();
+    }
     return { near, withinReach, foot, rails };
   }
-  return { around, dispose: () => cache.clear() };
+  return {
+    around,
+    dispose() {
+      for (const page of cache.values()) page.life.abort();
+      cache.clear();
+    },
+  };
 }
