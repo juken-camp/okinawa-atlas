@@ -1,3 +1,4 @@
+import { shadeModel } from "./block-light.ts";
 import { skyOffset, skyUv } from "./sun";
 import { breeze } from "./breeze";
 import { reflections } from "./skyline";
@@ -135,6 +136,8 @@ function load(name: string, refresh: () => void) {
           if (mesh.material.name === "Paint") lacquer(mesh, refresh);
           if (mesh.material.name === "Smoked glass") windscreen(mesh, refresh);
         }
+        for (const { mesh } of parts)
+          if (!mesh.material.name.endsWith("leaves")) shadeModel(mesh.material);
         return parts;
       }),
     );

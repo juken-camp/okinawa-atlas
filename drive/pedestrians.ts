@@ -1,3 +1,4 @@
+import { receiveBlockLight } from "./block-light.ts";
 import * as T from "three";
 import { indexLevel } from "./index-level.ts";
 import {
@@ -182,6 +183,7 @@ function mesh(
     roughness: 0.86,
   });
   material.onBeforeCompile = (s) => {
+    receiveBlockLight(s);
     // Median linear luminance of the four existing garment textures.
     // Normalise their albedo, retaining the weave, buttons and folds.
     s.uniforms.fabricY = { value: [0.626, 0.087, 0.024, 0.087][style] };

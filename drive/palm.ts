@@ -1,3 +1,4 @@
+import { receiveBlockLight } from "./block-light.ts";
 import { streetImage } from "./drive-assets";
 import * as T from "three";
 import { palmGeometry } from "./palm-fronds.ts";
@@ -74,6 +75,7 @@ export function coconut(random: () => number, redraw = () => {}) {
     normalScale: new T.Vector2(0.73, 0.73),
   });
   material.onBeforeCompile = (s) => {
+    receiveBlockLight(s);
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <map_fragment>",

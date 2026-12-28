@@ -5,6 +5,7 @@ import { patchSamples, cropColour, lagoonResponse } from "./island-surface";
 import { shoreRange } from "./coast";
 import { plotUniforms, plotUV } from "./plot-layer";
 import { reflections } from "./skyline";
+import { receiveBlockLight } from "./block-light.ts";
 import {glassTrees} from "./window-grove";
 import { packed } from "../locality.ts";
 import { windowBays } from "./facade-shader";
@@ -410,6 +411,7 @@ function city(
     mat.onBeforeCompile = (shader) => {
       reflections(shader, () => {});
       glassTrees(shader);
+      receiveBlockLight(shader);
       shader.uniforms.tint = natural;
       shader.uniforms.night = night;
       shader.uniforms.entries = { value: doors };
@@ -677,6 +679,7 @@ function block(
   if (land)
     material.onBeforeCompile = (shader) => {
       groundContact(shader);
+      receiveBlockLight(shader);
       Object.assign(shader.uniforms, streetPhoto);
       Object.assign(shader.uniforms,soil,plotUniforms,{wet});
       shader.uniforms.biome = land.surface;

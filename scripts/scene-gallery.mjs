@@ -34,7 +34,57 @@ try {
       reducedMotion: "reduce",
     });
     p.setDefaultTimeout(95000);
-    if (env.STROLL) await p.addInitScript(recordEye);
+    if (env.STROLL || env.PROBE) await p.addInitScript(recordEye);
+    if (env.SKY === "required")
+      await p.addInitScript(() => {
+        // Verify the occlusion field actually reaches a linked material.
+        const gl = window.WebGL2RenderingContext?.prototype;
+        if (!gl) return;
+        const uploaded = (window.__sky = {
+          updates: 0,
+          programs: 0,
+          samplers: 0,
+        });
+        const upload = gl.texSubImage3D,
+          find = gl.getUniformLocation;
+        gl.texSubImage3D = function (...args) {
+          if (
+            args[0] === this.TEXTURE_3D &&
+            args[5] === 64 &&
+            args[6] === 64 &&
+            args[7] === 14 &&
+            this.canvas.closest?.("#world")
+          )
+            uploaded.updates++;
+          return upload.apply(this, args);
+        };
+        gl.getUniformLocation = function (program, name) {
+          const loc = find.call(this, program, name);
+          if (name === "blockLight" && loc && this.canvas.closest?.("#world")) {
+            let occupied = 0;
+            const count = this.getProgramParameter(
+              program,
+              this.ACTIVE_UNIFORMS,
+            );
+            for (let i = 0; i < count; i++) {
+              const u = this.getActiveUniform(program, i);
+              if (
+                [
+                  this.SAMPLER_2D,
+                  this.SAMPLER_3D,
+                  this.SAMPLER_CUBE,
+                  this.SAMPLER_2D_ARRAY,
+                  this.SAMPLER_2D_SHADOW,
+                ].includes(u.type)
+              )
+                occupied += u.size;
+            }
+            uploaded.samplers = Math.max(uploaded.samplers, occupied);
+            uploaded.programs++;
+          }
+          return loc;
+        };
+      });
     if (env.MEASURE)
       await p.addInitScript(() => {
         if (!window.WebGL2RenderingContext) return;
@@ -79,6 +129,8 @@ try {
     await p.route("**/*", (r) => {
       const url = new URL(r.request().url());
       if (url.origin !== new URL(base).origin) return r.abort();
+      if (env.SKY === "off" && /\/exposure\.worker[-.]/.test(url.pathname))
+        return r.abort();
       if (env.SUPPORTS === "off" && url.pathname.endsWith("/power.json"))
         return r.abort();
       if (url.pathname.endsWith("/street/reflection-grove.webp")) {
@@ -236,6 +288,12 @@ try {
                 .regionalBuildings > 0,
           );
         const name = id + "-" + pos + "-" + weather;
+        if (env.SKY === "required")
+          await f.waitForFunction(
+            () => +document.querySelector("#world canvas").dataset.skySites > 0,
+            undefined,
+            { timeout: 10000 },
+          );
         const data = await f.evaluate(() => ({
           address: document.querySelector("#guideAddress").textContent,
           note: document.querySelector("#guideNote").textContent,
@@ -245,9 +303,18 @@ try {
           }),
           heading: document.querySelector("#tripCompass").textContent,
           station: document.querySelector("#seek").value,
+          eye: window.__strollEye,
+          sky: window.__sky,
           stats: { ...document.querySelector("#world canvas").dataset },
         }));
         const sample = { name, engine: engine.name(), width, height, ...data };
+        if (env.SKY === "required") {
+          assert.ok(
+            data.sky.updates && data.sky.programs,
+            JSON.stringify(data.sky),
+          );
+          assert.ok(data.sky.samplers <= 16, JSON.stringify(data.sky));
+        }
         await p.screenshot({ path: dir + "/" + name + ".jpg", quality: 94 });
         if (env.STROLL) {
           assert.ok(
@@ -323,6 +390,7 @@ try {
               "actual street tree placements",
             );
         }
+        if (env.SKY === "off") assert.equal(+sample.stats.skySites, 0);
         if (env.SUPPORTS) {
           const {
             mappedSupports,

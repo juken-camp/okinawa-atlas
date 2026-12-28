@@ -8,6 +8,7 @@ import { plotWalls } from "./plot-wall";
 import { nearPlots } from "./plot-layer";
 import { serviceLines } from "./service-lines";
 import { bakeSkyline } from "./skyline";
+import { localSky } from "./block-light.ts";
 import { roadSurvey } from "./road-areas";
 import { gardens } from "./courtyard";
 import { gardenBed, type Entrance, type Survey } from "./setback";
@@ -75,6 +76,7 @@ export function neighbourhood(
   root.scale.setScalar(1 / unit);
   root.add(fixed, moving, market);
   const yard = gardens(root, redraw);
+  const indirect = localSky(redraw);
   let dirty = true,
     alive = true,
     last = "",
@@ -549,6 +551,7 @@ export function neighbourhood(
         }
       }
       bakeSkyline(ox, oz, ground(0, 0), sites);
+      indirect.update(ox, ground(0, 0), oz, sites);
       retail?.finish();
       const lots = blocks.flatMap((m) => (m.userData.lots || []) as number[][]);
       const reserved = protectedLand();
@@ -800,6 +803,8 @@ export function neighbourhood(
         streetObjects: String(fixtures),
       });
     }
+    const skySites = String(indirect.sites);
+    if (canvas.dataset.skySites !== skySites) canvas.dataset.skySites = skySites;
     fruit?.frame(oz - cz, cx - ox);
     occupied.length = 0;
     const style = routeStyle(at(0));
@@ -956,6 +961,7 @@ export function neighbourhood(
       parkedHatch.dispose();
       trees.dispose();
       yard.dispose();
+      indirect.dispose();
       lamps.dispose();
       for (const model of Object.values(roofProps)) model.dispose();
       clean(fixed);
