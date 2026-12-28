@@ -34,6 +34,8 @@ export type Station = Point & {
   sideR: number;
   walkL?: number;
   walkR?: number;
+  beyondL?: number;
+  beyondR?: number;
   sideL: number;
   paveR: number;
   paveL: number;

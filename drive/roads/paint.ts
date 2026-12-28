@@ -12,11 +12,11 @@ float bars(float s,float period,float halfSize,float pixel){
 }
 // A tagged lack of stripes takes precedence. Width alone does not imply
 // a legal centre line. Avoid assigning restrictions or orange paint.
-float lines(float x,float s,float edge,float n,float flow,float spec,vec2 pixel) {
+float lines(float x,float s,float edge,float n,float flow,float spec,float inset,vec2 pixel) {
  if(spec==1. || (spec==0.&&n<1.))return 0.;
  float count=n<1.?(abs(flow)>7.?1.:2.):n;
  float span=2.*edge/count, margin=edge-abs(x);
- float outer=edge>2.4||abs(flow)>7.?band(margin-.34,.075,pixel.x):0.;
+ float outer=edge>2.4||abs(flow)>7.?band(margin-inset,.075,pixel.x):0.;
  if(count<2. || margin<.5 ||(edge<2.72&&spec<2.))return outer;
  if(mod(count,2.)==1. && flow==0.)return outer;
  float stripe=mod(x+edge+.5*span,span)-.5*span;

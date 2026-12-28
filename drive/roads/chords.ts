@@ -7,14 +7,14 @@ export function simplifyRails(
   samples: Station[],
   first: number,
   end: number,
-  profile: (s: Station) => [number, number, number],
+  profile: (s: Station, index: number) => [number, number, number],
   horizontal = 0.023,
   vertical = 0.012,
 ) {
   const coords: number[] = [];
   for (let i = first; i <= end; i++) {
     const s = samples[i],
-      [l, r, y] = profile(s);
+      [l, r, y] = profile(s, i);
     coords.push(
       s.x * 69 + l * s.nx,
       s.z * 69 + l * s.nz,

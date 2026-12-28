@@ -82,7 +82,7 @@ export function junctions(
         float wheels=abs(centreDist-.7);
         base*=.85+.15*smoothstep(.04,.51,wheels);
         vec2 pixel=clamp(fwidth(strip.xy),vec2(.002),vec2(6.));
-        float paint=lines(strip.x,strip.y,halfRoad,paintBits.x,paintBits.y,paintBits.w,pixel);
+        float paint=lines(strip.x,strip.y,halfRoad,paintBits.x,paintBits.y,paintBits.w,.34,pixel);
         vec3 enamel=vec3(.78,.76,.69);
         float code=floor(paintBits.z*.5);
         vec3 zebraUV=crossingUV(stripes,worldPt);
@@ -108,7 +108,7 @@ export function junctions(
   surface.renderOrder = 2;
   surface.frustumCulled = false;
   scene.add(surface);
-  const details = roadDetails(scene);
+  const details = roadDetails(scene, height);
   const mouths = new Set<number>(),
     controls = new Map<number, number>();
   function update(at: Path, length: number, t: number, geo: T.BufferGeometry) {

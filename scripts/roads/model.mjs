@@ -4,7 +4,7 @@ import { registerHooks } from "node:module";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { Scene, Vector3 } from "three";
+import { Mesh, Scene, Vector3 } from "three";
 import { roadGeometry } from "../../drive/roads/ribbon.ts";
 
 const hook = registerHooks({
@@ -51,6 +51,7 @@ export async function runModel({
   at = testPath,
   length = 90,
   walking = false,
+  withRibbon = false,
   t = 0.5,
   height = () => 0,
   offline = [],
@@ -100,6 +101,8 @@ export async function runModel({
   };
   const g = roadGeometry(at, length, walking, height);
   const scene = new Scene();
+  const ribbon = withRibbon ? new Mesh(g) : undefined;
+  if (ribbon) scene.add(ribbon);
   const roads = junctions(scene, height, () => {});
   const update = async (fraction) => {
     let i = 0;
@@ -116,6 +119,8 @@ export async function runModel({
     return await inspect({ g, roads, at, length, scene, requests, update });
   } finally {
     roads.dispose();
+    ribbon?.material.dispose();
+    ribbon?.removeFromParent();
     g.dispose();
     for (const [k, v] of Object.entries(saved))
       if (v === undefined) delete globalThis[k];

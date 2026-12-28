@@ -27,7 +27,7 @@ export function sideSegments(rows: number[][], left: number, top: number) {
   }
   return out;
 }
-type Trace = { distance: number; code: number };
+type Trace = { distance: number; code: number; back: number; ahead: number };
 type Hit = Trace | null | undefined;
 type Edges = { l?: Hit; r?: Hit };
 const key = (x: number, z: number) => Math.floor(x) * 65536 + Math.floor(z);
@@ -73,7 +73,13 @@ function cuts(s: Station, lines?: SideSegment[]): Edges {
       out[side] = null;
       continue;
     }
-    if (!old || old.distance > distance) out[side] = { distance, code: e.code };
+    if (!old || old.distance > distance)
+      out[side] = {
+        distance,
+        code: e.code,
+        back: Math.abs(along) * 69 * (along < 0 ? 1 - t : t),
+        ahead: Math.abs(along) * 69 * (along < 0 ? t : 1 - t),
+      };
   }
   return out;
 }
@@ -110,7 +116,7 @@ function supported(
   }
   if (near.length < (wide ? 7 : 4)) return;
   near.sort((a, b) => a - b);
-  return { distance: near[Math.floor(near.length / 2)], code: value.code };
+  return { ...value, distance: near[Math.floor(near.length / 2)] };
 }
 
 export function fitSides(
@@ -177,6 +183,9 @@ export function fitSides(
       const pave = left ? "paveL" : "paveR";
       s[pave] = (hit.code & 7) > 2 ? hit.code & 7 : Math.max(2, s[pave]);
       s[left ? "walkL" : "walkR"] = hit.distance;
+      if (s.index === 0 || s.index === origin.length - 1) {
+        s[left ? "beyondL" : "beyondR"] = s.index === 0 ? hit.back : hit.ahead;
+      }
       origin[s.index] |= left ? 2 : 1;
     }
     if (s.bits & BRIDGE && origin[s.index]) {

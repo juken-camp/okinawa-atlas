@@ -44,6 +44,7 @@ export function inspectCourse(c, inspect, extra = {}) {
     t = station(c, route).seek / 10000;
   const height = terrain(c.area);
   return runModel({
+    withRibbon: true,
     at,
     length,
     walking: c.mode === "walk",

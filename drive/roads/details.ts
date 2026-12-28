@@ -1,4 +1,5 @@
 import { bridges } from "./bridges.ts";
+import { pavements } from "./pavement.ts";
 import { structures } from "./parapets.ts";
 import { pickets } from "./pickets.ts";
 import { simplifyRails } from "./chords.ts";
@@ -16,6 +17,8 @@ export class Details {
   oz: number;
   position: number[] = [];
   tint: number[] = [];
+  // Start vertex and station of each concrete kerb section.
+  kerbs: number[] = [];
   faces: number[] = [];
   colors = new Map<number, T.Color>();
   constructor(x: number, z: number) {
@@ -82,6 +85,26 @@ export class Details {
     const g = new T.BufferGeometry();
     g.setAttribute("position", new T.Float32BufferAttribute(this.position, 3));
     g.setAttribute("color", new T.Float32BufferAttribute(this.tint, 3));
+    const uv = new Float32Array((this.position.length / 3) * 2);
+    for (let i = 0; i < this.kerbs.length; i += 2) {
+      const k = 2 * this.kerbs[i],
+        m = this.kerbs[i + 1];
+      let v = 1;
+      for (let j = 0; j < 6; j++) {
+        uv[k + 2 * j] = m;
+        if (j > 0) {
+          const p = 1.5 * k + 3 * j,
+            a = this.position;
+          v += Math.hypot(
+            a[p] - a[p - 3],
+            a[p + 1] - a[p - 2],
+            a[p + 2] - a[p - 1],
+          );
+        }
+        uv[k + 2 * j + 1] = v;
+      }
+    }
+    g.setAttribute("uv", new T.BufferAttribute(uv, 2));
     g.setIndex(this.faces);
     return g;
   }
@@ -130,8 +153,12 @@ function islands(b: Details, samples: Station[], y: (s: Station) => number) {
   }
 }
 
-export function roadDetails(scene: T.Scene) {
+export function roadDetails(
+  scene: T.Scene,
+  height: (x: number, z: number) => number,
+) {
   const slats = pickets(scene);
+  const walks = pavements(scene, height);
   const material = new T.MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
@@ -140,11 +167,37 @@ export function roadDetails(scene: T.Scene) {
   });
   material.onBeforeCompile = (s) => {
     s.uniforms.wet = wet;
+    s.vertexShader =
+      "varying vec2 kerbUV;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nkerbUV=uv;",
+      );
     s.fragmentShader =
-      "uniform float wet;\n" +
+      `uniform float wet;
+      varying vec2 kerbUV;
+      float granular(vec2 p){
+        vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
+        v+=dot(v,v.yxz+33.33);
+        return fract((v.x+v.y)*v.z);
+      }
+      ` +
       s.fragmentShader.replace(
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
+       // Fine aggregate and 60 cm joints only along the raised face.
+       vec2 px=fwidth(kerbUV);
+       if(kerbUV.y>.96){
+          float m=kerbUV.x;
+          float seam=abs(fract(m/.60+.5)-.5)*.60;
+          float w=max(.001,px.x);
+          float grout=min(1.,.011/w)*clamp(.5+(.006-seam)/w,0.,1.);
+          float panel=granular(vec2(floor(m/.60),.75))-.5;
+          float grain=granular(floor(kerbUV*117.))-.5;
+          float grit=(1.-smoothstep(.004,.019,max(px.x,px.y)))*grain;
+          diffuseColor.rgb*=(.93+.18*panel+.24*grit)*(1.-.48*grout);
+          roughnessFactor=clamp(.85+.12*grit,.74,.96);
+       }
        diffuseColor.rgb*=1.-.21*wet;
        roughnessFactor-=.26*wet;`,
       );
@@ -175,6 +228,7 @@ export function roadDetails(scene: T.Scene) {
       const batch = new Details(x, z);
       const y = (s: Station) => 69 * geo.attributes.position.getY(2 * s.index);
       islands(batch, samples, y);
+      walks.update(batch, geo, samples, station);
       const walls: number[] = [];
       geo.userData.slabPieces = structures(
         batch,
@@ -201,6 +255,7 @@ export function roadDetails(scene: T.Scene) {
     },
     dispose() {
       slats.dispose();
+      walks.dispose();
       raised.removeFromParent();
       raised.geometry.dispose();
       mesh.removeFromParent();

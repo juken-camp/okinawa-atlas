@@ -36,7 +36,7 @@ export function roadMaterial(
   const vary = `
  flat varying vec4 profile, finish, mark;
  varying vec2 opening,lips;
- varying float station,laneWidth,track;
+ varying float station,laneWidth,track,lineInset;
  varying vec4 basis;
  flat varying vec4 sweep, grad, stripes;
 `;
@@ -67,12 +67,18 @@ export function roadMaterial(
  profile=streetInfo;
  profile.z=markM.z;
  finish=paving;
+ finish.z=mod(paving.z,4.);
+ lineInset=.34*(1.-floor(paving.z/4.)/9.);
  mark=vec4(markM.xy,markM.z>0.?uv.y-crossingM:-1000.,markM.w);
  vec2 pathUV=vec2((uv.x-.5)*${roadSpan.toFixed(1)},uv.y);
  opening=junction;track=offsetM;laneWidth=roadWidth;lips=vergeM;
  station=uv.y;basis=vec4(crossAxis,crossAxis*pathUV.x);sweep=sweepChange;grad=stationChange;
  stripes=crossPaint;
- vMapUv=position.xz;vNormalMapUv=pathUV/6.35;vRoughnessMapUv=vNormalMapUv;vAoMapUv=vNormalMapUv;
+ vMapUv=position.xz;vNormalMapUv=pathUV/6.35;vAoMapUv=vNormalMapUv;
+ // Roughness shares the asphalt UV. Carry continuous shoulder widths
+ // here without another pair of varyings on mobile. The surface class
+ // itself is a flat attribute and must not be interpolated.
+ vRoughnessMapUv=floor(paving.xy*.125)*.25;
  `,
       );
     s.fragmentShader =
@@ -96,7 +102,7 @@ export function roadMaterial(
  bool softRoad=profile.w>.5;
  float lip=pathUV.x<0.?sizeM.z:sizeM.w;
  float surface=pathUV.x<0.?finish.x:finish.y;
- float shoulder=floor(surface*.125)*.25;
+ float shoulder=pathUV.x<0.?vRoughnessMapUv.x:vRoughnessMapUv.y;
  surface=mod(surface,8.);
  bool deckSpan=shoulder>.0;
  bool shoulderOnly=surface<.5;
@@ -141,9 +147,9 @@ export function roadMaterial(
    float open=max(opening.x,opening.y);
    float strength=1.-smoothstep(.04,.53,open);
    strength*=smoothstep(1.7,2.46,abs(crossing));
-   float line=lines(pathUV.x,along,edge,lanes,mark.w,finish.z,pixel);
+   float line=lines(pathUV.x,along,edge,lanes,mark.w,finish.z,lineInset,pixel);
    if(deckSpan&&lanes==2.&&finish.z!=1.){
-     line=max(band(abs(pathUV.x)-edge,.076,pixel.x),band(pathUV.x,.065,pixel.x)*bars(along,8.,2.,pixel.y));
+     line=max(band(abs(pathUV.x)-edge+lineInset,.075,pixel.x),band(pathUV.x,.065,pixel.x)*bars(along,8.,2.,pixel.y));
    }
    road=mix(road,paint,line*strength);
  }
@@ -152,17 +158,32 @@ export function roadMaterial(
  if(!foot&&!entry&&shoulderOnly&&side>0.)road=roadBase*mix(.88,.61,smoothstep(0.,lip,side));
  if(deckSpan&&across>.08) road*=.98-.36*smoothstep(lip-.34,lip,across);
  // Rounded kerb ends and a narrow precast drain return around side streets.
- float joint=min(fract(along/1.02),1.-fract(along/1.02));
- float jointShade=.64+.36*smoothstep(.001,.01+aa*.36,joint);
- if(!foot&&!entry&&!softRoad&&side<0.&&side>-.245){
-    vec3 channel=vec3(.27,.27,.25)*tone*jointShade*scuff;
-    channel*=.41+.59*smoothstep(.01,.09,abs(side));
-    float slot=abs(mod(along,12.)-6.);
-    if(slot<.28 && abs(side+.123)<.10){
-      float slit=abs(fract(along*24.)-.5);
-      channel=mix(vec3(.016,.024,.029),channel*.69,smoothstep(.18,.34,slit));
+ float joint=abs(fract(along/.6+.5)-.5)*.6;
+ float jointShade=1.-.36*band(joint,.006,pixel.y);
+ float grate=0.,barLight=0.,gutter=0.;
+ if(!foot&&!entry&&!softRoad&&!shoulderOnly&&side<0.&&side>-.34){
+    // 30 cm concrete channel. Wet fines collect at the inner lip;
+    // steel intake, frame and slits share the same metre coordinates.
+    float u=side+.151;
+    gutter=band(u,.148,pixel.x)*(1.-smoothstep(.18,.68,mouth));
+    vec3 channel=vec3(.225,.219,.199)*tone*(.51+.49*jointShade)*scuff;
+    channel*=.52+.48*smoothstep(.012,.108,-side);
+    channel*=1.-.32*band(u+.134,.007,pixel.x);
+    float v=mod(along,12.)-6.;
+    float rim=band(v,.279,pixel.y)*band(u,.127,pixel.x);
+    if(rim>0.){
+      float inside=band(v,.243,pixel.y)*band(u,.106,pixel.x);
+      float slit=bars(v,.043,.0125,pixel.y)*(1.-band(u,.008,pixel.x));
+      vec3 metal=vec3(.111,.124,.135)*tone;
+      barLight=bars(v+.0135,.043,.0028,pixel.y);
+      metal*=.81+.46*barLight;
+      vec3 voids=mix(metal,vec3(.012,.016,.015),slit*.95);
+      float border=band(v,.265,pixel.y)*band(u,.117,pixel.x);
+      vec3 inlet=mix(vec3(.034),mix(metal*1.2,voids,inside),border);
+      channel=mix(channel,inlet,rim);
+      grate=gutter*rim*(1.-inside*slit);
     }
-    road=mix(road,channel,smoothstep(-.245,-.228,side));
+    road=mix(road,channel,gutter);
  }
  if(paving||finish.w==1.){
    road=texture2D(stone,slabUV).rgb*vec3(1.12,1.18,1.21);
@@ -193,11 +214,19 @@ export function roadMaterial(
         .replace(
           "#include <roughnessmap_fragment>",
           `
- #include <roughnessmap_fragment>
+ float roughnessFactor=roughness*texture2D(roughnessMap,vNormalMapUv).g;
  vec3 stoneARM=texture2D(pores,slabUV).rgb;
  if(paving||finish.w==1.){roughnessFactor=stoneARM.g;diffuseColor.rgb*=stoneARM.r;}
  roughnessFactor=mix(max(.46,roughnessFactor),.23+.1*repairs+.06*tone,wet);
+ roughnessFactor=mix(roughnessFactor,.46-.18*wet,grate);
  diffuseColor.rgb*=1.-.38*wet;
+ `,
+        )
+        .replace(
+          "#include <metalnessmap_fragment>",
+          `
+ #include <metalnessmap_fragment>
+ metalnessFactor=mix(metalnessFactor,.54,grate);
  `,
         )
         .replace(
@@ -223,9 +252,12 @@ export function roadMaterial(
  float dist=abs(pathUV.x-sizeM.x);
  float arrow=fract(along/7.+dist*.165);
  float width=mix(.085,.59,overhead);
+ // Extra pavement can continue along the same tag beyond a route end.
+ // It never extends the active navigation guide.
+ float onRoute=along>=0.&&finish.w<64.?guide:0.;
  float route=1.-smoothstep(width,width+aa,dist);
- outgoingLight=mix(outgoingLight,vec3(.015,.237,.98),guide*route*.90);
- if(dist<mix(.39,1.1,overhead)&&arrow<.047)outgoingLight=mix(outgoingLight,vec3(.96),guide);
+ outgoingLight=mix(outgoingLight,vec3(.015,.237,.98),onRoute*route*.90);
+ if(dist<mix(.39,1.1,overhead)&&arrow<.047)outgoingLight=mix(outgoingLight,vec3(.96),onRoute);
  #include <opaque_fragment>
  `,
         );

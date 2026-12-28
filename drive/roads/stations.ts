@@ -193,6 +193,17 @@ export function describe(
     const d = s.link?.detail;
     const style = d?.foot ? d.foot + 1 : (d?.concrete ?? 0);
     const direction = flow(s);
+    // Apply the same [1 2 3 2 1] filter to the edge-line offset as
+    // to the through width. A binary shoulder flag would jump 34 cm
+    // at a bridge joint. Keep the original paint code in the low bits.
+    let onDeck = 0;
+    if (data.bridgeCount) {
+      for (let j = -2; j <= 2; j++) {
+        const a =
+          samples[T.MathUtils.clamp(n - start + j, 0, samples.length - 1)];
+        if (a.span && laneCount(a.bits) === 2) onDeck += 3 - Math.abs(j);
+      }
+    }
     const prev = samples[Math.max(0, n - start - 1)];
     for (let v = 2 * n; v <= 2 * n + 1; v++) {
       roadWidth.setX(v, s.width);
@@ -215,7 +226,7 @@ export function describe(
         v,
         s.paveR + (s.shoulderR ?? 0) * 32,
         s.paveL + (s.shoulderL ?? 0) * 32,
-        d?.paint ?? 0,
+        (d?.paint ?? 0) + 4 * onDeck,
         style,
       );
       junction.setXY(v, s.right, s.left);
