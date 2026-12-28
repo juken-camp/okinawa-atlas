@@ -1,20 +1,20 @@
 # 道路の検証を始めるための画面記録
 
-[開発用の /goal](../road-lab-goal.md) で指定した分岐元 `48e1f715744260c0166db18f4f4e5201786fb9dd` の試験版を起動し、ブラウザの表示をそのまま保存しました。Linux版WebKit、ソフトウェア描画、縦393×852、タッチ有効、昼。画像は各シーンで一時停止して撮影しています。プレイヤーの地名や案内は収録データに基づく表示です。現地写真・実機性能の測定値には該当しません。
+[開発用の /goal](../road-lab-goal.md) で指定した分岐元 `d2a88ade162cd471f45e1c1939751ce65cf22638` の試験版を起動し、ブラウザの表示をそのまま保存しました。Linux版WebKit、ソフトウェア描画、縦393×852、タッチ有効、昼。画像は各シーンで一時停止して撮影しています。プレイヤーの地名や案内は収録データに基づく表示です。現地写真・実機性能の測定値には該当しません。
 
-| 北谷・車 | 糸満・バス | 名護・徒歩 | 那覇・実証区間 |
+| 北谷・車 | 糸満・車 | 名護・徒歩 | 那覇・実証区間 |
 | --- | --- | --- | --- |
-| [![北谷の右折手前](chatan-car.jpg)](chatan-car.jpg) | [![糸満の車窓](itoman-bus.jpg)](itoman-bus.jpg) | [![名護の歩行経路](nago-walk.jpg)](nago-walk.jpg) | [![国際通りの実証区間](naha-pilot.jpg)](naha-pilot.jpg) |
+| [![北谷の左折手前](chatan-car.jpg)](chatan-car.jpg) | [![糸満の左折手前](itoman-car.jpg)](itoman-car.jpg) | [![名護の歩行経路](nago-walk.jpg)](nago-walk.jpg) | [![国際通りの実証区間](naha-pilot.jpg)](naha-pilot.jpg) |
 
 ## 最初に検証すること
 
 **北谷・安良波公園 → デポアイランド**
 
-車の出発直後、右折先の道路の幅や奥行きが歩道と重なって読み取りづらい。手前から右折後までの連続フレームと、上空の道路境界を突き合わせる。手前の案内線を消しても進入できる道路が読み取れるかを確認する。
+車の出発直後、左折先の道路の幅や奥行きが歩道と重なって読み取りづらい。手前から左折後までの連続フレームと、上空の道路境界を突き合わせる。手前の案内線を消しても進入できる道路が読み取れるかを確認する。
 
 **糸満市役所 → 道の駅いとまん**
 
-バスに乗って「左の車窓」を選ぶと、手前から遠方まで平行な線が何本も並んで見える。画面の「右の車窓」は次の切替先。道路の実際の本数、駐車区画、側道の重複、地表と交差点の重なり、標示の繰り返しを個別に切り分ける。画面だけで誤った車線数と断定しない。
+車で出発直後に一時停止し、進行率0に戻す。市役所前の路側と車道の境界を追い、左折の手前から先の接続を確認する。試験用の `driveItoman` は左を向いてから正面に戻す。道路端や電柱の位置、車線の本数、分岐先と歩道の高さを上空・目線・側方から照合する。曲がる指示は試験版の経路によるもので、現地の規制を示すものではない。
 
 **名護市役所 → 名護博物館**
 
@@ -31,9 +31,9 @@
 
 ```sh
 BASE=http://127.0.0.1:4273/ WIDTHS=393 ENGINE=webkit IMAGE_FORMAT=jpeg \
-  ONLY=driveCar,driveBus,driveWalk,drivePilot SHOTS=shots/road-baseline npm run browser
+  ONLY=driveCar,driveItoman,driveWalk,drivePilot SHOTS=shots/road-baseline npm run browser
 ```
 
-- 対応する画像は順に `393-drive-car.jpg`、`393-drive-bus-window.jpg`、`393-drive-walk.jpg`、`393-drive-pilot.jpg`。WebKitを利用できない場合は `ENGINE=webkit` を外し Chromium で再撮影する。
+- 対応する画像は順に `393-drive-car.jpg`、`393-drive-itoman-front.jpg`、`393-drive-walk.jpg`、`393-drive-pilot.jpg`。糸満の左方は `393-drive-itoman-side.jpg` でも確認できる。WebKitを利用できない場合は `ENGINE=webkit` を外し Chromium で再撮影する。
 - 起動後に一時停止するまでの距離は端末によって異なる。定量的な変更前後の比較には、同じ進行距離にシークしてから視点移動と読み込みの完了を確認し、変更前も改めて撮影する。写真は各利用条件に従い、公開できない照合資料は参照先・確認した日付と観察結果のみ残す。
 - [既存の地理データ](../data.md)・[３Ｄ素材と地図の出典](../../public/kokusai/credits.txt)・[本体での受け入れ手順](../road-integration.md)
