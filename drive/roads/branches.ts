@@ -126,6 +126,7 @@ export function buildBranches(
   const vertices: number[] = [],
     strips: number[] = [],
     paint: number[] = [],
+    crosses: number[] = [],
     idx: number[] = [];
   for (const row of visible) {
     const e = graph.links.get(row);
@@ -150,6 +151,12 @@ export function buildBranches(
       const oz = T.MathUtils.lerp(start.z, end.z, f) / 69;
       const w = T.MathUtils.lerp(start.w, end.w, f);
       const k = vertices.length / 3;
+      // Like the ribbon, both triangles use the flat attribute at the
+      // end of the interval. Select the paint nearest its midpoint.
+      const cross = graph.paint.along(
+        e,
+        m - (0.5 * (metres + start.extend + end.extend)) / count,
+      );
       for (const side of [-1, 1]) {
         const x = px + side * ox,
           z = pz + side * oz;
@@ -161,7 +168,14 @@ export function buildBranches(
           w,
           Math.min(m - lead, metres - m - tail, gap, 2),
         );
-        paint.push(lanes, flow, soil, e.detail?.paint ?? 0);
+        paint.push(
+          lanes,
+          flow,
+          soil + 2 * (cross?.code ?? 0),
+          e.detail?.paint ?? 0,
+        );
+        if (cross) crosses.push(cross.x, cross.z, cross.u, cross.v);
+        else crosses.push(0, 0, 0, 0);
       }
       if (i) idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
     }
@@ -170,6 +184,7 @@ export function buildBranches(
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   g.setAttribute("carriage", new T.Float32BufferAttribute(strips, 4));
   g.setAttribute("markings", new T.Float32BufferAttribute(paint, 4));
+  g.setAttribute("crossPaint", new T.Float32BufferAttribute(crosses, 4));
   g.setIndex(idx);
   return g;
 }

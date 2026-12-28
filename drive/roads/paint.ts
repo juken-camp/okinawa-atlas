@@ -22,6 +22,18 @@ float lines(float x,float s,float edge,float n,float flow,float spec,vec2 pixel)
  float stripe=mod(x+edge+.5*span,span)-.5*span;
  return max(outer, band(stripe,.065,pixel.x)*bars(s,8.,2.,pixel.y));
 }
+// Coordinates of a transverse crossing in the road's frame (not the
+// walking route). The same inputs are used by both adjoining meshes.
+vec3 crossingUV(vec4 axis,vec2 positionXZ){
+ float radius=length(axis.zw);
+ vec2 dir=axis.zw/max(.001,radius);
+ vec2 point=(positionXZ-axis.xy)*69.;
+ return vec3(dot(point,vec2(dir.y,-dir.x)),dot(point,dir),radius);
+}
+float crossBars(vec3 uv,vec2 pixel){
+ float clip=1.-smoothstep(uv.z-.38,uv.z-.18,abs(uv.x));
+ return bars(uv.x,1.,.235,pixel.x)*band(uv.y,1.6,pixel.y)*clip;
+}
 float stopLine(float along,float across,float edge,float n,vec4 mark,float zebra,float code,vec2 pixel) {
  float flow=mark.w;
  bool one=abs(flow)>7.;

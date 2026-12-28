@@ -38,7 +38,7 @@ export function roadMaterial(
  varying vec2 opening,lips;
  varying float station,laneWidth,track;
  varying vec4 basis;
- flat varying vec4 sweep, grad;
+ flat varying vec4 sweep, grad, stripes;
 `;
   m.onBeforeCompile = (s) => {
     reflections(s, redraw);
@@ -59,7 +59,7 @@ export function roadMaterial(
     });
     s.vertexShader =
       vary +
-      "attribute vec2 crossAxis,vergeM;attribute vec4 sweepChange,paving,markM,stationChange;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
+      "attribute vec2 crossAxis,vergeM;attribute vec4 sweepChange,paving,markM,stationChange,crossPaint;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
       s.vertexShader.replace(
         "#include <uv_vertex>",
         `
@@ -71,7 +71,8 @@ export function roadMaterial(
  vec2 pathUV=vec2((uv.x-.5)*${roadSpan.toFixed(1)},uv.y);
  opening=junction;track=offsetM;laneWidth=roadWidth;lips=vergeM;
  station=uv.y;basis=vec4(crossAxis,crossAxis*pathUV.x);sweep=sweepChange;grad=stationChange;
- vMapUv=pathUV/6.35;vNormalMapUv=vMapUv;vRoughnessMapUv=vMapUv;vAoMapUv=vMapUv;
+ stripes=crossPaint;
+ vMapUv=position.xz;vNormalMapUv=pathUV/6.35;vRoughnessMapUv=vNormalMapUv;vAoMapUv=vNormalMapUv;
  `,
       );
     s.fragmentShader =
@@ -97,8 +98,11 @@ export function roadMaterial(
  float surface=pathUV.x<0.?finish.x:finish.y;
  bool shoulderOnly=surface<.5;
  vec2 pixel=clamp(fwidth(pathUV),vec2(.002),vec2(6.));
- float crossing=along-mark.z;
  float code=mod(profile.z,4.);
+ vec3 zebraUV=crossingUV(stripes,vMapUv);
+ vec2 zebraPixel=clamp(fwidth(zebraUV.xy),vec2(.002),vec2(6.));
+ float face=dot(stripes.zw,vec2(-basis.y,basis.x))>=0.?1.:-1.;
+ float crossing=code>=2.?face*zebraUV.y:along-mark.z;
  if(side>lip)discard;
  float mouth=pathUV.x<0.?opening.x:opening.y;
  // Let the kerb roll away from the road as it meets the intersecting street.
@@ -161,17 +165,16 @@ export function roadMaterial(
      road*=1.-.2*smoothstep(lip-.28,lip,side);
    }
  }
- if(!softRoad&&!foot){
-   float marks=stopLine(along,pathUV.x,edge,lanes,mark,crossing,code,pixel);
+ if(!softRoad&&(!foot||code>=2.)){
+   float marks=foot?0.:stopLine(along,pathUV.x,edge,lanes,mark,crossing,code,pixel);
+   marks*=1.-smoothstep(-.38,-.18,across);
    if(abs(crossing)<5. && code>=2.){
-     float zebra=bars(pathUV.x,1.,.235,pixel.x)*band(crossing,1.6,pixel.y);
-     marks=max(marks,zebra);
+     marks=max(marks,crossBars(zebraUV,zebraPixel));
      if(paving&&profile.z>=8.&&abs(crossing)<1.45&&across>.22&&across<.62){
        float dotGap=length(fract(pathUV*15.)-.5);
        road=vec3(.56,.346,.045)*(.58+.42*smoothstep(.08,.27,dotGap));
      }
    }
-   marks*=1.-smoothstep(-.38,-.18,across);
    road=mix(road,paint,marks*(.78+.22*smoothstep(.035,.145,patches.r)));
  }
  float feather=smoothstep(lip-(foot?.085:.16),lip,across);

@@ -72,6 +72,7 @@ export function describe(
     streetInfo,
     offsetM,
     crossingM,
+    crossPaint,
     junction,
     paving,
     vergeM,
@@ -166,10 +167,12 @@ export function describe(
       mark = 0,
       r = -1000,
       l = -1000;
+    let cross;
     for (const p of crossings)
       if (Math.abs(s.m - p.m) < Math.abs(crossing)) {
         crossing = s.m - p.m;
-        mark = p.marking + p.tactile * 4;
+        cross = p.paint;
+        mark = cross.code + cross.tactile * 4;
       }
     for (const p of stops) {
       if (p.side > 0 && Math.abs(s.m - p.m) < Math.abs(s.m - l)) l = p.m;
@@ -183,6 +186,8 @@ export function describe(
       roadWidth.setX(v, s.width);
       offsetM.setX(v, s.offset);
       crossingM.setX(v, crossing);
+      if (cross) crossPaint.setXYZW(v, cross.x, cross.z, cross.u, cross.v);
+      else crossPaint.setXYZW(v, 0, 0, 0, 0);
       markM.setXYZW(v, r, l, mark, direction);
       vergeM.setXY(v, s.vergeR, s.vergeL);
       stationChange.setXYZW(
@@ -209,6 +214,7 @@ export function describe(
     roadWidth,
     offsetM,
     crossingM,
+    crossPaint,
     junction,
     streetInfo,
     paving,

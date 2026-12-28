@@ -67,6 +67,10 @@ export function roadGeometry(
   );
   // Stop positions on both approaches, crossing style and orientation.
   g.setAttribute(
+    "crossPaint",
+    new T.BufferAttribute(new Float32Array((count + 1) * 8), 4),
+  );
+  g.setAttribute(
     "markM",
     new T.BufferAttribute(new Float32Array((count + 1) * 8), 4),
   );

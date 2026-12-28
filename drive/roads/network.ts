@@ -1,3 +1,4 @@
+import { crossPaint } from "./cross-paint.ts";
 import type { Detail } from "./supplement.ts";
 import { carriageway } from "./width.ts";
 
@@ -124,6 +125,13 @@ export function network(rows: Iterable<Segment>) {
       }
     return false;
   }
-  return { nodes, links, controls, match, nearLane };
+  return {
+    nodes,
+    links,
+    controls,
+    match,
+    nearLane,
+    paint: crossPaint(nodes.values(), controls),
+  };
 }
 export type Graph = ReturnType<typeof network>;

@@ -1,3 +1,4 @@
+import type { CrossPaint } from "./cross-paint.ts";
 import type { Vector3 } from "three";
 import { BRIDGE } from "../street-profile.ts";
 import {
@@ -202,8 +203,9 @@ export function openings(
   }
 
   const points: { m: number; kind: number }[] = [];
-  const crossings: { m: number; marking: number; tactile: number }[] = [];
-  for (const [kind, x, z, , , , detail] of graph.controls) {
+  const crossings: { m: number; paint: CrossPaint }[] = [];
+  for (const control of graph.controls) {
+    const [kind, x, z, , , , detail] = control;
     if (kind === -2 && detail?.marking === 1) continue;
     let best: Hit | undefined;
     for (let i = 0; i < samples.length - 1; i++) {
@@ -223,12 +225,8 @@ export function openings(
     )
       continue;
     // Keep painted crossings independent of the coarser signal/prop slots.
-    if ((detail?.marking ?? 0) >= 2)
-      crossings.push({
-        m: best.m,
-        marking: detail!.marking!,
-        tactile: detail?.tactile ?? 0,
-      });
+    const paint = graph.paint.byPoint.get(control);
+    if (paint && !s.link.detail?.layer) crossings.push({ m: best.m, paint });
     if (kind === -1 || detail?.marking === 2) points.push({ m: best.m, kind });
   }
   const last = [-Infinity, -Infinity, -Infinity];

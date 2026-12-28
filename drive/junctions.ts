@@ -56,14 +56,14 @@ export function junctions(
   sideRoad.onBeforeCompile = (s) => {
     s.uniforms.wet = wet;
     s.vertexShader =
-      "attribute vec4 carriage;attribute vec4 markings;flat varying vec4 paintBits;varying vec4 strip;\n" +
+      "attribute vec4 carriage,markings,crossPaint;flat varying vec4 paintBits,stripes;varying vec4 strip;varying vec2 worldPt;\n" +
       s.vertexShader.replace(
         "#include <uv_vertex>",
-        "#include <uv_vertex>\nvMapUv=position.xz*(69./6.35);vNormalMapUv=vMapUv;strip=carriage;paintBits=markings;",
+        "#include <uv_vertex>\nvMapUv=position.xz*(69./6.35);vNormalMapUv=vMapUv;strip=carriage;paintBits=markings;stripes=crossPaint;worldPt=position.xz;",
       );
     s.fragmentShader =
       paintShader +
-      "uniform float wet;flat varying vec4 paintBits;varying vec4 strip;\n" +
+      "uniform float wet;flat varying vec4 paintBits,stripes;varying vec4 strip;varying vec2 worldPt;\n" +
       s.fragmentShader
         .replace(
           "#include <map_fragment>",
@@ -82,12 +82,17 @@ export function junctions(
         vec2 pixel=clamp(fwidth(strip.xy),vec2(.002),vec2(6.));
         float paint=lines(strip.x,strip.y,halfRoad,paintBits.x,paintBits.y,paintBits.w,pixel);
         vec3 enamel=vec3(.78,.76,.69);
-        if(paintBits.z>.5)base=mix(base,vec3(.37,.295,.215)*grit,.61);
+        float code=floor(paintBits.z*.5);
+        vec3 zebraUV=crossingUV(stripes,worldPt);
+        vec2 zebraPixel=clamp(fwidth(zebraUV.xy),vec2(.002),vec2(6.));
+        if(code>=2.)paint*=smoothstep(1.7,2.46,abs(zebraUV.y));
+        if(mod(paintBits.z,2.)>.5)base=mix(base,vec3(.37,.295,.215)*grit,.61);
         else base=mix(base,enamel,grit*paint*gap);
         float joints=abs(fract(strip.y*.94)-.5);
         float occlusion=.46+.54*smoothstep(.0,.22,edge);
         vec3 drain=vec3(.27,.27,.26)*occlusion*grit*(.66+.34*smoothstep(0.,.02+aa,joints));
         base=mix(base,drain,gap*(1.-smoothstep(.162,.18+aa,edge)));
+        if(code>=2.)base=mix(base,enamel,grit*crossBars(zebraUV,zebraPixel));
         diffuseColor.rgb=base*(1.-.38*wet);`,
         )
         .replace(
