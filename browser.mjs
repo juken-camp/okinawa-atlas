@@ -1071,6 +1071,8 @@ async function driveMenu(p,mobile,urls){
  })
  await snap(p,"drive-intro")
  await ride(p,"custom").click()
+ assert.deepEqual((await p.locator(".ride-modes button").allTextContents()).map(s=>s.trim()),["車","徒歩"])
+ assert.equal(await ride(p,"bus").count(),0)
  assert.ok(await ride(p,"start").isDisabled())
  const choose=async (i,name)=>{
    await ride(p,"point").nth(i).click()
@@ -1104,10 +1106,30 @@ async function driveMenu(p,mobile,urls){
  assert.match(await read(p,"#rideSummary"),/同じ島/)
  await ride(p,"sample").click()
  await ride(p,"example").nth(6).click()
- await ride(p,"bus").click()
+ await ride(p,"car").click()
  await rideComputed(p)
- assert.match(await read(p,"#rideSummary"),/バス＋徒歩.*km/)
+ assert.match(await read(p,"#rideSummary"),/車.*km/)
+ const before=await read(p,"#rideSummary")
+ assert.equal(await p.locator(".bus-choice").count(),0)
+ await p.click(".ride-bus-info>summary")
+ await p.waitForSelector(".bus-choice .stop-list")
+ assert.match(await read(p,".bus-choice .boarding"),/糸満市役所/)
+ assert.match(await read(p,".bus-choice .alighting"),/道の駅いとまん/)
+ await p.click(".bus-choice .stop-via>summary")
+ assert.match(await read(p,".bus-choice .stop-via li"),/糸満市場入口.*(m|km)/s)
+ await p.locator(".bus-choice .stop-list").scrollIntoViewIfNeeded()
  await snap(p,"drive-direct")
+ const firstLine=await read(p,".bus-choice .bus-line")
+ await p.selectOption(".bus-result select","1")
+ assert.notEqual(await read(p,".bus-choice .bus-line"),firstLine)
+ assert.equal(await read(p,"#rideSummary"),before)
+ assert.equal(await p.locator("#rideFrame").count(),0)
+ assert.equal(await p.locator('.ride-modes [aria-pressed="true"]').getAttribute("data-ride"),"car")
+ await p.click(".ride-bus-info>summary")
+ await ride(p,"swap").click()
+ await rideComputed(p)
+ assert.equal(await p.locator(".bus-choice").count(),0)
+ assert.equal(await p.locator(".ride-bus-info").evaluate(d=>d.open),false)
  assert.equal(await p.evaluate(()=>location.hash+location.search),"")
  assert.equal(urls.some(u=>/\/(drive.html|sky(-pmrem.bin|.hdr)|kokusai\/|blocks\/|street\/)/.test(u)),false)
  assert.ok(!urls.some(u=>/127\.67\d|26\.21\d|首里高校|県庁前駅/.test(decodeURI(u))))
@@ -1126,10 +1148,16 @@ async function driveMenu(p,mobile,urls){
  assert.match(await read(p,".walk-top"),/3\.79 km/)
  await p.click('[data-act=mode][data-key=bus]')
  await ready(p)
- await p.click(".route-drive")
- await rideComputed(p)
- assert.match(await read(p,"#rideSummary"),/バス＋徒歩/)
- await ride(p,"close").click()
+ assert.equal(await p.locator(".route-drive").count(),0)
+ assert.match(await read(p,".transit-info .boarding"),/乗車/)
+ assert.match(await read(p,".transit-info .alighting"),/降車/)
+ await p.locator(".transit-info .stop-list").scrollIntoViewIfNeeded()
+ await snap(p,"bus-stops")
+ await p.click(".transit-info .stop-via summary")
+ assert.ok(await p.locator(".transit-info .stop-via li").count()>0)
+ await p.locator(".transit-info .stop-via").scrollIntoViewIfNeeded()
+ await snap(p,"bus-stops-expanded")
+ assert.equal(await p.locator("#driveDialog").count(),0)
 }
 async function driveRecovery(p){
  await p.route("**/drive-preview.jpg",r=>r.abort())
@@ -1175,7 +1203,7 @@ async function driveRecovery(p){
 const playback=kind=>async(p,mobile,urls)=>{
  p.setDefaultTimeout(110000)
  const school=kind==="school"
- const mode=kind==="pilot"?"car":school?"walk":kind
+ const mode=kind==="pilot"||kind==="itoman"?"car":school?"walk":kind
  await p.goto(school?path("shuri"):base+"#drive")
  if(school){
    await act(p,"routeSchool")
@@ -1184,7 +1212,7 @@ const playback=kind=>async(p,mobile,urls)=>{
    await rideComputed(p)
    assert.match(await read(p,"#rideSummary"),/徒歩.*3\.79 km/)
  }else if(kind!=="pilot"){
-   await ride(p,"example").nth(kind==="bus"?6:kind==="car"?1:5).click()
+   await ride(p,"example").nth(kind==="itoman"?6:kind==="car"?1:5).click()
    if(mode!=="car")await ride(p,mode).click()
  }
  await rideComputed(p)
@@ -1199,6 +1227,7 @@ const playback=kind=>async(p,mobile,urls)=>{
  assert.equal(await read(p,"#rideMessage"),"","player failed")
  const ms=Date.now()-now
  assert.equal(await iframe.evaluate(f=>f.inert),false)
+ assert.equal(await f.locator("#windowView,#board,#alight,.busCabin,#transfers").count(),0)
  assert.ok(await f.isVisible("#prototype"))
  assert.match(await read(f,"#prototype"),/試験版.*運転案内不可/)
  const status=await f.evaluate(()=>{
@@ -1246,20 +1275,18 @@ const playback=kind=>async(p,mobile,urls)=>{
    await f.waitForSelector("#pCredit:visible")
    await snap(p,"drive-panorama")
    await f.click("#panorama")
- }else if(kind==="bus"){
-   await f.click("#board")
-   await f.waitForSelector('#tour[data-mode=bus] #windowView:visible')
-   await f.click("#windowView")
-   await f.waitForSelector('#tour[data-side="1"]')
-   await snap(p,"drive-bus-window")
-   await f.click("#windowView")
-   await f.waitForSelector('#tour[data-side="-1"]')
-   await snap(p,"drive-bus-right")
-   await f.click("#windowView")
-   await f.waitForSelector('#tour[data-side="0"]')
-   await f.click("#alight")
-   await f.waitForSelector('#tour[data-mode=walk]')
-   assert.equal(await f.isVisible("#windowView"),false)
+ }else if(kind==="itoman"){
+   await f.locator("#seek").evaluate(el=>{el.value="0";el.dispatchEvent(new Event("input"))})
+   await f.waitForFunction(()=>Number(document.querySelector("#seek").value)===0)
+   await f.locator("#look").evaluate(el=>{
+     for(let i=0;i<9;i++)el.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft"}))
+   })
+   await f.waitForSelector("#front:visible")
+   await snap(p,"drive-itoman-side")
+   await f.click("#front")
+   await f.waitForSelector("#front",{state:"hidden"})
+   await snap(p,"drive-itoman-front")
+   assert.equal(await f.inputValue("#seek"),"0")
  }else if(kind==="car"){
    await f.click("#switchMode")
    await f.waitForSelector('#tour[data-mode=walk]:not(.warming)')
@@ -1308,7 +1335,7 @@ try{
    await run("streets",w,streetMap)
    await run("driveMenu",w,driveMenu)
    await run("driveRecovery",w,driveRecovery)
-   for(const kind of ["pilot","car","walk","bus","school"]){
+   for(const kind of ["pilot","car","walk","itoman","school"]){
      const name="drive"+kind[0].toUpperCase()+kind.slice(1)
      if(only.has(name)||process.env.DRIVE==="1")await run(name,w,playback(kind))
    }

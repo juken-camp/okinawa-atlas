@@ -4,7 +4,7 @@ import { stroll } from "./roam";
 import { assetsPending, streetImage, dashboard } from "./drive-assets";
 import type { districtScene } from "./kokusai";
 type District = Awaited<ReturnType<typeof districtScene>>;
-import { maneuvers, guidance, distanceText } from "./guidance";
+import { maneuvers, guidance } from "./guidance";
 import { sky } from "./light";
 import { instruments, movable } from "./cockpit";
 import { corridor } from "./clearance";
@@ -16,7 +16,6 @@ import { schools } from "../motifs.ts";
 import { district, packed } from "../locality.ts";
 import * as T from "three";
 import type { Route } from "../foot.ts";
-import type { Trip } from "../transit.ts";
 import "./tour.css";
 
 const el = (id: string) => document.getElementById(id)!;
@@ -39,11 +38,10 @@ export function tour(
   panel.id = "tour";
   panel.hidden = true;
   panel.innerHTML = `<div id="waitingStreet" role="status"><div><i></i><strong>出発地点の街並みを準備中</strong><span id="waitingName"></span></div></div><div id="look" tabindex="0" aria-label="ドラッグや矢印キーで見回す"></div>
- <div id="vehicle"><div class="wheel"></div><div class="busCabin" aria-hidden="true"><i class="windowSill"></i><i class="strap"></i><div class="busRail"><i>とまります</i></div></div></div>
+ <div id="vehicle"><div class="wheel"></div></div>
  <div class="tripTop"><span id="cueIcon" aria-hidden="true"></span><div><span id="prototype">試験版 ・ 運転案内不可</span><b id="cueText"></b><div id="tripName"></div><div id="stage"></div></div><button id="switchMode">徒歩へ</button><button id="endTour">終了</button>
  <button id="streetGuide" aria-haspopup="dialog" aria-controls="tripMap" hidden><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg><span><strong id="guideAddress"></strong><span id="guideNote"></span></span><span id="guideHeading"></span></button></div>
  <button id="panorama" hidden>風景のみ</button><span id="pCredit" hidden>試験版 ・ 運転案内不可　PLATEAU · 国土地理院<span class="coverBy"> · © ESA WorldCover 2021</span> · © OpenStreetMap contributors</span>
- <button id="windowView" hidden>左の車窓</button>
  <button id="mini" aria-label="周辺地図と全経路を開く" aria-haspopup="dialog" aria-controls="tripMap"><canvas width="220" height="220"></canvas><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 5h5v5m0-5-5 5m-5 0v5h5m-5 0 5-5"/></svg></button>
  <div id="landmark" hidden></div><div id="tripCompass"></div><button id="front">正面へ</button>
  <div class="cockpit"><div id="tripTools"><button id="moveControls" aria-label="操作パネルを移動。ドラッグまたはタップ">⠿ 移動</button><div id="lookTip"></div><select id="weather" aria-label="時間帯・天候の演出"><option value="sun">☀ 昼</option><option value="sunset">夕暮れ</option><option value="night">夜</option><option value="rain">雨</option></select><button id="fold" aria-expanded="true" aria-label="操作をたたむ">⌄</button></div><span id="routeStatus" role="status"></span><div><b id="remain"></b><span id="clock"></span></div>
@@ -51,8 +49,8 @@ export function tour(
  <div class="playRow"><button id="play"></button><label><span id="paceLabel">徒歩</span> <input id="pace" type="number" min="1" max="12" step=".1" value="4.8"> km/h</label>
  <select id="speed" aria-label="再生速度"><option value="1">等速</option><option value="2">2倍</option><option value="5" selected>5倍</option><option value="10">10倍</option><option value="30">30倍</option><option value="60">60倍</option><option value="0">全体を1分</option></select>
  <button id="view">上空</button></div>
- <div id="transfers" hidden><button id="board"></button><button id="alight"></button></div><div class="tourInfo"><span id="notice"></span><button id="extraBuildings" aria-pressed="false">建物補完 ・ 切</button></div><small>© OpenStreetMap contributors · 国土地理院 · PLATEAU<span class="coverBy"> · © ESA WorldCover 2021</span> <a id="pilotSources" href="./kokusai/credits.txt" target="_blank" rel="noopener" hidden>出典詳細</a></small></div>`;
-  document.querySelector("main")!.append(panel)
+ <div class="tourInfo"><span id="notice"></span><button id="extraBuildings" aria-pressed="false">建物補完 ・ 切</button></div><small>© OpenStreetMap contributors · 国土地理院 · PLATEAU<span class="coverBy"> · © ESA WorldCover 2021</span> <a id="pilotSources" href="./kokusai/credits.txt" target="_blank" rel="noopener" hidden>出典詳細</a></small></div>`;
+  document.querySelector("main")!.append(panel);
   const guideBar = el("streetGuide");
   const street = guide();
   let roadData: Promise<void> | undefined,
@@ -117,8 +115,8 @@ export function tour(
       return;
     }
     const dest = goal();
-    if (!active || !dest || switching) return;
-    const pos = legs[leg].at(fraction),
+    if (!active || !dest || switching || !currentRoute) return;
+    const pos = currentRoute.at(fraction),
       byCar = !car;
     const wasPlaying = playing;
     pause();
@@ -133,7 +131,8 @@ export function tour(
       );
     } catch {
       cancelSwitch();
-      el("routeStatus").textContent = "経路検索を開始できません。元の経路を再生できます";
+      el("routeStatus").textContent =
+        "経路検索を開始できません。元の経路を再生できます";
       return;
     }
     worker.onmessage = ({ data }) => {
@@ -141,15 +140,16 @@ export function tour(
       cancelSwitch();
       const r: Route | undefined = data.route;
       if (data.error) {
-        el("routeStatus").textContent="経路の取得に失敗しました。再生か切り替えをお試しください"
-        return
+        el("routeStatus").textContent =
+          "経路の取得に失敗しました。再生か切り替えをお試しください";
+        return;
       }
       if (!r || r.length < 1 || r.gaps[0] > 40) {
         el("routeStatus").textContent =
           "付近に接続できる道がありません。位置を変えてお試しください";
         return;
       }
-      start(r, destination, undefined, byCar);
+      start(r, destination, byCar);
       if (!wasPlaying) pause();
       el("routeStatus").textContent =
         "ここから再計算" +
@@ -230,18 +230,14 @@ export function tour(
     playing = false,
     high = false,
     lift = 0,
-    windowSide = 0,
-    windowAngle = 0,
     cameraTime = 0,
     progress = 0,
     last = 0,
-    leg = 0,
     fraction = 0;
-  let destinationGap=0
-  let trip: Trip | undefined,
-    destination = "",
-    legs: ReturnType<typeof prepare>[] = [];
-  function prepare(route: Route, index: number) {
+  let destinationGap = 0;
+  let destination = "";
+  let currentRoute: ReturnType<typeof prepare> | undefined;
+  function prepare(route: Route) {
     const points = route.path.map((p) => project(p.lon, p.lat));
     const lengths = [0];
     for (let i = 1; i < points.length; i++)
@@ -261,7 +257,7 @@ export function tour(
         .lerp(points[hi], (d - lengths[lo]) / (lengths[hi] - lengths[lo] || 1));
     }
     // Follow the actual polyline, sampling the terrain between junctions.
-    const walking = !car && index !== 1;
+    const walking = !car;
     const g = roadGeometry(at, route.length, walking, height);
     const road = roadMaterial(schedule, walking, points[0]);
     const ribbon = new T.Mesh(g, road.m);
@@ -317,7 +313,6 @@ export function tour(
     schedule();
   }
   el("front").onclick = () => {
-    windowSide = 0;
     faceForward();
   };
   look.onpointerdown = (e) => {
@@ -360,9 +355,8 @@ export function tour(
         );
   };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  let walkSpeed = (walkPace*0.06).toFixed(1),
-    carSpeed = "30",
-    busSpeed = "24";
+  let walkSpeed = (walkPace * 0.06).toFixed(1),
+    carSpeed = "30";
 
   const dome = new T.Mesh(
     new T.SphereGeometry(10, 64, 36),
@@ -412,22 +406,17 @@ export function tour(
     scene.fog = null;
     dome.removeFromParent();
     scene.background = null;
-    for (const l of legs) {
+    if (currentRoute) {
+      const l = currentRoute;
       l.ribbon.removeFromParent();
       l.ribbon.geometry.dispose();
       l.ribbon.material.dispose();
     }
     mini.stop();
-    legs = [];
+    currentRoute = undefined;
     schedule();
   }
-  function start(
-    r: Route,
-    name: string,
-    bus?: Trip,
-    byCar = false,
-    district?: District,
-  ) {
+  function start(r: Route, name: string, byCar = false, district?: District) {
     stop();
     city = district;
     streetTime = previousProgress = 0;
@@ -448,15 +437,13 @@ export function tour(
       oldFactor = speed.value;
       speed.value = "1";
     }
-    trip = bus;
     destination = name;
-    destinationGap=(bus?.legs[2]??r).gaps[1]
+    destinationGap = r.gaps[1];
     car = byCar;
     el("pilotSources").hidden = false;
-    toggle.hidden = !!bus;
     toggle.textContent = car ? "徒歩へ" : "車へ";
     high = false;
-    lift = windowAngle = windowSide = cameraTime = 0;
+    lift = cameraTime = 0;
     panel.classList.remove("overhead");
     el("view").textContent = "上空";
     faceForward();
@@ -466,8 +453,8 @@ export function tour(
     el("paceLabel").textContent = car ? "車" : "徒歩";
     extra.hidden = !!city;
     if (!city) decor = scenery(scene, height, schedule);
-    legs = (bus?.legs || [r]).map(prepare);
-    mini.start(legs);
+    currentRoute = prepare(r);
+    mini.start(currentRoute);
     street.reset();
     guideBar.hidden = true;
     townData ??= packed<Town[]>("guide-towns")
@@ -490,7 +477,7 @@ export function tour(
       .catch(() => {
         placesData = undefined;
       });
-    box = new T.Box3().setFromPoints(legs.flatMap((l) => l.points));
+    box = new T.Box3().setFromPoints(currentRoute.points);
     landmarks = points
       .filter((p) =>
         [
@@ -513,12 +500,6 @@ export function tour(
     active = playing = true;
     el("routeStatus").textContent = "";
     progress = last = fraction = 0;
-    leg = 0;
-    el("transfers").hidden = !bus;
-    if (bus) {
-      el("board").textContent = "乗車 › " + bus.board;
-      el("alight").textContent = "下車 › " + bus.exit;
-    }
     panel.hidden = false;
     document.body.classList.add("touring");
     scene.fog = new T.Fog(0xd9f3ff, 1.1, 8);
@@ -541,9 +522,7 @@ export function tour(
       ? "建物はPLATEAU・OSM。店先・人・車は演出"
       : car
         ? "店先・人・信号・車は演出。運転案内には使えません"
-        : bus
-          ? "店先・人・車は演出。待ち時間を除く／運行は要確認"
-          : "店先・人・車は演出。信号待ちや道路までの移動を除く";
+        : "店先・人・車は演出。信号待ちや道路までの移動を除く";
     schedule();
   }
   el("endTour").onclick = stop;
@@ -563,11 +542,6 @@ export function tour(
     last = 0;
     schedule();
   };
-  el("windowView").onclick = () => {
-    cameraTime = performance.now();
-    windowSide = windowSide === 0 ? 1 : windowSide === 1 ? -1 : 0;
-    faceForward();
-  };
   el("view").onclick = () => {
     cameraTime = performance.now();
     high = !high;
@@ -581,7 +555,7 @@ export function tour(
     street.reset();
     progress = Number(seek.value) / 10000;
     previousProgress = progress;
-    streetTime = progress * durations().reduce((a, b) => a + b, 0);
+    streetTime = progress * duration();
     last = 0;
     schedule();
   };
@@ -589,43 +563,22 @@ export function tour(
     last = 0;
     schedule();
   };
-  function durations() {
-    return legs.map(
-      (l, i) =>
-        // At a mapped boarding stop there can be a sub-metre sliver of
-        // footway. Showing it at 5x flashes a bogus walking frame.
-        trip && i !== 1 && l.length < 1 ? 0 : (l.length * 3.6) /
-        (i === 1 ? Number(busSpeed) : Number(car ? carSpeed : walkSpeed)),
+  function duration() {
+    return (
+      ((currentRoute?.length ?? 0) * 3.6) / Number(car ? carSpeed : walkSpeed)
     );
   }
-  function jump(i: number) {
-    const d = durations();
-    progress = Math.min(
-      1,
-      (d.slice(0, i).reduce((a, b) => a + b, 0) + 0.01) /
-        d.reduce((a, b) => a + b, 0),
-    );
-    last = 0;
-    schedule();
-  }
-  el("board").onclick = () => jump(1);
-  el("alight").onclick = () => jump(2);
   pace.onchange = () => {
     pace.value = String(
       T.MathUtils.clamp(
-        Number(pace.value) || (car ? 30 : leg === 1 ? 24 : 4.8),
+        Number(pace.value) || (car ? 30 : 4.8),
         1,
-        car || leg === 1 ? 80 : 12,
+        car ? 80 : 12,
       ),
     );
     if (car) carSpeed = pace.value;
-    else if (leg === 1) busSpeed = pace.value;
     else walkSpeed = pace.value;
-    const d = durations();
-    if (active)
-      progress =
-        (d.slice(0, leg).reduce((a, b) => a + b, 0) + fraction * d[leg]) /
-        d.reduce((a, b) => a + b, 0);
+    // Speed affects elapsed time, never the current position.
     previousProgress = progress;
     last = 0;
     schedule();
@@ -638,8 +591,9 @@ export function tour(
       roam.active ? roam.leave() : stop();
   });
   function frame(now: number, w: number, h: number, canvas: HTMLCanvasElement) {
-    const times = durations(),
-      total = times.reduce((a, b) => a + b, 0) || 1;
+    if (!currentRoute) return cam;
+    const l = currentRoute;
+    const total = duration() || 1;
     const factor = Number(speed.value) || total / 60;
     if (!warming && last && playing && now >= last)
       progress = Math.min(
@@ -647,12 +601,7 @@ export function tour(
         progress +
           (Math.min(500, Math.max(0, now - last)) * factor) / 1000 / total,
       );
-    let time = progress * total;
-    leg = 0;
-    const lastLeg = times.length === 3 && times[2] === 0 ? 1 : times.length - 1;
-    while (leg < lastLeg && time >= times[leg]) time -= times[leg++];
-    const l = legs[leg];
-    fraction = Math.min(1, time / (times[leg] || 1));
+    fraction = progress;
     const p = l.at(fraction);
     const dt = cameraTime ? T.MathUtils.clamp(now - cameraTime, 0, 180) : 0;
     cameraTime = now;
@@ -675,24 +624,13 @@ export function tour(
       length: l.length,
       deck: l.ribbon.geometry.userData.deck,
     };
-    const mode = car ? "car" : leg === 1 ? "bus" : "walk";
+    const mode = car ? "car" : "walk";
     if (panel.dataset.mode !== mode) {
       panel.dataset.mode = mode;
       pace.max = mode === "walk" ? "12" : "80";
-      el("paceLabel").textContent = car ? "車" : leg === 1 ? "バス" : "徒歩";
-      pace.value = car ? carSpeed : leg === 1 ? busSpeed : walkSpeed;
+      el("paceLabel").textContent = car ? "車" : "徒歩";
+      pace.value = car ? carSpeed : walkSpeed;
     }
-    if (mode !== "bus") windowSide = 0;
-    const windowTarget = high ? 0 : windowSide;
-    windowAngle = slide(windowAngle, windowTarget, 520);
-    el("windowView").hidden = mode !== "bus" || high;
-    el("windowView").textContent =
-      windowSide === 0
-        ? "左の車窓"
-        : windowSide === 1
-          ? "右の車窓"
-          : "前を見る";
-    panel.dataset.side = String(windowSide);
     l.road.overhead.value = blend;
     l.road.guide.value =
       roam.active || panel.classList.contains("panorama") ? 0 : 1;
@@ -745,11 +683,6 @@ export function tour(
           atIndex % 1,
         );
     const stride = fraction * l.length * 4.25;
-    if (mode === "bus" && !reduced.matches)
-      panel.style.setProperty(
-        "--swing",
-        Math.sin(fraction * l.length * 0.23) * 3 + "deg",
-      );
     const sway =
       mode === "walk" && !reduced.matches
         ? (1 - blend) * Math.min(1, 1.8 / factor)
@@ -771,7 +704,7 @@ export function tour(
     cam.aspect = w / h;
     cam.fov = T.MathUtils.lerp(w < h ? 83 : 62, 60, blend);
     cam.position.copy(p);
-    const eye = leg === 1 ? 0.039 : car ? 0.021 : 0.024;
+    const eye = car ? 0.021 : 0.024;
     cam.position.y =
       ground +
       T.MathUtils.lerp(eye, 1.65, blend * blend) +
@@ -788,10 +721,7 @@ export function tour(
         -Math.PI / 2,
         blend,
       ),
-      heading +
-        yaw +
-        windowAngle * 1.32 +
-        (city && !car && !roam.active ? 0.135 * (1 - blend) : 0),
+      heading + yaw + (city && !car && !roam.active ? 0.135 * (1 - blend) : 0),
       0,
       "YXZ",
     );
@@ -832,7 +762,7 @@ export function tour(
     panel.classList.toggle("birdEye", lift === 1);
     panel.dataset.lift = lift.toFixed(3);
     panel.dataset.offset = sideMeters.toFixed(2);
-    if (lift !== Number(high) || windowAngle !== windowTarget) schedule();
+    if (lift !== Number(high)) schedule();
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
     lighting.frame(cam, now, playing, high, blend, ground);
@@ -845,10 +775,8 @@ export function tour(
       panel.dataset.streetTime = streetTime.toFixed(3);
       el("landmark").hidden = true;
     } else nearbySigns();
-    legs.forEach((v, i) => (v.ribbon.visible = !city && i === leg));
-    const remaining =
-      l.length * (1 - fraction) +
-      legs.slice(leg + 1).reduce((s, v) => s + v.length, 0);
+    l.ribbon.visible = !city;
+    const remaining = l.length * (1 - fraction);
     const done = progress >= 1;
     if (done) playing = false;
     toggle.disabled = done || !!switching;
@@ -865,7 +793,7 @@ export function tour(
     const update = street.sample(
       here,
       () => {
-        // Route tangent, independent of free look, passenger windows and camera lift.
+        // Route tangent, independent of free look and camera lift.
         const delta = 2 / (l.length || 1);
         const travel = l.at(fraction + delta).sub(l.at(fraction - delta));
         return Math.atan2(travel.x, -travel.z);
@@ -904,27 +832,12 @@ export function tour(
     panel.classList.toggle("looking", !!yaw || !!tilt);
     const traveled = l.length * fraction;
     const rest = l.length - traveled;
-    let cue = guidance(
-      l.turns,
-      traveled,
-      rest,
-      trip && leg === 0 ? "バス停に到着" : "到着します",
-    );
-    if (trip && leg === 1) {
-      const next = trip.stopProgress?.find((stop) => stop.distance > traveled);
+    let cue = guidance(l.turns, traveled, rest, "到着します");
+    if (done)
       cue = {
-        icon: "◉",
-        text: next
-          ? "次は " +
-            next.name +
-            "・約" +
-            distanceText(next.distance - traveled)
-          : "下車まで約" + distanceText(rest),
+        icon: "✓",
+        text: destinationGap >= 5 ? "映像の終点 ・ 目的地付近" : "到着しました",
       };
-    }
-    if (done) cue = {
-      icon:"✓", text: destinationGap>=5 ? "映像の終点 ・ 目的地付近" : "到着しました"
-    };
     el("cueText").textContent = cue.text;
     const bend = cue.icon === "↰" || cue.icon === "↱";
     el("cueIcon").textContent = bend ? "" : cue.icon;
@@ -935,28 +848,17 @@ export function tour(
         '" d="M18 21V10Q18 7 15 7H4M9 2L4 7L9 12"/></svg>';
     el("stage").textContent = done
       ? "到着地点"
-      : trip
-        ? [
-            "徒歩 → " + trip.board + " で乗車",
-            "バス → " + trip.exit + " で下車",
-            trip.exit + " で下車 → 徒歩",
-          ][leg]
-        : car
-          ? "車で街を進む"
-          : "徒歩で街を進む";
-    el("tripName").textContent = done && destinationGap>=5 ? destination+"まで約"+Math.round(destinationGap)+" mは未計算" : city
-      ? car
-        ? "那覇・国際通り　500 m 実証区間"
-        : "国際通りの歩道　500 m 実証区間"
-      : trip
-        ? leg === 1
-          ? trip.line + "・" + trip.exit + "で下車"
-          : el("stage").textContent
-        : (car ? "車" : "徒歩") + "　" + destination + " まで";
-    if (trip) {
-      el("board").classList.toggle("current", leg === 1);
-      el("alight").classList.toggle("current", leg === 2);
-    }
+      : car
+        ? "車で街を進む"
+        : "徒歩で街を進む";
+    el("tripName").textContent =
+      done && destinationGap >= 5
+        ? destination + "まで約" + Math.round(destinationGap) + " mは未計算"
+        : city
+          ? car
+            ? "那覇・国際通り　500 m 実証区間"
+            : "国際通りの歩道　500 m 実証区間"
+          : (car ? "車" : "徒歩") + "　" + destination + " まで";
     el("remain").textContent =
       "残り " +
       (remaining >= 1000
@@ -977,7 +879,6 @@ export function tour(
           at: p,
           heading: Math.atan2(dir.x, -dir.z),
           look: (bearing * Math.PI) / 180,
-          leg,
           fraction,
           walking: mode === "walk",
         },

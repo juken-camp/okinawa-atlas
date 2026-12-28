@@ -16,14 +16,12 @@ type Position = {
   at: Location2;
   heading: number;
   look: number;
-  leg: number;
   fraction: number;
   walking: boolean;
 };
 type Sheet = { x: number; z: number; scale: number };
 const keys = new Set(index);
-const bus = "#df6a08",
-  blue = "#1265ea",
+const blue = "#1265ea",
   ink = "#073752";
 const categories: Record<string, string> = {
   県立: "#00716d",
@@ -56,12 +54,12 @@ export function tripMap(
   modal.innerHTML = `<div class="mapHeader"><div><strong id="mapTitle">経路マップ</strong><span id="mapContext"></span><span id="mapDescription"></span></div><button id="closeTripMap" aria-label="地図を閉じる" autofocus>✕</button></div>
  <div class="mapPane"><canvas id="tripAtlas" aria-label="北が上の経路地図。ドラッグまたは矢印キーで移動" tabindex="0"></canvas>
  <div class="mapZoom"><button id="mapPlus" aria-label="地図を拡大">＋</button><button id="mapMinus" aria-label="地図を縮小">−</button></div></div>
- <div class="mapKeys"><span>通過済み</span><span id="onward">これから</span><span id="busKey" hidden>バス</span><span>目的地</span></div>
+ <div class="mapKeys"><span>通過済み</span><span id="onward">これから</span><span>目的地</span></div>
  <div class="mapActions"><button id="mapHere">現在位置</button><button id="mapEntire">全経路</button><button id="mapReturn"></button></div>
  <small>試験版 ・ 運転案内不可<br>© OpenStreetMap contributors ・ 国土地理院 ・ PLATEAU</small>`;
   document.body.append(modal);
   const large = el("tripAtlas") as HTMLCanvasElement;
-  let legs: Section[] = [],
+  let route: Section | undefined,
     state: Position | undefined,
     overview: Sheet,
     view: Sheet,
@@ -96,7 +94,13 @@ export function tripMap(
     tiles.forEach(([x, z, w, h], i) => {
       const a = ((x - 1752) * 256 - left) * scale,
         b = ((z - 868) * 256 - top) * scale;
-      if (terrain[i] && a < side && b < side && a + w * scale > 0 && b + h * scale > 0)
+      if (
+        terrain[i] &&
+        a < side &&
+        b < side &&
+        a + w * scale > 0 &&
+        b + h * scale > 0
+      )
         base.drawImage(terrain[i], a, b, w * scale, h * scale);
     });
     base.fillStyle = "rgba(255,255,255,.20)";
@@ -155,6 +159,8 @@ export function tripMap(
       });
   }
   function draw(s: Position) {
+    if (!route) return;
+    const l = route;
     const full = modal.open,
       canvas = full ? large : small;
     const w = full ? canvas.clientWidth : 110,
@@ -220,43 +226,39 @@ export function tripMap(
       ctx.fillText(v, x, y);
     };
     const lineWork: number[][] = [];
-    // Stroke only segments in the viewport, keeping the exact leg boundary.
-    for (const passed of [true, false])
-      for (const [i, l] of legs.entries()) {
-        if (passed ? i > s.leg : i < s.leg) continue;
-        ctx.beginPath();
-        const cursor = s.fraction * l.size;
-        let prev = screen(l.points[0]),
+    // Split the stroke at the exact camera position, including on short paths.
+    for (const passed of [true, false]) {
+      ctx.beginPath();
+      const cursor = s.fraction * l.size;
+      let prev = screen(l.points[0]),
+        linked = false;
+      for (let j = 1; j < l.points.length; j++) {
+        const point = screen(l.points[j]);
+        let a = prev,
+          b = point;
+        prev = point;
+        if (passed ? l.lengths[j - 1] >= cursor : l.lengths[j] <= cursor)
+          continue;
+        if (passed && l.lengths[j] > cursor) b = screen(s.at);
+        if (!passed && l.lengths[j - 1] < cursor) a = screen(s.at);
+        if (
+          Math.max(a.x, b.x) < -6 ||
+          Math.max(a.y, b.y) < -6 ||
+          Math.min(a.x, b.x) > w + 6 ||
+          Math.min(a.y, b.y) > h + 6
+        ) {
           linked = false;
-        for (let j = 1; j < l.points.length; j++) {
-          const point = screen(l.points[j]);
-          let a = prev,
-            b = point;
-          prev = point;
-          if (i === s.leg) {
-            if (passed ? l.lengths[j - 1] >= cursor : l.lengths[j] <= cursor)
-              continue;
-            if (passed && l.lengths[j] > cursor) b = screen(s.at);
-            if (!passed && l.lengths[j - 1] < cursor) a = screen(s.at);
-          }
-          if (
-            Math.max(a.x, b.x) < -6 ||
-            Math.max(a.y, b.y) < -6 ||
-            Math.min(a.x, b.x) > w + 6 ||
-            Math.min(a.y, b.y) > h + 6
-          ) {
-            linked = false;
-            continue;
-          }
-          lineWork.push([a.x, a.y, b.x, b.y]);
-          if (!linked) ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
-          linked = true;
+          continue;
         }
-        const line = passed ? 3 : full ? 5 : 4;
-        stroke("#ffffffef", line + 2.6);
-        stroke(passed ? "#78909f" : i === 1 ? bus : blue, line);
+        lineWork.push([a.x, a.y, b.x, b.y]);
+        if (!linked) ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        linked = true;
       }
+      const line = passed ? 3 : full ? 5 : 4;
+      stroke("#ffffffef", line + 2.6);
+      stroke(passed ? "#78909f" : blue, line);
+    }
     const pos = screen(s.at);
     const avoid = [
       [pos.x - 16, pos.y - 16, pos.x + 16, pos.y + 16],
@@ -273,13 +275,9 @@ export function tripMap(
       pins.push({ x, y, col, title });
       avoid.push([x - 9, y - 9, x + 9, y + 9]);
     }
-    if (full) pin(legs[0].points[0], "#00756b", "出発");
-    if (legs.length === 3) {
-      pin(legs[1].points[0], bus, "乗車");
-      pin(legs[1].points.at(-1)!, bus, "下車");
-    }
-    pin(legs.at(-1)!.points.at(-1)!, "#d4374b", "目的地");
-    // The stop and the start can be separated by only a few metres.
+    if (full) pin(l.points[0], "#00756b", "出発");
+    pin(l.points.at(-1)!, "#d4374b", "目的地");
+    // The endpoints can be separated by only a few metres.
     // Reserve the pin positions first, then try opposite sides for captions.
     if (full)
       for (const { x, y, title, col } of pins.reverse()) {
@@ -403,11 +401,7 @@ export function tripMap(
     }
   }
   const all = () =>
-    fitRoute(
-      legs.flatMap((l) => l.points),
-      large.clientWidth,
-      large.clientHeight,
-    );
+    fitRoute(route?.points ?? [], large.clientWidth, large.clientHeight);
   function set(next: Sheet, choice = "free") {
     view = next;
     mode = choice;
@@ -544,10 +538,8 @@ export function tripMap(
     get open() {
       return modal.open;
     },
-    start(rows: Section[]) {
-      legs = rows;
-      el("busKey").hidden = rows.length !== 3;
-      el("onward").textContent = rows.length === 3 ? "徒歩" : "これから";
+    start(section: Section) {
+      route = section;
       const order = Object.keys(categories);
       places = [...schools.map((_, i) => schoolPoint(i)), ...points]
         .filter((item) => Object.hasOwn(categories, item.kind))
@@ -573,7 +565,7 @@ export function tripMap(
       if (modal.open) modal.close();
       revision++;
       anchor = state = undefined;
-      legs = [];
+      route = undefined;
       places = visible = [];
       cache.width = cache.height = large.width = large.height = 1;
     },

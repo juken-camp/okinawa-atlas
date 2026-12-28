@@ -105,7 +105,7 @@ export function wildPlants(
         0.998,
       );
     }
-    // Upper foliage is also visible from the aerial and bus views. Keep
+    // Upper foliage is also visible from the aerial view. Keep
     // the exposed rock at the base of species 3 out of the crown.
     const h = y + height * 0.7;
     const a = Math.cos(twist) * r,

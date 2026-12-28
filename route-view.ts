@@ -1,5 +1,6 @@
 import {reviewButton} from "./road-view.ts"
 import {busGuide} from "./bus-guide.ts"
+import {busJourney} from "./bus-journey.ts"
 import {planClock} from "./arrival-view.ts"
 import type {ClockState} from "./arrival.ts"
 import {assistance} from "./aid.ts"
@@ -97,7 +98,7 @@ function landmarks(r:Route){
  ${rows.length?`<details><summary>目印を地図で確認（${rows.length}）</summary><div class="route-spots">${rows.join("")}</div></details>`:""}
  <p class="hint">地図に登録された目印のみ。近接した記録はまとめて表示します。通行の可否や安全性は現地でご確認ください。</p></div>`
 }
-const driveLink=(mode:"walk"|"bus")=>`<button class="route-drive" data-act="drive" data-key="route">${icon("play",16)}<span>${mode==="bus"?"バスと徒歩":"この道を徒歩"}で３Ｄ体験</span><small>試験版</small>${icon("right",15)}</button>`
+const driveLink=`<button class="route-drive" data-act="drive" data-key="route">${icon("play",16)}<span>この道を徒歩で３Ｄ体験</span><small>試験版</small>${icon("right",15)}</button>`
 export function travelResult(p:Planner){
  if(p.busy)return '<div class="busy" role="status"><span class="loading-spinner"></span>端末内で経路を計算しています</div>'
  if(p.error)return `<div class="blank"><h3>${safe(p.error)}</h3><button class="light" data-act="retry">${icon("refresh",17)}再試行</button></div>`
@@ -111,20 +112,20 @@ export function travelResult(p:Planner){
  const gapInfo=(a:number,b:number)=>`<p class="hint">道路までの未計算区間　出発側 ${meters(a)} ／ 到着側 ${meters(b)}</p>`
  if(mode==="walk"&&walk){
    const {summary:s}=profile(walk)
-   return `<div class="walk-top"><div><small>徒歩の目安</small><b>${walkEstimate(walk.length,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${showMap}${walk.length>=1?reviewButton(0)+driveLink("walk"):""}${planClock(p)}${chart(walk)}
+   return `<div class="walk-top"><div><small>徒歩の目安</small><b>${walkEstimate(walk.length,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${showMap}${walk.length>=1?reviewButton(0)+driveLink:""}${planClock(p)}${chart(walk)}
    ${landmarks(walk)}${gapInfo(...s.gaps)}${settings}`
  }
  const walkPart=(leg:Route)=>leg.length<.5?"":`<div>${icon("walk",17)}徒歩 ${time(leg,pace)}　${meters(leg.length)}</div>`
  const [first,ride,last]=t.legs,walkMinutes=walkingTime(first.length,pace)+walkingTime(last.length,pace)
  return `<div class="transit-info">
  ${p.trips.length>1?`<label>直通候補を選択<select id="lineChoice">${options(p.trips.map((q,i)=>[String(i),q.line] as const),String(p.tripIndex))}</select></label>`:""}
- <h3>${t.fare?"徒歩＋乗車 約"+(walkMinutes+t.fare[1])+"分":"直通バス ＋ 徒歩 約"+walkMinutes+"分"}</h3>
+ <h3>${t.fare?"徒歩＋乗車 約"+(walkMinutes+t.fare[1])+"分":"直通バス · 前後の徒歩 約"+walkMinutes+"分"}</h3>
  ${!t.fare?`<p class="bus-caution">乗車・待ち時間は別途確認</p>`:""}
  ${planClock(p)}<p class="hint">${t.fare?"乗車は公式の標準時間。列車待ち・駅構内の移動を除きます。":"徒歩は乗る前と降りた後の合計です。運行日や時刻は公式情報でご確認ください。"}</p>
- <div class="trip">${walkPart(first)}<strong>${safe(t.board)} で乗車</strong><div class="ride">${icon(t.kind,19)} ${safe(t.line)}
+ ${t.kind==="bus"?busJourney(t,pace):`<div class="trip">${walkPart(first)}<strong>${safe(t.board)} で乗車</strong><div class="ride">${icon(t.kind,19)} ${safe(t.line)}
  <small>${t.fare?"乗車 "+t.fare[1]+"分":"乗車区間 約"+meters(ride.length)}</small>
- ${t.stops.length?`<details><summary>途中の${t.kind==="bus"?"停留所":"駅"}（${t.stops.length}）</summary><ol>${t.stops.map(n=>"<li>"+safe(n)+"</li>").join("")}</ol></details>`:""}
- </div><strong>${safe(t.exit)} で降車</strong>${walkPart(last)}</div>${showMap}${t.kind==="bus"?driveLink("bus"):""}
+ ${t.stops.length?`<details><summary>途中の駅（${t.stops.length}）</summary><ol>${t.stops.map(n=>"<li>"+safe(n)+"</li>").join("")}</ol></details>`:""}
+ </div><strong>${safe(t.exit)} で降車</strong>${walkPart(last)}</div>`}${showMap}
  ${first.length>=1?reviewButton(0,"乗車前の道を下見　"+meters(first.length)):""}
  ${last.length>=1?reviewButton(2,"降車後の道を下見　"+meters(last.length)):""}
  ${t.fare?`<h4>ゆいレールの通学費</h4><p>普通運賃 ${t.fare[0]}円（片道）</p>

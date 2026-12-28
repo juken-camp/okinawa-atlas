@@ -1083,7 +1083,8 @@ test("車用の道路網を歩行網と区別し、4地域の各校と代表地�
  }
 })
 
-test("３Ｄ体験は選択されたバスの停留所を実経路順に案内する。無効な地点・空経路を除く",()=>{
+import {busJourney} from "./bus-journey.ts"
+test("直通バスの乗降と途中停留所は経路順のデータで表示し、３Ｄには渡さない",()=>{
  const lines=JSON.parse(Buffer.from(loadWalk("bus")).toString())
  const [from,to]=driveSamples[6]
  const trips=direct(lines,network(0),from,to)
@@ -1096,12 +1097,28 @@ test("３Ｄ体験は選択されたバスの停留所を実経路順に案内�
      if(i>0)assert.ok(stop.distance>=bus.stopProgress[i-1].distance)
    }
    const data={mode:"bus",to,area:0,bus,route:bus.legs[0],name:"糸満"}
-   assert.ok(validateRide(data))
+   assert.equal(validateRide(data),false)
+   const card=busJourney(bus,80)
+   assert.match(card,/乗車/)
+   assert.match(card,/降車/)
+   assert.equal((card.match(/<li>/g)||[]).length,bus.stops.length)
+   assert.ok(card.includes(bus.board)&&card.includes(bus.exit))
+   assert.doesNotMatch(card,/３Ｄ体験|iframe|車窓|data-ride=/)
+   const sanitized=busJourney({...bus,board:"A & B",exit:"<b>終</b>",line:"<img src=x>",stops:["<script>"],stopProgress:undefined},80)
+   assert.doesNotMatch(sanitized,/<img|<script>|<b>終/)
+   assert.match(sanitized,/A &amp; B/)
+   assert.match(sanitized,/&lt;b&gt;終/)
+   assert.equal(validateRide({...data,mode:"walk",route:bus.legs[1]}),false)
    assert.equal(validateRide({...data,bus:{...bus,kind:"rail"}}),false)
    assert.equal(validateRide({...data,bus:null}),false)
  }
+})
+test("３Ｄ体験は車・徒歩のみを受け入れ、無効な地点・空経路・不正な離隔を除く",()=>{
  const data={mode:"car",pilot:true,to:streetPilot.at(-1),area:0,name:"国際通り",route:{path:streetPilot,length:500,gaps:[0,0]}}
  assert.ok(validateRide(data))
+ assert.ok(validateRide({...data,mode:"walk",pilot:false}))
  assert.equal(validateRide({...data,area:-1}),false)
+ assert.equal(validateRide({...data,mode:"bus"}),false)
+ for(const gaps of [undefined, [-2,0], [0,Infinity], [0]])assert.equal(validateRide({...data,route:{...data.route,gaps}}),false)
  for(const path of [[],[{lat:26,lon:NaN}], [null]])assert.equal(validateRide({...data,route:{path,length:200}}),false)
 })

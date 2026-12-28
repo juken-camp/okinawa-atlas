@@ -81,8 +81,7 @@ body.touring header,
 }
 #tour select,
 #tour #view,
-#tour #endTour,
-.tourButtons #busRide {
+#tour #endTour {
   background: #e0f3f5;
   color: #074d64;
 }
@@ -117,17 +116,6 @@ body.touring header,
 #placeCard #fitRoute {
   background: #1756b0;
   color: white;
-}
-#busInfo {
-  font-size: 12px;
-  line-height: 1.5;
-  margin: 6px 0;
-  color: #073d54;
-}
-#placeCard:has(#busInfo:not(:empty)) {
-  max-height: 47dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 @media (max-width: 360px) {
   .cockpit {
@@ -183,28 +171,9 @@ body.touring header,
   .hasPoint main:has(#tourButtons:not([hidden])) #tools {
     bottom: calc(240px + env(safe-area-inset-bottom));
   }
-  .hasPoint main:has(#busInfo:not(:empty)) #tools {
-    bottom: calc(285px + env(safe-area-inset-bottom));
-  }
   .hasPoint main:has(#tourButtons:not([hidden])) #scale {
     display: none;
   }
-}
-#tour #transfers button {
-  background: #e9f3fa;
-  color: #144260;
-  font-size: 12px;
-  margin-top: 7px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  flex: 1;
-  min-height: 32px;
-  padding: 5px;
-}
-#tour #transfers .current {
-  background: #ffebcc;
-  color: #804006;
 }
 #tripEntry {
   display: flex;
@@ -821,7 +790,7 @@ body.touring header,
   top: max(calc(94px + env(safe-area-inset-top)),var(--hud-top,0px));
 }
 #tour #tripCompass {padding:7px 11px;font-size:11px}
-#tour #front, #tour #windowView {
+#tour #front {
   position: absolute;
   top: max(calc(133px + env(safe-area-inset-top)),calc(var(--hud-top,0px) + 37px));
   right: 3%;
@@ -830,8 +799,7 @@ body.touring header,
   min-height: 36px;
   font-size: 12px;
 }
-#tour #windowView {color:#152e41;background:#ffce65;box-shadow:0 3px 10px #112b4040}
-#tour[data-mode="bus"]:not(.overhead) #front {margin-top:43px}
+
 #tour .cockpit {
   padding: 9px 13px;
   background: #f8fcfffa;
@@ -844,7 +812,7 @@ body.touring header,
 #tour #seek {height:24px;margin:0;display:block}
 #tour #notice {margin-top:6px;line-height:1.35}
 #tour #remain {font-variant-numeric:tabular-nums}
-#tour .compact :is(#seek,#lookTip,#clock,#transfers,.playRow label,#weather,#notice) {display:none}
+#tour .compact :is(#seek,#lookTip,#clock,.playRow label,#weather,#notice) {display:none}
 #tour .compact {
   display:flex;
   align-items:center;
@@ -858,7 +826,7 @@ body.touring header,
 #tour .compact #speed {max-width:69px}
 #tour .compact small {margin:0;width:100%}
 #tour .compact #routeStatus:not(:empty) {order:1}
-#tour .wheel, .busCabin {opacity:var(--cab-opacity,1)}
+#tour .wheel {opacity:var(--cab-opacity,1)}
 #tour .wheel {transition:bottom .22s ease-out}
 @media(max-width:959px) and (min-height:521px) {
   #tour:not(.looking)[data-mode="car"] .wheel {
@@ -885,80 +853,13 @@ body.touring header,
 @media(max-height:520px) {
   #tour .tripTop {width:min(64%,520px);padding:5px 9px}
   #tour #mini,#tour #tripCompass {top:7px}
-  #tour #front,#tour #windowView {top:56px}
+  #tour #front {top:56px}
   #tour .cockpit {max-width:55vw;left:5px;transform:none;padding:6px}
   #tour .cockpit:not(.compact) #tripTools {background:#ffffffed;border-radius:12px;padding:3px;left:0;right:auto}
   #tour .compact #tripTools {position:static}
   #tour #notice {margin-top:3px;font-size:10px}
 }
 /* Passenger window, with a metal surround, rubber seals and a suspended grip. */
-.busCabin {display:none}
-#tour[data-mode="bus"] .busCabin {
-  display:block;
-  position:absolute;
-  inset:0;
-  border:8px solid #354353;
-  border-top:16px solid #465362;
-  border-bottom:0;
-  border-radius:28px 28px 0 0;
-  box-shadow:inset 0 0 0 3px #a8b3ba,inset 0 0 0 8px #141e28,inset 0 14px 45px #04152483,0 0 0 20px #253845;
-  background:linear-gradient(116deg,#94deef2b,transparent 32%,#ffffff14 32.4%,transparent 43%,transparent 76%,#eaffff1c 76.2%,transparent 90%);
-}
-.busCabin .windowSill {
-  position:absolute;
-  bottom:0;
-  width:100%;
-  height:max(8%,calc(var(--dock,0px) + 22px));
-  border-top:4px solid #0d202e;
-  background:linear-gradient(#9ca9ae,#465665 8px,#192730 9px,#1c2730 14px,#889aa0 16px,#304452 25px,#1b3042);
-  box-shadow:0 -5px 12px #0d273c47;
-}
-.busRail {
-  position:absolute;
-  bottom:0;
-  left:6%;
-  width:14px;
-  height:100%;
-  border-radius:6px;
-  background:linear-gradient(90deg,#864819,#ef8e11 17%,#ffdd7d 38%,#ffb121 60%,#ac5a0d);
-  box-shadow:3px 0 8px #0c243453;
-}
-.busRail i {
-  position:absolute;
-  top:57%;
-  left:50%;
-  transform:translateX(-50%);
-  color:#842804;
-  font:bold 8px/1.3 sans-serif;
-  white-space:nowrap;
-  padding:6px 3px 34px;
-  background:radial-gradient(circle at 50% 63%,#fa7757 0,#d53122 26%,#7c2014 29%,#fff1b3 32%,#f1ad39 36%,#ffe59c 65%,#cb8430);
-  border:2px solid #834717;
-  border-radius:10px;
-  box-shadow:2px 4px 6px #0c172345;
-}
-.strap {
-  position:absolute;
-  height:19%;
-  width:13px;
-  left:72%;
-  background:linear-gradient(90deg,#9d9c91,#eee8d6 32%,#ccc8b9 84%,#81817a);
-  transform-origin:top;
-  transform:rotate(var(--swing,0deg));
-}
-.strap:after {
-  content:"";
-  position:absolute;
-  top:94%;
-  left:50%;
-  transform:translateX(-50%);
-  width:48px;height:45px;
-  border:9px solid #efebdd;
-  border-radius:50% 50% 38% 38%;
-  box-shadow:inset 1px 3px 3px #1c243060,0 3px 1px #aeaa9e,1px 5px 6px #0c152c5e;
-}
-#tour[data-side="-1"] .busRail {left:auto;right:6%}
-#tour[data-side="-1"] .strap {left:27%}
 @media(prefers-reduced-motion:reduce){#tour .wheel{transition:none}}
 
 #tour #panorama {
@@ -1018,7 +919,7 @@ body.touring header,
  color:white;background:#005d60e8;padding:10px 14px;font-size:13px;border-radius:23px;
  box-shadow:0 2px 12px #10324633;
 }
-#tour.overhead #stroll,#tour[data-mode="bus"] #stroll,#tour #onFoot,
+#tour.overhead #stroll,#tour #onFoot,
 #tour.roaming>:not(#onFoot,#look) {display:none!important}
 #tour.roaming #onFoot{display:block!important}
 #onFoot>div{position:absolute;top:calc(env(safe-area-inset-top) + 14px);left:50%;transform:translateX(-50%);
@@ -1031,7 +932,7 @@ body.touring header,
 #onFoot span{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 14px);left:50%;transform:translateX(-50%);white-space:nowrap;background:#04283ad9;color:white;font-size:12px;padding:7px 13px;border-radius:20px}
 @media(min-width:761px){#tour #stroll{top:calc(env(safe-area-inset-top) + 18px);left:18px;transform:none}}
 @media (max-width:760px) and (min-height:521px){
-  #tour #front,#tour #windowView {
+  #tour #front {
     top:max(calc(150px + env(safe-area-inset-top)),calc(var(--hud-top,0px) + 48px));
   }
 }
@@ -1086,7 +987,6 @@ body.touring header,
 .mapKeys{font-size:12px;justify-content:center;gap:12px;flex-wrap:wrap;padding:10px 4px 0}
 .mapKeys span::before{content:"";display:inline-block;width:15px;height:4px;vertical-align:middle;margin-right:4px;border-radius:6px;background:#78909f}
 .mapKeys #onward::before{background:#1265ea}
-.mapKeys #busKey::before{background:#df6a08}
 .mapKeys span:last-child::before{width:9px;height:9px;background:#d4374b}
 .mapActions{padding:10px}
 .mapActions button{flex:1;white-space:nowrap}
@@ -1125,7 +1025,7 @@ body.touring header,
  #tour #mini,#tour #tripCompass,#tour #stroll,#tour:not(.panorama) #panorama{
    top:max(var(--guide-end,150px),var(--hud-top,0px))
  }
- #tour #front,#tour #windowView{
+ #tour #front{
    top:calc(max(var(--guide-end,150px),var(--hud-top,0px)) + 46px)
  }
  #tour #stroll{left:50%;transform:translateX(-50%)}

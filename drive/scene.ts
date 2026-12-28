@@ -198,7 +198,7 @@ async function run(ride: Ride) {
     city?.dispose();
     return;
   }
-  player.start(route, ride.name, ride.bus, ride.mode === "car", city);
+  player.start(route, ride.name, ride.mode === "car", city);
   playing = true;
   schedule();
 }

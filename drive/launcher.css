@@ -218,9 +218,16 @@
   font-size: 13px;
 }
 .ride-notes summary {
-  font-weight: 650;
   color: var(--deep);
-  padding: 9px 0;
+}
+.ride-notes summary::-webkit-details-marker {
+  display: none;
+}
+.ride-notes summary svg:last-child {
+  margin-left: auto;
+}
+.ride-notes[open] summary svg:last-child {
+  transform: rotate(180deg);
 }
 #rideSummary {
   margin-top: 14px;
@@ -423,4 +430,35 @@
   .ride-banner {
     padding: 13px;
   }
+}
+
+.ride-bus-info {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+}
+.ride-bus-info > summary,
+.ride-notes > summary {
+  display: flex;
+  align-items: center;
+  list-style: none;
+  gap: 8px;
+  min-height: 48px;
+  font-size: 14px;
+}
+.ride-bus-info .bus-result {
+  padding: 0 0 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #476578;
+}
+.bus-result label {
+  display: grid;
+  gap: 5px;
+  font-weight: 700;
+}
+.bus-result select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
 }

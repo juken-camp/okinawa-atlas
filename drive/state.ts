@@ -1,6 +1,5 @@
 import type { Coord, Route } from "../foot.ts";
-import type { Trip } from "../transit.ts";
-export type Mode = "car" | "walk" | "bus";
+export type Mode = "car" | "walk";
 
 // No tokens, address strings, saved homes, notes or school records cross
 // the player boundary. The embedded page only receives the selected trip.
@@ -10,7 +9,6 @@ export type Ride = {
   route: Route;
   to: Coord;
   mode: Mode;
-  bus?: Trip;
   pilot?: boolean;
   noSteps?: boolean;
   walkPace?: number;
@@ -30,12 +28,8 @@ export function validateRide(data: Ride) {
     !Number.isInteger(data.area) ||
     data.area < 0 ||
     data.area > 3 ||
-    !["car", "bus", "walk"].includes(data.mode)
-  )
-    return false;
-  if (
-    data.mode === "bus" &&
-    (!data.bus || data.bus.kind !== "bus" || data.bus.legs?.length !== 3)
+    !["car", "walk"].includes(data.mode) ||
+    "bus" in data
   )
     return false;
   const validCoord = (p: Coord) =>
@@ -46,19 +40,18 @@ export function validateRide(data: Ride) {
     p.lon < 130 &&
     p.lat > 23 &&
     p.lat < 28;
-  const routes = data.bus?.legs ?? [data.route];
+  const route = data.route;
   return (
     typeof data.name === "string" &&
     validCoord(data.to) &&
-    routes.every(
-      (r) =>
-        r &&
-        Number.isFinite(r.length) &&
-        r.length >= 0 &&
-        Array.isArray(r.path) &&
-        r.path.length > 0 &&
-        r.path.every(validCoord),
-    ) &&
-    (data.bus ? data.bus.legs[1] : data.route).length >= 1
+    !!route &&
+    Number.isFinite(route.length) &&
+    route.length >= 1 &&
+    Array.isArray(route.path) &&
+    route.path.length >= 2 &&
+    route.path.every(validCoord) &&
+    Array.isArray(route.gaps) &&
+    route.gaps.length === 2 &&
+    route.gaps.every((gap) => Number.isFinite(gap) && gap >= 0)
   );
 }

@@ -611,15 +611,14 @@ async function drive(fromResult=false){
    const school=selected>=0?schoolEndpoint(selected):undefined
    const to=current?.to??pointCard??school
    const from=current?.from??(to?plan.origin:undefined)
-   const bus=plan.mode==="bus"?plan.trips[plan.tripIndex]:undefined
-   const mode=fromResult?(bus?"bus":"walk"):"car"
+   const mode=fromResult&&plan.mode==="walk"?"walk":"car"
    const pin:Launch["pin"]=(end,at,done)=>{
      if(mapFailed){done();toast("地図が使えません。検索や現在地からお選びください。");return}
      drivePin={end,at,done,leave}
      pick()
    }
    const leave=launch({from,to,home:plan.home,mode,walk:current?plan.walk:undefined,
-     bus:current?bus:undefined,noSteps:plan.noSteps,pace:plan.pace,pin:mapFailed?undefined:pin})
+     noSteps:plan.noSteps,pace:plan.pace,pin:mapFailed?undefined:pin})
  }catch(e){
    console.warn(e)
    toast("ドライブの準備ができません。通信状態を確認してください。")

@@ -9,13 +9,13 @@ import { includeCampuses } from "./places.ts";
 import { district } from "../locality.ts";
 import { areaOf } from "../map-state.ts";
 import { request } from "../session.ts";
-import { icon } from "../ui.ts";
+import { icon, options } from "../ui.ts";
 import { meters, separation } from "../commute.ts";
 import { safe } from "../catalog.ts";
 import { areas, samples } from "./samples.ts";
 import pilot from "./kokusai-route.json";
 import type { Route } from "../foot.ts";
-import type { Trip } from "../transit.ts";
+import { busJourney } from "../bus-journey.ts";
 import type { Mode, Ride } from "./state.ts";
 
 type End = 0 | 1;
@@ -25,12 +25,11 @@ export type Launch = {
   home?: Point;
   mode?: Mode;
   walk?: Route;
-  bus?: Trip;
   pace: number;
   noSteps: boolean;
   pin?: (end: End, at: Point | undefined, done: (p?: Point) => void) => void;
 };
-const label = { car: "車", walk: "徒歩", bus: "バス" };
+const label = { car: "車", walk: "徒歩" };
 const title = ["出発地", "目的地"];
 const coordinate = (p: Point) => ({
   lon: p.lon,
@@ -46,7 +45,7 @@ const preview: Ride = {
   to: pilot[pilot.length - 1],
   route: { path: pilot, length: 500, gaps: [0, 0] },
 };
-const modes: Mode[] = ["car", "walk", "bus"];
+const modes: Mode[] = ["car", "walk"];
 const pointName = (p: Point) => safe(p.name);
 const same = (a: Point, b: Point) => a.lat === b.lat && a.lon === b.lon;
 
@@ -152,12 +151,13 @@ export function launch(input: Launch) {
         : `<div class="ride-banner"><span>那覇市　約500 m</span><strong>国際通りを走ろう</strong><span>建物の形・壁面写真を一部使用した３Ｄ映像</span></div>`
     }
     <div class="ride-caution">${icon("alert", 18)}<div><b>試験版です。運転案内には使えません。</b><p>地図データから再現した３Ｄ映像です。街並みや信号、交通規制は実際と異なります。運転中の操作・閲覧はおやめください。</p></div></div>
-    <button class="ride-start primary" data-ride="start" disabled>${icon("play", 18)}<span>${!custom ? "国際通りを体験する" : mode === "car" ? "ドライブを始める" : mode === "walk" ? "徒歩で出発する" : "バスと徒歩で出発する"}</span></button>
+    <button class="ride-start primary" data-ride="start" disabled>${icon("play", 18)}<span>${!custom ? "国際通りを体験する" : mode === "car" ? "ドライブを始める" : "徒歩で出発する"}</span></button>
     <p class="ride-fine">開始時に３Ｄデータを読み込みます。通信量や端末の発熱にご注意ください。</p>
     <div id="rideMessage" role="status"></div>
+    ${custom ? '<div id="rideTransit"></div>' : ""}
     ${
       custom
-        ? `<details class="ride-notes"><summary>経路・時間の見方</summary><p>出発地・目的地から道路までの移動、信号待ちや渋滞は含みません。車は一方通行など一部の規制のみを考慮します。バスは収録した直通の経路を使い、時刻表や実際の運行とは連動しません。</p><p>場所は端末内で処理します。位置の取得・保存は地図での設定に従います。指定した２地点をリンクに含めることはありません。</p></details>`
+        ? `<details class="ride-notes"><summary>${icon("info", 18)}経路・時間の見方${icon("down", 16)}</summary><p>出発地・目的地から道路までの移動、信号待ちや渋滞は含みません。車は一方通行など一部の規制のみを考慮します。</p><p>場所は端末内で処理します。位置の取得・保存は地図での設定に従います。指定した２地点をリンクに含めることはありません。</p></details>`
         : `<h3>ほかの街へ</h3><div class="ride-samples">${samples.map(([a, b], i) => `<button data-ride="example" data-i="${i}"><span>${areas[i]}</span><b>${pointName(a)} → ${pointName(b)}</b>${icon("right", 17)}</button>`).join("")}</div>`
     }
    </div>`,
@@ -210,6 +210,62 @@ export function launch(input: Launch) {
     });
   }
 
+  // A direct bus itinerary is an on-demand text lookup, not a player mode.
+  // Never transfer stops, times or scheduled lines to the 3D scene.
+  function busLookup(from: Point, to: Point, area: number, token: number) {
+    const container = box("rideTransit");
+    container.innerHTML = `<details class="ride-bus-info">
+      <summary>${icon("bus", 18)}直通バスの乗り降りを確認${icon("down", 16)}</summary>
+      <div class="bus-result" aria-live="polite"></div></details>`;
+    const details = container.querySelector("details")!;
+    const result = details.querySelector<HTMLElement>(".bus-result")!;
+    let loaded = false;
+    details.ontoggle = async () => {
+      if (!details.open || loaded || token !== task) return;
+      loaded = true;
+      result.textContent = "直通バスを調べています…";
+      const data = await request({
+        mode: "bus",
+        from: coordinate(from),
+        to: coordinate(to),
+        area,
+        pace: input.pace,
+        noSteps: input.noSteps,
+      });
+      if (finished || token !== task || !details.isConnected) return;
+      const trips = data.trips ?? [];
+      if (data.error) {
+        loaded = false;
+        result.textContent =
+          "バス情報を読み込めませんでした。閉じてからもう一度お試しください。";
+        return;
+      }
+      if (!trips.length) {
+        result.textContent =
+          "収録データに直通バスの候補がありません。乗り換えには対応していません。";
+        return;
+      }
+      result.innerHTML = `${
+        trips.length > 1
+          ? `<label>直通候補を選択<select>${options(
+              trips.map((trip, i) => [String(i), trip.line] as const),
+              "0",
+            )}</select></label>`
+          : ""
+      }
+        <div class="bus-choice"></div>
+        <p>乗車時間・待ち時間は含みません。運行状況や時刻は各事業者にご確認ください。</p>`;
+      const selector = result.querySelector("select");
+      const show = () => {
+        result.querySelector(".bus-choice")!.innerHTML = busJourney(
+          trips[selector?.selectedIndex ?? 0],
+          input.pace,
+        );
+      };
+      if (selector) selector.onchange = show;
+      show();
+    };
+  }
   async function resolve() {
     const token = ++task;
     prepared = undefined;
@@ -236,14 +292,14 @@ export function launch(input: Launch) {
         "出発地と目的地が近すぎます。別の場所を選んでください。";
       return;
     }
+    busLookup(from, to, area, token);
     summary.innerHTML = `<span class="loading-spinner"></span> ${label[mode]}の経路を調べています…`;
     try {
-      let route: Route | null | undefined, bus: Trip | undefined;
+      let route: Route | null | undefined;
       const reuse =
         input.from && input.to && same(from, input.from) && same(to, input.to);
       if (mode === "car") route = await computeCar(area, from, to);
       else if (mode === "walk" && reuse && input.walk) route = input.walk;
-      else if (mode === "bus" && reuse && input.bus) bus = input.bus;
       else {
         const result = await request({
           mode,
@@ -254,47 +310,31 @@ export function launch(input: Launch) {
           noSteps: input.noSteps,
         });
         if (result.error) throw Error("request");
-        bus = result.trips?.[0];
         route = result.route;
       }
       if (token !== task) return;
-      if (bus) route = bus.legs[0];
-      if (!route || (!bus && route.length < 1)) {
+      if (!route || route.length < 1) {
         summary.textContent =
-          mode === "bus"
-            ? "近くに収録済みの直通バスが見つかりません。車か徒歩をお試しください。"
-            : "移動できる道が見つかりません。道路に近い場所を選ぶか、移動手段を変更してください。";
+          "移動できる道が見つかりません。道路に近い場所を選ぶか、移動手段を変更してください。";
         return;
       }
-      const startGap = route.gaps[0],
-        endGap = (bus?.legs[2] ?? route).gaps[1];
-      const distance = bus
-        ? bus.legs.reduce((d, r) => d + r.length, 0)
-        : route.length;
+      const [startGap, endGap] = route.gaps;
+      const distance = route.length;
       const gap = [
         startGap >= 5 ? "出発地側に約" + meters(startGap) : "",
         endGap >= 5 ? "目的地側に約" + meters(endGap) : "",
       ].filter(Boolean);
       const notes = [
-        bus
-          ? safe(bus.line) +
-            "　" +
-            safe(bus.board) +
-            " → " +
-            safe(bus.exit) +
-            "（運行状況は要確認）"
-          : "",
         gap.length ? gap.join("、") + "の区間が含まれません。" : "",
         input.noSteps && mode !== "car"
           ? "階段の回避を適用（記録のある範囲）"
           : "",
       ].filter(Boolean);
-      summary.innerHTML = `<strong>${label[mode]}${bus ? "＋徒歩" : ""}　約${meters(distance)}</strong>${notes.map((a) => `<span>${a}</span>`).join("")}`;
+      summary.innerHTML = `<strong>${label[mode]}　約${meters(distance)}</strong>${notes.map((a) => `<span>${a}</span>`).join("")}`;
       prepared = {
         area,
         mode,
         route,
-        bus,
         name: to.name,
         to: coordinate(to),
         noSteps: input.noSteps,
@@ -551,7 +591,6 @@ export function launch(input: Launch) {
         render();
         break;
       case "car":
-      case "bus":
       case "walk":
         mode = act;
         render();
