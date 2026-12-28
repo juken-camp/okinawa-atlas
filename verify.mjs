@@ -1137,3 +1137,5 @@ import "./tests/courtyard.test.mjs";
 import "./tests/street-guide.test.mjs";
 import "./tests/route-steps.test.mjs";
 import "./tests/footing.test.mjs";
+
+import "./tests/fronds.test.mjs";

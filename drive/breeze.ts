@@ -1,4 +1,5 @@
 import * as T from "three";
+import { indexLevel } from "./index-level.ts";
 
 // Wind is local scene time: independent of route scrubbing and accelerated
 // replay. No idle redraws or autonomous timers. The depth pass sees the
@@ -32,6 +33,8 @@ export function breeze(mesh: T.InstancedMesh, kind: Branch) {
     mesh.addEventListener("dispose", () => m.dispose());
   }
   const g = mesh.geometry;
+  if (kind === "palm" && g.userData.fine && g.userData.proxy)
+    indexLevel(mesh, g.userData.fine, g.userData.proxy, 113);
   if (!g.boundingBox) g.computeBoundingBox();
   const box = g.boundingBox!;
   const h = Math.max(1e-7, box.max.y - box.min.y);
@@ -64,6 +67,19 @@ export function breeze(mesh: T.InstancedMesh, kind: Branch) {
           float b=k*windSpan.z*gust;
           transformed.x+=b*(.81*sin(a)+.31*flutter);
           transformed.z+=b*(.42*cos(.77*a)+.13*flutter);
+          ${
+            kind === "palm"
+              ? `
+          // Elastic pinnae. Use the real position in both the shadow
+          // and the colour pass so the same frond bends at its base.
+          float fan=smoothstep(.21,2.2,length(position.xz-vec2(.06,.16)));
+          float frond=dot(position.xz,vec2(1.31,1.04));
+          float habit=sin(11.83*seed+frond);
+          float sway=(.75*sin(2.*a+frond)+.25*sin(a*3.2+position.y*4.7))*gust;
+          transformed.y+=fan*(.19*habit+.071*sway);
+          transformed.xz+=fan*(position.xz*.034*habit+vec2(.038,-.023)*sway);`
+              : ""
+          }
         #endif`,
         );
       if (material === m && kind === "leaf") {

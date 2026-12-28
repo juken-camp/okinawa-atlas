@@ -351,7 +351,7 @@ export function scenery(
               if (lamps.place(x, y, z, 4.85, yaw + (s > 0 ? Math.PI : 0)))
                 roadLights++;
             } else if ((i / 4 + s) % 3 === 0 || (coast && i % 8 === 0)) {
-              const h = 0.76 + 0.14 * Math.sin(i + s);
+              const h = 0.87 + 0.08 * Math.sin(i + s);
               add(palm, x, y, z, h, h, h, i * 5.4);
             } else if (i % 8 === 0 && cover === 2) {
               (i % 16 ? broad : trees).place(
