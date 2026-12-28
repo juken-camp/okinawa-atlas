@@ -598,3 +598,47 @@ COURSES=rail-narrow-walk-rev STATION=237.25 START_M=232 FRAMES=9 SPACE=1 SIDE=1 
 COURSES=post-gate-walk STATION=124 START_M=120 FRAMES=9 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
 COURSES=tunnel FRAMES=9 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
 ```
+
+## 23　車道を横切る建物の角と歩道の外縁
+
+**再現**　[石垣の記録](COURSES.md) の約136.5 mで、2車線と片側歩道の記録から作った車道の右端が家の角に入る。中心から壁まで約2.59 mに対し車道の半幅は2.70 m。視点だけの判定では発見できない。地理院写真でも道のすぐ脇に家並みがある。角そのものは軒や影で不鮮明で、建物の壁が測量された車道の境界とは限らない。歩道や路肩の裏側も含め、描画上の矛盾を防ぐ。
+
+**変更**　[junctions.ts](../../drive/junctions.ts) で沿道区画の追加・解放を監視し、建物の輪郭と散策用の壁の両方を持つグループだけを次の道路計算で参照。二重取得や既存の建物の移動・非表示は行わない。[facades.ts](../../drive/roads/facades.ts) は地上の横断面を約17 m角にまとめ、壁までの距離を左右別に調べる。車と徒歩の位置決定の**後**で、見込んでいた路肩と歩道の外縁を詰める。車道そのものを絞るのは、数値幅・面・中央分離帯・すみ切り等で決まっていない推定形状だけ。元の86%以上、1車線当たり2.45 m以上、車の位置から0.95 m以上を残す。遅れて届いた壁にカメラが急に引かれないようにした。地上から離れた橋とトンネルや別の層には適用しない。
+
+**試行**　最初は5.40 mを家の前で4.90 mに絞ると、外側線に鋭い折れができた。前後2 mを保ち、各18 mで余弦曲線を描いて元の幅に戻す。石垣の118〜153 mで約1.5 mごとの半幅の最大変化は7.05 → 3.26 cm、最大二階差分は8.91 → 0.93 cm。さらに西原では横断面の直前で折れる建物があり、約12.5 cm刻みの再検査で9.97 mと10.09 mの2か所に食い込みが残った。標本から88 cmずれた厚さ1.8 cmの壁で再現。各標本に一番近い壁だけを見ると歩道の裏が1.97 cm入る。隣の標本までの壁を両端で調べ、線分の両端のうち近い方で制限。石垣の半幅の最大変化は3.26 cmのまま、二階差分は2.19 cmに増えるが、西原の重なりは0。8枚の走行画像でカメラ差0、44描画のまま238,750 → 238,782三角形。
+
+![石垣で家の角と白線の位置関係](wall-test.jpg)
+![石垣で線の急な折れを改善](wall-curve.jpg)
+![西原の建物と路肩の角](wall-joint.jpg)
+
+**照合**　3段階で判定。橋・トンネルの標本を除き、中心地点の前後90 mで左右の実頂点を結んだ線を使用。単位は通行位置（車は左右各0.84 m、徒歩は各0.27 m）・車道それぞれの重なった断面数・左右別の路肩／歩道と重なった側の数。平面上の交差であり、視点の衝突や深度テストを通った画素数ではない。
+
+| 検査 | 断面 | 固定基点 | 前節 | 中間試作 | 採用 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 建物の全輪郭。描画前に除外されるものも含む | 1,486 | 1 / 18 / 182 | 0 / 9 / 43 | — | 0 / 7 / 10 |
+| 開発15区間、読み込み範囲の壁 | 1,486 | 0 / 2 / 86 | 0 / 2 / 31 | — | 0 / 0 / 0 |
+| 同じ15区間、12分割 | 17,788 | 0 / 14 / 986 | 0 / 13 / 368 | 0 / 0 / 1 | 0 / 0 / 0 |
+| 前節の追加28経路、12分割 | 36,040 | — | 0 / 0 / 313 | 0 / 0 / 4 | 0 / 0 / 0 |
+
+1行目は [building-gaps.py](../../scripts/roads/building-gaps.py) で `blocks` と `frontage` の面そのものに照合。最終の7断面は北谷6・区画境界1で、既存の建物除外処理との関係を残す。2〜4行目は [house-model.mjs](../../scripts/roads/house-model.mjs) で本体の通行位置周辺の除外と周囲9区画を再現し壁と交差判定。基点の歩道幅は当時のシェーダーから復元した。基点と前節以降は道路自体の標本を使用し、中間試作は余弦曲線のみの版。別途、ブラウザの実際の描画グループにある壁を抽出し、道路から左右の縁までを再検査した。壁の位置や数は任意の追加建物や読み込み時点でも変わり得る。画面外で建物が未取得なら元の幅に戻る。
+
+
+石垣・糸満・宮古でブラウザが返した壁は順に877・840・761本、試験面は120・67・121。前節の車道2断面、外縁16+8+4側からともに0。車体の接触は前後とも0。三角形数は229,069 → 229,229、210,710のまま、186,921 → 186,922で、描画回数は46・33・36のまま。34枚の走行映像で視点と姿勢は一致した。家の角での食い込みは正面からほとんど見えず、白線が手前から徐々に曲がる方が分かりやすい。追加28経路でも本線外・通行位置の地中・支持不足は0。地図に対する外縁のずれは全体として中央値1.05 m・P95 6.52 mのまま。次は左右の非対称と路肩幅。
+
+![石垣の走行中と宮古・糸満の側方](wall-fit.jpg)
+
+```sh
+# 変数は撮影条件の手順と第20節に従う。OUT は各版で別の空ディレクトリ。
+node scripts/roads/profiles.mjs "$OUT"
+CROSSCUTS=12 node scripts/roads/house-model.mjs "$BEFORE" "$OUT"
+COURSES=$PINS node scripts/roads/profiles.mjs "$OUT-extra"
+COURSES=$PINS CROSSCUTS=12 node scripts/roads/house-model.mjs "$OUT-extra"
+# Python 3.12、NumPy、Shapely 2.2
+python3 scripts/roads/building-gaps.py "$BEFORE" "$OUT"
+node --test tests/roads/facades.test.mjs
+export SPACE=1 WALL_TEST=1 SIDE=1
+COURSES=ishigaki STATION=136.5 START_M=119 FLANK=-2.7 HEIGHT_M=1.3 AIM=.65 FRAMES=12 node scripts/roads/capture.mjs
+COURSES=itoman STATION=10 START_M=0 FLANK=2.8 HEIGHT_M=1.78 AIM=1.27 FRAMES=10 node scripts/roads/capture.mjs
+COURSES=miyako STATION=148.5 START_M=131 FLANK=2.8 HEIGHT_M=1.4 AIM=.85 FRAMES=12 node scripts/roads/capture.mjs
+COURSES=post-gate-car STATION=10 START_M=1 FLANK=2.4 HEIGHT_M=1.4 AIM=.78 CROSSCUTS=12 FRAMES=8 node scripts/roads/capture.mjs
+```

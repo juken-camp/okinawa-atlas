@@ -1,3 +1,4 @@
+import { buildingWalls } from "./roads/facades.ts";
 import { fitGrades } from "./roads/grades.ts";
 import { roadDetails } from "./roads/details.ts";
 import { roadSurvey } from "./road-areas.ts";
@@ -34,6 +35,11 @@ export function junctions(
     geometry: T.BufferGeometry | undefined,
     path: Path | undefined,
     utilities: number[][][] | undefined;
+  function buildingsChanged({ child }: { child: T.Object3D }) {
+    if (buildingWalls(child)) refresh();
+  }
+  scene.addEventListener("childadded", buildingsChanged);
+  scene.addEventListener("childremoved", buildingsChanged);
   // Same asphalt, sun and indirect occlusion on the perpendicular streets.
   const asphalt = streetImage(
     "kokusai/asphalt_02Diffuse.webp",
@@ -157,6 +163,7 @@ export function junctions(
       foot.size ? network(foot) : undefined,
       areas,
       sides,
+      scene.children.map(buildingWalls).filter((p) => p !== undefined),
     );
     surface.userData.walkWalls = geo.userData.poleWalls;
     geo.userData.guardRails = rails;
@@ -173,6 +180,8 @@ export function junctions(
     dispose() {
       if (disposed) return;
       disposed = true;
+      scene.removeEventListener("childadded", buildingsChanged);
+      scene.removeEventListener("childremoved", buildingsChanged);
       geometry = undefined;
       utilities = undefined;
       path = undefined;

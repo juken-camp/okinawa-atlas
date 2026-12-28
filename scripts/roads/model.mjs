@@ -4,7 +4,7 @@ import { registerHooks } from "node:module";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
-import { Mesh, Scene, Vector3 } from "three";
+import { Mesh, Object3D, Scene, Vector3 } from "three";
 import { roadGeometry } from "../../drive/roads/ribbon.ts";
 
 const hook = registerHooks({
@@ -49,6 +49,7 @@ export async function runModel({
   sides,
   survey,
   utilities,
+  houseWalls,
   at = testPath,
   length = 90,
   walking = false,
@@ -108,6 +109,12 @@ export async function runModel({
   const scene = new Scene();
   const ribbon = withRibbon ? new Mesh(g) : undefined;
   if (ribbon) scene.add(ribbon);
+  if (houseWalls?.length) {
+    const city = new Object3D();
+    city.userData.footprints = [];
+    city.userData.walkWalls = houseWalls;
+    scene.add(city);
+  }
   const pending = [];
   const roads = junctions(
     scene,

@@ -102,6 +102,32 @@ export function installProbe(seed) {
       }
       if (window.inspectRoadSpace)
         state.inspect = () => window.inspectRoadSpace(scene, main, camera);
+      // Diagnostic only. Return the same wall segments used for free roam,
+      // after the player's corridor has excluded buildings near the eye.
+      state.buildings = () => {
+        const { x, z } = at(t);
+        const walls = [];
+        for (const { userData } of scene.children) {
+          const page = userData.walkWalls;
+          if (!Array.isArray(userData.footprints) || !Array.isArray(page))
+            continue;
+          for (let i = 0; i < page.length; i += 4) {
+            const a = page[i],
+              b = page[i + 1],
+              c = page[i + 2],
+              d = page[i + 3];
+            if (
+              Math.min(a, c) > x + 2 ||
+              Math.max(a, c) < x - 2 ||
+              Math.min(b, d) > z + 2 ||
+              Math.max(b, d) < z - 2
+            )
+              continue;
+            walls.push(a, b, c, d);
+          }
+        }
+        return walls;
+      };
       state.extract = () => {
         const samples = [],
           count = a.position.count / 2 - 1;
@@ -151,6 +177,8 @@ export function installProbe(seed) {
           bars: bars
             ? [bars.getX(j), bars.getY(j), bars.getZ(j), bars.getW(j)]
             : null,
+          facadeTapers: g.userData.facadeTapers ?? 0,
+          facadeClips: g.userData.facadeClips ?? 0,
           poleStations: g.userData.poleStations,
           hardPoles: g.userData.hardPoles,
           pinches: g.userData.pinches,

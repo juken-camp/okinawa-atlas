@@ -14,6 +14,7 @@ import { clearance } from "./clearance.ts";
 import { source, AREA } from "./width.ts";
 import type { Area } from "../road-areas.ts";
 import { fitDividers, dividerSections } from "./divided.ts";
+import { fitFacades, wallLimits } from "./facades.ts";
 import { fitOutline } from "./outline.ts";
 import { fitSides, type SideSegment } from "./sidewalks.ts";
 import {
@@ -72,6 +73,7 @@ export function describe(
   paths?: Graph,
   areas: Area[] = [],
   sides: SideSegment[] = [],
+  walls: number[][] = [],
 ) {
   const {
     position,
@@ -186,6 +188,7 @@ export function describe(
       : undefined,
   );
   if (data.walk) turnMargins(samples, data.source, step);
+  fitFacades(samples, geo, step, wallLimits(samples, walls));
   const first = Math.max(0, Math.floor((t * length - 482) / step));
   const last = Math.min(count, Math.ceil((t * length + 632) / step));
   data.surveyCount = 0;

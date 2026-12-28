@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import { plan, selected, station } from "./courses.mjs";
+import { facadeTest } from "./facade-test.mjs";
 import { installSpace } from "./space.mjs";
 import { installProbe } from "./probe.mjs";
 
@@ -224,6 +225,19 @@ async function capture(course) {
     );
     const data = await f.evaluate(() => roadProbe.extract());
     save(dir + "/profile.json", data);
+    if (env.WALL_TEST) {
+      const walls = await f.evaluate(() => roadProbe.buildings());
+      save(
+        dir + "/facades.json",
+        facadeTest(
+          data.samples,
+          walls,
+          course.mode,
+          (trip.route.length * point.seek) / 10000,
+          Number(env.CROSSCUTS) || 1,
+        ),
+      );
+    }
     assert.equal(data.scene.mapErrors, "0");
     const transfer = await f.evaluate(() =>
       performance

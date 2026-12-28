@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { MathUtils } from "three";
 import { pathToFileURL } from "node:url";
+import { houseModel } from "./house-model.mjs";
 import { runModel, winding } from "./model.mjs";
 import { surfaceAt } from "./contact.mjs";
 import { plan, selected, station, pathAt } from "./courses.mjs";
@@ -52,6 +53,9 @@ export function inspectCourse(c, inspect, extra = {}) {
     t,
     height,
     utilities,
+    houseWalls: process.env.NO_FACADES
+      ? undefined
+      : houseModel(at, length, c.mode === "walk", t),
     inspect: (o) => inspect({ ...o, route, height, t, size, c }),
     ...extra,
   });
