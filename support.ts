@@ -38,6 +38,7 @@ export function help(){
  <li>広域では校名を地域ごとに日替わりで表示。拡大すると校舎や目印が増えます。ミニチュアは位置を示す記号です。</li>
  <li>学校詳細の「徒歩圏を見る」で、学校に向かって5〜20分で歩ける道路を色分けします。分速のボタンで速度や階段回避を変更できます。色の付いた道を押して、そこからの通学ルートを確認できます。道路と学校の代表点の間や信号待ちは含みません。</li>
  <li>地図上の駅・施設をタップして、学校までの出発地にできます。徒歩時間は出発地を選ぶと利用できます。</li></ul>
+ <details><summary>道路と建物の凡例</summary>${streetKey()}</details>
  <details><summary>入試の年度・数値・学区</summary>${metricHelp()}</details>
  <details><summary>徒歩・バス・ゆいレールの出典</summary>${travelHelp()}<p>道路・バスおよびモノレールの線形はOpenStreetMap。モノレールの標準時間・普通運賃・通学定期は沖縄都市モノレールの19駅公式表によります（${dataDate}確認）。</p>${external("https://www.yui-rail.co.jp/","ゆいレール")}　${external("https://www.busnavi-okinawa.com/top","バスなび沖縄")}</details>
  ${assistance(false)}${assistance(true)}
@@ -51,10 +52,32 @@ export function help(){
  <div class="links">${external("https://www.openstreetmap.org/copyright","OpenStreetMap")}${external("https://maps.gsi.go.jp/development/ichiran.html","国土地理院")}${external("https://www.mlit.go.jp/plateau/open-data/","PLATEAU")}${external("https://nlftp.mlit.go.jp/ksj/","国土数値情報")}${external("https://openfreemap.org/","OpenFreeMap")}${external("https://openmaptiles.org/","OpenMapTiles")}${external("https://github.com/juken-camp/okinawa-atlas","データとライセンスの詳細")}</div>
  </details>
  <details><summary>個人情報とこの端末のデータ</summary>
- <p>現在地はボタンを押した時だけ取得します。経路・検索はブラウザ内で処理し、出発地の座標やメモを経路検索サービスへ送りません。「航空」では表示範囲の地理院タイルを取得することがあります。</p>
+ <p>現在地はボタンを押した時だけ取得します。経路・検索はブラウザ内で処理し、出発地の座標やメモを経路検索サービスへ送りません。地図の拡大時は表示範囲に応じた区画のデータを当サイトから読み込みます。「航空」では表示範囲の地理院タイルを取得することがあります。</p>
  <p>保存した高校・比較中の学科・自分用メモと登録した自宅は、この端末のブラウザにだけ保存します。共有リンクに住所やメモは含めません。共用端末では利用後に削除してください。</p>
  <p>本番サイトでは利用状況の改善のためにGoogle Analyticsを使用しています。${external("https://policies.google.com/privacy?hl=ja","Googleプライバシーポリシー")}</p>
  <button class="light" data-act="deleteData">この端末の保存データを削除</button></details>
  <h3>受験準備に役立つサイト</h3><div class="links">
  ${external(s.book,"学校別データブック")}${external(s.exams,"沖縄高校入試・内申点計算")}${external(s.guide,"高校入試の仕組み")}${external(s.zukan,"沖縄の高校図鑑")}${external(s.camp,"Designed by JUKEN CAMP")}</div>`
+}
+
+type LocalCounts={total:number;height:number;levels:number;gsi:number}
+export function streetKey(counts?:LocalCounts,failed=false){
+ const sample=(text:string,art:string)=>`<div><svg viewBox="0 0 48 24" aria-hidden="true">${art}</svg>${text}</div>`
+ const stroke=(color:string,width:number,dash="")=>`<path d="M2 12H46" stroke="${color}" stroke-width="${width}" ${dash?`stroke-dasharray="${dash}"`:""}/>`
+ const note=counts?.total?`<div class="detail-provenance"><b>この周辺の建物　${counts.total.toLocaleString("ja-JP")}件</b>
+ <p>高さの登録あり ${counts.height}件、階数から推定 ${counts.levels}件、形や用途から推定 ${counts.total-counts.height-counts.levels}件。画面の少し外側も含みます。</p>
+ ${counts.gsi?`<p>国土地理院の地図から補った建物が${counts.gsi}件あります。これらの高さは推定です。</p>`:""}</div>`:""
+ return `${failed?'<p>詳細図を読み込めなかったため、広域図を表示しています。通信状況が良くなってから再度お試しください。</p>':""}
+ <p>拡大した地図の主な記号です。位置や幅は目安で、表示を間引く場合があります。</p>
+ <div class="street-key">
+ ${sample("信号の記録",'<rect x="9" y="4" width="30" height="16" rx="7" fill="#264659"/><circle cx="16" cy="12" r="3" fill="#38e6cd"/><circle cx="24" cy="12" r="3" fill="#ffda65"/><circle cx="32" cy="12" r="3" fill="#ff788a"/>')}
+ ${sample("横断箇所",stroke("#647789",13)+stroke("#fff",10,"4 4"))}
+ ${sample("歩行者用の道・小道",stroke("#a0bab8",9)+stroke("#fff",7)+stroke("#538e86",2,"5 4"))}
+ ${sample("階段",stroke("#967db2",12)+stroke("#fff",10,"3 3"))}
+ ${sample("モノレール",stroke("#796e95",8)+stroke("#fff",4,"7 5"))}
+ ${sample("制限のある道",stroke("#a5adb0",4,"5 4"))}
+ </div>
+ <p class="hint">信号の色は地図上の記号です。歩行者用信号の有無や現在の点灯状況は分かりません。図にない道や建物、工事、通行規制もあるため、現地の表示を優先してください。</p>
+ ${note}
+ <p class="hint">道路と建物の登録情報は © OpenStreetMap contributors を加工。学校周辺の一部は国土地理院「地理院地図Vector提供実験」を加工しています。建物の高さは実際と異なる場合があります。</p>`
 }

@@ -956,3 +956,76 @@ test("通り名の中断・帰り道・歩道の有無と照明の有無を独�
  assert.equal(Math.round(r.totals[4]),10)
  assert.equal(Math.round(r.totals[5]),10)
 })
+
+import detailKeys from "./detail-index.json" with {type:"json"}
+import {decodeStreets,buildings as buildingTypes,nearbyStreets,streetRecords} from "./street-source.ts"
+import {streetBuildings} from "./street-symbols.ts"
+import {streetWindow,containsView} from "./street-detail.ts"
+import {PerspectiveCamera} from "three"
+
+test("詳細地図全区画の読み出しと建物情報の区別、破損時の検出",()=>{
+ const unique=new Set()
+ let gsi=0,measured=0,levels=0,lots=0
+ assert.equal(detailKeys.length,756)
+ const first=loadWalk("streets/"+detailKeys[0])
+ assert.throws(()=>decodeStreets("0-0",first))
+ assert.throws(()=>decodeStreets(detailKeys[0],first.slice(0,-1)))
+ for(const key of detailKeys){
+   const rows=decodeStreets(key,loadWalk("streets/"+key))
+   assert.ok(rows.length>0)
+   for(const row of rows){
+     const id=row.points.length===2?-row.id:row.id
+     if(unique.has(id))continue
+     unique.add(id)
+     assert.ok(row.x0<=row.x1&&row.y0<=row.y1)
+     if(!buildingTypes.includes(row.kind))continue
+     assert.ok(row.points.length>=6)
+     if(row.kind==="gsi"){
+       assert.ok(row.id>=2**46&&row.measure===0)
+       gsi++
+       continue
+     }
+     lots++
+     if(row.measure>0)measured++
+     if(row.measure<0)levels++
+   }
+ }
+ assert.deepEqual([unique.size,lots,gsi,measured,levels],[432959,242408,20985,718,10830])
+})
+
+test("全71校の詳細地図に建物を描け、隣の区画にまたがる同じ建物は一度だけ",()=>{
+ for(const s of catalog){
+   const x=((s.lon+180)/360*2048-1752)*256
+   const z=((1-Math.asinh(Math.tan(s.lat*Math.PI/180))/Math.PI)*1024-868)*256
+   const box={left:x-8,right:x+8,top:z-8,bottom:z+8,density:96}
+   const keys=nearbyStreets(box)
+   assert.ok(keys.length>0&&keys.length<=4,s.name)
+   const cells=keys.map(k=>decodeStreets(k,loadWalk("streets/"+k)))
+   const data=streetRecords(box,cells)
+   const lots=streetBuildings(box,data)
+   assert.ok(lots.gsi>0&&lots.rows.length>=lots.gsi,s.name)
+   assert.ok(lots.rows.every(a=>a[0]>0&&a.every(Number.isFinite)))
+   assert.equal(streetBuildings(box,streetRecords(box,[...cells,...cells])).rows.length,lots.rows.length,s.name)
+ }
+})
+
+test("斜め・真上の地図を1枚の描画用画像に収め、地平線を含むときは通常地図へ戻す",()=>{
+ for(const [width,height] of [[320,451],[786,1404],[1366,900],[3840,2160]]){
+   const cam=new PerspectiveCamera(41,width/height,.005,10000)
+   for(const tilt of [0,.62,.9]){
+      cam.position.set(0,16*Math.cos(tilt),16*Math.sin(tilt))
+      cam.lookAt(0,0,0)
+      cam.updateMatrixWorld()
+      const v=streetWindow(cam,.013,0,{width,height})
+      assert.ok(v)
+      assert.ok(v.left<0&&v.right>0&&v.top<0&&v.bottom>0)
+      assert.ok((v.bottom-v.top)*(v.right-v.left)*v.density**2<2600001)
+      assert.ok(containsView(v,v))
+      assert.ok(!containsView(v,{...v,left:v.left-90}))
+   }
+   cam.position.set(0,3,16)
+   cam.lookAt(0,3,0)
+   cam.updateMatrixWorld()
+   assert.equal(streetWindow(cam,.015,0,{width,height}),undefined)
+ }
+})

@@ -24,7 +24,7 @@ import {shell,all,el,val,icon,heart,thumb,external,pathFor,url,badge,dateCard} f
 import {searchHead,resultRow,filterTags,filterContent,zoneSub,mobileSearch,legend} from "./search-view.ts"
 import {detailPage,comparePage,chooser,coursesById,maxCompare} from "./school-view.ts"
 import {gradeReadout,plannerPage,placeDialog,placeNames,miniRoute,pickerRows,travelHelp,travelResult,type Planner,type Travel} from "./route-view.ts"
-import {dates,metricHelp,help} from "./support.ts"
+import {dates,metricHelp,help,streetKey} from "./support.ts"
 import {keys,store,readCompare,readNotes,myHome,savedSchools,filterCompare,shareUrl,request,disposeWorker} from "./session.ts"
 import {bindPhoto} from "./photos.ts"
 import {profile,separation,walkingTime,type Summary} from "./commute.ts"
@@ -771,6 +771,13 @@ function closeSpan(){
  cards();draw("journey")
  side.querySelector<HTMLElement>(`[data-act=review][data-id="${i}"]`)?.focus({preventScroll:true})
 }
+function streetLegend(){
+ const canvas=el("world").querySelector("canvas")
+ if(!canvas)return
+ const {streetState,lots,tagHeight,tagLevels,gsi}=canvas.dataset
+ const live=streetState==="ready"
+ show("道路と建物の凡例",streetKey(live?{total:Number(lots),height:Number(tagHeight),levels:Number(tagLevels),gsi:Number(gsi)||0}:undefined,!live))
+}
 function showReview(back=false){
  if(!inspection)return
  const {tab,at}=inspection
@@ -1065,6 +1072,7 @@ const action=(a:string,b:HTMLElement)=>{
    break
  }
  case "metrics":show("数値の見方",metricHelp());break
+ case "streetKey":streetLegend();break
  case "help":show("使い方・データの出典",help(),"help");break
  case "close":dismissDialog();break
  case "compare":

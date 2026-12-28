@@ -187,7 +187,20 @@ summary::marker{font-size:12px;color:var(--teal)}
 .r-4{background-position:72% 80%}.r-5{background-position:34% 55%}.r-6{background-position:99% 8%}.r-7{background-position:90% 98%}
 #mapFoot{display:flex;bottom:7px;left:50%;transform:translateX(-50%);color:#26475c;background:#ffffffbc;border-radius:15px;font-size:10px;padding:3px 10px;line-height:1.55;white-space:nowrap;gap:5px;align-items:center}
 #mapFoot a,#mapFoot button{color:inherit;font-size:inherit}
-#scale{left:18px;bottom:14px;min-width:40px;text-align:center;font-size:10px;line-height:1.6;font-weight:700;border:solid var(--navy);border-width:0 1.5px 2px;background:#ffffffab;border-radius:3px 3px 0 0;pointer-events:none}
+#scale{left:18px;bottom:14px;text-align:center;font-size:10px;line-height:1.6;font-weight:700;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+#scale span{display:block;white-space:nowrap;min-width:0;border:solid var(--navy);border-width:0 1.5px 2px;background:#ffffffce;border-radius:3px 3px 0 0}
+#scale button{pointer-events:auto;display:flex;align-items:center;justify-content:center;padding:0 10px;min-height:36px;min-width:52px;border:1px solid #fff;background:#ffffffef;font-size:13px;color:var(--navy);border-radius:13px;box-shadow:var(--drop)}
+#scale button:before{content:"";width:12px;height:3px;border-radius:2px;background:#20887e;box-shadow:0 -5px #6d5894,0 5px #e98d47}
+#scale button:hover{background:var(--sea)}
+.street-key{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:11px;margin-block:14px}
+.street-key>div{display:flex;align-items:center;gap:12px;font-weight:650;font-size:14px}
+.street-key svg{width:48px;height:25px;flex:none}
+.detail-provenance{border-radius:14px;background:var(--soft);padding:12px 14px;margin:12px 0}
+.detail-provenance b{font-size:15px}
+.detail-provenance p{font-size:13px;margin-top:6px}
+@media(max-height:590px){
+ #scale button{min-height:31px;min-width:45px;padding:5px 8px;font-size:12px}
+}
 #locality,#imagerySource{padding:6px 11px;line-height:1.55;max-width:62%;font-size:12px;box-shadow:0 1px 8px #0c506721;border-radius:14px;font-weight:700;background:#fffe;pointer-events:none;left:18px;top:131px}
 #imagerySource{top:auto;bottom:118px;font-size:10px}
 #targetPin,#pickPin{position:absolute;left:0;top:0;pointer-events:none;z-index:4}
@@ -910,6 +923,12 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 @media(max-width:380px){
  #siteInfo{left:9px;top:9px;padding:8px 10px}
  .gate-list button{padding-inline:6px}
+}
+@media(min-height:541px) and (max-height:685px) and (orientation:portrait){
+ .site-view #tools{top:calc(50% - 40px);transform:translateY(-50%)}
+ .site-view #tools .zoom{display:block}
+ .site-view #scale{display:flex;bottom:159px}
+ .site-view #scale span{display:none}
 }
 @media(max-height:540px){
  .site-view #scale{bottom:28px}

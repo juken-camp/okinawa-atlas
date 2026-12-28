@@ -1,5 +1,6 @@
 import {readFileSync,statSync,readdirSync} from "node:fs"
 import assert from "node:assert/strict"
+import streetIndex from "../detail-index.json" with {type:"json"}
 import {catalog,safe} from "../catalog.ts"
 import {admissionUrl} from "../admission.ts"
 import {pageInfo,schoolPath,brand} from "../seo.ts"
@@ -24,6 +25,9 @@ const manifest=JSON.parse(read("manifest.webmanifest"))
 assert.equal(manifest.name,brand)
 manifest.icons.forEach(i=>local(i.src))
 for(const part of ["walk","walk-info","elevation"])for(let i=0;i<4;i++)local(`${part}-${i}.bin`)
+const detailFiles=streetIndex.map(k=>k+".bin").sort()
+assert.deepEqual(readdirSync("dist/streets").sort(),detailFiles)
+for(const file of detailFiles)local("streets/"+file)
 let count=0,guides=0
 for(const s of [undefined,...catalog]){
  const slug=s?schoolPath(s):""

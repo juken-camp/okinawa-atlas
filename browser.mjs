@@ -984,6 +984,73 @@ async function review(p,mobile,urls){
  await snap(p,"review-checks")
  assert.ok(!urls.some(u=>/[?&](lon|lat|from|to)=/.test(u)))
 }
+async function streetMap(p,mobile,urls){
+ const canvas="#world canvas",w=p.viewportSize()
+ const wait=async expected=>{
+    await waitMap(p)
+    await p.waitForSelector(canvas+'[data-map-ready=true][data-street-state="'+expected+'"]')
+    await frames(p)
+    return p.locator(canvas).evaluate(c=>({...c.dataset}))
+ }
+ await p.goto(base)
+ await waitMap(p)
+ assert.equal(urls.filter(u=>u.includes("/streets/")).length,0)
+ await p.goto(path("nago"))
+ await act(p,"campus")
+ if(!mobile&&w.width>1100)await p.click("#plus")
+ let d=await wait("ready")
+ assert.ok(+d.detail>32&&+d.texels<2650000&&+d.gsi>0&&+d.lots>+d.gsi,JSON.stringify(d))
+ assert.ok(!await p.locator(".poi").filter({hasText:"沖縄県立名護高等学校"}).count())
+ await snap(p,"near-nago")
+ if(await p.locator("#scale button").isVisible()){
+    await act(p,"streetKey")
+    assert.match(await read(p,".street-key"),/横断箇所/)
+    assert.match(await read(p,".detail-provenance"),new RegExp("国土地理院.*"+d.gsi+"件"))
+    await snap(p,"near-key")
+    await act(p,"close","#modal")
+ }
+ if(mobile&&w.width===393){
+   await p.setViewportSize({width:852,height:393})
+   await frames(p)
+   await waitMap(p)
+   await snap(p,"near-rotated")
+   await p.setViewportSize(w)
+   await frames(p)
+   await waitMap(p)
+ }
+ const zoom=async()=>{await p.click("#plus");await waitMap(p)}
+ await zoom()
+ await p.click("#tilt")
+ await wait("ready")
+ await snap(p,"near-3d")
+ const area=await p.locator("#world").boundingBox()
+ const x=area.x+.47*area.width,y=area.y+.38*area.height
+ await p.mouse.move(x,y)
+ await p.mouse.down()
+ await p.mouse.move(x+area.width*.17,y+area.height*.21,{steps:7})
+ await p.mouse.up()
+ d=await wait("ready")
+ assert.ok(+d.lots>0&&+d.texels>0)
+ await p.click("#imagery")
+ d=await wait("idle")
+ assert.equal(d.texels,"0")
+ await p.click("#imagery")
+ await wait("ready")
+ await p.route("**/streets/*.bin",r=>r.abort())
+ await p.goto(path("kumejima"))
+ await act(p,"campus")
+ if(!mobile&&w.width>1100)await zoom()
+ d=await wait("fallback")
+ assert.ok(+d.detail>0&&+d.tiles>0)
+ if(await p.locator("#scale button").isVisible()){
+    await act(p,"streetKey")
+    assert.match(await read(p,"#modal"),/広域図/)
+    await act(p,"close","#modal")
+ }
+ await snap(p,"near-fallback")
+ await act(p,"cardRoute")
+ assert.ok(await p.isVisible(".endpoints"))
+}
 try{
  for(const w of widths){
    await run("geo",w,geo)
@@ -1001,6 +1068,7 @@ try{
    await run("access",w,access)
    await run("reach",w,reach)
    await run("review",w,review)
+   await run("streets",w,streetMap)
    await run("commute",w,commute)
  }
 }finally{await b.close()}

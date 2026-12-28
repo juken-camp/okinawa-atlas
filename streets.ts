@@ -1,6 +1,6 @@
 import * as T from "three";
 import index from "./map-index.json";
-type Features = { data: Record<string, number[][]>; build: number[][] };
+import {streetDetail,type Vectors as Features} from "./street-detail.ts"
 type Height = (x: number, z: number) => number;
 const areas: Record<string, string> = {
   wood: "#aedfa7",
@@ -191,6 +191,7 @@ function block(
   if (buildings) surface.add(buildings);
   return {
     surface,
+    features,
     size,
     buildings,
     dispose() {
@@ -230,6 +231,7 @@ export async function mapFeatures(key: string) {
 
 export function streets(scene: T.Scene, height: Height, redraw: () => void) {
   const loaded = new Map<string, ReturnType<typeof block>>();
+  const detail=streetDetail({areas,roads},scene,redraw,(rows,x,z)=>city(rows,x,z,height))
   const cells = index.map((key) => {
     const [a, b] = key.split("-").map(Number);
     return { key, left: (a - 3504) * 128, top: (b - 1736) * 128 };
@@ -248,8 +250,10 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     moving: boolean,
     canvas: HTMLCanvasElement,
     imagery = false,
+    elevation = 0,
   ) => {
     if (refresh) {
+      detail.clear();
       for (const b of loaded.values()) b.dispose();
       loaded.clear();
       refresh = false;
@@ -302,8 +306,9 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
             : near.length > 4
               ? 1536
               : 2048;
-    // Spend the texture budget on the closest tiles only at street scale.
-    const size = px < 0.034 && near.length <= 2 ? 3072 : Math.min(zoom, cap);
+    // At close range keep a light fallback while panning. The foreground
+    // comes from a view-sized vector raster on the same terrain geometry.
+    const size = Math.min(zoom,cap,px<.036?1280:2048);
     const mid = cam.getWorldDirection(new T.Vector3());
     mid.multiplyScalar(-cam.position.y / mid.y).add(cam.position);
     near.sort(
@@ -320,6 +325,9 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     canvas.dataset.buildings = String(
       !flat && Array.from(loaded.values()).some((b) => b.buildings),
     );
+    const detailed=detail.draw(cam,px,elevation,Array.from(loaded.values()),canvas,moving||!!updates.length,imagery,flat)
+    if(detailed)for(const b of loaded.values())if(b.buildings)b.buildings.visible=false
+    if(canvas.dataset.streetState==="loading")canvas.dataset.mapReady="false"
     if (!updates.length || moving) return;
     timer = window.setTimeout(async () => {
       if (ticket !== task) return;

@@ -277,6 +277,13 @@ export function createMap(view: MapState, events: Events) {
   );
   const scale = document.createElement("div");
   scale.id = "scale";
+  const scaleBar=document.createElement("span")
+  const key=document.createElement("button")
+  key.dataset.act="streetKey"
+  key.setAttribute("aria-label","周辺の道路と建物の凡例")
+  key.textContent="凡例"
+  key.hidden=true
+  scale.append(key,scaleBar)
   el("world").append(scale);
   const drawStreets = streets(scene, height, schedule);
   const drawMarks = prepare(project, height, schedule);
@@ -419,9 +426,14 @@ export function createMap(view: MapState, events: Events) {
       const box=new T.Box3()
       for(const p of site?outline(site):[school])box.expandByPoint(project(p.lon,p.lat))
       const size=box.getSize(new T.Vector3()),mid=box.getCenter(new T.Vector3())
-      const roomX=Math.max(W-118,168),roomY=Math.max(H-290,H*.44)
+      // Fit the outline in the space between the site note and the lower
+      // card. Short portrait phones lose nearly a third of the map to it.
+      const free=el("mapCard").offsetTop||H
+      const top=Math.min(el("siteInfo").offsetHeight+24,free*.36)
+      const roomX=Math.max(W-118,168),roomY=Math.max(104,free-top-20)
       const extent=Math.max(6, (site?size.x:5.6)*H/roomX,(site?size.z:5.6)*H/roomY)
-      animate({x:mid.x+extent*21/H,z:mid.z+extent*9/H,yaw:0,pitch:Math.PI/2,extent})
+      const shift=(H-free-top)/2
+      animate({x:mid.x+extent*21/H,z:mid.z+extent*shift/H,yaw:0,pitch:Math.PI/2,extent})
       return
     }
     if(action==="section"&&view.journey?.section){
@@ -655,7 +667,7 @@ export function createMap(view: MapState, events: Events) {
     const photoSpan = extent * Math.max(W / H, 1);
     const usePhoto = imagery && photoSpan <= 128;
     const navigating=!!motion||pointers.size>0
-    drawStreets(cam, px, overhead || usePhoto, navigating, canvas, usePhoto);
+    drawStreets(cam, px, overhead || usePhoto, navigating, canvas, usePhoto, elevation);
     photo(imagery, x, z, photoSpan, navigating,cam,samples.length);
     const meters =
       (40075017 / 524288 / Math.cosh((1 - (868 + z / 256) / 1024) * Math.PI)) *
@@ -664,8 +676,9 @@ export function createMap(view: MapState, events: Events) {
       [10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000]
         .filter((m) => m / meters < 96)
         .pop() || 10;
-    scale.style.width = len / meters + "px";
-    scale.textContent = len >= 1000 ? len / 1000 + " km" : len + " m";
+    key.hidden=canvas.dataset.streetState!=="ready"&&canvas.dataset.streetState!=="fallback"
+    scaleBar.style.width = len / meters + "px";
+    scaleBar.textContent = len >= 1000 ? len / 1000 + " km" : len + " m";
     el("north").style.transform = "rotate(" + yaw + "rad)";
     if (canvas.parentElement!.hasAttribute("data-detail") !== px < 0.79)
       canvas.parentElement!.toggleAttribute("data-detail", px < 0.79);
@@ -1105,6 +1118,7 @@ export function createMap(view: MapState, events: Events) {
       z,
       target,
       !!view.reach,
+      schools[selected]?.name,
     );
     for (const [name, lon, lat] of places) {
       const screen = project(lon, lat).project(cam);

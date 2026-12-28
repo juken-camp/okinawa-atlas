@@ -44,12 +44,25 @@ python scripts/admission-check.py koukou-index.html nyushi-index.html 09hijyu4.p
 - [国土数値情報 行政区域](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03-2025.html)（国土交通省、2025年）を簡略化。`addresses.json` は [Geolonia 住所データ](https://github.com/geolonia/japanese-addresses)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja)）の沖縄県分から市町村・町名を結合し、代表点を抽出したものです。番地ごとの位置は収録していません。
 - 広域道路・市街地・水域は [OpenFreeMap](https://openfreemap.org/) の [© OpenMapTiles](https://openmaptiles.org/) 形式のベクトルタイルと地形・海岸から作成。詳細表示はズーム12と14の道路、施設、主要な建物を編集してデータの種類ごとに圧縮。`public/map/`、`public/places.bin`、`map-index.json`、`landmarks.json` は [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) の派生データベースで [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) のもとで提供します。建物高には推定値を含みます。地名の一部を短縮・統合しており、すべての住所・店舗や営業状況は網羅していません。
 
+### 学校周辺を拡大した地図
+
+- 同じ九州版の OpenStreetMap を加工した [街区データ](https://github.com/juken-camp/okinawa-atlas/tree/main/public/streets)（© OpenStreetMap contributors、[ODbL](https://www.openstreetmap.org/copyright)）。ズーム14相当の756区画で、境界の重複を除く411,974件。歩行者用の道、階段、横断箇所、信号、建物などの記録です。信号の色は記号です。記録のない施設や、現況と異なる位置、通行制限があります。道路幅は記録値がない場合は見やすさを考慮した表現です。経路計算は別の歩行網を使います。
+- [国土地理院の地理院地図Vector提供実験](https://maps.gsi.go.jp/development/vt_expt.html) の建物外形（experimental_bvmap、ズーム15、198タイル、[利用条件](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html)）を加工。71校の周囲おおむね450mで、OSMの建物や道路に重なる候補などを除き20,985件を補足。区画境界の欠けや撮影時期の差があるため完全な棟数ではありません。地図の凡例で表示範囲付近の出典内訳が分かります。
+- OSM由来の建物242,408件のうち数値の高さの記録は718件、階数の記録を使うのは10,830件（1階あたり3.25mで換算）。残りと地理院由来の高さは、用途や面積に基づく目安です。屋根形状や日照の実測には使えません。データは圧縮した ODV1 形式で、`detail-kinds.json` の gsi を区別し、`street-source.ts` で復号します。現在地の送信や地図APIへの問い合わせは不要です。
+
 ## 再作成
 
 通常ビルドでは以下の実行は不要です。更新時だけ、対象データに対応する手順を実行します。作業用にPython、requests、numpy、Pillow、DracoPy、pyproj、Shapely 2.1以降、osmium、画像の縮小にImageMagickを使います。配布元が変更されると件数が変わるため、差分と利用条件を確認してください。
 
 ```sh
 python scripts/paths.py kyushu.osm.pbf .geodata/walk
+# 詳細図。新規の作業用フォルダで作成し、配布用ディレクトリの旧区画は差分確認
+python scripts/street-detail.py kyushu.osm.pbf .geodata/roads
+mkdir -p public/streets
+cp .geodata/roads/*.bin public/streets/
+cp .geodata/roads/index.json detail-index.json
+node scripts/gsi-lots.mjs .geodata/lots
+python scripts/gsi-supplement.py .geodata/lots .geodata/roads .geodata/walk
 python scripts/walk-pack.py .geodata/walk
 python scripts/walk-elevation.py .geodata/dem .geodata/walk
 cp .geodata/walk/road-labels.bin public/

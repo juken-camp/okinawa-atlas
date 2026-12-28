@@ -1,3 +1,4 @@
+import {normal} from "./catalog.ts";
 import { points, loadPlaces, type Point } from "./explore";
 import { packed } from "./locality";
 import landmarks from "./map-places.ts";
@@ -115,11 +116,13 @@ export function prepare(
     centerZ: number,
     target?: Point,
     reach=false,
+    activeSchool?:string,
   ) => {
     let html = "",
       num = 0;
     const used = new Set<string>();
     if (target) used.add(target.name);
+    const active=activeSchool?normal(activeSchool):""
     const radius = px * (W + H) * 1.8;
     const near =
       px > 0.18
@@ -136,6 +139,9 @@ export function prepare(
     for (const { pos, name, type, zoom, id } of [...marks, ...near]) {
       if (num >= (reach ? small ? 7 : 15 : small ? 13 : 28)) break;
       if (px > zoom || used.has(name)) continue;
+      // The school is already identified by its pin. Keep the neighbouring
+      // junior highs and similarly named stops available as landmarks.
+      if(active && type==="school" && normal(name).replace(/^(沖縄県立|私立|県立)/,"")===active)continue
       pos.y = height(pos.x, pos.z);
       const p = pos.clone().project(camera);
       if (Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || Math.abs(p.z) > 1) continue;

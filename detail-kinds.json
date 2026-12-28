@@ -1,0 +1,7 @@
+[
+ "building","campus","clinic","retail","shed","residence","workshop",
+ "schoolyard","parking","park","sports","pool","garden",
+ "minor","local","service","aisle","lane","tertiary","secondary","primary","trunk","motorway",
+ "footway","pedestrian","steps","crossing","cycleway","path","private",
+ "rail","mono","signals","cross","gsi","reserve","railCross"
+]
