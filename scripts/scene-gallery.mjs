@@ -300,6 +300,12 @@ try {
             undefined,
             { timeout: 10000 },
           );
+        if (env.BOARDS === "required")
+          await f.waitForFunction(
+            () => document.querySelector("#world canvas").dataset.stopPaint === "1",
+            undefined,
+            { timeout: 22000 },
+          );
         if (env.CROWNS === "required")
           await f.waitForFunction(
             () =>
@@ -414,6 +420,16 @@ try {
             assert.equal(n, 0);
             assert.equal(+sample.stats.greenSites, 0);
           }
+        }
+        if (env.BOARDS) {
+          const { stopBoards, stopPaint, stopShift } = sample.stats;
+          assert.ok(+stopBoards >= 0 && +stopBoards <= 6);
+          assert.ok(+stopShift >= 0 && +stopShift <= 1.45);
+          if (env.BOARDS === "required") {
+            assert.ok(+stopBoards > 0, "no mapped stop in the scenery");
+            assert.equal(stopPaint, "1", "name panel did not reach the colour pass");
+          }
+          if (env.BOARDS === "empty") assert.equal(+stopBoards, 0);
         }
         if (env.SUPPORTS) {
           const {

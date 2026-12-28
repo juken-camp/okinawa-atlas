@@ -1269,7 +1269,10 @@ const action=(a:string,b:HTMLElement)=>{
  }
  case "copyAddress":void copy(catalog[selected].address,"学校の住所をコピーしました");break
  case "shareSchool":void share(catalog[selected].name+"｜沖縄の高校３Ｄマップ",url(pathFor(catalog[selected])));break
- case "drive":void drive(key==="route");break
+ case "drive":
+   if(key==="help")close()
+   void drive(key==="route")
+   break
  case "dates":show("県立高校の入試日程",dates(),"dates");break
  case "download":{
    const file=new Blob([calendarFile(milestones[i]?[milestones[i]]:milestones)],{type:"text/calendar;charset=utf-8"})

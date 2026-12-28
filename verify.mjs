@@ -1138,6 +1138,7 @@ import "./tests/street-guide.test.mjs";
 import "./tests/route-steps.test.mjs";
 import "./tests/footing.test.mjs";
 import "./tests/walk-flow.test.mjs";
+import "./tests/stop-placements.test.mjs";
 
 import "./tests/fronds.test.mjs";
 import "./tests/grove.test.mjs";

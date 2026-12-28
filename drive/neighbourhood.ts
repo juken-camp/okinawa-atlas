@@ -1,3 +1,5 @@
+import { mappedStops, stopSites } from "./stop-placements.ts";
+import { stopSigns } from "./stop-signs.ts";
 import { walkingLine } from "./walk-flow.ts";
 import { walkingRoom } from "./walk-yield.ts";
 import { routeStyle } from "./flow";
@@ -40,6 +42,7 @@ type Road = (t: number) => T.Vector3;
 type Ground = (x: number, z: number) => number;
 const unit = 69;
 // Reuse the same GPU buffers across legs and mode switches.
+let stops: ReturnType<typeof mappedStops> | undefined;
 let shops: { x: number; z: number; kind: string }[] | undefined;
 let paper: T.Texture | undefined;
 const cache = new Map<string, Promise<Row[]>>();
@@ -79,6 +82,7 @@ export function neighbourhood(
   root.add(fixed, moving, market);
   const yard = gardens(root, redraw);
   const indirect = localSky(redraw);
+  const enamel = stopSigns();
   let dirty = true,
     alive = true,
     last = "",
@@ -153,6 +157,7 @@ export function neighbourhood(
   preparing(
     loadPlaces()
       .then(() => {
+        stops ??= mappedStops(points);
         shops ??= points
           .filter((p) =>
             [
@@ -299,6 +304,7 @@ export function neighbourhood(
           .normalize();
       const k = T.MathUtils.clamp(Math.round(t * count), 0, count);
       return {
+        m,
         x: p.x * unit - ox,
         z: p.z * unit - oz,
         dx: f.x,
@@ -803,6 +809,71 @@ export function neighbourhood(
           return true;
         },
       );
+      // Stop names come from places.bin. Resolve only after lane survey,
+      // walls, plants and parking are known. No extra network load.
+      const offsets = g.getAttribute("offsetM");
+      const mouths = g.getAttribute("junction");
+      const crossings = g.getAttribute("crossingM");
+      const locations =
+        !stops || !g.userData.nearLane
+          ? []
+          : stopSites(
+              stops,
+              ox,
+              oz,
+              road,
+              (m) => {
+                const k = 2 * Math.round((m / length) * count);
+                return {
+                  ...sample(m),
+                  offset: offsets.getX(k),
+                  junction: Math.max(mouths.getX(k), mouths.getY(k)),
+                  crossing: crossings.getX(k),
+                };
+              },
+              (x, z) => {
+                if (
+                  blocked(x, z, 0.8) ||
+                  reserved.contains(x, z) ||
+                  parcels.water(x, z) ||
+                  g.userData.nearLane((x + ox) / unit, (z + oz) / unit, 0.36)
+                )
+                  return true;
+                for (let i = 0; i < roots.length; i += 2)
+                  if (
+                    (roots[i] - ox - x) ** 2 + (roots[i + 1] - oz - z) ** 2 <
+                    1.0
+                  )
+                    return true;
+                return false;
+              },
+            );
+      const stands = locations.flatMap((site) => {
+        const { station: m, x, z, left } = site;
+        const foot = supportSurface(
+          g,
+          m / length,
+          x + ox,
+          z + oz,
+          sample(m).y,
+          unit,
+        );
+        if (!foot) return [];
+        foot.y += walkLift(g, m, left);
+        obstacles.push(x, z);
+        return [{ ...site, ...foot }];
+      });
+      const boards = enamel.mount(stands, fixed, trim, contact);
+      canvas.dataset.stopBoards = String(boards ? stands.length : 0);
+      canvas.dataset.stopShift = Math.max(
+        0,
+        ...stands.map((s) => s.moved),
+      ).toFixed(3);
+      canvas.dataset.stopPaint = "0";
+      if (boards)
+        boards.onAfterRender = () => {
+          if (canvas.dataset.stopPaint !== "1") canvas.dataset.stopPaint = "1";
+        };
       for (let i = 0; i < obstacles.length; i += 2) {
         const x = (obstacles[i] + ox) / unit,
           z = (obstacles[i + 1] + oz) / unit;
@@ -979,6 +1050,7 @@ export function neighbourhood(
       broad?.dispose();
       yard.dispose();
       indirect.dispose();
+      enamel.dispose();
       lamps.dispose();
       for (const model of Object.values(roofProps)) model.dispose();
       clean(fixed);
