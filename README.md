@@ -56,12 +56,12 @@ npm run preview
 通常のブラウザ試験では設定、検索、地図、通学経路の引き継ぎ、読み込み中止と障害復帰を確認。実際の3D再生はビルド版を起動してから次の例で確認します。
 
 ```sh
-BASE=http://127.0.0.1:4173/ WIDTHS="393 1366" ONLY=drivePilot,driveCar,driveWalk,driveBus npm run browser
+BASE=http://127.0.0.1:4173/ WIDTHS="393 1366" ONLY=drivePilot,driveCar,driveWalk,driveBus,driveSchool npm run browser
 ```
 
 ## 道路の並行開発
 
-[道路用の開発依頼](docs/road-lab-goal.md) と [本体での統合手順](docs/road-integration.md) を参照してください。専用clone、固定基点、変更許可リストを使います。道路側から main や本番には反映しません。
+[道路用の開発依頼](docs/road-lab-goal.md)、[４地点の画面と再現方法](docs/road-baseline/README.md)、[本体での統合手順](docs/road-integration.md) を参照してください。専用clone、固定基点、変更許可リストを使います。道路側から main や本番には反映しません。
 
 ## 更新と復元
 

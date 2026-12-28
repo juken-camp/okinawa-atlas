@@ -15,7 +15,8 @@ export type Ride = {
   noSteps?: boolean;
   walkPace?: number;
 };
-export type Signal = "ready" | "error" | "ended" | "painted";
+export type Signal =
+  "ready" | "error" | "ended" | "terrain" | "rendering" | "painted";
 export type Request = {
   area: number;
   from: Coord;

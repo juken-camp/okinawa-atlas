@@ -69,7 +69,8 @@
   color: white;
   background:
     linear-gradient(0deg, #032638ef, #0a29477d 42%, #032a4000 83%),
-    url("/drive-preview.jpg") 50% 50% / cover;
+    url("/drive-preview.jpg") 50% 50% / cover,
+    url("./poster-small.webp") 50% 50% / cover #095772;
   border-radius: 18px;
   line-height: 1.4;
 }
@@ -292,23 +293,88 @@
 .ride-loading {
   display: grid;
   justify-items: center;
-  gap: 5px;
+  width: min(390px, calc(100% - 32px));
+  padding: 26px 20px;
+  border-radius: 24px;
+  background: #ffffffec;
+  box-shadow: 0 10px 60px #106d7d1c;
   text-align: center;
-  padding: 20px;
   color: var(--navy);
-  font-size: 14px;
 }
 .ride-loading strong {
-  font-size: 19px;
+  font-size: clamp(16px, 5vw, 20px);
+  letter-spacing: 0.015em;
+}
+.ride-loading .ride-goal {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--deep);
+  font-weight: 720;
+  font-size: 14px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  margin-bottom: 8px;
+}
+.ride-goal svg {
+  flex: none;
 }
 .ride-loading small {
-  margin-top: 16px;
-  color: #345967;
+  font-size: 12px;
+  color: #6e460d;
+  font-weight: 650;
 }
-.ride-loading .loading-spinner {
-  width: 36px;
-  margin-bottom: 10px;
-  border-width: 4px;
+.ride-stages {
+  display: flex;
+  width: min(100%, 300px);
+  gap: 6px;
+  margin: 20px 0 18px;
+}
+.ride-stages span {
+  flex: 1;
+  color: #4a687a;
+  font-size: 12px;
+  line-height: 1.5;
+  border-top: 4px solid #d9e9ed;
+  padding-top: 6px;
+  position: relative;
+}
+.ride-stages span[aria-current],
+.ride-stages span.done {
+  border-color: var(--teal);
+  color: var(--deep);
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ride-stages span[aria-current]::before {
+    position: absolute;
+    content: "";
+    top: -4px;
+    height: 4px;
+    width: 34%;
+    left: 0;
+    background: #70e5ce;
+    animation: ride-step 1.15s infinite alternate ease-in-out;
+  }
+}
+@keyframes ride-step {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(190%);
+  }
+}
+@media (max-height: 420px) {
+  .ride-loading {
+    padding: 13px 16px;
+    align-self: end;
+    margin-bottom: 10px;
+  }
+  .ride-stages {
+    margin: 10px 0;
+  }
 }
 #rideScreen.arrived .ride-starting {
   display: none;

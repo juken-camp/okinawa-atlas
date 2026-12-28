@@ -189,7 +189,7 @@ function city(
     vertices.push(x, y, z);
     colors.push(col.r, col.g, col.b);
   }
-  let gsiCount = 0;
+  let gsiCount = 0, schoolCount = 0;
   for (const b of build) {
     const shape: T.Vector2[] = [];
     for (let i = 1; i < b.length; i += 2)
@@ -207,6 +207,7 @@ function city(
     variant = (variant ^ (variant >>> 16)) >>> 0;
     const style = appearance(b, variant);
     if (style.surveyed) gsiCount++;
+    if (style.schoolArea) schoolCount++;
     let ux = 1,
       uz = 0;
     if (tour) {
@@ -222,7 +223,7 @@ function city(
         }
       }
       const palette = ["#fff7df", "#e9f2f2", "#ffd9bd", "#f8f8ef", "#cbe5e6"];
-      light.set(palette[Math.abs(b[1] + b[2]) % palette.length]);
+      light.set(palette[Math.floor(Math.abs(b[1] + b[2])) % palette.length]);
       shade.copy(light).multiplyScalar(0.73);
       // Weathered concrete, waterproof membranes and occasional oxide finishes.
       const finish = [
@@ -596,6 +597,7 @@ function city(
   const mesh = new T.Mesh(g, mat);
   if (tour) {
     mesh.userData.gsiCount = gsiCount;
+    mesh.userData.schoolCount = schoolCount;
     mesh.userData.walkWalls = walls;
     mesh.userData.footprints = build;
   }
@@ -828,9 +830,10 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
   const added = new Map<string, ReturnType<typeof city>>();
   // The low-resolution map layer is hidden at street level. Count only the
   // detailed neighborhood meshes Three actually submits for the current eye.
-  let triangles = 0;
-  function submitted(_renderer: T.WebGLRenderer, _scene: T.Scene,
+  let triangles = 0, schoolSubmitted = 0;
+  function submitted(this: T.Mesh, _renderer: T.WebGLRenderer, _scene: T.Scene,
     _camera: T.Camera, geometry: T.BufferGeometry) {
+    schoolSubmitted += this.userData.schoolCount ?? 0;
     triangles += (geometry.index?.count ?? geometry.getAttribute("position").count) / 3;
   }
   let revision = 0;
@@ -1001,6 +1004,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     imagery = false,
   ) => {
     triangles = 0;
+    schoolSubmitted = 0;
     canvas.dataset.streetPhoto = String(
       updateStreetPhoto(cam.position.x, cam.position.z, tour, redraw),
     );
@@ -1139,6 +1143,10 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
   };
   return Object.assign(draw, {
     report(canvas: HTMLCanvasElement) {
+      // Count footprints in submitted batches. They may be occluded or out
+      // of frame within a batch; this is not a count of visible facades.
+      const buildings = String(schoolSubmitted);
+      if (canvas.dataset.schoolBuildings !== buildings) canvas.dataset.schoolBuildings = buildings;
       const count = String(triangles);
       if (canvas.dataset.streetTriangles !== count) canvas.dataset.streetTriangles = count;
     },

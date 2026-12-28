@@ -74,6 +74,7 @@ async function run(ride: Ride) {
   const districts = loadDistricts().catch(() => {});
   const terrain = await makeIsland(ride.area, scene, samples);
   if (ended) return;
+  inform("terrain");
   const backdrop: HTMLImageElement[] = [];
   backdrop[ride.area] = terrain.material.map!.image as HTMLImageElement;
   const drawStreets = streets(scene, height, schedule);
@@ -145,6 +146,7 @@ async function run(ride: Ride) {
       const eye = player.frame(now, W, H, canvas);
       if (!player.city) drawStreets(eye, 0.01, false, false, canvas, true);
       if (!player.readyForPaint(canvas)) return;
+      if (!painted) inform("rendering");
       terrain.visible = !player.city && !Number(canvas.dataset.tiles);
       try {
         renderer.render(scene, eye);

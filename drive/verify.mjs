@@ -414,6 +414,35 @@ test("斜面の粗い地形が道路や歩行者を覆わないようにする",
 });
 
 import { appearance, combine } from "./frontage.ts";
+import streetIndex from "../detail-index.json" with { type: "json" };
+import { decodeStreets } from "../street-source.ts";
+test("試験版の学校周辺補足は地理院の外形と全頂点が一致し、重複も架空店舗もない", () => {
+  const source = new Set();
+  for (const key of streetIndex) {
+    const bytes = gunzipSync(readFileSync("public/streets/" + key + ".bin"));
+    for (const row of decodeStreets(key, Uint8Array.from(bytes).buffer)) {
+      if (row.kind === "gsi") source.add(Array.from(row.points, n => n * 128).join(","));
+    }
+  }
+  let buildings = 0, tiles = 0;
+  for (const key of index) {
+    const data = JSON.parse(gunzipSync(readFileSync("public/frontage/" + key + ".bin")));
+    const [base, extra, styles, , count = 0] = data;
+    if (!count) continue;
+    tiles++;
+    assert.ok(Number.isInteger(count) && count > 0 && count <= extra.length);
+    const [i, j] = key.split("-").map(Number);
+    const x = (i - 3504) * 16384, y = (j - 1736) * 16384;
+    for (let k = extra.length - count; k < extra.length; k++) {
+      const points = extra[k].slice(1).map((n, d) => n + (d % 2 ? y : x));
+      assert.ok(source.delete(points.join(",")), key + "/" + k);
+      assert.equal(styles[base + k], 0);
+      buildings++;
+    }
+  }
+  assert.equal(tiles, 15);
+  assert.equal(buildings, 2064);
+});
 test("建物外周・用途・駐車場が既存の街区と対応し、既存建物を置き換えない", () => {
   let total = 0,
     lots = 0,
@@ -443,6 +472,7 @@ test("建物外周・用途・駐車場が既存の街区と対応し、既存�
             b.every(Number.isFinite),
         );
       assert.equal(meta.surveyed, i >= base);
+      assert.equal(meta.schoolArea, i >= merged.length - (data[4] ?? 0));
       assert.ok(Number.isInteger(styles[i]) && styles[i] >= 0);
       assert.ok(meta.edge < (b.length - 1) / 2);
       if (meta.edge >= 0) fronts++;
@@ -456,7 +486,7 @@ test("建物外周・用途・駐車場が既存の街区と対応し、既存�
     total += added.length;
     lots += parking.length;
   }
-  assert.equal(total, 69693);
+  assert.equal(total, 69693 + 2064);
   assert.equal(lots, 7937);
   assert.equal(tagged, 5512);
   assert.ok(fronts > 200000);
@@ -464,6 +494,8 @@ test("建物外周・用途・駐車場が既存の街区と対応し、既存�
 test("住宅を店舗にせず、区画情報の欠落や別版の混在時には元の建物だけを使う", () => {
   const homes = [[7, 1, 2, 3, 4, 5, 6]];
   assert.equal(combine(homes), homes);
+  for (const n of [-1, 2, 0.5])
+    assert.equal(combine(homes, [1, [], [0], [], n]), homes);
   assert.equal(combine(homes, [0, [homes[0]], [1], []]), homes);
   assert.equal(appearance(homes[0], 7).edge, -1);
   combine(homes, [1, [], [18], []]);

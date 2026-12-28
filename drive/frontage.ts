@@ -1,8 +1,9 @@
 // Index-aligned metadata is kept out of the survey footprint arrays. Extra
 // geometry is available without sending a route or tile ID to another host.
-type Frontage = [number, number[][], number[], number[][]];
+type Frontage = [number, number[][], number[], number[][], number?];
 const facings = new WeakMap<number[], number>();
 const localGsi = new WeakSet<number[]>();
+const schoolArea = new WeakSet<number[]>();
 
 export function combine(rows: number[][], data?: Frontage) {
   if (
@@ -12,7 +13,13 @@ export function combine(rows: number[][], data?: Frontage) {
   )
     return rows;
   const all = rows.concat(data[1]);
+  // The optional suffix uses verified GSI rings from school-detail tiles.
+  // Older files still carry the first four fields without a suffix.
+  const recent = data[4] ?? 0;
+  if (!Number.isInteger(recent) || recent < 0 || recent > data[1].length)
+    return rows;
   for (const b of data[1]) localGsi.add(b);
+  for (let i = all.length - recent; i < all.length; i++) schoolArea.add(all[i]);
   for (let i = 0; i < all.length; i++) facings.set(all[i], data[2][i]);
   return all;
 }
@@ -63,5 +70,12 @@ export function appearance(b: number[], variant: number) {
       : industrial
         ? 0
         : 4;
-  return { edge, family, entrance, industrial, surveyed: localGsi.has(b) };
+  return {
+    edge,
+    family,
+    entrance,
+    industrial,
+    surveyed: localGsi.has(b),
+    schoolArea: schoolArea.has(b),
+  };
 }

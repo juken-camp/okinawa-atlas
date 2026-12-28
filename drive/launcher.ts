@@ -411,13 +411,25 @@ export function launch(input: Launch) {
     screen.id = "rideScreen";
     screen.setAttribute("aria-label", "３Ｄドライブ 試験版");
     screen.innerHTML = `<div class="ride-starting">
-     <div class="ride-loading" role="status"><span class="loading-spinner"></span>
-      <strong>街並みを準備しています</strong><span>${safe(ride.name)}</span>
+     <div class="ride-loading" role="status" aria-atomic="true">
+      <span class="ride-goal">${icon(ride.mode, 19)} ${safe(ride.name)}${ride.pilot ? "　約500 m" : " まで"}</span>
+      <strong>地図を読み込んでいます</strong>
+      <div class="ride-stages"><span aria-current="step">地図</span><span>街並み</span><span>描画</span></div>
       <small>試験版 ・ 運転案内には使えません</small>
      </div>
      <button class="light" id="rideCancel">中止</button>
    </div>`;
+    const advance = (step: 1 | 2) => {
+      screen.querySelectorAll(".ride-stages span").forEach((label, i) => {
+        label.classList.toggle("done", i < step);
+        if (i === step) label.setAttribute("aria-current", "step");
+        else label.removeAttribute("aria-current");
+      });
+      screen.querySelector(".ride-loading strong")!.textContent =
+        step === 1 ? "街並みを準備しています" : "最初の景色を描いています";
+    };
     const frame = document.createElement("iframe");
+    frame.inert = true;
     frame.id = "rideFrame";
     frame.title = "沖縄の街を３Ｄで体験（試験版）";
     frame.referrerPolicy = "no-referrer";
@@ -462,10 +474,17 @@ export function launch(input: Launch) {
               frame.contentWindow?.postMessage({ ride }, location.origin);
             }
             break;
+          case "terrain":
+            if (sent) advance(1);
+            break;
+          case "rendering":
+            if (sent) advance(2);
+            break;
           case "painted":
             if (!sent) return;
             clearTimeout(limit);
             screen.classList.add("arrived");
+            frame.inert = false;
             frame.focus();
             requestAnimationFrame(() =>
               requestAnimationFrame(() => {
@@ -490,8 +509,7 @@ export function launch(input: Launch) {
     frame.addEventListener("error", () => exit(true));
     frame.addEventListener("load", () => {
       // A failed script or a missing document can still fire a frame load.
-      if (!frame.contentDocument || frame.contentDocument.URL === "about:blank")
-        return;
+      if (frame.contentDocument?.URL === "about:blank") return;
       window.setTimeout(() => {
         if (!sent) exit(true);
       }, 1500);

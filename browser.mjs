@@ -1064,6 +1064,11 @@ async function driveMenu(p,mobile,urls){
  await rideComputed(p)
  assert.match(await read(p,".ride-caution"),/試験版.*運転案内には使えません/)
  assert.equal(await ride(p,"example").count(),8)
+ await p.evaluate(async()=>{
+  const image = new Image()
+  image.src = "./drive-preview.jpg"
+  await image.decode()
+ })
  await snap(p,"drive-intro")
  await ride(p,"custom").click()
  assert.ok(await ride(p,"start").isDisabled())
@@ -1127,14 +1132,20 @@ async function driveMenu(p,mobile,urls){
  await ride(p,"close").click()
 }
 async function driveRecovery(p){
+ await p.route("**/drive-preview.jpg",r=>r.abort())
  await p.goto(base+"#drive")
  await rideComputed(p)
+ const thumb=await p.locator(".ride-banner").evaluate(b=>getComputedStyle(b).backgroundImage)
+ assert.match(thumb,/data:image\/webp/)
+ await snap(p,"drive-no-photo")
  const doc="**/drive.html"
  let release
  const wait=new Promise(ok=>{release=ok})
  await p.route(doc,async r=>{await wait;await r.abort().catch(()=>{})},{times:1})
  await ride(p,"start").click()
  await p.waitForSelector("#rideCancel")
+ assert.equal(await p.locator(".ride-stages [aria-current]").innerText(),"地図")
+ assert.equal(await p.locator("#rideFrame").evaluate(f=>f.inert),true)
  await snap(p,"drive-loading")
  await p.click("#rideCancel")
  release()
@@ -1163,9 +1174,16 @@ async function driveRecovery(p){
 // workers with no accelerated graphics. Run with DRIVE=1 or ONLY=drivePilot.
 const playback=kind=>async(p,mobile,urls)=>{
  p.setDefaultTimeout(110000)
- await p.goto(base+"#drive")
- const mode=kind==="pilot"?"car":kind
- if(kind!=="pilot"){
+ const school=kind==="school"
+ const mode=kind==="pilot"?"car":school?"walk":kind
+ await p.goto(school?path("shuri"):base+"#drive")
+ if(school){
+   await act(p,"routeSchool")
+   await nearby(p,"県庁前駅")
+   await p.click(".route-drive")
+   await rideComputed(p)
+   assert.match(await read(p,"#rideSummary"),/徒歩.*3\.79 km/)
+ }else if(kind!=="pilot"){
    await ride(p,"example").nth(kind==="bus"?6:kind==="car"?1:5).click()
    if(mode!=="car")await ride(p,mode).click()
  }
@@ -1176,15 +1194,17 @@ const playback=kind=>async(p,mobile,urls)=>{
  const iframe=p.locator("#rideFrame")
  await iframe.waitFor()
  const f=await (await iframe.elementHandle()).contentFrame()
+ assert.equal(await iframe.evaluate(f=>f.src),base+"drive.html")
  await p.waitForSelector("#rideScreen.arrived,#rideMessage:not(:empty)")
  assert.equal(await read(p,"#rideMessage"),"","player failed")
  const ms=Date.now()-now
+ assert.equal(await iframe.evaluate(f=>f.inert),false)
  assert.ok(await f.isVisible("#prototype"))
  assert.match(await read(f,"#prototype"),/試験版.*運転案内不可/)
  const status=await f.evaluate(()=>{
     const canvas=document.querySelector("#world canvas")
-    const {mapErrors,tiles,plateauTriangles,photoWalls,plateauFeatures,streetTriangles,streetPhoto,gsiLocal,environment}=canvas.dataset
-    return {mapErrors,tiles,plateauTriangles,photoWalls,plateauFeatures,streetTriangles,streetPhoto,gsiLocal,environment,
+    const {mapErrors,tiles,plateauTriangles,photoWalls,plateauFeatures,streetTriangles,streetPhoto,gsiLocal,schoolBuildings,environment}=canvas.dataset
+    return {mapErrors,tiles,plateauTriangles,photoWalls,plateauFeatures,streetTriangles,streetPhoto,gsiLocal,schoolBuildings,environment,
       w:canvas.clientWidth,h:canvas.clientHeight,mode:document.querySelector("#tour").dataset.mode}
  })
  console.log(kind,ms+"ms",JSON.stringify(status))
@@ -1197,6 +1217,7 @@ const playback=kind=>async(p,mobile,urls)=>{
  }else{
    assert.equal(status.mapErrors,"0")
    assert.ok(+status.tiles>0&&+status.streetTriangles>0)
+   if(school)assert.ok(+status.schoolBuildings>0,"school-area GSI batch was not submitted")
  }
  // Do not wait for two frames of GPU compositing before requesting pause.
  await f.locator("#play").evaluate(b=>b.click())
@@ -1231,6 +1252,11 @@ const playback=kind=>async(p,mobile,urls)=>{
    await f.click("#windowView")
    await f.waitForSelector('#tour[data-side="1"]')
    await snap(p,"drive-bus-window")
+   await f.click("#windowView")
+   await f.waitForSelector('#tour[data-side="-1"]')
+   await snap(p,"drive-bus-right")
+   await f.click("#windowView")
+   await f.waitForSelector('#tour[data-side="0"]')
    await f.click("#alight")
    await f.waitForSelector('#tour[data-mode=walk]')
    assert.equal(await f.isVisible("#windowView"),false)
@@ -1253,7 +1279,11 @@ const playback=kind=>async(p,mobile,urls)=>{
  await f.click("#endTour")
  await p.waitForSelector("#rideFrame",{state:"detached"})
  await ride(p,"close").click()
- await waitMap(p)
+ if(school){
+   assert.match(await read(p,".walk-top"),/3\.79 km/)
+   assert.match(await read(p,".endpoints"),/首里高校/)
+   assert.match(await read(p,".endpoints"),/県庁前駅/)
+ }else await waitMap(p)
  assert.ok(await p.isVisible(".ride-open"))
  assert.ok(!urls.some(u=>u.includes("maps.googleapis.com")||u.includes("cyberjapandata.gsi.go.jp")))
 }
@@ -1278,7 +1308,7 @@ try{
    await run("streets",w,streetMap)
    await run("driveMenu",w,driveMenu)
    await run("driveRecovery",w,driveRecovery)
-   for(const kind of ["pilot","car","walk","bus"]){
+   for(const kind of ["pilot","car","walk","bus","school"]){
      const name="drive"+kind[0].toUpperCase()+kind.slice(1)
      if(only.has(name)||process.env.DRIVE==="1")await run(name,w,playback(kind))
    }
