@@ -58,10 +58,11 @@ function mesh(
   bytes: DataView,
   start: number,
   map: T.Texture,
-  female: boolean,
+  style: number,
   group: T.Group,
   shadow?: Uint16Array,
 ) {
+  const female = style % 2 === 1;
   const n = bytes.getUint32(start, true),
     count = bytes.getUint32(start + 4, true);
   const g = new T.BufferGeometry();
@@ -69,6 +70,7 @@ function mesh(
     end = at + n * 12;
   const base = new Float32Array(n * 3),
     uv = new Float32Array(n * 2),
+    shirt = new Float32Array(n),
     arm = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const off = at + i * 12;
@@ -77,6 +79,14 @@ function mesh(
     uv[2 * i] = bytes.getUint16(off + 6, true) / 65536;
     uv[2 * i + 1] = 1 - bytes.getUint16(off + 8, true) / 65536;
     arm[i] = bytes.getUint8(off + 10) / 255;
+    // The atlas contains skin and eyes too. Only painted cloth above
+    // the hem is recoloured, with a short blend to the original jeans.
+    if (bytes.getUint8(off + 11) === 1)
+      shirt[i] = smooth(
+        base[3 * i + 1],
+        female ? 0.876 : 0.936,
+        female ? 0.959 : 1.017,
+      );
   }
   const original = new Uint16Array(bytes.buffer, end, count);
   const casting =
@@ -89,6 +99,7 @@ function mesh(
   }
   g.setIndex(new T.BufferAttribute(original, 1));
   g.setAttribute("uv", new T.BufferAttribute(uv, 2));
+  g.setAttribute("shirt", new T.BufferAttribute(shirt, 1));
   g.setAttribute("position", new T.BufferAttribute(base, 3));
   // Only the full-resolution pass contributes to the normals.
   g.computeVertexNormals();
@@ -100,7 +111,7 @@ function mesh(
     shin = (hip - ankle) * 0.5;
   g.morphAttributes.position = Array.from({ length: frames }, (_, frame) => {
     const xyz = base.slice();
-    const turn = Math.cos((frame * Math.PI * 2) / frames);
+    const turn = Math.cos(((frame + 0.39) * Math.PI * 2) / frames);
     const lean = Math.sin((frame * Math.PI * 2) / frames);
     const bob = -0.026 - 0.022 * Math.cos((frame * Math.PI * 4) / frames);
     for (const side of [-1, 1]) {
@@ -124,23 +135,37 @@ function mesh(
         const lower = Math.min(1, Math.max(0, (hip - y - shin) / shin));
         const reach = Math.max(0, Math.min(1, (hip - y) / (2 * shin)));
         const k = Math.min(1, Math.max(0, (hip - y) / shin)) - lower;
+        const wrist = arm[i] * smooth(hip + 0.13 - y, 0, 0.43);
         const swing = arm[i] * stride,
+          nod =
+            smooth(y, hip + 0.48, hip + 0.66) *
+            Math.sin((frame * Math.PI * 4) / frames + 0.37),
+          pelvis =
+            smooth(y, hip - 0.29, hip - 0.015) *
+            (1 - smooth(y, hip + 0.01, hip + 0.21)) *
+            (1 - arm[i]),
           turnWeight =
             smooth(y, hip - 0.06, hip + 0.45) *
             (1 - 0.78 * smooth(y, hip + 0.48, hip + 0.75));
         xyz[j] +=
-          z * 0.097 * turn * turnWeight +
+          z * turn * (0.104 * turnWeight - 0.07 * pelvis) +
           // Weight transfers onto the planted leg. Keep both soles anchored.
           0.027 *
             lean *
             smooth(y, ankle, hip) *
             (1 - 0.44 * smooth(y, hip, hip + 0.68));
         xyz[j + 1] +=
-          T.MathUtils.lerp(bob, lift, reach * leg) + swing * swing * 0.46;
+          T.MathUtils.lerp(bob, lift, reach * leg) +
+          swing * swing * 0.46 +
+          0.006 * nod -
+          0.036 * x * turn * pelvis +
+          0.042 * wrist * Math.max(0, -swing);
         xyz[j + 2] +=
           (k * kneeZ + lower * stride) * leg -
-          swing * Math.max(0, hip + 0.42 - y) * 1.13 -
-          x * turn * 0.097 * turnWeight;
+          swing * Math.max(0, hip + 0.42 - y) * 1.27 +
+          0.037 * wrist -
+          x * turn * (0.104 * turnWeight - 0.07 * pelvis) +
+          0.004 * nod;
       }
     }
     return new T.BufferAttribute(xyz, 3);
@@ -152,15 +177,29 @@ function mesh(
     roughness: 0.86,
   });
   material.onBeforeCompile = (s) => {
-    s.fragmentShader = s.fragmentShader.replace(
-      "#include <color_fragment>",
-      `
-   // Only tint the clothes, preserving skin, eyes and footwear.
-   #ifdef USE_INSTANCING_COLOR
-    if(vMapUv.x>.50&&vMapUv.x<.875&&vMapUv.y>.25)diffuseColor.rgb*=vColor.rgb;
-   #endif
-  `,
-    );
+    // Median linear luminance of the four existing garment textures.
+    // Normalise their albedo, retaining the weave, buttons and folds.
+    s.uniforms.fabricY = { value: [0.626, 0.087, 0.024, 0.087][style] };
+    s.vertexShader =
+      "attribute float shirt; varying float cloth;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\ncloth=shirt;",
+      );
+    s.fragmentShader =
+      "uniform float fabricY; varying float cloth;\n" +
+      s.fragmentShader.replace(
+        "#include <color_fragment>",
+        `
+      // Fragment shaders in r180 receive USE_COLOR for instanced colours.
+      #ifdef USE_COLOR
+        float luma=dot(diffuseColor.rgb,vec3(.213,.715,.072));
+        float weave=2.35*luma/(luma+1.35*fabricY);
+        vec3 yarn=vColor.rgb*weave;
+        diffuseColor.rgb=mix(diffuseColor.rgb,yarn,cloth*.92);
+      #endif
+      `,
+      );
   };
   const actor = new T.Mesh(g, material);
   const inst = new T.InstancedMesh(g, material, 24);
@@ -189,13 +228,13 @@ export function pedestrians(
   const bytes = new DataView(data);
   let start = 0;
   const actors = maps.map((map, i) => {
-    const model = mesh(bytes, start, map, i % 2 === 1, group, shadows[i]);
+    const model = mesh(bytes, start, map, i, group, shadows[i]);
     start = model.end;
     return model;
   });
   if (start !== data.byteLength) throw Error("Unexpected character data");
   const shade = shadow.clone();
-  shade.opacity = 0.39;
+  shade.opacity = 0.58;
   const feet = new T.InstancedMesh(
     new T.PlaneGeometry(0.38, 0.55).rotateX(-Math.PI / 2),
     shade,
@@ -208,7 +247,9 @@ export function pedestrians(
     origin = new T.Vector3(),
     footMatrix = new T.Matrix4();
   const colors = [
-    0xfff6ee, 0xa4c3d0, 0xf3b499, 0x7a8981, 0xe4b4cb, 0xb8c0f1,
+    0xb55640, 0x3b5568, 0xe7e3d9, 0x8e9f87, 0x5e879d, 0x234941, 0xf4ebe3,
+    0xcc9063, 0xeee6cd, 0x344057, 0x725359, 0xc1d5db, 0x668c86, 0xd7cebc,
+    0x2f3643, 0x888684, 0x214269,
   ].map((i) => new T.Color(i));
   return (
     station: number,
@@ -219,33 +260,39 @@ export function pedestrians(
       dir: number,
       id: number,
     ) => { x: number; y: number; z: number; yaw: number } | undefined,
+    style = 0,
   ) => {
     for (const { inst } of actors) inst.count = 0;
     feet.count = 0;
     for (let i = 0; i < 140; i++) {
+      const person = i + style;
       const side = i % 2 ? 1 : -1,
         dir = i % 4 < 2 ? 1 : -1;
       const travelled =
-        seconds * (30 / 3.6) * (0.13 + 0.028 * Math.sin(i * 561));
+        seconds * (30 / 3.6) * (0.13 + 0.028 * Math.sin(person * 561));
       let s =
         T.MathUtils.euclideanModulo(
-          11.1 * Math.floor(i / 2) + Math.cos(i * 57) * 3.55 + dir * travelled,
+          11.1 * Math.floor(i / 2) +
+            Math.cos(person * 57) * 3.55 +
+            dir * travelled,
           777,
         ) - 49;
       if (place) s += 777 * Math.round((station - s) / 777);
       if (Math.abs(s - station) > (innerWidth < 800 ? 46 : 66)) continue;
-      const { inst, actor } = actors[(i + Math.floor(i / 7)) % actors.length];
+      const { inst, actor } =
+        actors[(person + Math.floor(person / 7)) % actors.length];
       const pos = place?.(s, side, dir, i);
       if (place && !pos) continue;
       const u = side * (dir === 1 ? 6.46 : 7.32);
       const x = pos?.x ?? axis(s) + u,
         y = pos?.y ?? ground(s) + (clear(Math.floor(s), 3.5) ? 0.14 : 0.008);
-      const h = 1 + 0.052 * Math.sin(i * 12.75);
+      const h = 1 + 0.052 * Math.sin(person * 12.75);
       matrix
         .makeRotationY(
-          pos?.yaw ??
+          (pos?.yaw ??
             (dir === 1 ? Math.PI : 0) +
-              Math.atan((axis(s - 1) - axis(s + 1)) * 0.5),
+              Math.atan((axis(s - 1) - axis(s + 1)) * 0.5)) +
+            0.036 * Math.sin(i * 17.2 + seconds * 1.39),
         )
         .scale(scale.set(h * (1 + 0.072 * Math.sin(i * 4.33)), h, h))
         .setPosition(x, y, pos?.z ?? -s);
@@ -258,7 +305,10 @@ export function pedestrians(
       morph[a] = 1 - (phase - a);
       morph[(a + 1) % frames] = phase - a;
       inst.setMorphAt(inst.count, actor);
-      inst.setColorAt(inst.count, colors[i % colors.length]);
+      inst.setColorAt(
+        inst.count,
+        colors[(Math.imul(person + 1, 431) >>> 0) % colors.length],
+      );
       inst.setMatrixAt(inst.count++, matrix);
       for (const d of [-1, 1]) {
         const { z, lift } = foot((phase / frames + (d < 0 ? 0.5 : 0)) % 1);

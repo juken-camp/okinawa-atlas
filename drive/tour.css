@@ -859,7 +859,6 @@ body.touring header,
   #tour .compact #tripTools {position:static}
   #tour #notice {margin-top:3px;font-size:10px}
 }
-/* Passenger window, with a metal surround, rubber seals and a suspended grip. */
 @media(prefers-reduced-motion:reduce){#tour .wheel{transition:none}}
 
 #tour #panorama {
@@ -920,7 +919,7 @@ body.touring header,
  box-shadow:0 2px 12px #10324633;
 }
 #tour.overhead #stroll,#tour #onFoot,
-#tour.roaming>:not(#onFoot,#look) {display:none!important}
+#tour.roaming>:not(#onFoot,#look,#pCredit) {display:none!important}
 #tour.roaming #onFoot{display:block!important}
 #onFoot>div{position:absolute;top:calc(env(safe-area-inset-top) + 14px);left:50%;transform:translateX(-50%);
  width:min(94%,380px);padding:10px 12px 10px 16px;background:#fffffff2;border-radius:18px;display:grid;grid-template-columns:1fr auto;align-items:center;box-shadow:0 6px 24px #13384133}
@@ -1035,4 +1034,89 @@ body.touring header,
  #tour #streetGuide{padding:3px 8px;min-height:30px}
  #guideAddress{font-size:12px}
  #guideNote{font-size:11px}
+}
+
+/* User-initiated sound. Keep the trip controls reachable on narrow devices. */
+#tour #tripSound {
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  min-height:36px;
+  min-width:36px;
+  padding:4px 7px;
+  font-size:11px;
+  color:#15445b;
+  background:#e4f0f4;
+  white-space:nowrap;
+}
+#tour #tripSound:not([hidden]) {display:inline-flex}
+#tour #tripSound[aria-pressed=true] {background:#007679;color:white}
+#tripSound[aria-pressed=false] .audible,
+#tripSound[aria-pressed=true] .muted,
+#tour .compact #tripSound:not([hidden]) {display:none}
+@media (max-width:365px),(max-height:520px){
+ #tour #tripSound span {display:none}
+ #tour #tripSound svg {width:19px;height:19px}
+}
+@media (max-width:370px),(max-height:520px) and (max-width:700px){
+ #tour #tripTools #lookTip {display:none}
+ #tour #tripTools #moveControls {margin-right:auto}
+}
+
+/* Safari draws a system gradient over these controls without appearance. */
+#tour .cockpit select, #tour #tripTools #weather {
+  appearance:none;
+  -webkit-appearance:none;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4 6 4 4 4-4' stroke='%23134d60' stroke-width='1.9' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;
+  background-size:15px auto;
+  background-position:right 5px center;
+  padding-inline:9px 21px;
+  text-overflow:ellipsis;
+}
+#tour #tripTools #weather {
+  width:78px;
+  min-height:36px;
+  background-color:#e4f0f4;
+  padding-inline:10px 22px;
+}
+#tour #tripTools #fold {min-height:36px;width:36px}
+#tour #tripTools #moveControls {min-height:36px}
+#tour #tripTools #lookTip {font-size:11px;line-break:strict}
+#tour .cockpit #notice {text-wrap:balance}
+#tour .playRow label {white-space:nowrap}
+#tour .cockpit small {line-height:1.44;text-align:center}
+#tour .cockpit small :is(span,a) {white-space:nowrap;display:inline-block}
+#tour.pilot .cockpit small .coverBy {display:none}
+#tour .cockpit small a {padding:0 3px}
+@media (min-width:960px) and (max-width:1180px) {
+  #tour[data-mode=car] #lookTip {display:none}
+  #tour[data-mode=car] #moveControls {margin-right:auto}
+}
+@media(max-width:360px) {
+  #tour .cockpit #speed {font-size:12px;padding-inline:5px 17px;background-position:right 2px center}
+}
+
+/* Leave a view through the windscreen above controls on small phones. */
+#tour #cueText {text-wrap:balance}
+@media (min-height:521px) and (max-height:704px) and (max-width:480px){
+  #tour .tripTop {top:calc(env(safe-area-inset-top) + 5px);padding:6px;row-gap:4px}
+  #tour .tripTop #streetGuide {min-height:37px;padding:3px 8px}
+  #tour .tripTop #guideNote {font-size:11px}
+  #tour #mini {width:72px;height:72px}
+  #tour .cockpit:not(.compact) {padding:6px 8px max(5px,env(safe-area-inset-bottom))}
+  #tour .cockpit:not(.compact) #tripTools {margin-bottom:1px}
+  #tour .cockpit:not(.compact) #moveControls {font-size:11px}
+  #tour .cockpit:not(.compact) #seek {height:21px}
+  #tour .cockpit:not(.compact) .tourInfo {margin-top:2px}
+  #tour .cockpit:not(.compact) small {line-height:1.17;margin-top:2px}
+  #tour:not(.looking)[data-mode=car] .wheel {height:min(20%,36vw);width:max(100%,60dvh);bottom:max(0px,calc(var(--dock,0px) - 4.2dvh))}
+}
+
+#tour.roaming #pCredit {
+  bottom:calc(env(safe-area-inset-bottom) + 51px);
+  max-width:min(calc(100vw - 119px),470px);
+}
+@media(max-height:520px) {
+  #tour .cockpit small {display:block;margin-top:2px;line-height:1.2}
 }

@@ -1363,6 +1363,14 @@ const playback=kind=>async(p,mobile,urls)=>{
  await f.locator("#play").evaluate(b=>b.click())
  await f.waitForFunction(()=>document.getElementById("play").textContent==="再生")
  await f.waitForSelector("#streetGuide:not([hidden])")
+ assert.equal(await f.getAttribute("#tripSound","aria-pressed"),"false")
+ const controlsOK=await f.evaluate(()=>{
+   const buttons=Array.from(document.querySelectorAll("#tripTools > button,#tripTools > select,.playRow button,.playRow select")).filter(b=>b.offsetWidth)
+   const r=buttons.map(b=>b.getBoundingClientRect())
+   return r.every((b,i)=>b.left>=-1&&b.top>=-1&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1&&
+     r.slice(i+1).every(t=>Math.min(b.right,t.right)-Math.max(b.left,t.left)<=.5||Math.min(b.bottom,t.bottom)-Math.max(b.top,t.top)<=.5))
+ })
+ assert.ok(controlsOK,"trip tools stay visible without overlaps")
  await snap(p,"drive-"+kind)
  const atRest=await f.inputValue("#seek")
  if(kind==="pilot"){
@@ -1380,6 +1388,7 @@ const playback=kind=>async(p,mobile,urls)=>{
    await f.selectOption("#speed","0")
    await f.click("#stroll")
    await f.waitForSelector("#onFoot #stick:visible")
+   assert.ok(await f.isVisible("#pCredit"))
    await snap(p,"drive-stroll")
    await f.click("#onFoot button:not(#stick)")
    await f.click("#panorama")
@@ -1399,9 +1408,19 @@ const playback=kind=>async(p,mobile,urls)=>{
    await snap(p,"drive-itoman-front")
    assert.equal(await f.inputValue("#seek"),"0")
  }else if(kind==="car"){
+   const audio=await f.isVisible("#tripSound")
+   if(audio){
+     await f.click("#tripSound")
+     assert.equal(await f.getAttribute("#tripSound","aria-pressed"),"true")
+   }
    await f.click("#switchMode")
    await f.waitForSelector('#tour[data-mode=walk]:not(.warming)')
    assert.equal(await read(f,"#play"),"再生")
+   if(audio){
+     assert.equal(await f.getAttribute("#tripSound","aria-pressed"),"true")
+     await f.click("#tripSound")
+     assert.equal(await f.getAttribute("#tripSound","aria-pressed"),"false")
+   }
    await snap(p,"drive-walk-switch")
    await f.selectOption("#weather","sunset")
    await f.click("#fold")

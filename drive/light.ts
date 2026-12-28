@@ -214,10 +214,10 @@ export function sky(
         .copy(sun.target.position)
         .addScaledVector(sunlight.value, 3.49);
       beams.intensity = driving
-        ? 2.54 * night.value * (1 - T.MathUtils.smoothstep(lift, 0, 0.25))
+        ? 5.65 * night.value * (1 - T.MathUtils.smoothstep(lift, 0, 0.25))
         : 0;
       beams.position.copy(p).addScaledVector(travel, 0.012);
-      beams.position.y = deck + 0.011;
+      beams.position.y = deck + 0.016;
       beams.target.position.copy(beams.position).add(travel);
       beams.target.position.y = beams.position.y + grade - 0.027;
       rain.position.copy(p);

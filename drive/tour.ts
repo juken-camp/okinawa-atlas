@@ -1,3 +1,5 @@
+import { ambience } from "./ambience";
+import { bearings, steadyCamera, smoothReturn } from "./journey-camera";
 import { roadGeometry } from "./roads/ribbon.ts";
 import { tripMap } from "./trip-map";
 import { stroll } from "./roam";
@@ -5,7 +7,7 @@ import { assetsPending, streetImage, dashboard } from "./drive-assets";
 import type { districtScene } from "./kokusai";
 type District = Awaited<ReturnType<typeof districtScene>>;
 import { maneuvers, guidance } from "./guidance";
-import { sky } from "./light";
+import { sky, wet } from "./light";
 import { instruments, movable } from "./cockpit";
 import { corridor } from "./clearance";
 import { roadMaterial } from "./road";
@@ -44,12 +46,12 @@ export function tour(
  <button id="panorama" hidden>風景のみ</button><span id="pCredit" hidden>試験版 ・ 運転案内不可　PLATEAU · 国土地理院<span class="coverBy"> · © ESA WorldCover 2021</span> · © OpenStreetMap contributors</span>
  <button id="mini" aria-label="周辺地図と全経路を開く" aria-haspopup="dialog" aria-controls="tripMap"><canvas width="220" height="220"></canvas><svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 5h5v5m0-5-5 5m-5 0v5h5m-5 0 5-5"/></svg></button>
  <div id="landmark" hidden></div><div id="tripCompass"></div><button id="front">正面へ</button>
- <div class="cockpit"><div id="tripTools"><button id="moveControls" aria-label="操作パネルを移動。ドラッグまたはタップ">⠿ 移動</button><div id="lookTip"></div><select id="weather" aria-label="時間帯・天候の演出"><option value="sun">☀ 昼</option><option value="sunset">夕暮れ</option><option value="night">夜</option><option value="rain">雨</option></select><button id="fold" aria-expanded="true" aria-label="操作をたたむ">⌄</button></div><span id="routeStatus" role="status"></span><div><b id="remain"></b><span id="clock"></span></div>
+ <div class="cockpit"><div id="tripTools"><button id="moveControls" aria-label="操作パネルを移動。ドラッグまたはタップ">⠿ 移動</button><div id="lookTip"></div><button id="tripSound" aria-label="環境音" title="街や車、足音などの環境音を切り替え" aria-pressed="false"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4 5.5 9H2v6h3.5l5.5 5Z"/><path class="muted" d="m16 9 6 6m0-6-6 6"/><path class="audible" d="M15.5 8a6 6 0 0 1 0 8M19 4a11 11 0 0 1 0 16"/></svg><span>音なし</span></button><select id="weather" aria-label="時間帯・天候の演出"><option value="sun">昼</option><option value="sunset">夕暮れ</option><option value="night">夜</option><option value="rain">雨</option></select><button id="fold" aria-expanded="true" aria-label="操作をたたむ">⌄</button></div><span id="routeStatus" role="status"></span><div><b id="remain"></b><span id="clock"></span></div>
  <input id="seek" type="range" aria-label="再生位置" min="0" max="10000" value="0">
  <div class="playRow"><button id="play"></button><label><span id="paceLabel">徒歩</span> <input id="pace" type="number" min="1" max="12" step=".1" value="4.8"> km/h</label>
  <select id="speed" aria-label="再生速度"><option value="1">等速</option><option value="2">2倍</option><option value="5" selected>5倍</option><option value="10">10倍</option><option value="30">30倍</option><option value="60">60倍</option><option value="0">全体を1分</option></select>
  <button id="view">上空</button></div>
- <div class="tourInfo"><span id="notice"></span><button id="extraBuildings" aria-pressed="false">建物補完 ・ 切</button></div><small>© OpenStreetMap contributors · 国土地理院 · PLATEAU<span class="coverBy"> · © ESA WorldCover 2021</span> <a id="pilotSources" href="./kokusai/credits.txt" target="_blank" rel="noopener" hidden>出典詳細</a></small></div>`;
+ <div class="tourInfo"><span id="notice"></span><button id="extraBuildings" aria-pressed="false">建物補完 ・ 切</button></div><small><span>© OpenStreetMap contributors</span> <span>· 国土地理院 · PLATEAU</span> <span class="coverBy">· © ESA WorldCover 2021</span> <a id="pilotSources" href="./kokusai/credits.txt" target="_blank" rel="noopener" hidden>出典詳細</a></small></div>`;
   document.querySelector("main")!.append(panel);
   const guideBar = el("streetGuide");
   const street = guide();
@@ -81,6 +83,7 @@ export function tour(
       : "建物補完 ・ 切";
     schedule();
   };
+  const audio = ambience(el("tripSound") as HTMLButtonElement, schedule);
   const gauge = instruments(panel.querySelector(".wheel")!);
   const controls = panel.querySelector<HTMLElement>(".cockpit")!;
   movable(controls, el("moveControls"));
@@ -308,8 +311,12 @@ export function tour(
     decor: ReturnType<typeof scenery> | undefined;
   const look = el("look");
   let drag: { x: number; y: number; id: number } | undefined;
-  function faceForward() {
-    yaw = tilt = 0;
+  const stabilize = steadyCamera(),
+    recenter = smoothReturn();
+  function faceForward(animate = true) {
+    recenter.start(yaw, tilt, !animate || reduced.matches);
+    if (recenter.active) cameraTime = performance.now();
+    else yaw = tilt = 0;
     schedule();
   }
   el("front").onclick = () => {
@@ -319,6 +326,7 @@ export function tour(
     if (!e.isPrimary) return;
     if (switching) cancelSwitch();
     pause();
+    recenter.cancel();
     look.setPointerCapture(e.pointerId);
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   };
@@ -345,6 +353,7 @@ export function tour(
     if (!e.key.startsWith("Arrow")) return;
     e.preventDefault();
     pause();
+    recenter.cancel();
     yaw += e.key === "ArrowLeft" ? 0.15 : e.key === "ArrowRight" ? -0.15 : 0;
     tilt = high
       ? 0
@@ -380,8 +389,10 @@ export function tour(
     el("pCredit").hidden = !hide;
     schedule();
   };
-  function stop() {
+  function stop(transition = false) {
     if (!active) return;
+    if (transition) audio.mute();
+    else audio.close();
     cancelSwitch();
     if (roam.active) roam.leave();
     clearTimeout(wake);
@@ -419,7 +430,7 @@ export function tour(
     schedule();
   }
   function start(r: Route, name: string, byCar = false, district?: District) {
-    stop();
+    stop(true);
     city = district;
     streetTime = previousProgress = 0;
     warming = true;
@@ -446,9 +457,10 @@ export function tour(
     toggle.textContent = car ? "徒歩へ" : "車へ";
     high = false;
     lift = cameraTime = 0;
+    stabilize.reset();
     panel.classList.remove("overhead");
     el("view").textContent = "上空";
-    faceForward();
+    faceForward(false);
     panel.dataset.mode = "";
     pace.value = car ? carSpeed : walkSpeed;
     pace.max = car ? "80" : "12";
@@ -521,12 +533,13 @@ export function tour(
     el("notice").textContent = city
       ? "建物はPLATEAU・OSM。店先・人・車は演出"
       : car
-        ? "店先・人・信号・車は演出。運転案内には使えません"
-        : "店先・人・車は演出。信号待ちや道路までの移動を除く";
+        ? "人・車・信号・店先は演出です"
+        : "人・車・店先は演出。信号待ちは除きます";
     schedule();
   }
-  el("endTour").onclick = stop;
+  el("endTour").onclick = () => stop();
   function pause() {
+    audio.mute();
     playing = false;
     last = 0;
     schedule();
@@ -535,10 +548,12 @@ export function tour(
     if (switching) cancelSwitch();
     if (progress >= 1) {
       progress = 0;
+      stabilize.reset();
       streetTime = previousProgress = 0;
     }
     playing = !playing;
     if (playing) faceForward();
+    else audio.mute();
     last = 0;
     schedule();
   };
@@ -553,6 +568,7 @@ export function tour(
   seek.oninput = () => {
     cancelSwitch();
     street.reset();
+    stabilize.reset();
     progress = Number(seek.value) / 10000;
     previousProgress = progress;
     streetTime = progress * duration();
@@ -611,12 +627,15 @@ export function tour(
         : current + T.MathUtils.clamp(target - current, -dt / ms, dt / ms);
     lift = slide(lift, Number(high), 1150);
     const blend = T.MathUtils.smootherstep(lift, 0, 1);
-    const ahead = T.MathUtils.lerp(0.095, 0.22, blend) / (l.size || 1);
-    const dir = l
-      .at(fraction + ahead)
-      .sub(l.at(fraction - ahead * 0.55))
-      .normalize();
-    if (!dir.lengthSq()) dir.z = -1;
+    if (recenter.active) {
+      ({ yaw, tilt } = recenter.step(dt));
+      if (recenter.active) schedule();
+    }
+    const {
+      lane: dir,
+      yaw: gaze,
+      turn,
+    } = bearings(l, fraction, car, Number(car ? carSpeed : walkSpeed), blend);
     cam.userData.blocked = l.blocked;
     cam.userData.road = {
       at: l.at,
@@ -645,7 +664,19 @@ export function tour(
     );
     l.ribbon.geometry.setDrawRange(first * 6, (end - first) * 6);
 
-    decor?.update(l.at, l.length, fraction, l.ribbon.geometry, high);
+    // Advance background traffic in simulated seconds. Switching speed or
+    // stepping onto the sidewalk at rest should not teleport pedestrians.
+    streetTime += (progress - previousProgress) * total;
+    previousProgress = progress;
+    panel.dataset.streetTime = streetTime.toFixed(3);
+    decor?.update(
+      l.at,
+      l.length,
+      fraction,
+      l.ribbon.geometry,
+      high,
+      streetTime,
+    );
     if (decor)
       cam.userData.roadside = (
         revision: number,
@@ -669,6 +700,8 @@ export function tour(
     const offsets = l.ribbon.geometry.getAttribute("offsetM");
     const roadData = l.ribbon.geometry.userData;
     canvas.dataset.oncoming = String(roadData.oncoming ?? 0);
+    canvas.dataset.compacts = String(roadData.compacts ?? 0);
+    canvas.dataset.passing = String(roadData.passing?.length ?? 0);
     canvas.dataset.roadTags = String(roadData.tags[Math.round(atIndex)]);
     canvas.dataset.lighting = String(roadData.roadLights ?? 0);
     canvas.dataset.flowers = String(roadData.planters ?? 0);
@@ -710,11 +743,22 @@ export function tour(
       T.MathUtils.lerp(eye, 1.65, blend * blend) +
       0.00053 * Math.sin(stride * 2) * sway;
     const rise = roadAt(fraction + 0.23 / (l.size || 1)) - ground;
-    const grade = Math.atan2(
+    const wantedGrade = Math.atan2(
       T.MathUtils.clamp(rise, -0.045, 0.045) - eye - 0.009,
       0.23,
     );
-    const heading = Math.atan2(-dir.x, -dir.z);
+    const { heading, grade } = stabilize.advance(
+      gaze,
+      wantedGrade,
+      fraction * l.length,
+      dt,
+      reduced.matches,
+    );
+    const bank =
+      reduced.matches || roam.active
+        ? 0
+        : (1 - blend) * (car ? turn * 0.021 : 0.005 * Math.sin(stride) * sway);
+    panel.dataset.gaze = heading.toFixed(4);
     cam.rotation.set(
       T.MathUtils.lerp(
         (city ? grade + (car ? 0.105 : 0.093) : grade + 0.041) + tilt,
@@ -722,7 +766,7 @@ export function tour(
         blend,
       ),
       heading + yaw + (city && !car && !roam.active ? 0.135 * (1 - blend) : 0),
-      0,
+      bank,
       "YXZ",
     );
     if (roam.active) {
@@ -765,26 +809,47 @@ export function tour(
     if (lift !== Number(high)) schedule();
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
-    lighting.frame(cam, now, playing, high, blend, ground, car && !roam.active, dir, T.MathUtils.clamp(rise / 0.23,-.19,.19));
-    // Advance background traffic in simulated seconds. Switching speed or
-    // stepping onto the sidewalk at rest should not teleport pedestrians.
-    streetTime += (progress - previousProgress) * total;
-    previousProgress = progress;
+    lighting.frame(
+      cam,
+      now,
+      playing,
+      high,
+      blend,
+      ground,
+      car && !roam.active,
+      dir,
+      T.MathUtils.clamp(rise / 0.23, -0.19, 0.19),
+    );
     if (city) {
       city.frame(60 + fraction * 500, canvas, streetTime, !car);
-      panel.dataset.streetTime = streetTime.toFixed(3);
       el("landmark").hidden = true;
     } else nearbySigns();
     l.ribbon.visible = !city;
     const remaining = l.length * (1 - fraction);
     const done = progress >= 1;
     if (done) playing = false;
+    if (audio.enabled) {
+      const listener = { x: cam.position.x * 69, z: cam.position.z * 69 };
+      audio.update({
+        camera: listener,
+        yaw: cam.rotation.y,
+        seconds: streetTime,
+        metres: roam.active ? roam.metres : fraction * l.length,
+        moving: !warming && (playing || roam.moving),
+        speed: roam.active ? 4.8 : Number(car ? carSpeed : walkSpeed),
+        walk: !car || roam.active,
+        lift: blend,
+        wet: Boolean(wet.value),
+        shore: decor?.shore(listener.x, listener.z),
+        traffic: roadData.passing,
+      });
+    }
     toggle.disabled = done || !!switching;
     if (car)
       gauge(playing && !warming ? Number(carSpeed) : 0, l.length * fraction);
     const facing = cam.getWorldDirection(new T.Vector3());
     if (lift === 1)
-      facing.copy(dir).applyAxisAngle(new T.Vector3(0, 1, 0), yaw);
+      facing.set(-Math.sin(heading + yaw), 0, -Math.cos(heading + yaw));
     const bearing =
       ((Math.atan2(facing.x, -facing.z) * 180) / Math.PI + 360) % 360;
     const here = unproject(roam.active ? cam.position : p);
@@ -827,8 +892,8 @@ export function tour(
     el("lookTip").textContent = done
       ? "到着 ・ 再生で最初から"
       : playing
-        ? "街をドラッグして見回す"
-        : "一時停止中 ・ 見回せます";
+        ? "ドラッグで見回す"
+        : "停止中も見回せます";
     panel.classList.toggle("looking", !!yaw || !!tilt);
     const traveled = l.length * fraction;
     const rest = l.length - traveled;
@@ -838,14 +903,31 @@ export function tour(
         icon: "✓",
         text: destinationGap >= 5 ? "映像の終点 ・ 目的地付近" : "到着しました",
       };
-    el("cueText").textContent = cue.text;
+    const cueLabel =
+      w <= 376 || h <= 520
+        ? cue.text
+            .replace("先で右に曲がります", "先を右へ")
+            .replace("先で左に曲がります", "先を左へ")
+            .replace("右に曲がります", "右へ")
+            .replace("左に曲がります", "左へ")
+            .replace("折り返します", "折り返し")
+            .replace("この道を約", "直進 約")
+            .replace("進みます", "")
+            .replace("先で到着します", "先で到着")
+        : cue.text;
+    if (el("cueText").textContent !== cueLabel)
+      el("cueText").textContent = cueLabel;
     const bend = cue.icon === "↰" || cue.icon === "↱";
-    el("cueIcon").textContent = bend ? "" : cue.icon;
-    if (bend)
-      el("cueIcon").innerHTML =
-        '<svg width="28" height="28" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round"><path transform="' +
-        (cue.icon === "↱" ? "translate(24 0) scale(-1 1)" : "") +
-        '" d="M18 21V10Q18 7 15 7H4M9 2L4 7L9 12"/></svg>';
+    // Keep the arrow in place between instruction changes.
+    if (el("cueIcon").dataset.symbol !== cue.icon) {
+      el("cueIcon").dataset.symbol = cue.icon;
+      if (!bend) el("cueIcon").textContent = cue.icon;
+      else
+        el("cueIcon").innerHTML =
+          '<svg width="28" height="28" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round"><path transform="' +
+          (cue.icon === "↱" ? "translate(24 0) scale(-1 1)" : "") +
+          '" d="M18 21V10Q18 7 15 7H4M9 2L4 7L9 12"/></svg>';
+    }
     el("stage").textContent = done
       ? "到着地点"
       : car

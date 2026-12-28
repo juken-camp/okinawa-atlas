@@ -1126,3 +1126,5 @@ test("３Ｄ体験は車・徒歩のみを受け入れ、無効な地点・空�
 import "./tests/places.test.mjs"
 
 import "./tests/elevations.test.mjs"
+
+import "./tests/motion.test.mjs"

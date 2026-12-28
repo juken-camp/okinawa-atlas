@@ -1,4 +1,4 @@
-import { allowOncoming, laneOffset } from "./street-profile";
+import { routeStyle, trafficFlow, vehiclePose } from "./flow";
 import { props } from "./props";
 import { light, night, wet } from "./light";
 import * as T from "three";
@@ -8,6 +8,7 @@ export function traffic(scene: T.Scene, redraw: () => void) {
   const garage = new T.Group();
   scene.add(garage);
   const kei = props(garage, "street/kei", redraw),
+    hatch = props(garage, "street/hatch", redraw),
     taxi = props(garage, "street/taxi", redraw);
   const rounded = new RoundedBoxGeometry(1, 1, 1, 2, 0.16);
   const boxes = new T.InstancedMesh(
@@ -95,41 +96,56 @@ export function traffic(scene: T.Scene, redraw: () => void) {
     widthAt: (d: number) => number,
     tagsAt: (d: number) => number,
     deck: (t: number) => number,
+    seconds: number,
+    walk: boolean,
+    pathOffset: (m: number) => number,
   ) {
     kei.clear();
+    hatch.clear();
     taxi.clear();
     for (const mesh of meshes) mesh.count = 0;
     lamps.material.color.setScalar(night.value ? 1.6 : wet.value ? 1 : 0.76);
     let oncoming = 0;
     const cursor = t * length;
-    const period = 78,
-      travel = cursor * 0.72;
-    for (
-      let n = Math.ceil((cursor + travel - 140) / period);
-      n * period <= cursor + travel + 240;
-      n++
-    ) {
-      const m = n * period - travel + Math.sin(n * 33) * 21;
+    const passing: {
+      x: number;
+      y: number;
+      z: number;
+      speed: number;
+      id: number;
+    }[] = [];
+    const route = { at, length, widthAt, tagsAt, deck };
+    let compacts = 0;
+    for (const {
+      id,
+      index: n,
+      direction,
+      speed,
+      distance,
+      station,
+    } of trafficFlow(cursor, seconds, walk, routeStyle(at(0)))) {
+      const cab = n % 10 < 2,
+        compact = !cab && n % 10 < 6;
+      const body = cab ? taxi : compact ? hatch : kei;
+      const pose = vehiclePose(
+        route,
+        station,
+        direction,
+        cab ? 2.64 : compact ? 2.54 : 2.3,
+      );
+      if (!pose) continue;
+      const { x: px, y: py, z: pz, yaw, pitch, steering, lane } = pose;
+      // Keep a following vehicle away from the observer even where OSM
+      // has a road centreline but no usable, continuous sidewalk.
       if (
-        m < 3 ||
-        m > length - 3 ||
-        !allowOncoming(widthAt(m), tagsAt(m)) ||
-        !allowOncoming(widthAt(m - 2.4), tagsAt(m - 2.4)) ||
-        !allowOncoming(widthAt(m + 2.4), tagsAt(m + 2.4))
+        walk &&
+        [-2.5, 0, 2.5].some(
+          (offset) => Math.abs(pathOffset(station + offset) - lane) < 1.37,
+        )
       )
         continue;
-      oncoming++;
-      const p = at(m / length),
-        dir = at((m + 2) / length)
-          .sub(at((m - 2) / length))
-          .normalize(),
-        yaw = Math.atan2(dir.x, dir.z);
-      const y = deck(m / length),
-        pitch = Math.atan(
-          ((deck((m + 2) / length) - deck((m - 2) / length)) * 69) / 4,
-        );
-      const lane = Math.max(1.17, laneOffset(widthAt(m), tagsAt(m)));
-
+      if (direction < 0) oncoming++;
+      passing.push({ x: px * 69, y: py * 69, z: pz * 69, speed, id });
       function part(
         c: number,
         x: number,
@@ -141,12 +157,15 @@ export function traffic(scene: T.Scene, redraw: () => void) {
         mesh: T.InstancedMesh = boxes,
         tilt = 0,
       ) {
-        obj.position.set(
-          p.x + ((x - lane) * dir.z + z * dir.x) / 69,
-          y + h / 69,
-          p.z + ((lane - x) * dir.x + z * dir.z) / 69,
-        );
-        obj.rotation.set(tilt + pitch, yaw, 0, "YXZ");
+        obj.rotation.set(pitch, yaw, 0, "YXZ");
+        obj.position
+          .set(x, h, z)
+          .applyEuler(obj.rotation)
+          .multiplyScalar(1 / 69);
+        obj.position.x += px;
+        obj.position.y += py;
+        obj.position.z += pz;
+        obj.rotation.x += tilt;
         obj.scale.set(w / 69, H / 69, d / 69);
         obj.updateMatrix();
         mesh.setMatrixAt(mesh.count, obj.matrix);
@@ -154,26 +173,39 @@ export function traffic(scene: T.Scene, redraw: () => void) {
         mesh.count++;
       }
       const paint = [
-          0xe0e4e7, 0x24456a, 0xfaefe1, 0x942832, 0x394046, 0xecf5fa,
-        ][n % 6],
+          0xe0e4e7, 0x24456a, 0xfaefe1, 0x942832, 0x394046, 0xecf5fa, 0xb9bec3,
+          0x9bb9be, 0xf4f3e8, 0x333337, 0xdddcdb, 0xfbfcfe,
+        ][Math.floor(n / 10) % 12],
         glass = 0x233a4a;
-      const van = n % 3 === 0,
+      const van = !cab && !compact,
         h = van ? 0.94 : 0.67;
-      part(0, 0, 0.035, 0, 1.42, 1, n % 3 === 1 ? 3.18 : 2.62, shadows);
-      const cab = n % 3 === 1;
+      part(
+        0,
+        0,
+        0.025,
+        0,
+        van ? 1.3 : 1.44,
+        1,
+        cab ? 3.18 : compact ? 2.94 : 2.62,
+        shadows,
+      );
       if (
-        (cab ? taxi : kei).place(
-          p.x - (dir.z * lane) / 69,
-          y + 0.00019,
-          p.z + (dir.x * lane) / 69,
-          cab ? 1.65 : 1.82,
+        body.place(
+          px,
+          py,
+          pz,
+          cab ? 1.65 : compact ? 1.54 : 1.82,
           yaw,
           pitch,
           cab ? 0xfffcea : paint,
-          travel,
+          distance,
+          steering,
         )
-      )
+      ) {
+        if (compact) compacts++;
         continue;
+      }
+      // A failed model download must not prevent the rest of the trip.
       part(0x202732, 0, 0.33, 0, 1.7, 0.26, 4.05);
       part(paint, 0, 0.66, 0, 1.78, 0.72, 4.22);
       part(glass, 0, 1.01 + h / 2, 0.27, 1.59, h, van ? 3.33 : 2.61, windows);
@@ -209,12 +241,13 @@ export function traffic(scene: T.Scene, redraw: () => void) {
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     }
-    return oncoming;
+    return { oncoming, passing, compacts };
   }
   return {
     update,
     dispose() {
       kei.dispose();
+      hatch.dispose();
       taxi.dispose();
       garage.removeFromParent();
       for (const mesh of meshes) {

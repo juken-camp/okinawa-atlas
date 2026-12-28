@@ -148,7 +148,7 @@ export function scenery(
     obj.scale.set(w / 69, h / 69, d / 69);
     obj.rotation.set(pitch, yaw, 0, "YXZ");
     obj.updateMatrix();
-    if (m === flowers || m===bush) {
+    if (m === flowers || m === bush) {
       const v = Math.sin(x * 113 + z * 73);
       obj.scale.y *= 1 + 0.19 * v;
       obj.rotation.y += v * 0.065 + (v > 0 ? Math.PI : 0);
@@ -178,6 +178,7 @@ export function scenery(
     t: number,
     geo: T.BufferGeometry,
     high: boolean,
+    seconds: number,
   ) {
     liner.visible = tube.visible = !high;
     geo.userData.utilities = utilities;
@@ -187,13 +188,21 @@ export function scenery(
       widths.getX(2 * Math.round((distance / length) * (widths.count / 2 - 1)));
     const tagsAt = (m: number): number =>
       geo.userData.tags[Math.round((m / length) * (widths.count / 2 - 1))] || 0;
-    geo.userData.oncoming = cars.update(
-      at,
-      length,
-      t,
-      widthAt,
-      tagsAt,
-      geo.userData.deck,
+    const offsets = geo.getAttribute("offsetM");
+    Object.assign(
+      geo.userData,
+      cars.update(
+        at,
+        length,
+        t,
+        widthAt,
+        tagsAt,
+        geo.userData.deck,
+        seconds,
+        Boolean(geo.userData.walk),
+        (m) =>
+          offsets.getX(2 * Math.round((m / length) * (widths.count / 2 - 1))),
+      ),
     );
     const n = Math.floor((length * t) / 20);
     (crown.material as T.MeshBasicMaterial).color.setRGB(
@@ -519,12 +528,26 @@ export function scenery(
           } else {
             // Match the planting bed to the local grade, including at the
             // base of a hill. Do not balance a miniature tree on its trunk.
-            const delta = (geo.userData.deck(Math.min(1,(i*2+1)/length))-
-                geo.userData.deck(Math.max(0,(i*2-1)/length)))*34.5;
-            const grade=-Math.atan(delta), stretch=.94+.15*Math.sin(i);
-            const urban=width>=4.5 && !(profile & (UNPAVED | NO_WALK));
-            if (urban) add(wall,x,y,z,.88,.33,1.48*stretch,yaw,grade);
-            add(bush,x,y+(urban?.13:0)/69,z,.83,1.04+.13*Math.cos(i),1.18*stretch,yaw,grade);
+            const delta =
+              (geo.userData.deck(Math.min(1, (i * 2 + 1) / length)) -
+                geo.userData.deck(Math.max(0, (i * 2 - 1) / length))) *
+              34.5;
+            const grade = -Math.atan(delta),
+              stretch = 0.94 + 0.15 * Math.sin(i);
+            const urban = width >= 4.5 && !(profile & (UNPAVED | NO_WALK));
+            if (urban)
+              add(wall, x, y, z, 0.88, 0.33, 1.48 * stretch, yaw, grade);
+            add(
+              bush,
+              x,
+              y + (urban ? 0.13 : 0) / 69,
+              z,
+              0.83,
+              1.04 + 0.13 * Math.cos(i),
+              1.18 * stretch,
+              yaw,
+              grade,
+            );
           }
         }
       }
@@ -534,6 +557,7 @@ export function scenery(
   return {
     update,
     detail: streets.detail,
+    shore: streets.shore,
     dispose() {
       alive = false;
       streets.dispose();

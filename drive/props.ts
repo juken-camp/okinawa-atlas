@@ -9,6 +9,7 @@ type Part = {
   mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>;
   base: T.Matrix4;
   hub?: T.Vector3;
+  steering?: boolean;
 };
 const models = new Map<string, Promise<Part[]>>();
 // Use the same sky texture as the dome. Only the glass fragments sample it.
@@ -67,6 +68,100 @@ function windscreen(
         );
   };
 }
+// Pearl lacquer on the moving/parked fleet. PMREM handles the wide
+// reflection, use the same local skyline as the windows for the narrow
+// grazing lobe. The sill retains pale dirt; rain darkens the residue.
+function lacquer(mesh: Part["mesh"], refresh: () => void) {
+  const mat = mesh.material;
+  const model = mesh.matrixWorld.clone();
+  mat.envMapIntensity = 0.89;
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, {
+      coatModel: { value: model },
+      coatTint: light,
+      wet,
+    });
+    reflections(s, refresh);
+    s.vertexShader =
+      "uniform mat4 coatModel; varying vec3 enamel;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nenamel=(coatModel*vec4(position,1.)).xyz;",
+      );
+    s.fragmentShader =
+      "uniform vec3 coatTint; uniform float wet; varying vec3 enamel;\n" +
+      s.fragmentShader
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `
+    #include <roughnessmap_fragment>
+    float fleck=.5+.5*sin(dot(enamel.xz,vec2(19.,8.9))+.65*sin(enamel.z*31.));
+    float dust=(1.-smoothstep(.24,.61+fleck*.056,enamel.y))*(.061+.032*fleck);
+    roughnessFactor=clamp(roughnessFactor+.87*dust-.066*wet,.1,.58);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.37,.32,.28),dust*(1.-.6*wet));
+   `,
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `
+    vec3 incident=normalize(vViewPosition);
+    vec3 bounced=inverseTransformDirection(reflect(-incident,normal),viewMatrix);
+    float glancing=pow(1.-clamp(dot(normal,incident),0.,1.),4.);
+    vec3 horizon=mix(vec3(.088,.082,.073),vec3(.66,.82,.97),smoothstep(-.12,.12,bounced.y));
+    vec3 mirrored=cityReflection(vViewPosition,bounced,horizon);
+    outgoingLight+=mirrored*coatTint*coatTint*(.026+glancing*.28)*(1.-dust*4.)*(1.-.57*wet);
+    #include <opaque_fragment>
+   `,
+        );
+  };
+}
+
+// gltfpack batches both wheels by material. Retain one indexed half and
+// mirror its placement via a half-turn, avoiding extra draw calls. The hub
+// pivot is shared by the tyre and its thin outboard rim, not the rim centre.
+function splitAxle(parts: Part[]) {
+  const front = parts.filter((p) => p.hub && p.hub.z < 0);
+  const tyre = front.find((p) => p.mesh.material.name === "Tyre");
+  if (!tyre || !front.every((p) => p.mesh.geometry.index)) return;
+  const v = new T.Vector3();
+  let left = Infinity,
+    right = -Infinity;
+  const split = front.map((p) => {
+    const geom = p.mesh.geometry,
+      src = geom.index!,
+      positive: number[] = [];
+    const axis = (i: number) =>
+      v
+        .fromBufferAttribute(geom.getAttribute("position"), i)
+        .applyMatrix4(p.base).x;
+    for (let i = 0; i < src.count; i += 3) {
+      const a = src.getX(i),
+        b = src.getX(i + 1),
+        c = src.getX(i + 2);
+      if (axis(a) <= 0) continue;
+      positive.push(a, b, c);
+      if (p === tyre)
+        for (const j of [a, b, c]) {
+          const x = axis(j);
+          left = Math.min(x, left);
+          right = Math.max(x, right);
+        }
+    }
+    return { p, positive };
+  });
+  if (
+    !(right > left && left > 0.1) ||
+    split.some((row) => !row.positive.length)
+  )
+    return;
+  for (const { p, positive } of split) {
+    const half = p.mesh.geometry.clone();
+    half.setIndex(positive);
+    p.mesh.geometry = half;
+    p.hub!.x = (left + right) / 2;
+    p.steering = true;
+  }
+}
 function load(name: string, refresh: () => void) {
   if (!models.has(name))
     models.set(
@@ -89,6 +184,7 @@ function load(name: string, refresh: () => void) {
                   .setFromMatrixPosition(a.matrixWorld)
                   .applyMatrix4(normalized);
             });
+            if (child.material.name === "Paint") lacquer(child, refresh);
             if (child.material.name === "Smoked glass") {
               windscreen(child, refresh);
             }
@@ -99,6 +195,7 @@ function load(name: string, refresh: () => void) {
             });
           }
         });
+        splitAxle(parts);
         return parts;
       }),
     );
@@ -109,20 +206,25 @@ export function props(group: T.Group, name: string, refresh: () => void) {
     inst: T.InstancedMesh<T.BufferGeometry, T.MeshStandardMaterial>;
     base: T.Matrix4;
     hub?: T.Vector3;
+    steering?: boolean;
   }[] = [];
   let alive = true;
   preparing(load(name, refresh))
     .then((rows) => {
       if (!alive) return;
-      for (const { mesh, base, hub } of rows) {
-        const inst = new T.InstancedMesh(mesh.geometry, mesh.material, 12);
+      for (const { mesh, base, hub, steering } of rows) {
+        const inst = new T.InstancedMesh(
+          mesh.geometry,
+          mesh.material,
+          steering ? 24 : 12,
+        );
         if (name.endsWith("tree") && inst.material.name.endsWith("leaves"))
           breeze(inst, "leaf");
         inst.frustumCulled = false;
         inst.castShadow = true;
         inst.receiveShadow = true;
         inst.count = 0;
-        parts.push({ inst, base, hub });
+        parts.push({ inst, base, hub, steering });
         group.add(inst);
       }
       refresh();
@@ -131,12 +233,19 @@ export function props(group: T.Group, name: string, refresh: () => void) {
   const transform = new T.Object3D(),
     m = new T.Matrix4(),
     spin = new T.Matrix4(),
-    shift = new T.Matrix4();
+    shift = new T.Matrix4(),
+    turn = new T.Matrix4(),
+    reverse = new T.Matrix4().makeRotationY(Math.PI),
+    tint = new T.Color();
   return {
     clear() {
       for (const { inst } of parts) {
         inst.count = 0;
         inst.instanceMatrix.needsUpdate = true;
+        if (inst.material.name === "Tail") {
+          inst.material.emissive.setHex(0xe23122);
+          inst.material.emissiveIntensity = night.value ? 1.41 : 0.055;
+        }
         if (inst.material.name === "Headlight") {
           inst.material.emissive.setHex(0xddeeff);
           inst.material.emissiveIntensity = night.value ? 1.8 : 0.09;
@@ -156,8 +265,13 @@ export function props(group: T.Group, name: string, refresh: () => void) {
       pitch = 0,
       paint = 0xffffff,
       distance = 0,
+      wheelAngle = 0,
     ) {
-      if (!parts.length || parts[0].inst.count >= 12) return false;
+      if (
+        !parts.length ||
+        parts[0].inst.count >= parts[0].inst.instanceMatrix.count
+      )
+        return false;
       transform.position.set(x, y, z);
       transform.rotation.set(pitch, yaw, 0, "YXZ");
       transform.scale.setScalar(h / 69);
@@ -168,15 +282,28 @@ export function props(group: T.Group, name: string, refresh: () => void) {
         transform.scale.z *= 1 - 0.085 * seed;
         transform.updateMatrix();
       }
-      for (const { inst, base, hub } of parts) {
+      for (const { inst, base, hub, steering } of parts) {
         if (inst.material.name === "Paint") {
-          inst.setColorAt(inst.count, new T.Color(paint));
+          inst.setColorAt(inst.count, tint.setHex(paint));
           inst.instanceColor!.needsUpdate = true;
         }
         m.copy(transform.matrix);
         if (hub) {
           // Negative Z is forward. hub.y is the rolling radius in normalized model space.
           spin.makeRotationX(-distance / (h * hub.y));
+          if (steering) {
+            turn.makeRotationY(wheelAngle);
+            for (const side of [-1, 1]) {
+              m.copy(transform.matrix)
+                .multiply(shift.makeTranslation(side * hub.x, hub.y, hub.z))
+                .multiply(turn)
+                .multiply(spin);
+              if (side < 0) m.multiply(reverse);
+              m.multiply(shift.makeTranslation(-hub.x, -hub.y, -hub.z));
+              inst.setMatrixAt(inst.count++, m.multiply(base));
+            }
+            continue;
+          }
           m.multiply(shift.makeTranslation(hub.x, hub.y, hub.z))
             .multiply(spin)
             .multiply(shift.makeTranslation(-hub.x, -hub.y, -hub.z));

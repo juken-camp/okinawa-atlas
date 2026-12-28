@@ -1,3 +1,4 @@
+import { routeStyle } from "./flow";
 import { bridgeRails } from "./bridge";
 import { BRIDGE } from "./street-profile";
 import { plotWalls } from "./plot-wall";
@@ -82,6 +83,7 @@ export function neighbourhood(
     lamps = props(plants, "street/road-lamp", refresh);
   const survey = roadSurvey(refresh);
   const parkedCars = props(plants, "street/kei", refresh);
+  const parkedHatch = props(plants, "street/hatch", refresh);
   const roofProps = {
     reservoir: props(plants, "street/reservoir", refresh),
     condenser: props(plants, "street/condenser", refresh),
@@ -641,6 +643,7 @@ export function neighbourhood(
       canvas.dataset.rooftops = String(rooftops);
 
       parkedCars.clear();
+      parkedHatch.clear();
       const { visible, surveyed, parked } = bakeContact(
         ox,
         oz,
@@ -673,12 +676,14 @@ export function neighbourhood(
           const paint = [
             0xf9f6f1, 0x475865, 0xbec6ca, 0xa63d32, 0x25547c, 0xebe5d4,
           ][(seed >>> 6) % 6];
+          const longer =
+            (seed >>> 10) % 5 < 2 && q.d > q.w * 0.5 + 5 && !blocked(x, z, 2.7);
           if (
-            !parkedCars.place(
+            !(longer ? parkedHatch : parkedCars).place(
               (x + ox) / unit,
               (y + 0.012) / unit,
               (z + oz) / unit,
-              1.79,
+              longer ? 1.54 : 1.79,
               yaw,
               pitch,
               paint,
@@ -704,27 +709,84 @@ export function neighbourhood(
     }
     fruit?.frame(oz - cz, cx - ox);
     const n =
-      animate?.(station, seconds, (m, side, dir, id) => {
-        if (m < 1 || m > length - 1) return;
-        const p = sample(m);
-        if (
-          p.under ||
-          !!(p.tags & BRIDGE) ||
-          p.w >= 9 ||
-          (p.w >= 2.6 && p.w < 4.5 && !g.userData.walk)
-        )
-          return;
-        if (id % 3 === 1 || (p.w < 2.6 && id % 4 === 2)) return;
-        const walk = p.w < 2.6,
-          offset = side * (walk ? 0.69 : p.w / 2 + (dir > 0 ? 0.53 : 1.24));
-        const x = p.x + p.dz * offset,
-          z = p.z - p.dx * offset;
-        if (Math.hypot(cx - ox - x, cz - oz - z) < 1.32 || blocked(x, z, 0.5))
-          return;
-        if (homes + fronts < 3 && id % 3 !== 0 && !walk) return;
-        return { x, z, y: p.y + 0.01, yaw: Math.atan2(p.dx * dir, p.dz * dir) };
-      }) ?? 0;
+      animate?.(
+        station,
+        seconds,
+        (m, side, dir, id) => {
+          if (m < 1 || m > length - 1) return;
+          const p = sample(m);
+          if (
+            p.under ||
+            !!(p.tags & BRIDGE) ||
+            p.w >= 9 ||
+            (p.w >= 2.6 && p.w < 4.5 && !g.userData.walk)
+          )
+            return;
+          if (id % 3 === 1 || (p.w < 2.6 && id % 4 === 2)) return;
+          const walk = p.w < 2.6;
+          const width = walk ? 0.62 : p.w / 2 + (dir > 0 ? 0.54 : 1.25);
+          const offset =
+            side * (width + 0.066 * Math.sin(m * 0.42 + id * 1.22));
+          let x = p.x + p.dz * offset,
+            z = p.z - p.dx * offset;
+          // Pass a walker at shoulder distance. Ease outwards over several
+          // metres, never into a lane or through a known wall or tree.
+          const gap = Math.hypot(cx - ox - x, cz - oz - z);
+          if (gap < 4.1) {
+            const observer = (cx - ox - p.x) * p.dz - (cz - oz - p.z) * p.dx;
+            const delta = side * (offset - observer);
+            const give =
+              Math.min(walk ? 0.34 : 0.61, Math.max(0, 0.83 - delta)) *
+              (1 - T.MathUtils.smoothstep(gap, 0.92, 4.1));
+            const px = x + side * give * p.dz,
+              pz = z - side * give * p.dx;
+            if (Math.abs(delta) < 0.85 && !blocked(px, pz, 0.405)) {
+              x = px;
+              z = pz;
+            }
+            if (Math.hypot(cx - ox - x, cz - oz - z) < 0.395) return;
+          }
+          if (blocked(x, z, 0.435)) return;
+          if (homes + fronts < 3 && id % 3 !== 0 && !walk) return;
+          return {
+            x,
+            z,
+            y: p.y + 0.01,
+            yaw: Math.atan2(p.dx * dir, p.dz * dir),
+          };
+        },
+        routeStyle(at(0)),
+      ) ?? 0;
     canvas.dataset.streetPeople = String(n);
+  }
+  // The same locally loaded coastline segments drive both panorama
+  // sound and shoreline placement. Units for the former are metres.
+  function shore(x: number, z: number, radius = 94) {
+    let best = radius * radius,
+      nearest:
+        { x: number; z: number; inland: boolean; distance: number } | undefined;
+    for (const [k, a, b, c, d] of localRows) {
+      if (k !== "coast" || c === undefined || d === undefined) continue;
+      const dx = c - a,
+        dz = d - b;
+      const t = T.MathUtils.clamp(
+        ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1),
+        0,
+        1,
+      );
+      const u = a + dx * t - x,
+        v = b + dz * t - z,
+        dist = u * u + v * v;
+      if (dist >= best) continue;
+      best = dist;
+      nearest = {
+        x: x + u,
+        z: z + v,
+        inland: v * dx - u * dz > 0,
+        distance: Math.sqrt(best),
+      };
+    }
+    return nearest;
   }
   return {
     detail,
@@ -753,34 +815,16 @@ export function neighbourhood(
           !!noFixtures?.contains(u, v),
       };
     },
+    shore,
     coastSide(p: T.Vector3, dir: T.Vector3) {
-      let best = 68 ** 2,
-        side = 0;
       const x = p.x * unit,
         z = p.z * unit;
-      for (const [k, a, b, c, d] of localRows) {
-        if (k !== "coast" || c === undefined || d === undefined) continue;
-        const dx = c - a,
-          dz = d - b;
-        const t = T.MathUtils.clamp(
-          ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1),
-          0,
-          1,
-        );
-        const u = a + dx * t - x,
-          v = b + dz * t - z,
-          dist = u * u + v * v;
-        if (dist >= best) continue;
-        best = dist;
-        const cross = u * dir.z - v * dir.x;
-        // Avoid adding features at crossings, bridges and route ends.
-        side =
-          Math.abs(cross) > Math.max(4, 0.61 * Math.sqrt(best)) &&
-          v * dx - u * dz > 0
-            ? Math.sign(cross)
-            : 0;
-      }
-      return side;
+      const coast = shore(x, z, 68);
+      if (!coast?.inland) return 0;
+      const cross = (coast.x - x) * dir.z - (coast.z - z) * dir.x;
+      return Math.abs(cross) > Math.max(4, 0.61 * coast.distance)
+        ? Math.sign(cross)
+        : 0;
     },
     dispose() {
       alive = false;
@@ -788,6 +832,7 @@ export function neighbourhood(
       plants.removeFromParent();
       terrain.dispose();
       parkedCars.dispose();
+      parkedHatch.dispose();
       trees.dispose();
       lamps.dispose();
       for (const model of Object.values(roofProps)) model.dispose();

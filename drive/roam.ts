@@ -41,6 +41,7 @@ export function stroll(
     active = false;
     release();
     panel.classList.remove("roaming");
+    panel.querySelector<HTMLElement>("#pCredit")!.hidden=true;
     nearby.length = 0;
     offset.set(0, 0);
     refresh();
@@ -51,6 +52,7 @@ export function stroll(
     active = true;
     panel.dataset.roam = "0";
     panel.classList.add("roaming");
+    panel.querySelector<HTMLElement>("#pCredit")!.hidden=false;
     origin.copy(cam.position);
     scene.traverseVisible((obj) => {
       const walls: number[] | undefined = obj.userData.walkWalls;
@@ -116,6 +118,9 @@ export function stroll(
     });
   }
   return {
+    get metres() {
+      return dist;
+    },
     get moving() {
       return active && (keys.size > 0 || input.lengthSq() > 0.002);
     },
