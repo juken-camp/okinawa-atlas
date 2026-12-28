@@ -38,8 +38,18 @@ uniform highp sampler2DArray soilColour,soilNormal;
 uniform sampler2D islandField;
 uniform float windTime;
 uniform float wet;
-vec3 soilSample(highp sampler2DArray atlas,vec2 coords,vec2 tile){
-  return texture(atlas,vec3(coords,tile.x+2.*tile.y)).rgb;
+// Each slice is a single scanned surface. Accumulate only active slices,
+// using gradients computed outside the divergent tests (also on mobile).
+// Neutralize each XY pair *before* mixing: the pale aggregate uses 184,
+// not 128, for an untilted normal.
+void soilLayer(float layer,float weight,vec2 neutral,
+               vec2 t,vec2 du,vec2 dv,inout vec3 dye,inout vec3 facets,inout vec3 broad){
+  if(weight<=0.)return;
+  vec3 uvw=vec3(t,layer);
+  dye+=weight*textureGrad(soilColour,uvw,du,dv).rgb;
+  vec3 detail=textureGrad(soilNormal,uvw,du,dv).rgb;
+  facets+=weight*vec3(detail.xy-neutral,detail.z);
+  broad+=weight*textureGrad(soilColour,vec3(t.yx*.25,layer),du.yx*.25,dv.yx*.25).rgb;
 }
 `;
 
@@ -52,13 +62,21 @@ export const soilResponse = `
       float vegetation=openLand*smoothstep(.14,.69,wildWeight);
       float loose=openLand*max(field.a,smoothstep(.035,.096,gsi.r-gsi.b)*gsi.a);
       float undergrowth=max(wood,field.b);
-      vec2 blockUV=vec2(mix(step(.3,loose),step(.33,undergrowth),step(.25,vegetation)),1.-step(.25,vegetation));
+      // Even faint colour variation in a JPEG used to trigger a full
+      // concrete-to-gravel change. Keep changes in the normal, albedo
+      // and roughness continuous, including at a three-material edge.
+      float dirt=smoothstep(.14,.94,loose);
+      float scrub=smoothstep(.08,.88,undergrowth);
+      float turfMix=smoothstep(.05,.85,vegetation);
       // Break up the soil swatch without shifting parcel boundaries.
       // Both frequencies are continuous at x/z district boundaries.
       vec2 t=ground/5.52+vec2(.52,-.29)*fieldNoise;
-      vec3 worn=soilSample(soilColour,t,blockUV);
-      vec3 bump=soilSample(soilNormal,t,blockUV);
-      vec3 macro=soilSample(soilColour,t.yx*.25,blockUV);
+      vec2 du=dFdx(t),dv=dFdy(t);
+      vec3 worn=vec3(0.),bump=vec3(0.),macro=vec3(0.);
+      soilLayer(0.,turfMix*(1.-scrub),vec2(.499),t,du,dv,worn,bump,macro);
+      soilLayer(1.,turfMix*scrub,vec2(.522),t,du,dv,worn,bump,macro);
+      soilLayer(2.,(1.-turfMix)*(1.-dirt),vec2(.5),t,du,dv,worn,bump,macro);
+      soilLayer(3.,(1.-turfMix)*dirt,vec2(.721,.719),t,du,dv,worn,bump,macro);
       // Worn concrete has darker occluded areas than pale Okinawan
       // aggregate. Tint the wear, keeping the mix in linear colour space.
       vec3 paving=vec3(dot(worn,vec3(.29,.55,.16)))*vec3(1.63,1.64,1.66);
@@ -75,12 +93,7 @@ export const soilResponse = `
 `;
 export const soilNormals = `
       #include <normal_fragment_begin>
-      // Measured neutral XY of each downloaded normal tile. In particular
-      // the loose gravel JPEG was encoded around 184, not 128. An uncorrected
-      // sample would lean the whole surface towards one corner.
-      vec2 neutral=mix(vec2(.499),vec2(.522),blockUV.x);
-      neutral=mix(neutral,mix(vec2(.5),vec2(.721,.719),blockUV.x),blockUV.y);
-      vec2 facets=(bump.rg-neutral)*mix(.85,1.37,vegetation);
+      vec2 facets=bump.rg*mix(.85,1.37,vegetation);
       normal=normalize(normal+(viewMatrix[0].xyz*facets.x-viewMatrix[2].xyz*facets.y)*openLand*nearGround);
       roughnessFactor=mix(.85,clamp(bump.b,.58,1.),openLand);
       roughnessFactor=mix(roughnessFactor,.37,wet*(1.-.7*wildWeight));

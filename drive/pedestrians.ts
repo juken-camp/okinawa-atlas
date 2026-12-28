@@ -1,3 +1,5 @@
+import { garmentParts, gaitNormals } from "./garments.ts";
+import { walkFlow, walkingDistance, walkingStation } from "./walk-flow.ts";
 import { receiveBlockLight } from "./block-light.ts";
 import * as T from "three";
 import { indexLevel } from "./index-level.ts";
@@ -74,7 +76,7 @@ function mesh(
     end = at + n * 12;
   const base = new Float32Array(n * 3),
     uv = new Float32Array(n * 2),
-    shirt = new Float32Array(n),
+    kinds = new Uint8Array(n),
     arm = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const off = at + i * 12;
@@ -83,16 +85,10 @@ function mesh(
     uv[2 * i] = bytes.getUint16(off + 6, true) / 65536;
     uv[2 * i + 1] = 1 - bytes.getUint16(off + 8, true) / 65536;
     arm[i] = bytes.getUint8(off + 10) / 255;
-    // The atlas contains skin and eyes too. Only painted cloth above
-    // the hem is recoloured, with a short blend to the original jeans.
-    if (bytes.getUint8(off + 11) === 1)
-      shirt[i] = smooth(
-        base[3 * i + 1],
-        female ? 0.876 : 0.936,
-        female ? 0.959 : 1.017,
-      );
+    kinds[i] = bytes.getUint8(off + 11);
   }
   const original = new Uint16Array(bytes.buffer, end, count);
+  const clothes = garmentParts(base, kinds, original);
   const casting =
     shadow?.[0] === n && shadow[1] < count ? shadow.subarray(2) : undefined;
   const indices = casting ? new Uint16Array(count + casting.length) : original;
@@ -103,7 +99,7 @@ function mesh(
   }
   g.setIndex(new T.BufferAttribute(original, 1));
   g.setAttribute("uv", new T.BufferAttribute(uv, 2));
-  g.setAttribute("shirt", new T.BufferAttribute(shirt, 1));
+  g.setAttribute("garment", new T.BufferAttribute(clothes, 1));
   g.setAttribute("position", new T.BufferAttribute(base, 3));
   // Only the full-resolution pass contributes to the normals.
   g.computeVertexNormals();
@@ -176,6 +172,17 @@ function mesh(
     }
     return new T.BufferAttribute(xyz, 3);
   });
+  // Normals blend between the same two absolute poses as the soles.
+  // Uniform shadow meshes do not alter the full-resolution normals.
+  const work = new Float32Array(base.length);
+  g.morphAttributes.normal = g.morphAttributes.position.map(
+    (pose) =>
+      new T.BufferAttribute(
+        gaitNormals(pose.array as Float32Array, original, work),
+        3,
+        true,
+      ),
+  );
   const material = new T.MeshStandardMaterial({
     map,
     alphaTest: 0.38,
@@ -188,10 +195,10 @@ function mesh(
     // Normalise their albedo, retaining the weave, buttons and folds.
     s.uniforms.fabricY = { value: [0.626, 0.087, 0.024, 0.087][style] };
     s.vertexShader =
-      "attribute float shirt; varying float cloth;\n" +
+      "attribute float garment; varying float cloth;\n" +
       s.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\ncloth=shirt;",
+        "#include <begin_vertex>\ncloth=garment;",
       );
     s.fragmentShader =
       "uniform float fabricY; varying float cloth;\n" +
@@ -203,7 +210,15 @@ function mesh(
         float luma=dot(diffuseColor.rgb,vec3(.213,.715,.072));
         float weave=2.35*luma/(luma+1.35*fabricY);
         vec3 yarn=vColor.rgb*weave;
-        diffuseColor.rgb=mix(diffuseColor.rgb,yarn,cloth*.92);
+        // Choose stable denim, charcoal and sand colours per outfit.
+        // Neither moving closer nor instance culling changes a swatch.
+        float dye=fract(dot(vColor.rgb,vec3(5.193,11.427,2.139)));
+        float fold=2.7*luma/(luma+.198);
+        vec3 lower=mix(vec3(.032,.044,.064),vec3(.137,.143,.145),smoothstep(.43,.78,dye));
+        lower=mix(lower,vec3(.305,.247,.165),smoothstep(.77,.95,dye))*fold;
+        lower=mix(diffuseColor.rgb,lower,.92*smoothstep(.16,.42,dye));
+        diffuseColor.rgb=mix(diffuseColor.rgb,yarn,max(cloth,0.)*.95);
+        diffuseColor.rgb=mix(diffuseColor.rgb,lower,max(-cloth,0.));
       #endif
       `,
       );
@@ -271,6 +286,8 @@ export function pedestrians(
     0xcc9063, 0xeee6cd, 0x344057, 0x725359, 0xc1d5db, 0x668c86, 0xd7cebc,
     0x2f3643, 0x888684, 0x214269,
   ].map((i) => new T.Color(i));
+  let walkers: ReturnType<typeof walkFlow> = [];
+  let previousStyle = -1;
   return (
     station: number,
     seconds: number,
@@ -284,20 +301,16 @@ export function pedestrians(
   ) => {
     for (const { inst } of actors) inst.count = 0;
     feet.count = 0;
-    for (let i = 0; i < 140; i++) {
+    if (style !== previousStyle) {
+      walkers = walkFlow(style);
+      previousStyle = style;
+    }
+    for (let i = 0; i < walkers.length; i++) {
       const person = i + style;
-      const side = i % 2 ? 1 : -1,
-        dir = i % 4 < 2 ? 1 : -1;
-      const travelled =
-        seconds * (30 / 3.6) * (0.13 + 0.028 * Math.sin(person * 561));
-      let s =
-        T.MathUtils.euclideanModulo(
-          11.1 * Math.floor(i / 2) +
-            Math.cos(person * 57) * 3.55 +
-            dir * travelled,
-          777,
-        ) - 49;
-      if (place) s += 777 * Math.round((station - s) / 777);
+      const pedestrian = walkers[i];
+      const { dir, side } = pedestrian;
+      const travelled = walkingDistance(pedestrian, seconds);
+      const s = walkingStation(pedestrian, travelled, station);
       if (Math.abs(s - station) > (innerWidth < 800 ? 46 : 66)) continue;
       const { inst, actor, contact } =
         actors[(person + Math.floor(person / 7)) % actors.length];

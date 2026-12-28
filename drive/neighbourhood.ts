@@ -1,3 +1,5 @@
+import { walkingLine } from "./walk-flow.ts";
+import { walkingRoom } from "./walk-yield.ts";
 import { routeStyle } from "./flow";
 import { supportSurface } from "./footing.ts";
 import { walkLift } from "./walk-height.ts";
@@ -232,6 +234,7 @@ export function neighbourhood(
   }
   const admit = footTraffic();
   const occupied: number[] = [];
+  const passage = walkingRoom();
   const habitat = (x: number, z: number) =>
     coverAt((x + ox) / unit, (z + oz) / unit);
   let ox = 0,
@@ -808,6 +811,7 @@ export function neighbourhood(
       canvas.dataset.parking = String(visible);
       canvas.dataset.roadAreas = String(surveyed);
       canvas.dataset.parked = String(parked);
+      passage.reset(walls, obstacles);
       trim.mesh(
         new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }),
         fixed,
@@ -819,7 +823,8 @@ export function neighbourhood(
       });
     }
     const skySites = String(indirect.sites);
-    if (canvas.dataset.skySites !== skySites) canvas.dataset.skySites = skySites;
+    if (canvas.dataset.skySites !== skySites)
+      canvas.dataset.skySites = skySites;
     fruit?.frame(oz - cz, cx - ox);
     occupied.length = 0;
     const style = routeStyle(at(0));
@@ -837,7 +842,8 @@ export function neighbourhood(
             (p.w >= 2.6 && p.w < 4.5 && !g.userData.walk)
           )
             return;
-          if (id % 3 === 1 || (p.w < 2.6 && id % 4 === 2)) return;
+          // A narrow footpath has room for one flow in either direction.
+          if (id % 3 === 1 || (p.w < 2.6 && side === dir)) return;
           if (
             !admit(id, style, station, m, () =>
               footfall(p, habitat, homes, fronts),
@@ -845,26 +851,21 @@ export function neighbourhood(
           )
             return;
           const walk = p.w < 2.6;
-          const width = walk ? 0.62 : p.w / 2 + (dir > 0 ? 0.54 : 1.25);
-          const offset =
-            side * (width + 0.066 * Math.sin(m * 0.42 + id * 1.22));
-          let x = p.x + p.dz * offset,
-            z = p.z - p.dx * offset;
-          // Pass a walker at shoulder distance. Ease outwards over several
-          // metres, never into a lane or through a known wall or tree.
-          const gap = Math.hypot(cx - ox - x, cz - oz - z);
-          if (gap < 6.5) {
-            const observer = (cx - ox - p.x) * p.dz - (cz - oz - p.z) * p.dx;
-            const shift =
-              side * passOffset(p.w, gap, side * observer, side * offset);
-            const px = p.x + shift * p.dz,
-              pz = p.z - shift * p.dx;
-            if (!blocked(px, pz, 0.435)) {
-              x = px;
-              z = pz;
-            }
-            if (Math.hypot(cx - ox - x, cz - oz - z) < 0.5) return;
-          }
+          const line = walkingLine(p.w, dir, m, id);
+          const eyeX = cx - ox - p.x,
+            eyeZ = cz - oz - p.z;
+          const observer = side * (eyeX * p.dz - eyeZ * p.dx);
+          const gap = Math.hypot(
+            eyeX - side * line * p.dz,
+            eyeZ + side * line * p.dx,
+          );
+          const preferred = passOffset(p.w, gap, observer, line);
+          const offset = side * passage.nudge(p, side, preferred);
+          const x = p.x + offset * p.dz,
+            z = p.z - offset * p.dx;
+          // Props are static in scene metres, while the viewer may roam.
+          // Keep the final geometric checks for thin walls and tight bends.
+          if (Math.hypot(cx - ox - x, cz - oz - z) < 0.55) return;
           if (blocked(x, z, 0.435)) return;
           // At bends and converging paths, avoid yielding two walkers on
           // top of one another even if they have different route stations.
