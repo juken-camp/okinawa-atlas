@@ -1,7 +1,8 @@
 import index from "../../map-index.json";
 import paths from "./tiles.json" with { type: "json" };
 import { preparing } from "../drive-assets";
-import { UNPAVED } from "../street-profile.ts";
+import { readSpans, type Span } from "./spans.ts";
+import { BRIDGE, UNPAVED } from "../street-profile.ts";
 import type { Segment } from "./network.ts";
 import {
   optionalPage,
@@ -14,6 +15,7 @@ import { sideSegments, type SideSegment } from "./sidewalks.ts";
 type Cells = Map<number, Segment[]>;
 type Tile = {
   roads: Cells;
+  spans?: Span[];
   paths?: Cells;
   rails: Segment[];
   life: AbortController;
@@ -124,6 +126,32 @@ export function roadPages(refresh: () => void) {
         links.push(row);
         insert(page.roads, row);
       }
+      // Land the span before the first visible frame. A slow bridge
+      // response expires independently of the ordinary lane attributes.
+      if (paths.b1.includes(id) && rows.some((r) => r[5] & BRIDGE)) {
+        void preparing(
+          optionalPage("b1", id, signal)
+            .then((packet) => readSpans(data, rows, u, v, packet))
+            .then((spans) => {
+              if (!spans || cache.get(id) !== page) return;
+              for (const span of spans)
+                for (const [i, k] of span.rows) {
+                  const e = links[i],
+                    a = span.line[k],
+                    b = span.line[k + 1];
+                  const forward = e[1] * 128 === a[0] && e[2] * 128 === a[1];
+                  e[7] = {
+                    span,
+                    start: forward ? a[2] : b[2],
+                    end: forward ? b[2] : a[2],
+                  };
+                }
+              page.spans = spans;
+              refresh();
+            })
+            .catch(() => {}),
+        );
+      }
       let published = false;
       const enrich = packet
         .then((message) => {
@@ -176,6 +204,7 @@ export function roadPages(refresh: () => void) {
     const near = new Set<Segment>(),
       withinReach = new Set<Segment>(),
       foot = new Set<Segment>(),
+      spans: Span[] = [],
       rails: Segment[] = [];
     const centre = cell(x, z);
     for (
@@ -213,6 +242,7 @@ export function roadPages(refresh: () => void) {
             if (walking && page.paths)
               for (const row of page.paths.get(k) ?? []) foot.add(row);
           }
+        if (page.spans) spans.push(...page.spans);
         for (const row of page.rails)
           if (Math.abs(row[1] - x) < 4 && Math.abs(row[2] - z) < 4)
             rails.push(row);
@@ -225,7 +255,7 @@ export function roadPages(refresh: () => void) {
       cache.delete(key);
       old.life.abort();
     }
-    return { near, withinReach, foot, rails, sides: sidewalks(x, z) };
+    return { near, withinReach, foot, rails, spans, sides: sidewalks(x, z) };
   }
   return {
     around,

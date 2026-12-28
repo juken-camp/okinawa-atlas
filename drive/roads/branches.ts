@@ -1,5 +1,6 @@
 import * as T from "three";
 import type { Graph, Link, Node, Segment } from "./network.ts";
+import { levelAt } from "./spans.ts";
 import type { Station } from "./openings.ts";
 import { BRIDGE, ONE_WAY, UNPAVED, laneCount } from "../street-profile.ts";
 
@@ -190,7 +191,20 @@ export function buildBranches(
         const x = px + side * ox,
           z = pz + side * oz;
         const { y, gap } = project(x, z, e);
-        vertices.push(x, y, z);
+        // A registered bridge can run well beyond the route's draw
+        // window. Continue its own profile rather than dropping the
+        // complete long background strip onto the surface of the sea.
+        const span = e.structure;
+        const deck = span
+          ? (levelAt(
+              span.span,
+              span.start +
+                (span.end - span.start) * Math.max(0, Math.min(1, m / metres)),
+            ) -
+              0.105) /
+            69
+          : y;
+        vertices.push(x, deck, z);
         strips.push(
           w * side,
           phase + m,

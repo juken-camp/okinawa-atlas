@@ -147,6 +147,9 @@ export function installProbe(seed) {
           bars: bars
             ? [bars.getX(j), bars.getY(j), bars.getZ(j), bars.getW(j)]
             : null,
+          wallSegments: (part?.userData.walkWalls?.length ?? 0) / 4,
+          slabPieces: g.userData.slabPieces ?? 0,
+          gradedStations: g.userData.bridgeCount ?? 0,
           centrePaving: branch?.geometry.userData.centrePaving ?? 0,
           crossingSpans: branch?.geometry.userData.crossingSpans ?? 0,
           divider,

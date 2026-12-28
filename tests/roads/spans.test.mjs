@@ -1,0 +1,208 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { courses } from "../../scripts/roads/courses.mjs";
+import { inspectCourse } from "../../scripts/roads/geometry.mjs";
+import { BRIDGE } from "../../drive/street-profile.ts";
+
+for (const [id, metres, minimum, carriage, left, right] of [
+  ["kouri", 850, 17, 6, 3.5, 0.75],
+  ["kurima", 1270, 19, 5, 0.75, 2],
+]) {
+  test(
+    id + " navigation channel has a summit, with the correct one-sided walk",
+    async () => {
+      const c = { ...courses.find((c) => c.id === id), metres };
+      await inspectCourse(c, async ({ g, t, length, update }) => {
+        const { position, vergeM, roadWidth } = g.attributes;
+        const n = position.count / 2 - 1;
+        const k = 2 * Math.round(n * t);
+        assert.ok(g.userData.tags[k / 2] & BRIDGE);
+        const h = g.userData.deck(t) * 69;
+        assert.ok(h > minimum, "deck " + h + " m");
+        assert.equal(roadWidth.getX(k), carriage);
+        assert.equal(vergeM.getX(k), right);
+        assert.equal(vergeM.getY(k), left);
+        const orig = position.getY(k);
+        for (const m of [0, length - 10, metres]) {
+          await update(m / length);
+          assert.equal(position.getY(k), orig);
+          assert.equal(g.userData.deck(t) * 69, h);
+        }
+        for (let i = 0; i <= n; i++) {
+          const y = position.getY(i * 2);
+          assert.ok(Math.abs(g.userData.deck(i / n) - y) * 69 < 1e-4);
+          assert.equal(position.getY(i * 2 + 1), y);
+          if (i)
+            assert.ok(
+              Math.abs(y - position.getY(i * 2 - 2)) * 69 <=
+                (length / n) * 0.146,
+              "step at " + (i * length) / n,
+            );
+        }
+      });
+    },
+  );
+}
+
+import { readFileSync, readdirSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { readSpans, levelAt, locate } from "../../drive/roads/spans.ts";
+import { bridgeRoutes } from "../../scripts/roads/bridge-routes.mjs";
+import { audit } from "../../scripts/roads/geometry.mjs";
+
+function packet(f) {
+  const get = (kind) => gunzipSync(readFileSync("public/" + kind + "/" + f));
+  const [u, v] = f.slice(0, -4).split("-").map(Number);
+  const data = get("lanes");
+  const message = JSON.parse(get("roads/b1"));
+  const decode = async (p = message) =>
+    readSpans(data, JSON.parse(data), u - 3504, v - 1736, p);
+  return { decode, message };
+}
+test("each page agrees with the immutable lane order, direction and geometry", async () => {
+  const ways = new Set();
+  let edges = 0;
+  for (const f of readdirSync("public/roads/b1")) {
+    const { decode } = packet(f);
+    const spans = await decode();
+    assert.ok(spans?.length);
+    for (const s of spans) {
+      ways.add(s.way);
+      edges += s.rows.length;
+      for (const [m, y] of s.grade)
+        assert.ok(Math.abs(levelAt(s, m) - y) < 1e-6);
+      for (const [a, z, m] of s.line) assert.ok(Number.isFinite(levelAt(s, m)));
+    }
+  }
+  assert.equal(ways.size, 11);
+  assert.equal(edges, 58);
+});
+test("do not attach surplus geometry or grades from a stale or malformed file", async () => {
+  const { decode, message } = packet("3473-1757.bin");
+  for (const change of [
+    (p) => (p[0] = 2),
+    (p) => (p[1] = "0".repeat(64)),
+    (p) => p[2]--,
+    (p) => p[3][0].rows[0][0]++,
+    (p) => p[3][0].line[1][0]++,
+    (p) => (p[3][0].grade[1][1] = NaN),
+    (p) => (p[3][0].grade[2][1] = 56),
+    (p) => (p[3][0].supports[0] = 0),
+    (p) => (p[3][0].section[2] = 9),
+    (p) => p[3][0].grade.reverse(),
+    (p) => (p[3][0].grade[1] = null),
+    (p) => p[3].push(p[3][0]),
+  ]) {
+    const p = structuredClone(message);
+    change(p);
+    assert.equal(await decode(p), undefined);
+  }
+});
+test("a crossing, lateral path and zero direction do not acquire the road profile", async () => {
+  const [s] = await packet("3473-1757.bin").decode();
+  const [a, b] = s.line[0],
+    [u, v] = s.line[1];
+  const x = (a + u) / 256,
+    z = (b + v) / 256,
+    dx = u - a,
+    dz = v - b,
+    len = Math.hypot(dx, dz);
+  assert.equal(locate(s, x, z, dx, dz).along, true);
+  assert.equal(locate(s, x, z, -dx, -dz).along, false);
+  assert.equal(locate(s, x, z, -dz, dx), undefined);
+  assert.equal(locate(s, x, z, 0, 0), undefined);
+  assert.equal(
+    locate(s, x + (dz / len) * 0.04, z - (dx / len) * 0.04, dx, dz),
+    undefined,
+  );
+});
+test("no profile request on unrelated tiles, safe heights without b1", async () => {
+  await inspectCourse(
+    courses.find((c) => c.id === "kume"),
+    ({ requests }) => {
+      assert.ok(!requests.some((name) => name.includes("roads/b1/")));
+    },
+  );
+  const c = { ...courses.find((c) => c.id === "kouri"), metres: 850 };
+  await inspectCourse(
+    c,
+    ({ g, t }) => {
+      assert.ok(g.userData.deck(t) < 1 / 69);
+      assert.ok(!g.userData.bridgeCount);
+      assert.equal(g.userData.deck(t), g.userData.initialDeck(t));
+    },
+    { offline: ["roads/b1/"] },
+  );
+});
+
+test("a walking route keeps the guardrail beyond the walk in both directions", async () => {
+  for (const c of bridgeRoutes().filter(
+    (c) => c.mode === "walk" && c.way === 64181932,
+  )) {
+    await inspectCourse(c, ({ g, at, t, scene }) => {
+      const k = Math.round(t * (g.attributes.position.count / 2 - 1));
+      const side = g.attributes.offsetM.getX(2 * k);
+      assert.ok(Math.abs(side - (c.reverse ? 5 : -5)) < 0.015);
+      const walls = scene.getObjectByName("road-details").userData.walkWalls;
+      const p = at(t),
+        d = at(t + 0.001)
+          .sub(p)
+          .normalize();
+      p.x += (d.z * side) / 69;
+      p.z -= (d.x * side) / 69;
+      let nearest = Infinity;
+      for (let i = 0; i < walls.length; i += 4) {
+        const u = walls[i] - p.x,
+          v = walls[i + 1] - p.z;
+        const dx = walls[i + 2] - walls[i],
+          dz = walls[i + 3] - walls[i + 1];
+        const f = Math.max(
+          0,
+          Math.min(1, -(dx * u + dz * v) / (dx * dx + dz * dz || 1)),
+        );
+        nearest = Math.min(nearest, 69 * Math.hypot(u + f * dx, v + f * dz));
+      }
+      assert.ok(nearest > 1.35 && nearest < 1.53, "nearest wall " + nearest);
+    });
+  }
+});
+test("the added deck and the approach retain continuous support over land and water", async () => {
+  for (const c of courses.filter((c) => ["kouri", "kurima"].includes(c.id))) {
+    const result = await inspectCourse(c, audit);
+    assert.ok(result.bridgeGap > 10 && result.approachGap > 10);
+    assert.equal(result.supported, result.deepCut);
+    assert.equal(
+      result.unsupported + result.offMesh + result.buried + result.jump,
+      0,
+    );
+  }
+});
+
+test("a shoulder-only bridge leaves room on both sides of the walker", async () => {
+  const c = bridgeRoutes().find((c) => c.id === "bridge-irabu-walk");
+  await inspectCourse(c, ({ g, t }) => {
+    const { roadWidth, vergeM, offsetM, position } = g.attributes;
+    const k = Math.round(t * (position.count / 2 - 1)) * 2;
+    const fromLane = Math.abs(offsetM.getX(k)) - roadWidth.getX(k) / 2;
+    assert.ok(
+      fromLane > 0.45 && vergeM.getY(k) - fromLane > 0.45,
+      "to outer edge: " + (vergeM.getY(k) - fromLane),
+    );
+  });
+});
+
+import { walkingPositions } from "../../drive/roads/placement.ts";
+test("a known one-sided walk on a bridge outranks the longer ordinary approach", () => {
+  const samples = Array.from({ length: 260 }, (_, i) => ({
+    width: 6,
+    dx: 1,
+    dz: 0,
+    vergeR: 2,
+    vergeL: 1.3,
+    sideL: i < 210 ? 2 : 1,
+    sideR: i < 210 ? 1 : 2,
+    span: i < 210 ? undefined : { along: true },
+  }));
+  walkingPositions(samples);
+  assert.ok(samples.every((s) => s.offset < 0));
+});

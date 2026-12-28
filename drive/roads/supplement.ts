@@ -29,7 +29,7 @@ const valid = (v: number, a: number, b: number) =>
   Number.isSafeInteger(v) && v >= a && v <= b;
 
 export async function optionalPage(
-  type: "v2" | "w1" | "s1",
+  type: "v2" | "w1" | "s1" | "b1",
   id: string,
   life: AbortSignal,
 ) {
@@ -39,7 +39,7 @@ export async function optionalPage(
   const task = new AbortController();
   const stop = () => task.abort();
   life.addEventListener("abort", stop, { once: true });
-  const timer = setTimeout(stop, 15000);
+  const timer = setTimeout(stop, type === "b1" ? 1400 : 15000);
   try {
     const r = await fetch("./roads/" + type + "/" + id + ".bin", {
       signal: task.signal,
@@ -55,6 +55,19 @@ export async function optionalPage(
     clearTimeout(timer);
     life.removeEventListener("abort", stop);
   }
+}
+
+export async function matchingPage(bytes: ArrayBuffer, hash: unknown) {
+  if (
+    typeof hash !== "string" ||
+    hash.length !== 64 ||
+    !globalThis.crypto?.subtle
+  )
+    return false;
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return (
+    Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("") === hash
+  );
 }
 
 export async function readDetails(
@@ -78,11 +91,7 @@ export async function readDetails(
     !Array.isArray(rails)
   )
     return;
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  if (
-    Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("") !== hash
-  )
-    return;
+  if (!(await matchingPage(bytes, hash))) return;
 
   const details = new Map<number, Detail>();
   let last = -1;

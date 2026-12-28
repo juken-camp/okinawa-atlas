@@ -120,6 +120,7 @@ async function capture(course) {
       return route.fulfill({ contentType: "text/html", body: pageSource });
     if (
       (noSurvey && u.pathname.includes("/tran/")) ||
+      (env.NO_SPANS === "1" && u.pathname.includes("/roads/b1/")) ||
       (env.NO_SIDES === "1" && u.pathname.includes("/roads/s1/")) ||
       (noExtra && u.pathname.includes("/roads/"))
     ) {

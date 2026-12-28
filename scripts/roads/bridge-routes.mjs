@@ -1,0 +1,139 @@
+// Extra public endpoints at the ends of the structures, separate from
+// both the development panel and the six routes reserved for acceptance.
+// Source: OSM © OpenStreetMap contributors, points of the bridge ways.
+export const crossings = [
+  [
+    "kouri",
+    "古宇利大橋",
+    64181932,
+    1960,
+    128.0217094,
+    26.6945578,
+    128.012892,
+    26.6787324,
+  ],
+  [
+    "noho",
+    "野甫大橋",
+    114362242,
+    320,
+    127.9327474,
+    26.9979103,
+    127.9296017,
+    26.9986309,
+  ],
+  [
+    "aka",
+    "阿嘉大橋",
+    123891404,
+    530,
+    127.2869311,
+    26.1868779,
+    127.2839938,
+    26.1907107,
+  ],
+  [
+    "yagaji",
+    "屋我地大橋",
+    164176885,
+    300,
+    128.0322798,
+    26.642639,
+    128.032936,
+    26.6452733,
+  ],
+  [
+    "warumi",
+    "ワルミ大橋",
+    164326074,
+    315,
+    127.9935445,
+    26.6680291,
+    127.9963749,
+    26.6667533,
+  ],
+  [
+    "ikema",
+    "池間大橋",
+    165810265,
+    1425,
+    125.255025,
+    24.9244528,
+    125.2656814,
+    24.9157631,
+  ],
+  [
+    "kurima",
+    "来間大橋",
+    168599927,
+    1690,
+    125.2708305,
+    24.7301643,
+    125.2573667,
+    24.7211206,
+  ],
+  [
+    "ikei",
+    "伊計大橋",
+    170543818,
+    198.35,
+    127.9889353,
+    26.3861922,
+    127.9879243,
+    26.3847057,
+  ],
+  [
+    "irabu",
+    "伊良部大橋",
+    325806590,
+    3540,
+    125.2565521,
+    24.7950471,
+    125.2243401,
+    24.8049336,
+  ],
+  [
+    "sesoko",
+    "瀬底大橋",
+    416330687,
+    762,
+    127.8805417,
+    26.6504028,
+    127.8730716,
+    26.6487844,
+  ],
+  [
+    "hamahiga",
+    "浜比嘉大橋",
+    481271028,
+    900,
+    127.9569791,
+    26.3288835,
+    127.9552225,
+    26.3368056,
+  ],
+];
+
+export function bridgeRoutes() {
+  const out = [];
+  for (const mode of ["car", "walk"])
+    for (const [key, name, way, length, x, y, u, v] of crossings) {
+      const a = { name: name + "・起点側", lon: x, lat: y };
+      const b = { name: name + "・終点側", lon: u, lat: v };
+      for (const reverse of [false, true]) {
+        const id = "bridge-" + key + "-" + mode + (reverse ? "-rev" : "");
+        out.push({
+          id,
+          area: x < 126 ? 2 : 0,
+          mode,
+          metres: Math.round(length * 0.46),
+          from: reverse ? b : a,
+          to: reverse ? a : b,
+          reverse,
+          way,
+          structure: length,
+        });
+      }
+    }
+  return out;
+}

@@ -1,10 +1,20 @@
 import { crossPaint } from "./cross-paint.ts";
+import type { SpanEdge } from "./spans.ts";
 import type { Detail } from "./supplement.ts";
 import { carriageway } from "./width.ts";
 
 // Tile-local coordinates have been converted to scene units. Never snap
 // two nearby endpoints together here. The source resolution is 1/128 unit.
-export type Segment = [number, number, number, number, number, number, Detail?];
+export type Segment = [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  Detail?,
+  SpanEdge?,
+];
 export type Point = { x: number; z: number };
 export type Node = Point & { links: Link[] };
 export type Link = {
@@ -17,6 +27,7 @@ export type Link = {
   kind: number;
   bits: number;
   detail?: Detail;
+  structure?: SpanEdge;
 };
 const cell = (x: number, z: number) =>
   Math.floor(x * 4) * 65536 + Math.floor(z * 4);
@@ -49,7 +60,7 @@ export function network(rows: Iterable<Segment>) {
     return p;
   }
   for (const row of rows) {
-    const [kind, x, z, X, Z, bits, detail] = row;
+    const [kind, x, z, X, Z, bits, detail, structure] = row;
     if (kind < 0) {
       controls.push(row);
       continue;
@@ -71,7 +82,8 @@ export function network(rows: Iterable<Segment>) {
       dx: (X - x) / len,
       dz: (Z - z) / len,
       metres: len * 69,
-      width: carriageway(kind % 10, bits, detail),
+      width: structure?.span.section[0] ?? carriageway(kind % 10, bits, detail),
+      structure,
       detail,
       kind,
       bits,

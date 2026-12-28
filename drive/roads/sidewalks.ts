@@ -36,6 +36,7 @@ function cuts(s: Station, lines?: SideSegment[]): Edges {
   const out: Edges = {};
   if (
     !lines ||
+    !!s.span ||
     !s.link ||
     s.link.kind < 5 ||
     s.link.kind > 9 ||
@@ -135,6 +136,7 @@ export function fitSides(
   const all = samples.map((s) => cuts(s, map.get(key(s.x, s.z))));
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i];
+    if (s.span) continue;
     let parallel: ReturnType<Graph["parallels"]> | undefined;
     for (const side of ["l", "r"] as const) {
       const hit = supported(samples, all, i, side);

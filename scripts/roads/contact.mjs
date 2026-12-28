@@ -1,13 +1,21 @@
 // Vertical intersections against the real indexed or triangle-list buffers.
 // Inputs and results are in scene metres, relative to a nearby local origin.
-export function surfaceAt(g, ox = 0, oz = 0, left = 0, top = 0, radius = 140) {
+export function surfaceAt(
+  g,
+  ox = 0,
+  oz = 0,
+  left = 0,
+  top = 0,
+  radius = 140,
+  unit = 69,
+) {
   const { position } = g.attributes,
     index = g.index;
   const cells = new Map();
   const key = (x, z) => Math.floor(x / 8) * 65536 + Math.floor(z / 8);
   const id = (n) => (index ? index.getX(n) : n);
-  const X = (i) => (position.getX(i) + left - ox) * 69;
-  const Z = (i) => (position.getZ(i) + top - oz) * 69;
+  const X = (i) => position.getX(i) * unit + (left - ox) * 69;
+  const Z = (i) => position.getZ(i) * unit + (top - oz) * 69;
   const last = Math.min(
     g.drawRange.start + g.drawRange.count,
     index?.count ?? position.count,
@@ -60,7 +68,7 @@ export function surfaceAt(g, ox = 0, oz = 0, left = 0, top = 0, radius = 140) {
       if (visible && !visible(a, b, c, w, u, v)) continue;
       const y =
         (position.getY(a) * w + position.getY(b) * u + position.getY(c) * v) *
-        69;
+        unit;
       best = Math.max(best ?? -Infinity, y);
     }
     return best;

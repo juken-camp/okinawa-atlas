@@ -1,3 +1,4 @@
+import type { Located } from "./spans.ts";
 import type { CrossPaint } from "./cross-paint.ts";
 import type { Vector3 } from "three";
 import { BRIDGE } from "../street-profile.ts";
@@ -22,6 +23,9 @@ export type Station = Point & {
   left: number;
   right: number;
   offset: number;
+  span?: Located;
+  shoulderL?: number;
+  shoulderR?: number;
   median?: { side: number; inner: number; outer: number };
   pavedGap?: { side: number; inner: number; outer: number };
   forward: boolean;

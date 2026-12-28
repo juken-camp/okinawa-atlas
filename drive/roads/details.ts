@@ -1,3 +1,5 @@
+import { structures } from "./parapets.ts";
+import { pickets } from "./pickets.ts";
 import { simplifyRails } from "./chords.ts";
 import * as T from "three";
 import type { Station } from "./openings.ts";
@@ -18,10 +20,10 @@ export class Details {
     this.ox = Math.floor(x);
     this.oz = Math.floor(z);
   }
-  row(s: Station, h: number, profile: Section) {
+  row(s: Station, h: number, profile: Section, along = 0) {
     const i = this.position.length / 3,
-      x = (s.x - this.ox) * 69,
-      z = (s.z - this.oz) * 69;
+      x = (s.x - this.ox) * 69 - s.nz * along,
+      z = (s.z - this.oz) * 69 + s.nx * along;
     for (const [d, y, hex] of profile) {
       this.position.push(x + s.nx * d, h + y, z + s.nz * d);
       let color = this.colors.get(hex);
@@ -44,6 +46,32 @@ export class Details {
         a + n - i - 2,
         a + n - i - 1,
       );
+  }
+  // A short prism aligned to the local route tangent. Vertical faces
+  // remain plumb on a hill. The top and base may use different tints.
+  post(
+    s: Station,
+    y: number,
+    r: number,
+    along: number,
+    w: number,
+    d: number,
+    h: number,
+    base: number,
+    top = base,
+  ) {
+    const shape: Section = [
+      [r - w / 2, 0, base],
+      [r - w / 2, h, top],
+      [r + w / 2, h, top],
+      [r + w / 2, 0, base],
+    ];
+    const a = this.row(s, y, shape, along - d / 2),
+      b = this.row(s, y, shape, along + d / 2);
+    this.strip(a, b, 4);
+    this.cap(a, 4);
+    this.cap(b, 4);
+    this.faces.push(a, b, a + 3, a + 3, b, b + 3);
   }
   bake() {
     const g = new T.BufferGeometry();
@@ -98,6 +126,7 @@ function islands(b: Details, samples: Station[], y: (s: Station) => number) {
 }
 
 export function roadDetails(scene: T.Scene) {
+  const slats = pickets(scene);
   const material = new T.MeshStandardMaterial({
     vertexColors: true,
     flatShading: true,
@@ -123,16 +152,37 @@ export function roadDetails(scene: T.Scene) {
   mesh.receiveShadow = true;
   scene.add(mesh);
   return {
-    update(samples: Station[], geo: T.BufferGeometry, x: number, z: number) {
+    update(
+      samples: Station[],
+      geo: T.BufferGeometry,
+      x: number,
+      z: number,
+      length: number,
+      station: number,
+    ) {
       const batch = new Details(x, z);
       const y = (s: Station) => 69 * geo.attributes.position.getY(2 * s.index);
       islands(batch, samples, y);
+      const walls: number[] = [];
+      geo.userData.slabPieces = structures(
+        batch,
+        slats,
+        samples,
+        y,
+        geo.userData.graded ? geo.userData.initialDeck : undefined,
+        length,
+        station,
+        walls,
+      );
+      mesh.userData.walkWalls = walls;
+      slats.finish(batch.ox, batch.oz);
       mesh.geometry.dispose();
       mesh.geometry = batch.bake();
       mesh.position.set(batch.ox, 0, batch.oz);
       mesh.visible = batch.faces.length > 0;
     },
     dispose() {
+      slats.dispose();
       mesh.removeFromParent();
       mesh.geometry.dispose();
       material.dispose();

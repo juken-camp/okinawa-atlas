@@ -8,6 +8,7 @@ import {
 } from "../street-profile.ts";
 import { openings, type Station } from "./openings.ts";
 import { distanceSquared, type Graph } from "./network.ts";
+import { spanSection } from "./grades.ts";
 import { clearance } from "./clearance.ts";
 import { source, AREA } from "./width.ts";
 import type { Area } from "../road-areas.ts";
@@ -132,11 +133,12 @@ export function describe(
       right: 0,
     });
   }
+  if (data.bridgeCount) for (const s of samples) spanSection(geo, s);
   // Only vary the shape. Do not average a bridge flag or lane count onto
   // a neighbouring road. A small margin keeps rolling windows consistent.
   smooth(samples, "width", 2);
   limitSlope(samples, "width", step * 0.7);
-  for (const s of samples) verges(s);
+  for (const s of samples) if (!s.span) verges(s);
   if (areas.length) {
     fitOutline(areas, samples, data.source);
     limitSlope(samples, "width", step * 0.7);
@@ -207,7 +209,15 @@ export function describe(
         (s.vergeR - prev.vergeR) / step,
         (s.vergeL - prev.vergeL) / step,
       );
-      paving.setXYZW(v, s.paveR, s.paveL, d?.paint ?? 0, style);
+      // Low three bits are material. On a dimensioned bridge store
+      // the intervening shoulder in quarter metres in the high bits.
+      paving.setXYZW(
+        v,
+        s.paveR + (s.shoulderR ?? 0) * 32,
+        s.paveL + (s.shoulderL ?? 0) * 32,
+        d?.paint ?? 0,
+        style,
+      );
       junction.setXY(v, s.right, s.left);
       // streetInfo is Uint8: use 2 for a positive record, 1 for an
       // explicit absence, and 0 for missing. Decode before interpolation.

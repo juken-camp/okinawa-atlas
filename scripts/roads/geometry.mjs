@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import { runModel, winding } from "./model.mjs";
 import { surfaceAt } from "./contact.mjs";
 import { plan, selected, station, pathAt } from "./courses.mjs";
+import { BRIDGE } from "../../drive/street-profile.ts";
 import { streetGrid } from "../../drive/verge.ts";
 import tiles from "../../tiles.json" with { type: "json" };
 
@@ -78,6 +79,18 @@ export function audit({
   const origin = at(t);
   const { deck } = g.userData;
   const road = surfaceAt(g, origin.x, origin.z);
+  const details = scene.getObjectByName("road-details");
+  const support = details?.visible
+    ? surfaceAt(
+        details.geometry,
+        origin.x,
+        origin.z,
+        details.position.x,
+        details.position.z,
+        140,
+        69 * details.scale.x,
+      )
+    : undefined;
   const surfaces = new Map();
   const branch = scene.children.find((o) => o.geometry?.attributes.carriage);
   const results = {
@@ -95,6 +108,11 @@ export function audit({
     maxCameraGap: 0,
     buried: 0,
     deepCut: 0,
+    bridgeGap: 0,
+    approachGap: 0,
+    otherGap: 0,
+    supported: 0,
+    unsupported: 0,
     gradeMax: 0,
     maxDepth: 0,
     approach: 0,
@@ -280,7 +298,19 @@ export function audit({
     if (level === undefined) throw Error("No terrain " + m);
     const depth = (surface ?? y) - level;
     if (depth < -0.01) results.buried++;
-    if (depth > 0.6) results.deepCut++;
+    if (depth > 0.6) {
+      results.deepCut++;
+      const span = !!(g.userData.tags?.[Math.round(index)] & BRIDGE);
+      const ramp =
+        g.userData.graded && y - g.userData.initialDeck(t) * 69 > 0.12;
+      results[span ? "bridgeGap" : ramp ? "approachGap" : "otherGap"]++;
+      // The field below an elevated deck is expected to be far away.
+      // Cast a second ray against the real slab/embankment triangles.
+      const footing = support?.(x, z);
+      const gap = (surface ?? y) - footing;
+      if (gap >= -0.035 && gap <= 0.23) results.supported++;
+      else results.unsupported++;
+    }
     results.maxDepth = Math.max(results.maxDepth, depth);
   }
   return results;

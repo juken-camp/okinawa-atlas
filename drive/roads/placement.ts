@@ -47,6 +47,7 @@ export function walkingPositions(samples: Station[]) {
       continue;
     }
     let vote = 0,
+      onSpan = 0,
       j = i;
     for (; j < samples.length; j++) {
       const s = samples[j];
@@ -58,9 +59,13 @@ export function walkingPositions(samples: Station[]) {
         break;
       const weight = (kind: number) =>
         kind === 2 ? 4 : kind === 4 ? 2 : kind === 1 ? -2 : 0;
-      vote += weight(s.sideL) - weight(s.sideR);
+      const delta = weight(s.sideL) - weight(s.sideR);
+      vote += delta;
+      if (s.span) onSpan += delta;
     }
-    const side = vote < 0 ? -1 : 1;
+    // Commit to the recorded path on the bridge through this heading.
+    // Don't introduce a crossing just because more of the approach loaded.
+    const side = (onSpan || vote) < 0 ? -1 : 1;
     for (; i < j; i++) {
       const s = samples[i],
         lip = side > 0 ? s.vergeL : s.vergeR;

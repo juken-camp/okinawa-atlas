@@ -96,6 +96,9 @@ export function roadMaterial(
  bool softRoad=profile.w>.5;
  float lip=pathUV.x<0.?sizeM.z:sizeM.w;
  float surface=pathUV.x<0.?finish.x:finish.y;
+ float shoulder=floor(surface*.125)*.25;
+ surface=mod(surface,8.);
+ bool deckSpan=shoulder>.0;
  bool shoulderOnly=surface<.5;
  vec2 pixel=clamp(fwidth(pathUV),vec2(.002),vec2(6.));
  float code=mod(profile.z,4.);
@@ -108,7 +111,7 @@ export function roadMaterial(
  // Let the kerb roll away from the road as it meets the intersecting street.
  float bend=smoothstep(.015,.76,mouth);
  float across=side;
- if(!foot)side-=bend*bend*1.27;
+ if(!foot)side-=bend*bend*1.27+shoulder;
  bool entry=mouth>.69;
  float edgeBlend=smoothstep(.14,.7,mouth);
  bool crossingPath=finish.w==4.;
@@ -138,11 +141,16 @@ export function roadMaterial(
    float open=max(opening.x,opening.y);
    float strength=1.-smoothstep(.04,.53,open);
    strength*=smoothstep(1.7,2.46,abs(crossing));
-   road=mix(road,paint,lines(pathUV.x,along,edge,lanes,mark.w,finish.z,pixel)*strength);
+   float line=lines(pathUV.x,along,edge,lanes,mark.w,finish.z,pixel);
+   if(deckSpan&&lanes==2.&&finish.z!=1.){
+     line=max(band(abs(pathUV.x)-edge,.076,pixel.x),band(pathUV.x,.065,pixel.x)*bars(along,8.,2.,pixel.y));
+   }
+   road=mix(road,paint,line*strength);
  }
  if(softRoad)road=mix(road,vec3(.37,.295,.215)*tone*(.7+patina.r),.61);
  if(!foot&&!entry&&!shoulderOnly&&side>-.2)road*=.52+.48*smoothstep(0.,.2,-side);
  if(!foot&&!entry&&shoulderOnly&&side>0.)road=roadBase*mix(.88,.61,smoothstep(0.,lip,side));
+ if(deckSpan&&across>.08) road*=.98-.36*smoothstep(lip-.34,lip,across);
  // Rounded kerb ends and a narrow precast drain return around side streets.
  float joint=min(fract(along/1.02),1.-fract(along/1.02));
  float jointShade=.64+.36*smoothstep(.001,.01+aa*.36,joint);
@@ -162,7 +170,7 @@ export function roadMaterial(
      if(surface==4.)road=roadBase*1.18;
      if(side<.17)road=paint*jointShade*.59*tone;
      road*=.73+.27*smoothstep(.16,.39,side);
-     road*=1.-.2*smoothstep(lip-.28,lip,side);
+     road*=1.-.2*smoothstep(lip-.28,lip,across);
    }
  }
  if(!softRoad&&(!foot||code>=2.)){

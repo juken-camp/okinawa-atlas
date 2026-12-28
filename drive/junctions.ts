@@ -1,3 +1,4 @@
+import { fitGrades } from "./roads/grades.ts";
 import { roadDetails } from "./roads/details.ts";
 import { roadSurvey } from "./road-areas.ts";
 import { paintShader } from "./roads/paint.ts";
@@ -133,11 +134,12 @@ export function junctions(
     path = at;
     mouths.clear();
     controls.clear();
-    const { near, withinReach, foot, rails, sides } = pages.around(
+    const { near, withinReach, foot, rails, spans, sides } = pages.around(
       p.x,
       p.z,
       !!geo.userData.walk,
     );
+    fitGrades(geo, length, spans);
     const graph = network(withinReach);
     const samples = describe(
       graph,
@@ -152,7 +154,7 @@ export function junctions(
       sides,
     );
     geo.userData.guardRails = rails;
-    details.update(samples, geo, p.x, p.z);
+    details.update(samples, geo, p.x, p.z, length, station);
     const mesh = buildBranches(near, graph, samples, geo, height);
     surface.geometry.dispose();
     surface.geometry = mesh;

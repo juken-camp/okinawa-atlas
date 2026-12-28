@@ -80,8 +80,22 @@ export function roadGeometry(
     "stationChange",
     new T.BufferAttribute(new Int16Array((count + 1) * 8), 4, true),
   );
-  g.userData.deck = deck(vertices, length);
-  g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
+  const initial = deck(vertices, length);
+  const position = new T.Float32BufferAttribute(vertices, 3);
+  g.setAttribute("position", position);
+  g.userData.initialDeck = initial;
+  // The player keeps a reference to this callback across refreshes.
+  // Read the exact same pair and interpolation as its eye and look-ahead.
+  g.userData.deck = (t: number) => {
+    if (!g.userData.graded) return initial(t);
+    const i = T.MathUtils.clamp(t, 0, 1) * count;
+    const a = Math.floor(i);
+    return T.MathUtils.lerp(
+      position.getY(a * 2),
+      position.getY(Math.min(count, a + 1) * 2),
+      i - a,
+    );
+  };
   g.setIndex(idx);
   g.userData.walk = walking;
   g.setAttribute(
