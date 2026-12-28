@@ -22,6 +22,7 @@ export type Station = Point & {
   left: number;
   right: number;
   offset: number;
+  median?: { side: number; inner: number; outer: number };
   forward: boolean;
   vergeR: number;
   vergeL: number;

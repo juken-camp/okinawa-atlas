@@ -132,7 +132,17 @@ export function installProbe(seed) {
             g.userData.sideBasis?.[k] ?? 0,
           ]);
         }
-        return { samples, scene: { ...c.dataset } };
+        const part = scene.getObjectByName("road-details");
+        const divider = (g.userData.dividers ?? []).map(([index, l, r]) => [
+          (index * length) / count,
+          l,
+          r,
+        ]);
+        const features = {
+          divider,
+          triangles: part?.visible ? part.geometry.index.count / 3 : 0,
+        };
+        return { samples, features, scene: { ...c.dataset } };
       };
       if (state.steps) {
         state.rows.push(row);

@@ -1,3 +1,4 @@
+import { roadDetails } from "./roads/details.ts";
 import { roadSurvey } from "./road-areas.ts";
 import { paintShader } from "./roads/paint.ts";
 import { buildBranches } from "./roads/branches.ts";
@@ -106,6 +107,7 @@ export function junctions(
   surface.renderOrder = 2;
   surface.frustumCulled = false;
   scene.add(surface);
+  const details = roadDetails(scene);
   const mouths = new Set<number>(),
     controls = new Map<number, number>();
   function update(at: Path, length: number, t: number, geo: T.BufferGeometry) {
@@ -150,6 +152,7 @@ export function junctions(
       sides,
     );
     geo.userData.guardRails = rails;
+    details.update(samples, geo, p.x, p.z);
     const mesh = buildBranches(near, graph, samples, geo, height);
     surface.geometry.dispose();
     surface.geometry = mesh;
@@ -165,6 +168,7 @@ export function junctions(
       geometry = undefined;
       path = undefined;
       pages.dispose();
+      details.dispose();
       surface.removeFromParent();
       surface.geometry.dispose();
       surface.material.dispose();

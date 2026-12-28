@@ -11,6 +11,7 @@ import { distanceSquared, type Graph } from "./network.ts";
 import { clearance } from "./clearance.ts";
 import { source, AREA } from "./width.ts";
 import type { Area } from "../road-areas.ts";
+import { fitDividers, dividerSections } from "./divided.ts";
 import { fitOutline } from "./outline.ts";
 import { fitSides, type SideSegment } from "./sidewalks.ts";
 import {
@@ -144,6 +145,7 @@ export function describe(
   data.sideBasis.fill(0, start, end + 1);
   if (sides.length)
     fitSides(samples, sides, data.sideBasis, data.source, graph);
+  fitDividers(graph, samples, mouths);
   for (const side of ["vergeL", "vergeR"] as const) {
     smooth(samples, side, 2);
     limitSlope(samples, side, step * 0.24);
@@ -157,6 +159,7 @@ export function describe(
     mouths,
     controls,
   );
+  data.dividers = dividerSections(samples);
   if (data.walk) walkingPositions(samples);
   else for (const s of samples) s.offset = carPosition(s);
   smooth(samples, "offset", data.walk ? 2 : 4);

@@ -1,6 +1,7 @@
 import {
   BRIDGE,
   NO_WALK,
+  ONE_WAY,
   SIDEWALK,
   UNPAVED,
   crossWidth,
@@ -41,12 +42,20 @@ export function source(e?: Link) {
 }
 
 export function carriageway(kind: number, bits: number, detail?: Detail) {
-  const base = crossWidth(kind, bits),
-    origin = measure(kind, bits, detail);
+  const origin = measure(kind, bits, detail);
+  if (origin === WIDTH && detail)
+    return Math.max(2.65, Math.min(12.4, detail.dm! / 10));
+  const n = laneCount(bits);
+  // One OSM way may represent only one direction. A broad road-class
+  // estimate may include the median or extra turning space. Bound the
+  // inferred through width per lane, leaving literal widths untouched.
+  const span = (w: number) =>
+    kind >= 6 && bits & ONE_WAY && (n === 2 || n === 3)
+      ? Math.max(3.14 * n, Math.min(w, 3.5 * n))
+      : w;
+  const base = span(crossWidth(kind, bits));
   if (!origin || !detail) return base;
-  if (origin === WIDTH) return Math.max(2.65, Math.min(12.4, detail.dm! / 10));
-  const n = laneCount(bits),
-    k = detail.rank! % 10;
+  const k = detail.rank! % 10;
   // Buckets are bounds, not measurements at their midpoints. Prefer the
   // class estimate inside that interval and ease towards a bound outside.
   const low = [0, 0, 1.5, 3, 5.5, 13][k],
@@ -59,7 +68,7 @@ export function carriageway(kind: number, bits: number, detail?: Detail) {
       12.4,
       Math.max(
         n >= 2 ? Math.min(n * 2.6, base) : 0,
-        base + trust * (fit - base),
+        span(base + trust * (fit - base)),
       ),
     ),
   );

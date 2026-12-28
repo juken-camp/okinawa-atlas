@@ -135,7 +135,12 @@ export function network(rows: Iterable<Segment>) {
       }
     return all;
   }
-  function nearLane(x: number, z: number, radius: number) {
+  function nearLane(
+    x: number,
+    z: number,
+    radius: number,
+    accept?: (e: Link) => boolean,
+  ) {
     const id = cell(x, z);
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++) {
@@ -144,7 +149,8 @@ export function network(rows: Iterable<Segment>) {
         for (const e of group)
           if (
             e.kind < 10 &&
-            distanceSquared(x, z, e) < (e.width / 2 + radius) ** 2
+            distanceSquared(x, z, e) < (e.width / 2 + radius) ** 2 &&
+            (!accept || accept(e))
           )
             return true;
       }
