@@ -1,0 +1,113 @@
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+main,
+#world {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+body {
+  margin: 0;
+  color: #113653;
+  background: #eaf7f7;
+  font:
+    14px/1.38 system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Hiragino Sans",
+    "Noto Sans CJK JP",
+    sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  --a: #006962;
+  --line: 1px solid #1c6c9a22;
+  --glass: #fffffffa;
+}
+main {
+  position: relative;
+  isolation: isolate;
+}
+#world {
+  position: absolute;
+  inset: 0;
+}
+#world > canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+canvas {
+  touch-action: none;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+}
+button {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 650;
+  touch-action: manipulation;
+}
+button:disabled {
+  opacity: 0.5;
+}
+:focus-visible {
+  outline: 3px solid #006e88;
+  outline-offset: 2px;
+}
+dialog {
+  color: inherit;
+  background: #fff;
+  border: var(--line);
+  border-radius: 18px;
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  background: #002a4260;
+}
+[hidden] {
+  display: none !important;
+}
+#tour #prototype {
+  font-size: 11px;
+  display: block;
+  margin-bottom: 1px;
+  color: #825000;
+  font-weight: 720;
+  letter-spacing: 0.015em;
+}
+#tour .tripTop #tripName {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#tour button {
+  touch-action: manipulation;
+}
+#tour #stick,
+#tour #moveControls {
+  touch-action: none;
+}
+#tour #pace {
+  font-size: 16px;
+}
+#tour a {
+  color: #006263;
+}
+@media (max-width: 350px), (max-height: 490px) {
+  #tour #prototype {
+    font-size: 10px;
+  }
+}

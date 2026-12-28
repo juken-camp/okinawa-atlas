@@ -1029,3 +1029,79 @@ test("斜め・真上の地図を1枚の描画用画像に収め、地平線を�
    assert.equal(streetWindow(cam,.015,0,{width,height}),undefined)
  }
 })
+
+
+import "./drive/verify.mjs"
+import {includeCampuses} from "./drive/places.ts"
+test("ドライブの検索で全71校・読み仮名を学校台帳の座標に合わせ、近くのバス停も残す",()=>{
+ for(const s of catalog){
+   const stop={name:s.name+"前",kind:"バス停",lon:s.lon+.001,lat:s.lat}
+   const dupe={name:"沖縄県立"+s.name,kind:"施設",lon:s.lon,lat:s.lat+.001}
+   for(const query of [s.name,s.contact.kana,s.short]){
+     const result=includeCampuses(query,[dupe,stop])
+     const campus=result[0]
+     assert.equal(campus.school,s.index,query)
+     assert.equal(campus.lon,s.lon)
+     assert.equal(campus.lat,s.lat)
+     assert.ok(result.includes(stop)&&!result.includes(dupe))
+   }
+ }
+})
+import {samples as driveSamples} from "./drive/samples.ts"
+import {validateRide} from "./drive/state.ts"
+import streetPilot from "./drive/kokusai-route.json" with {type:"json"}
+
+test("車用の道路網を歩行網と区別し、4地域の各校と代表地点を往復できる",()=>{
+ const cars=[0,1,2,3].map(i=>{
+   const data=loadWalk("car-"+i)
+   assert.throws(()=>new Network(data))
+   assert.throws(()=>new Network(data.slice(0,-1),"car"))
+   return new Network(data,"car")
+ })
+ assert.throws(()=>new Network(loadWalk("walk-1"),"car"))
+ assert.equal(cars.reduce((sum,c)=>sum+c.n,0),514788)
+ assert.equal(cars.reduce((sum,c)=>sum+c.edges.length,0),1078758)
+ const drive=(from,to)=>{
+    const area=areaOf(from)
+    assert.equal(areaOf(to),area)
+    const net=cars[area]
+    const r=net.route(from,to)
+    assert.ok(r&&r.length>1&&r.path.length>=2,to.name)
+    assert.ok(r.gaps.every(g=>g>=0&&g<=200))
+    for(const p of r.path)assert.ok(Number.isFinite(p.lon+p.lat))
+    for(const ref of r.refs)assert.ok(ref>=0&&ref<net.edges.length)
+    return r
+ }
+ for(const pair of driveSamples){drive(...pair);drive(pair[1],pair[0])}
+ const [a,b]=driveSamples[0]
+ assert.notEqual(Math.round(drive(a,b).length),Math.round(drive(b,a).length))
+ for(const s of catalog){
+   const start=driveSamples[[0,7,3,4][areaOf(s)]][0]
+   const end={name:s.name,lon:s.lon,lat:s.lat,campus:true}
+   drive(start,end)
+   drive(end,start)
+ }
+})
+
+test("３Ｄ体験は選択されたバスの停留所を実経路順に案内する。無効な地点・空経路を除く",()=>{
+ const lines=JSON.parse(Buffer.from(loadWalk("bus")).toString())
+ const [from,to]=driveSamples[6]
+ const trips=direct(lines,network(0),from,to)
+ assert.ok(trips.length>1)
+ assert.equal(trips[0].stops[0],"糸満市場入口")
+ for(const bus of trips){
+   assert.deepEqual(bus.stopProgress.map(stop=>stop.name),bus.stops)
+   for(const [i,stop] of bus.stopProgress.entries()){
+     assert.ok(stop.distance>0&&stop.distance<bus.legs[1].length)
+     if(i>0)assert.ok(stop.distance>=bus.stopProgress[i-1].distance)
+   }
+   const data={mode:"bus",to,area:0,bus,route:bus.legs[0],name:"糸満"}
+   assert.ok(validateRide(data))
+   assert.equal(validateRide({...data,bus:{...bus,kind:"rail"}}),false)
+   assert.equal(validateRide({...data,bus:null}),false)
+ }
+ const data={mode:"car",pilot:true,to:streetPilot.at(-1),area:0,name:"国際通り",route:{path:streetPilot,length:500,gaps:[0,0]}}
+ assert.ok(validateRide(data))
+ assert.equal(validateRide({...data,area:-1}),false)
+ for(const path of [[],[{lat:26,lon:NaN}], [null]])assert.equal(validateRide({...data,route:{path,length:200}}),false)
+})

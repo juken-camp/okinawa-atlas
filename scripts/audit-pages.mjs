@@ -1,5 +1,7 @@
 import {readFileSync,statSync,readdirSync} from "node:fs"
 import assert from "node:assert/strict"
+import tripTiles from "../map-index.json" with {type:"json"}
+import roadSurfaces from "../drive/tran.json" with {type:"json"}
 import streetIndex from "../detail-index.json" with {type:"json"}
 import {catalog,safe} from "../catalog.ts"
 import {admissionUrl} from "../admission.ts"
@@ -28,6 +30,20 @@ for(const part of ["walk","walk-info","elevation"])for(let i=0;i<4;i++)local(`${
 const detailFiles=streetIndex.map(k=>k+".bin").sort()
 assert.deepEqual(readdirSync("dist/streets").sort(),detailFiles)
 for(const file of detailFiles)local("streets/"+file)
+// The experimental player can only be launched explicitly by the host.
+const player=read("drive.html")
+assert.match(player,/<meta name="robots" content="noindex">/)
+assert.match(player,/name="referrer" content="no-referrer"/)
+for(const [,name] of player.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g))local(name)
+for(const file of ["drive.html","drive-preview.jpg","guide-towns.bin","guide-roads.bin","kokusai/credits.txt","kokusai/city.bin","sky-pmrem.bin","dash.webp","trip-sky.webp","power.json","shores.bin","tree.glb","lamp.glb"])local(file)
+for(const dir of ["blocks","lanes","frontage","plots","wayside","land","tran"]){
+ const keys=dir==="tran"?roadSurfaces:tripTiles
+ const files=keys.map(k=>k+".bin").sort()
+ assert.deepEqual(readdirSync("dist/"+dir).sort(),files,dir)
+ for(const file of files)local(dir+"/"+file)
+}
+for(const dir of ["kokusai","street"])for(const file of readdirSync("public/"+dir))local(dir+"/"+file)
+for(let i=0;i<4;i++)local(`car-${i}.bin`)
 let count=0,guides=0
 for(const s of [undefined,...catalog]){
  const slug=s?schoolPath(s):""
@@ -45,6 +61,7 @@ for(const s of [undefined,...catalog]){
    'name="twitter:card" content="summary_large_image"', 'Designed by JUKEN CAMP'
  ])assert.ok(html.includes(part),url+" missing "+part)
  assert.doesNotMatch(html,/noindex|id="street"|#trip|沖縄トリップ|title>undefined/)
+ assert.doesNotMatch(html,/assets\/(?:drive|kokusai|launcher)-|drive\.html/)
  const data=JSON.parse(html.match(/<script type="application\/ld\+json">(.+?)<\/script>/)[1])
  assert.equal(data.url,url)
  const base=new URL(html.match(/<base href="([^"]+)"/)?.[1]??"./",url).href

@@ -50,12 +50,22 @@ python scripts/admission-check.py koukou-index.html nyushi-index.html 09hijyu4.p
 - [国土地理院の地理院地図Vector提供実験](https://maps.gsi.go.jp/development/vt_expt.html) の建物外形（experimental_bvmap、ズーム15、198タイル、[利用条件](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html)）を加工。71校の周囲おおむね450mで、OSMの建物や道路に重なる候補などを除き20,985件を補足。区画境界の欠けや撮影時期の差があるため完全な棟数ではありません。地図の凡例で表示範囲付近の出典内訳が分かります。
 - OSM由来の建物242,408件のうち数値の高さの記録は718件、階数の記録を使うのは10,830件（1階あたり3.25mで換算）。残りと地理院由来の高さは、用途や面積に基づく目安です。屋根形状や日照の実測には使えません。データは圧縮した ODV1 形式で、`detail-kinds.json` の gsi を区別し、`street-source.ts` で復号します。現在地の送信や地図APIへの問い合わせは不要です。
 
+## ３Ｄドライブ試験版
+
+- 道路・通行方向は [OpenStreetMap](https://www.openstreetmap.org/copyright) の Geofabrik 九州版（2026-12-17）を加工。`public/car-{0,1,2,3}.bin` は本島周辺、久米島、宮古、石垣の有向グラフ（ODbL 1.0）。歩行者網と別のファイル識別子で検証します。歩行者専用の道を車でつなぎません。右左折規制、時間帯、工事、通行止め等は網羅していません。接続点は道路上で検索し、道路外の移動は再生から省きます。信号、対向車、人通り、速度は演出です。
+- `public/blocks` の那覇市内4区画には国土交通省 [Project PLATEAU](https://www.mlit.go.jp/plateau/open-data/) の建物輪郭・高さを加工して収録しました。`scripts/plateau-audit.json` の原版照合時の件数・ファイルと再照合します。国際通りの約500 mは専用の写真付き面・立体形状を使用。通常経路は地図からの復元を基本とし、建物外観や樹木、店舗名、路側物は演出を含みます。県全域で写真付き3Dモデルを使っているわけではありません。公開元、ライセンス、加工内容は[素材の出典](../public/kokusai/credits.txt)に記載。
+- 座標は親ページから同じオリジンのプレイヤーへメモリ内で渡します。入力地点・検索語をアドレス、分析イベント、共有リンクに書き込みません。地図、町名や道路名の案内、経路計算、通常の街並みは同一サイトの静的データを使います。読み込む地図の区画からおおよその地域が配信元に分かります。通常経路で「建物補完」を明示的に許可した場合のみ、追加の建物タイルの番号が国土地理院に送信されます。閉じると解除します。地図本体の航空写真とは別設定です。
+- 描画と素材は保存済みの[試作ブランチ](https://github.com/juken-camp/okinawa-atlas/tree/archive/drive-lab-20261227)の資産を再使用。旧スクリプトで生成し直す場合は別の作業ディレクトリで検証後、街区と属性のインデックスが揃った状態でまとめて更新します。`npm test` は建物、道路、車両、航空写真、町名、経路の整合性を確認。実画面は README のブラウザ試験で別に検証します。
+
 ## 再作成
 
 通常ビルドでは以下の実行は不要です。更新時だけ、対象データに対応する手順を実行します。作業用にPython、requests、numpy、Pillow、DracoPy、pyproj、Shapely 2.1以降、osmium、画像の縮小にImageMagickを使います。配布元が変更されると件数が変わるため、差分と利用条件を確認してください。
 
 ```sh
 python scripts/paths.py kyushu.osm.pbf .geodata/walk
+python scripts/drive-roads.py kyushu.osm.pbf
+# 環境光を更新する場合。Chromium、Three.js r180と scripts/sky.hdr を使用
+node scripts/drive-light.mjs
 # 詳細図。新規の作業用フォルダで作成し、配布用ディレクトリの旧区画は差分確認
 python scripts/street-detail.py kyushu.osm.pbf .geodata/roads
 mkdir -p public/streets

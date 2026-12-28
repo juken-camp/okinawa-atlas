@@ -1,0 +1,360 @@
+.drive-dialog {
+  --pad: 22px;
+  width: min(502px, calc(100% - 24px));
+  max-height: min(780px, 94dvh);
+  background: #fff;
+  margin: auto;
+}
+.drive-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.drive-dialog .dialog-top {
+  padding: 14px var(--pad);
+  gap: 12px;
+}
+.drive-dialog h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  font-size: 20px;
+  white-space: nowrap;
+}
+.drive-dialog .icon-button {
+  background: var(--soft);
+}
+.drive-dialog .dialog-body {
+  padding: 16px var(--pad) 20px;
+  overscroll-behavior: contain;
+}
+.drive-dialog .ride-tabs,
+.drive-dialog .ride-modes {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: #edf4f6;
+  border-radius: 15px;
+}
+.drive-dialog :is(.ride-tabs, .ride-modes) button {
+  flex: 1;
+  border-radius: 12px;
+  padding: 9px 2px;
+  min-height: 40px;
+  line-height: 1.35;
+  color: #305468;
+}
+.drive-dialog .ride-tabs {
+  margin-bottom: 16px;
+}
+.drive-dialog .ride-tabs [aria-pressed="true"] {
+  background: white;
+  color: var(--deep);
+  box-shadow: 0 2px 6px #1740571a;
+}
+.drive-dialog .ride-modes [aria-pressed="true"] {
+  background: var(--navy);
+  color: white;
+}
+.ride-banner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: start;
+  justify-content: end;
+  min-height: clamp(140px, 22vh, 207px);
+  padding: 18px 19px;
+  color: white;
+  background:
+    linear-gradient(0deg, #032638ef, #0a29477d 42%, #032a4000 83%),
+    url("/drive-preview.jpg") 50% 50% / cover;
+  border-radius: 18px;
+  line-height: 1.4;
+}
+.ride-banner strong {
+  color: white;
+  text-shadow: 0 1px 4px #022c47a1;
+  font-size: clamp(21px, 6vw, 26px);
+  font-weight: 830;
+  letter-spacing: 0.01em;
+}
+.ride-banner span {
+  font-size: 12px;
+  font-weight: 630;
+  text-shadow: 0 1px 3px #021b2c;
+}
+.ride-banner span:first-child {
+  background: #003349cb;
+  border-radius: 8px;
+  padding: 5px 9px;
+  letter-spacing: 0.02em;
+}
+.ride-caution {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 16px 0 14px;
+  color: #38576a;
+}
+.ride-caution b {
+  color: #673e00;
+}
+.ride-caution .icon {
+  color: #98600b;
+  margin-top: 1px;
+}
+.ride-caution p {
+  margin: 3px 0 0;
+}
+.drive-dialog .ride-start {
+  width: 100%;
+  padding: 13px;
+  background: var(--teal);
+  color: white;
+  border-radius: 14px;
+  min-height: 50px;
+  gap: 9px;
+  font-size: 15px;
+}
+.drive-dialog .ride-start:hover:not(:disabled) {
+  background: var(--deep);
+}
+.drive-dialog .dialog-body .ride-fine {
+  font-size: 11.5px;
+  color: #506878;
+  margin: 8px 0 10px;
+  line-height: 1.55;
+}
+.drive-dialog h3 {
+  font-size: 15px;
+}
+.ride-samples {
+  display: grid;
+  gap: 0;
+}
+.ride-samples button {
+  font-size: 13px;
+  gap: 12px;
+  text-align: left;
+  justify-content: start;
+  padding: 12px 2px;
+  border-top: 1px solid var(--line);
+}
+.ride-samples button:first-child {
+  border: none;
+}
+.ride-samples span {
+  border-radius: 8px;
+  padding: 6px 0;
+  background: var(--soft);
+  color: var(--deep);
+  min-width: 53px;
+  font-size: 12px;
+  text-align: center;
+}
+.ride-samples svg {
+  margin-left: auto;
+}
+.ride-samples button:hover,
+.ride-points button:hover {
+  color: #006966;
+  background: var(--soft);
+}
+.ride-points {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 0 0 14px;
+}
+.ride-points .icon-button {
+  flex: none;
+}
+.ride-points > div {
+  min-width: 0;
+  flex: 1;
+  border: 1px solid #d7e5e8;
+  border-radius: 13px;
+  overflow: hidden;
+}
+.ride-points > div > button {
+  width: 100%;
+  min-height: 50px;
+  text-align: left;
+  justify-content: start;
+  font-size: 14px;
+  padding: 10px;
+  word-break: normal;
+}
+.ride-points > div > button + button {
+  border-top: 1px solid var(--line);
+}
+.ride-points span {
+  color: var(--deep);
+  font-size: 12px;
+  white-space: nowrap;
+  margin-right: 5px;
+}
+.ride-points > div svg {
+  margin-left: auto;
+}
+.ride-tools {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  margin-block: 13px;
+}
+.ride-tools .light {
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.ride-notes,
+#rideStatus {
+  color: #405b69;
+  font-size: 13px;
+}
+.ride-notes summary {
+  font-weight: 650;
+  color: var(--deep);
+  padding: 9px 0;
+}
+#rideSummary {
+  margin-top: 14px;
+  line-height: 1.55;
+  border-radius: 12px;
+  background: #f2f8f8;
+  color: #2b5368;
+  font-size: 13px;
+  padding: 12px;
+}
+#rideSummary span {
+  display: block;
+}
+#rideSummary strong {
+  font-size: 15px;
+  color: var(--deep);
+}
+#rideSummary .loading-spinner {
+  display: inline-block;
+  width: 15px;
+  vertical-align: middle;
+  margin-right: 5px;
+}
+#rideMessage:not(:empty) {
+  background: #fff3e8;
+  border-radius: 10px;
+  padding: 10px;
+  color: #754210;
+}
+#rideScreen {
+  position: fixed;
+  inset: 0;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  max-height: none;
+  max-width: none;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  background: #eaf7f7;
+  overflow: hidden;
+}
+#rideScreen::backdrop {
+  background: #eaf7f7;
+  backdrop-filter: none;
+}
+#rideFrame {
+  display: block;
+  border: 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ride-starting {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, #def6ff, #f8fffc 52%, #ddf5ee);
+}
+.ride-starting button {
+  position: absolute;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  background: white;
+  box-shadow: var(--drop);
+}
+.ride-loading {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  text-align: center;
+  padding: 20px;
+  color: var(--navy);
+  font-size: 14px;
+}
+.ride-loading strong {
+  font-size: 19px;
+}
+.ride-loading small {
+  margin-top: 16px;
+  color: #345967;
+}
+.ride-loading .loading-spinner {
+  width: 36px;
+  margin-bottom: 10px;
+  border-width: 4px;
+}
+#rideScreen.arrived .ride-starting {
+  display: none;
+}
+@media (max-width: 540px) {
+  .drive-dialog {
+    --pad: 16px;
+    width: calc(100% - 18px);
+    max-height: calc(
+      100dvh - env(safe-area-inset-bottom) - env(safe-area-inset-top) - 24px
+    );
+  }
+  .drive-dialog h2 {
+    font-size: 18px;
+  }
+  .drive-dialog .dialog-top {
+    padding-block: 10px;
+  }
+  .drive-dialog .dialog-body {
+    padding-top: 12px;
+  }
+}
+@media (max-width: 360px), (max-height: 540px) {
+  .drive-dialog {
+    --pad: 12px;
+  }
+  .ride-tools {
+    gap: 5px;
+  }
+  .ride-tools .light {
+    padding: 7px;
+    font-size: 12px;
+  }
+  .drive-dialog .ride-tabs,
+  .ride-caution {
+    margin-bottom: 9px;
+  }
+  .ride-caution {
+    font-size: 12px;
+    margin-top: 10px;
+  }
+  .ride-points > div > button {
+    font-size: 13px;
+    padding: 6px;
+  }
+  .ride-banner {
+    padding: 13px;
+  }
+}

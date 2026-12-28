@@ -42,10 +42,12 @@ export class Network {
   private component: Int32Array;
   private cells = new Map<number, number[]>();
   private long: number[] = [];
-  constructor(buffer: ArrayBuffer) {
+  constructor(buffer: ArrayBuffer, mode: "walk" | "car" = "walk") {
     const bytes = new Uint8Array(buffer);
     const view = new DataView(buffer);
-    if (bytes.length < 12 || view.getUint32(0) !== 0x57414c4b)
+    // Disjoint signatures prevent a drive simulation ever using walking links.
+    const car=mode==="car"
+    if (bytes.length < 12 || view.getUint32(0) !== (car ? 0x52494445 : 0x57414c4b))
       throw Error("道路データの形式が違います");
     this.n = view.getUint32(4, true);
     const n = this.n,
@@ -54,7 +56,7 @@ export class Network {
       !n ||
       n > 2000000 ||
       count > 6000000 ||
-      bytes.length < 12 + 4 * n + 2 * count
+      bytes.length < 12 + 3 * n + count + (car ? 0 : n + count)
     )
       throw Error("道路データが不正です");
     let pos = 12;
@@ -106,6 +108,12 @@ export class Network {
         sets[v] = u;
       }
       if (far) this.long.push(a);
+    }
+    if(car){
+      if(pos!==bytes.length)throw Error("車道データが正しくありません")
+      this.flags=new Uint8Array(n)
+      this.attributes=new Uint8Array(count)
+      return
     }
     if (pos + n + count !== bytes.length) throw Error("道路属性が不正です");
     this.flags = bytes.subarray(pos, pos + n);

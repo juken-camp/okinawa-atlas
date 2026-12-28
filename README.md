@@ -45,11 +45,25 @@ npm run preview
 - 国土交通省「[国土数値情報 バス停留所（2022年度）](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-P11-2022.html)」沖縄県データ（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.ja)）を変換・抽出し、駅とOpenStreetMap停留所を補足。2010年版は対象外です。`python scripts/ksj-stops.py P11-22_47_GML.zip`、`node scripts/school-access.mjs`、`node scripts/school-access.mjs --check` の順に再現できます。
 - 2022年度資料の候補には年を付け、路線名・事業者は当時の情報として参照できます。現在の乗車・降車候補を探す直通バスの計算にはこの資料を使いません。学校側の地点や階段の条件を変えた場合は、ブラウザのワーカーで再計算します。
 
+## ３Ｄドライブ（試験版）
+
+[ドライブを開く](https://okinawa-map.jp/#drive) または画面上の「ドライブ」を選びます。国際通りの約500 mのほか、8つのおすすめコースに対応。学校、地名・施設、地図のピン、許可した現在地、登録済みの自宅から、同じ島の出発地と目的地を選べます。通学ルートの「３Ｄ体験」からは選択中の徒歩または直通バスの経路を引き継げます。ゆいレールの車窓は対象外です。
+
+再生位置・速度の変更、一時停止、見回し、上空、散策、現在地周辺の地図、時間帯・天候の切り替えができます。走行中は「徒歩へ」で切り替えられます。バスでは「乗車」「下車」で該当する区間に移動し、車窓の向きも選べます。
+
+**運転案内には使えません。運転中の操作・閲覧はおやめください。** 地形・道路・建物の地図データを使ったシミュレーションで、実景や最新の規制、運行情報を保証しません。描画にはWebGL 2が必要です。映像や通信量、発熱は端末によります。[資料と補完範囲](docs/data.md)・[素材の出典](public/kokusai/credits.txt)。
+
+通常のブラウザ試験では設定、検索、地図、通学経路の引き継ぎ、読み込み中止と障害復帰を確認。実際の3D再生はビルド版を起動してから次の例で確認します。
+
+```sh
+BASE=http://127.0.0.1:4173/ WIDTHS="393 1366" ONLY=drivePilot,driveCar,driveWalk,driveBus npm run browser
+```
+
 ## 更新と復元
 
 [開発記録](PROGRESS.md)・[データの出典、利用条件、更新手順](docs/data.md)を併せて確認してください。写真・地図・プログラムのライセンスは個別に異なります。
 
-娯楽用ドライブ・散策は別の履歴に保存しました。[以前の公開版](https://github.com/juken-camp/okinawa-atlas/tree/drive-release-20261226) と [街路の試作](https://github.com/juken-camp/okinawa-atlas/tree/archive/drive-lab-20261227) を独立して復元できます。次の操作で現行版を上書きせずに以前の公開版を検証できます。
+３Ｄドライブを再統合する前の実装も別の履歴に保存しています。[以前の公開版](https://github.com/juken-camp/okinawa-atlas/tree/drive-release-20261226) と [街路の試作](https://github.com/juken-camp/okinawa-atlas/tree/archive/drive-lab-20261227) を独立して復元できます。次の操作で現行版を上書きせずに以前の公開版を検証できます。
 
 ```sh
 git fetch origin --tags

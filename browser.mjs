@@ -14,6 +14,7 @@ const jpeg=process.env.IMAGE_FORMAT==="jpeg"
 const b=isWebKit?await webkit.launch({executablePath:webkit.executablePath()}):await chromium.launch({executablePath:process.env.CHROME||"/usr/bin/chromium",args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]})
 mkdirSync(dir,{recursive:true})
 const origin=new URL(base).origin
+const rideResource=u=>/\/(?:trip|drive|launcher|kokusai|blocks|lanes|frontage|wayside|car)(?:\/|\.|-)/.test(new URL(u).pathname)
 const path=slug=>base+"school/"+slug+"/"
 const id=name=>catalog.find(s=>s.short===name).index
 const frames=async p=>p.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true)))))
@@ -33,7 +34,7 @@ async function snap(p,name){
  const w=p.viewportSize().width
  const dimensions=await p.evaluate(()=>{
    const app=document.getElementById("app")
-   const targets=["html","body","#app","#workspace","#side","#appbar","#navigation","#school-list",".planner",".scroll",".dialog-body","#directoryBody",".course-directory","#mapCard","#filters",".school-body"]
+   const targets=["html","body","#app","#workspace","#side","#appbar","#driveDialog","#rideScreen","#navigation","#school-list",".planner",".scroll",".dialog-body","#directoryBody",".course-directory","#mapCard","#filters",".school-body"]
    return {width:innerWidth,height:innerHeight,top:app.getBoundingClientRect().top,
      overflow:targets.flatMap(sel=>Array.from(document.querySelectorAll(sel)).filter(n=>n.clientWidth&&n.scrollWidth>n.clientWidth+2).map(n=>[sel,n.scrollWidth,n.clientWidth]))}
  })
@@ -66,7 +67,7 @@ async function run(key,width,fn,opts={}){
    await fn(p,width<=840,urls)
    assert.deepEqual(errors,[])
    assert.ok(external.every(u=>u.startsWith("https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/")||u.startsWith("https://www.googletagmanager.com/gtag/js")))
-   assert.ok(!urls.some(u=>/\/(trip|drive|bus-window|kokusai|blocks|forests)(\/|\.|-)/.test(u)), "retired asset requested")
+   if(!key.startsWith("drive"))assert.ok(!urls.some(rideResource),"3D drive resources fetched before opt-in")
    console.log("PASS",key,width,urls.length,"requests",external.length,"external blocked")
  }catch(e){
    console.error("FAIL",key,width,p.url(),errors,await p.locator("body").innerText().then(t=>t.slice(0,160)).catch(()=>""))
@@ -1051,6 +1052,212 @@ async function streetMap(p,mobile,urls){
  await act(p,"cardRoute")
  assert.ok(await p.isVisible(".endpoints"))
 }
+
+const ride=(p,name)=>p.locator('[data-ride="'+name+'"]')
+const rideComputed=async p=>p.waitForSelector('[data-ride="start"]:enabled')
+async function driveMenu(p,mobile,urls){
+ await p.goto(base)
+ await waitMap(p)
+ assert.equal(urls.some(rideResource),false)
+ await snap(p,"drive-header")
+ await p.click(".ride-open")
+ await rideComputed(p)
+ assert.match(await read(p,".ride-caution"),/試験版.*運転案内には使えません/)
+ assert.equal(await ride(p,"example").count(),8)
+ await snap(p,"drive-intro")
+ await ride(p,"custom").click()
+ assert.ok(await ride(p,"start").isDisabled())
+ const choose=async (i,name)=>{
+   await ride(p,"point").nth(i).click()
+   await p.fill("#rideSearch",name)
+   await p.locator("#rideMatches button").filter({hasText:name}).first().click()
+ }
+ await choose(0,"県庁前駅")
+ await choose(1,"首里高校")
+ await rideComputed(p)
+ assert.match(await read(p,"#rideSummary"),/車/)
+ await ride(p,"walk").click()
+ await rideComputed(p)
+ assert.match(await read(p,"#rideSummary"),/徒歩.*km/)
+ await snap(p,"drive-walk")
+ await ride(p,"swap").click()
+ assert.match(await ride(p,"point").nth(0).innerText(),/首里高校/)
+ await choose(1,"宮古高校")
+ assert.match(await read(p,"#rideSummary"),/同じ島/)
+ assert.ok(await ride(p,"start").isDisabled())
+ await ride(p,"point").nth(0).click()
+ await ride(p,"pin").click()
+ await waitMap(p)
+ await p.waitForSelector("#pickDone:enabled")
+ await snap(p,"drive-pin")
+ await act(p,"cancelPick")
+ assert.match(await ride(p,"point").nth(0).innerText(),/首里高校/)
+ await ride(p,"point").nth(1).click()
+ await ride(p,"pin").click()
+ await waitMap(p)
+ await p.click("#pickDone:enabled")
+ assert.match(await read(p,"#rideSummary"),/同じ島/)
+ await ride(p,"sample").click()
+ await ride(p,"example").nth(6).click()
+ await ride(p,"bus").click()
+ await rideComputed(p)
+ assert.match(await read(p,"#rideSummary"),/バス＋徒歩.*km/)
+ await snap(p,"drive-direct")
+ assert.equal(await p.evaluate(()=>location.hash+location.search),"")
+ assert.equal(urls.some(u=>/\/(drive.html|sky(-pmrem.bin|.hdr)|kokusai\/|blocks\/|street\/)/.test(u)),false)
+ assert.ok(!urls.some(u=>/127\.67\d|26\.21\d|首里高校|県庁前駅/.test(decodeURI(u))))
+ await p.keyboard.press("Escape")
+ await p.waitForSelector("#driveDialog",{state:"detached"})
+ await p.goto(path("shuri"))
+ await p.click(".ride-open")
+ assert.match(await ride(p,"point").nth(1).innerText(),/首里高校/)
+ await ride(p,"close").click()
+ await act(p,"routeSchool")
+ await nearby(p,"県庁前駅")
+ await p.click(".route-drive")
+ await rideComputed(p)
+ assert.match(await read(p,"#rideSummary"),/徒歩.*3\.79 km/)
+ await ride(p,"close").click()
+ assert.match(await read(p,".walk-top"),/3\.79 km/)
+ await p.click('[data-act=mode][data-key=bus]')
+ await ready(p)
+ await p.click(".route-drive")
+ await rideComputed(p)
+ assert.match(await read(p,"#rideSummary"),/バス＋徒歩/)
+ await ride(p,"close").click()
+}
+async function driveRecovery(p){
+ await p.goto(base+"#drive")
+ await rideComputed(p)
+ const doc="**/drive.html"
+ let release
+ const wait=new Promise(ok=>{release=ok})
+ await p.route(doc,async r=>{await wait;await r.abort().catch(()=>{})},{times:1})
+ await ride(p,"start").click()
+ await p.waitForSelector("#rideCancel")
+ await snap(p,"drive-loading")
+ await p.click("#rideCancel")
+ release()
+ assert.equal(await p.locator("#rideFrame").count(),0)
+ await p.route(doc,r=>r.fulfill({contentType:"text/html",body:"<html></html>"}),{times:1})
+ await ride(p,"start").click()
+ await p.waitForSelector("#rideMessage:not(:empty)")
+ assert.match(await read(p,"#rideMessage"),/表示できません/)
+ await snap(p,"drive-retry")
+ await ride(p,"close").click()
+ assert.equal(await p.evaluate(()=>location.hash),"")
+ await waitMap(p)
+ await p.click(".ride-open")
+ await ride(p,"custom").click()
+ await ride(p,"point").first().click()
+ await ride(p,"pin").click()
+ await waitMap(p)
+ await act(p,"list","nav")
+ await p.waitForSelector("#driveDialog",{state:"detached"})
+ await p.click(".ride-open")
+ await ride(p,"close").click()
+}
+
+
+// These GPU cases are opt-in so the school regression suite can run on
+// workers with no accelerated graphics. Run with DRIVE=1 or ONLY=drivePilot.
+const playback=kind=>async(p,mobile,urls)=>{
+ p.setDefaultTimeout(110000)
+ await p.goto(base+"#drive")
+ const mode=kind==="pilot"?"car":kind
+ if(kind!=="pilot"){
+   await ride(p,"example").nth(kind==="bus"?6:kind==="car"?1:5).click()
+   if(mode!=="car")await ride(p,mode).click()
+ }
+ await rideComputed(p)
+ assert.ok(!urls.some(u=>u.endsWith("/drive.html")))
+ const now=Date.now()
+ await ride(p,"start").click()
+ const iframe=p.locator("#rideFrame")
+ await iframe.waitFor()
+ const f=await (await iframe.elementHandle()).contentFrame()
+ await p.waitForSelector("#rideScreen.arrived,#rideMessage:not(:empty)")
+ assert.equal(await read(p,"#rideMessage"),"","player failed")
+ const ms=Date.now()-now
+ assert.ok(await f.isVisible("#prototype"))
+ assert.match(await read(f,"#prototype"),/試験版.*運転案内不可/)
+ const status=await f.evaluate(()=>{
+    const canvas=document.querySelector("#world canvas")
+    const {mapErrors,tiles,plateauTriangles,photoWalls,plateauFeatures,streetTriangles,streetPhoto,gsiLocal,environment}=canvas.dataset
+    return {mapErrors,tiles,plateauTriangles,photoWalls,plateauFeatures,streetTriangles,streetPhoto,gsiLocal,environment,
+      w:canvas.clientWidth,h:canvas.clientHeight,mode:document.querySelector("#tour").dataset.mode}
+ })
+ console.log(kind,ms+"ms",JSON.stringify(status))
+ assert.equal(status.w,p.viewportSize().width)
+ assert.equal(status.h,p.viewportSize().height)
+ assert.equal(status.mode,mode)
+ assert.equal(status.environment,"cubeuv")
+ if(kind==="pilot"){
+   assert.ok(+status.plateauTriangles>0&&+status.photoWalls>0&&+status.plateauFeatures>0)
+ }else{
+   assert.equal(status.mapErrors,"0")
+   assert.ok(+status.tiles>0&&+status.streetTriangles>0)
+ }
+ // Do not wait for two frames of GPU compositing before requesting pause.
+ await f.locator("#play").evaluate(b=>b.click())
+ await f.waitForFunction(()=>document.getElementById("play").textContent==="再生")
+ await f.waitForSelector("#streetGuide:not([hidden])")
+ await snap(p,"drive-"+kind)
+ const atRest=await f.inputValue("#seek")
+ if(kind==="pilot"){
+   await f.click("#mini")
+   await f.waitForSelector("#tripMap[open]")
+   await f.click("#mapEntire")
+   await snap(p,"drive-map")
+   await f.click("#closeTripMap")
+   await f.click("#view")
+   await f.waitForSelector('#tour[data-lift="1.000"]')
+   await snap(p,"drive-sky")
+   await f.click("#view")
+   await f.waitForSelector('#tour[data-lift="0.000"]')
+   assert.equal(await f.inputValue("#seek"),atRest)
+   await f.selectOption("#speed","0")
+   await f.click("#stroll")
+   await f.waitForSelector("#onFoot #stick:visible")
+   await snap(p,"drive-stroll")
+   await f.click("#onFoot button:not(#stick)")
+   await f.click("#panorama")
+   await f.waitForSelector("#pCredit:visible")
+   await snap(p,"drive-panorama")
+   await f.click("#panorama")
+ }else if(kind==="bus"){
+   await f.click("#board")
+   await f.waitForSelector('#tour[data-mode=bus] #windowView:visible')
+   await f.click("#windowView")
+   await f.waitForSelector('#tour[data-side="1"]')
+   await snap(p,"drive-bus-window")
+   await f.click("#alight")
+   await f.waitForSelector('#tour[data-mode=walk]')
+   assert.equal(await f.isVisible("#windowView"),false)
+ }else if(kind==="car"){
+   await f.click("#switchMode")
+   await f.waitForSelector('#tour[data-mode=walk]:not(.warming)')
+   assert.equal(await read(f,"#play"),"再生")
+   await snap(p,"drive-walk-switch")
+   await f.selectOption("#weather","sunset")
+   await f.click("#fold")
+   await snap(p,"drive-dusk")
+   await f.click("#fold")
+ }else{
+   await f.locator("#seek").evaluate(el=>{el.value="8150";el.dispatchEvent(new Event("input"))})
+   await f.waitForFunction(()=>Number(document.querySelector("#seek").value)===8150)
+   await snap(p,"drive-seek")
+   await f.click("#play")
+   await f.waitForFunction(()=>Number(document.querySelector("#seek").value)>8150)
+ }
+ await f.click("#endTour")
+ await p.waitForSelector("#rideFrame",{state:"detached"})
+ await ride(p,"close").click()
+ await waitMap(p)
+ assert.ok(await p.isVisible(".ride-open"))
+ assert.ok(!urls.some(u=>u.includes("maps.googleapis.com")||u.includes("cyberjapandata.gsi.go.jp")))
+}
+
 try{
  for(const w of widths){
    await run("geo",w,geo)
@@ -1069,6 +1276,12 @@ try{
    await run("reach",w,reach)
    await run("review",w,review)
    await run("streets",w,streetMap)
+   await run("driveMenu",w,driveMenu)
+   await run("driveRecovery",w,driveRecovery)
+   for(const kind of ["pilot","car","walk","bus"]){
+     const name="drive"+kind[0].toUpperCase()+kind.slice(1)
+     if(only.has(name)||process.env.DRIVE==="1")await run(name,w,playback(kind))
+   }
    await run("commute",w,commute)
  }
 }finally{await b.close()}

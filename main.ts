@@ -31,6 +31,7 @@ import {profile,separation,walkingTime,type Summary} from "./commute.ts"
 import type {Trip} from "./transit.ts"
 import {supportsTransit,travelLabel,type Transit,type CompareMode,type TravelTable} from "./compare-travel.ts"
 import type {Coord} from "./foot.ts"
+import type {Launch} from "./drive/launcher.ts"
 
 const base=new URL("./",document.baseURI)
 if(!document.querySelector("base")){
@@ -162,6 +163,7 @@ function adjustPage(){
 function failMap(){
  mapFailed=true
  app.classList.add("map-error")
+ if(drivePin)finishDrivePin()
  el("loading").textContent="3D地図の起動に失敗しました。高校一覧・比較・通学の検索をご利用ください。"
  el("loading").hidden=false
  if(reach||mapOnly){reach=undefined;clearSpan();mapOnly=false;cards();adjustPage()}
@@ -330,6 +332,13 @@ function paint(action:Action="keep"){
  draw(action)
 }
 function clearMap(){
+ // A map pick temporarily suspends its dialog. Leaving the map by a
+ // different navigation action must not strand that hidden dialog.
+ if(picking&&drivePin){
+   drivePin.leave()
+   drivePin=undefined
+   beforePick=undefined
+ }
  locating++
  inspection=undefined;reach=undefined;campus=false;selected=-1;schoolCard=pointCard=target=journey=undefined;mapOnly=picking=folded=false
 }
@@ -589,18 +598,53 @@ function originDialog(context:typeof onOrigin="plan"){
  input.focus()
 }
 let beforePick:{page:Page;selected:number;target?:Point;journey?:DisplayRoute;schoolCard?:School;pointCard?:Point;mapOnly:boolean;region:number;campus:boolean;reach?:ReachDisplay;inspection?:RoadChoice}|undefined
+let drivePin:{end:0|1;at?:Point;done:(p?:Point)=>void;leave:()=>void}|undefined
+let driveLoading=false
+async function drive(fromResult=false){
+ if(driveLoading||document.getElementById("driveDialog")||picking)return
+ const bar=document.querySelector<HTMLButtonElement>(".ride-open")!
+ driveLoading=true
+ bar.setAttribute("aria-busy","true")
+ try{
+   const {launch}=await import("./drive/launcher.ts")
+   const current=page==="commute"?routePoints():undefined
+   const school=selected>=0?schoolEndpoint(selected):undefined
+   const to=current?.to??pointCard??school
+   const from=current?.from??(to?plan.origin:undefined)
+   const bus=plan.mode==="bus"?plan.trips[plan.tripIndex]:undefined
+   const mode=fromResult?(bus?"bus":"walk"):"car"
+   const pin:Launch["pin"]=(end,at,done)=>{
+     if(mapFailed){done();toast("地図が使えません。検索や現在地からお選びください。");return}
+     drivePin={end,at,done,leave}
+     pick()
+   }
+   const leave=launch({from,to,home:plan.home,mode,walk:current?plan.walk:undefined,
+     bus:current?bus:undefined,noSteps:plan.noSteps,pace:plan.pace,pin:mapFailed?undefined:pin})
+ }catch(e){
+   console.warn(e)
+   toast("ドライブの準備ができません。通信状態を確認してください。")
+ }finally{driveLoading=false;bar.removeAttribute("aria-busy")}
+}
+function finishDrivePin(p?:Point){
+ const choice=drivePin
+ drivePin=undefined
+ endPick()
+ draw(journey?.section?"section":journey?"journey":reach?"reach":campus?"campus":selected>=0?"school":target?"target":"region")
+ choice?.done(p)
+}
 function pick(entry?:School){
  if(mapFailed){toast("地図を表示できないため、施設や住所から選んでください");return}
- if(!modal.open)onOrigin=page==="commute"?"plan":"list"
+ if(!modal.open&&!drivePin)onOrigin=page==="commute"?"plan":"list"
  close()
  beforePick={page,selected,target,journey,schoolCard,pointCard,mapOnly,region,campus,reach,inspection}
  clearMap()
  picking=true;placingEntry=!!entry;entrySchool=entry
  el("pickBox").querySelector("p")!.textContent=entry?entry.name+"の入口近くの道路に合わせてください":"地図を動かしてピンを合わせてください"
- el("pickDone").textContent=placingEntry?"学校側をここにする":plan.reverse&&page==="commute"?"ここを目的地にする":"ここを出発地にする"
+ el("pickDone").textContent=drivePin?drivePin.end===0?"ここを出発地にする":"ここを目的地にする":placingEntry?"学校側をここにする":plan.reverse&&page==="commute"?"ここを目的地にする":"ここを出発地にする"
  el("pickName").textContent="位置を確認中…"
  ;(el("pickDone") as HTMLButtonElement).disabled=true
- if(entry){target=schoolEndpoint(entry.index);region=entry.region}
+ if(drivePin?.at){target=drivePin.at;region=Math.max(0,areaOf(target))}
+ else if(entry){target=schoolEndpoint(entry.index);region=entry.region}
  else if(plan.origin){target=plan.origin;region=areaOf(plan.origin)}
  else if(beforePick.target){target=beforePick.target;region=areaOf(beforePick.target)}
  else if(plan.school||beforePick.selected>=0){
@@ -619,6 +663,7 @@ function endPick(){
  cards()
 }
 function cancelPick(){
+ if(drivePin){finishDrivePin();return}
  const origin=!placingEntry&&onOrigin
  endPick()
  draw(journey?"journey":reach?"reach":campus?"campus":selected>=0?"school":"region")
@@ -646,6 +691,7 @@ function setEntry(p?:Point){
  toast(p?"学校側の地点を変更しました。このタブの通学比較にも反映します。":"学校の代表点に戻しました。")
 }
 function setOrigin(p:Point,stop=false){
+ if(picking&&drivePin){finishDrivePin(p);return}
  if(areaOf(p)<0){toast("対象地域の地点を選んでください。沖縄本島・久米島・宮古・八重山周辺に対応しています。");return}
  close()
  endPick()
@@ -1058,6 +1104,7 @@ const action=(a:string,b:HTMLElement)=>{
  }
  case "copyAddress":void copy(catalog[selected].address,"学校の住所をコピーしました");break
  case "shareSchool":void share(catalog[selected].name+"｜沖縄の高校３Ｄマップ",url(pathFor(catalog[selected])));break
+ case "drive":void drive(key==="route");break
  case "dates":show("県立高校の入試日程",dates(),"dates");break
  case "download":{
    const file=new Blob([calendarFile(milestones[i]?[milestones[i]]:milestones)],{type:"text/calendar;charset=utf-8"})
@@ -1283,6 +1330,7 @@ window.addEventListener("keydown",e=>{
 small.addEventListener("change",()=>{folded=false;mapOnly=!!reach||!!journey?.section&&small.matches;adjustPage();if(isSearchPage())listBody();cards();draw()})
 window.addEventListener("afterprint",()=>el("printArea").replaceChildren())
 function resolveLocation(traversal=false){
+ drivePin=undefined
  const match=location.pathname.match(/\/school\/([^/]+)\/?$/)
  const s=match?bySlug(match[1]):undefined
  const view=traversal?history.state?.view:"map"
@@ -1292,6 +1340,7 @@ function resolveLocation(traversal=false){
  syncMetadata(s)
  paint(s?"school":"region")
  if(traversal&&!s&&listTarget())listTarget().scrollTop=prevScroll
+ if(location.hash==="#drive"){void drive();return}
  if(location.hash.startsWith("#compare/")){
     const ids=filterCompare(location.hash.slice(9).split(","))
     if(ids.length){shared=ids;compare()}

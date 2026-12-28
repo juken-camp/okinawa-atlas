@@ -5,7 +5,7 @@ export type Stop=[string,number,number,number]
 export type Line={line:string,path:[number,number][],stops:Stop[]}
 export type Trip={
  kind:"bus"|"rail"; line:string; board:string; exit:string
- stops:string[]; legs:[Route,Route,Route];
+ stops:string[]; stopProgress?:{name:string;distance:number}[]; legs:[Route,Route,Route];
  station?:string;fare?:number[]; // adult, standard minutes, student 1 month, student 3 months
 }
 const coord=(s:Stop)=>({lon:s[2],lat:s[3]})
@@ -78,8 +78,14 @@ export function direct(lines:Line[],net:Network,from:Coord,to:Coord,noSteps=fals
    if(!l||l.length>1250||l.gaps[0]>50)continue
    const segment=ride(r.path.slice(a[1],b[1]+1).map(([lon,lat])=>({lon,lat})))
    if(segment.length>separation(coord(a),coord(b))*3)continue
-   const stops=r.stops.filter(s=>a[1]<s[1]&&s[1]<b[1]).map(s=>s[0])
-   hits.push({cost:f.length+l.length+segment.length/5,trip:{kind:"bus",line:r.line,board:a[0],exit:b[0],stops,legs:[f,segment,l]}})
+   // Match each intermediate stop to its actual vertex in this direction.
+   // A repeated name can occur twice on a loop, so do not look it up by name.
+   const via=r.stops.filter(s=>a[1]<s[1]&&s[1]<b[1])
+   const cumulative=[0]
+   for(let i=1;i<segment.path.length;i++)
+     cumulative.push(cumulative[i-1]+separation(segment.path[i-1],segment.path[i]))
+   const stopProgress=via.map(s=>({name:s[0],distance:cumulative[s[1]-a[1]]}))
+   hits.push({cost:f.length+l.length+segment.length/5,trip:{kind:"bus",line:r.line,board:a[0],exit:b[0],stops:via.map(s=>s[0]),stopProgress,legs:[f,segment,l]}})
  }
  const seen=new Set<string>()
  return hits.sort((a,b)=>a.cost-b.cost).flatMap(({trip})=>{

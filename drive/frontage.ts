@@ -1,0 +1,67 @@
+// Index-aligned metadata is kept out of the survey footprint arrays. Extra
+// geometry is available without sending a route or tile ID to another host.
+type Frontage = [number, number[][], number[], number[][]];
+const facings = new WeakMap<number[], number>();
+const localGsi = new WeakSet<number[]>();
+
+export function combine(rows: number[][], data?: Frontage) {
+  if (
+    !data ||
+    data[0] !== rows.length ||
+    data[2].length !== rows.length + data[1].length
+  )
+    return rows;
+  const all = rows.concat(data[1]);
+  for (const b of data[1]) localGsi.add(b);
+  for (let i = 0; i < all.length; i++) facings.set(all[i], data[2][i]);
+  return all;
+}
+
+export async function district(key: string) {
+  const load = async (dir: string) => {
+    const r = await fetch("./" + dir + "/" + key + ".bin");
+    if (!r.ok || !r.body) throw Error(key);
+    return new Response(
+      r.body.pipeThrough(new DecompressionStream("gzip")),
+    ).json();
+  };
+  const [base, data] = await Promise.all([
+    load("blocks"),
+    load("frontage").catch(() => undefined),
+  ]);
+  return { rows: combine(base, data), lots: (data?.[3] || []) as number[][] };
+}
+
+export function appearance(b: number[], variant: number) {
+  const code = facings.get(b) ?? 0;
+  const use = code & 7;
+  const edge = (code >> 3) - 1;
+  // Use 1–4 denotes a mapped building/POI. 5–7 denotes only the land use.
+  // Neutral, small buildings default to residential, never a random shop.
+  const store = use === 1 || (use === 6 && variant % 5 < 2);
+  const industrial = use === 4 || use === 7;
+  const home =
+    use === 2 ||
+    (use !== 3 &&
+      !store &&
+      !industrial &&
+      b[0] < 12 &&
+      (use === 5 || variant % 5 !== 0));
+  const family = home
+    ? (variant >>> 8) % 4 === 0
+      ? 3
+      : 2
+    : industrial
+      ? 0
+      : (variant >>> 5) % 2;
+  const entrance = store
+    ? variant % 2
+      ? 1
+      : 3
+    : home
+      ? 2
+      : industrial
+        ? 0
+        : 4;
+  return { edge, family, entrance, industrial, surveyed: localGsi.has(b) };
+}
