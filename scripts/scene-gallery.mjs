@@ -63,14 +63,41 @@ try {
       if (e.type() === "error" && /shader|invalid|webgl/i.test(e.text()))
         errors.push(e.text().slice(0, 850));
     });
-    await p.route("**/*", (r) =>
-      new URL(r.request().url()).origin === new URL(base).origin
-        ? r.continue()
-        : r.abort(),
-    );
+    let paused = env.SURVEY === "hold";
+    const held = [];
+    let surveyRequests = 0;
+    await p.route("**/*", (r) => {
+      const url = new URL(r.request().url());
+      if (url.origin !== new URL(base).origin) return r.abort();
+      if (url.pathname.includes("/settlements/")) {
+        surveyRequests++;
+        if (env.SURVEY === "off") return r.abort();
+        if (paused) {
+          held.push(r);
+          return;
+        }
+      }
+      if (env.RELIEF === "off" && url.pathname.includes("/street/landscape-"))
+        return r.abort();
+      return r.continue();
+    });
     await p.goto(base + "#drive");
     const ride = (name) => p.locator('[data-ride="' + name + '"]');
-    if (id[0] !== "0") await ride("example").nth(+id[0]).click();
+    const custom = JSON.parse(env.TRIPS || "{}")[id[0]];
+    if (custom) {
+      await ride("custom").click();
+      for (const [i, place] of custom.entries()) {
+        await ride("point").nth(i).click();
+        await p.fill("#rideSearch", place);
+        const button = p
+          .locator("#rideMatches button")
+          .filter({ hasText: place })
+          .first();
+        await button.click();
+        console.log("Selected", i, await ride("point").nth(i).innerText());
+      }
+      await p.waitForSelector('[data-ride="start"]:enabled');
+    } else if (id[0] !== "0") await ride("example").nth(+id[0]).click();
     if (id[1] === "w") await ride("walk").click();
     await ride("start").click();
     await p.waitForSelector("#rideScreen.arrived,#rideMessage:not(:empty)");
@@ -128,11 +155,33 @@ try {
           undefined,
           { timeout: 20000 },
         );
-        if (id[0] !== "0")
+        if (id[0] !== "0" && env.RELIEF !== "off")
           await f.waitForFunction(() => {
             const d = document.querySelector("#world canvas").dataset;
             return +d.distantCells > 0 && +d.distantSamples > 0;
           });
+        if (paused) {
+          assert.ok(
+            held.length > 0,
+            "an optional building request is still pending after first paint",
+          );
+          assert.equal(
+            await f.evaluate(
+              () =>
+                +document.querySelector("#world canvas").dataset
+                  .regionalBuildings,
+            ),
+            0,
+          );
+          paused = false;
+          await Promise.all(held.map((r) => r.continue()));
+        }
+        if (env.SURVEY === "hold" || env.SURVEY === "required")
+          await f.waitForFunction(
+            () =>
+              +document.querySelector("#world canvas").dataset
+                .regionalBuildings > 0,
+          );
         const name = id + "-" + pos + "-" + weather;
         const data = await f.evaluate(() => ({
           address: document.querySelector("#guideAddress").textContent,
@@ -197,6 +246,11 @@ try {
           data.stats.streetTriangles,
           data.stats.mapErrors,
         );
+        if (env.SURVEY === "off") {
+          assert.ok(surveyRequests > 0);
+          assert.equal(+data.stats.regionalBuildings, 0);
+        }
+        if (env.RELIEF === "off") assert.equal(+data.stats.distantCells, 0);
         assert.equal(data.station, pos);
         assert.deepEqual(errors, []);
       }

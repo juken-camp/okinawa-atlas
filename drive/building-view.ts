@@ -9,6 +9,7 @@ export type Shell = {
   end: number;
   plateau: boolean;
   school: boolean;
+  regional: boolean;
   trim: number[];
   detailCount: number;
 };
@@ -20,6 +21,7 @@ export function shellRange(
   plateau: boolean,
   school: boolean,
   trim: number[] = [],
+  regional = false,
 ): Shell {
   const bounds = new T.Box3();
   const v = new T.Vector3();
@@ -34,6 +36,7 @@ export function shellRange(
     bounds,
     plateau,
     school,
+    regional,
     trim,
     detailCount,
   };
@@ -109,7 +112,8 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
       ready = true;
     }
     let plateau = 0,
-      school = 0;
+      school = 0,
+      regional = 0;
     eye = depth = both = 0;
     for (let k = 0; k < rows.length; k++) {
       const f = flags[k] & 3;
@@ -122,6 +126,7 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
       if (f & 1) {
         if (row.plateau) plateau++;
         if (row.school) school++;
+        if (row.regional) regional++;
       }
     }
     let a = 0,
@@ -146,6 +151,7 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
     }
     mesh.userData.plateauCount = plateau;
     mesh.userData.schoolCount = school;
+    mesh.userData.regionalCount = regional;
     stream.clearUpdateRanges();
     if (c) {
       stream.addUpdateRange(0, c);

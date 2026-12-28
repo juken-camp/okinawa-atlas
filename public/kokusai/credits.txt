@@ -59,6 +59,7 @@ https://github.com/zeux/meshoptimizer
 
 通常ルートの街路表現
 国土地理院ベクトルタイル提供実験の建物ポリゴンを加工（一部を収録。「建物補完」の許可時は追加取得）
+国土地理院「地理院地図Vector提供実験」experimental_bvmap の建物外形を加工し、県内の市街地を中心に111,400件を補足。高さ・正面の向き・外観は推定。
 学校周辺の国土地理院 experimental_bvmap の建物外形2,064件も重複を除いて収録。高さ・外観は推定。
 https://github.com/gsi-cyberjapan/gsimaps-vector-experiment
 public/frontage、public/shores.bin は © OpenStreetMap contributors のデータを含む派生データベース（ODbL 1.0）。

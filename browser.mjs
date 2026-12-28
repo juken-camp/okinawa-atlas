@@ -14,7 +14,7 @@ const jpeg=process.env.IMAGE_FORMAT==="jpeg"
 const b=isWebKit?await webkit.launch({executablePath:webkit.executablePath()}):await chromium.launch({executablePath:process.env.CHROME||"/usr/bin/chromium",args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]})
 mkdirSync(dir,{recursive:true})
 const origin=new URL(base).origin
-const rideResource=u=>/\/(?:trip|drive|launcher|kokusai|blocks|lanes|frontage|wayside|car)(?:\/|\.|-)/.test(new URL(u).pathname)
+const rideResource=u=>/\/(?:trip|drive|launcher|kokusai|blocks|lanes|frontage|settlements|wayside|car)(?:\/|\.|-)/.test(new URL(u).pathname)
 const path=slug=>base+"school/"+slug+"/"
 const id=name=>catalog.find(s=>s.short===name).index
 const frames=async p=>p.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true)))))

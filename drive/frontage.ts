@@ -1,3 +1,5 @@
+import { readSettlement } from "./settlements.ts";
+import surveyIndex from "./settlements.json" with { type: "json" };
 import audit from "../scripts/plateau-audit.json" with { type: "json" };
 // Index-aligned metadata is kept out of the survey footprint arrays. Extra
 // geometry is available without sending a route or tile ID to another host.
@@ -13,6 +15,38 @@ export function markSurvey(key: string, rows: number[][]) {
   for (let i = 0; i < count; i++) plateau.add(rows[i]);
 }
 const schoolArea = new WeakSet<number[]>();
+const regional = new WeakMap<number[], number>();
+// Keep the actual survey code alongside each original record. Only the
+// entrance direction, based on nearby recorded streets, is an estimate.
+export function attachSurvey(data: ArrayBuffer, key: string) {
+  const n = surveyIndex[key as keyof typeof surveyIndex];
+  if (!n) throw new Error("未収録の建物区画です");
+  return readSettlement(data, key, n, (shape, edge, code) => {
+    localGsi.add(shape);
+    regional.set(shape, code);
+    facings.set(shape, 8 * (edge + 1));
+  });
+}
+async function extraSurvey(key: string) {
+  if (!Object.hasOwn(surveyIndex, key)) return [];
+  // An optional survey request cannot hold the first street scene hostage.
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 45000);
+  try {
+    const r = await fetch("./settlements/" + key + ".bin", {
+      signal: controller.signal,
+    });
+    if (!r.ok || !r.body) return [];
+    return attachSurvey(
+      await new Response(
+        r.body.pipeThrough(new DecompressionStream("gzip")),
+      ).arrayBuffer(),
+      key,
+    );
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 export function combine(rows: number[][], data?: Frontage) {
   if (
@@ -33,7 +67,20 @@ export function combine(rows: number[][], data?: Frontage) {
   return all;
 }
 
-export async function district(key: string) {
+// Start optional survey and baseline concurrently. If the first frame is
+// ready, late data can update its own cells, never stall or replace a scene.
+export async function district(
+  key: string,
+  later?: (rows: number[][]) => void,
+) {
+  let ready = false;
+  let early: number[][] = [];
+  const more = extraSurvey(key)
+    .catch(() => [])
+    .then((rows) => {
+      if (ready && rows.length) later?.(rows);
+      else early = rows;
+    });
   const load = async (dir: string) => {
     const r = await fetch("./" + dir + "/" + key + ".bin");
     if (!r.ok || !r.body) throw Error(key);
@@ -45,8 +92,13 @@ export async function district(key: string) {
     load("blocks"),
     load("frontage").catch(() => undefined),
   ]);
+  if (!later) await more;
+  ready = true;
   markSurvey(key, base);
-  return { rows: combine(base, data), lots: (data?.[3] || []) as number[][] };
+  return {
+    rows: combine(base, data).concat(early),
+    lots: (data?.[3] || []) as number[][],
+  };
 }
 
 export function appearance(b: number[], variant: number) {
@@ -88,5 +140,6 @@ export function appearance(b: number[], variant: number) {
     plateau: plateau.has(b),
     surveyed: localGsi.has(b),
     schoolArea: schoolArea.has(b),
+    regional: regional.get(b) ?? 0,
   };
 }

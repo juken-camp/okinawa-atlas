@@ -93,3 +93,23 @@ node --test tests/distant-terrain.test.mjs
 BASE=http://127.0.0.1:4173/ WEATHER=sun,sunset,rain,night node scripts/scene-gallery.mjs 4w:6200 7c:7500 5w:0 2w:1500
 BASE=http://127.0.0.1:4173/ AERIAL=1 node scripts/scene-gallery.mjs 4w:6200 1c:800 6c:4700
 ```
+
+## 地理院の建物外形の照合
+
+`public/settlements` は通常の街路の追加レイヤー。市街地の目安に ESA WorldCover の人工被覆を使い、既存建物の総面積が小さく道路のある場所を選ぶ。人工被覆を建物に変換することはない。地理院のズーム15の建物面（分類コード3101〜3103）のうち、面積17〜2,400㎡の有効な輪郭を元の頂点精度で保持する。タイルの切断面や穴を含む候補は除く。区画をまたぐ既存建物や駐車区画も含めて近接を検査する。道路幅の目安からさらに0.6〜0.98m以内、追加候補同士が0.32m以内などの紛らわしい組は除く。`lanes` は読み取りのみで、経路や路面の形状に影響しない。
+
+2026年12月の処理では929タイルの503,292件の候補から111,400件を採用。面積から1〜3階、近くに道路がある87,145件はその位置から正面を推定した。道路や建物の位置ずれ、除外による空白はあり得る。74区画の合計1,599,858バイト、最大の区画は205,039バイト。通常の区画と並行し同一オリジンから必要な範囲を取得する。遅着時は関係する区画だけ作り直し、取得できなければ基本データで継続する。`regionalBuildings` は視錐台内で描画に渡した追加外形数。遮蔽は引かず、`plateauBuildings` には含めない。
+
+`scripts/settlements-audit.json` は入力建物列と圧縮出力のSHA-256を記録する。原典が更新されたときは件数と差分を確認のうえ、`OUTPUT/*.bin` を `public/settlements`、`index.json` を `drive/settlements.json`、`audit.json` を `scripts/settlements-audit.json` に配置する。再現には Node.js 24、Python、NumPy、Shapely 2.1以降が必要。
+
+```sh
+python scripts/settlements.py plan CACHE
+WORK=CACHE node scripts/settlement-tiles.mjs --download
+python scripts/settlements.py pack CACHE OUTPUT
+python scripts/settlements.py check CACHE OUTPUT
+node --test tests/settlements.test.mjs
+export BASE=http://127.0.0.1:4173/ TRIPS='{"9":["開邦高校","南風原町役場"]}'
+SURVEY=required node scripts/scene-gallery.mjs 9w:4400,8200
+SURVEY=hold node scripts/scene-gallery.mjs 9w:4400
+SURVEY=off RELIEF=off node scripts/scene-gallery.mjs 9w:4400
+```

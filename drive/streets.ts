@@ -195,7 +195,7 @@ function city(
     vertices.push(x, y, z);
     colors.push(col.r, col.g, col.b);
   }
-  let gsiCount = 0, schoolCount = 0, plateauCount = 0;
+  let gsiCount = 0, schoolCount = 0, plateauCount = 0, regionalCount = 0;
   for (const b of build) {
     const first = vertices.length/3;
     const trim: number[] = [];
@@ -214,6 +214,7 @@ function city(
     if (style.surveyed) gsiCount++;
     if (style.schoolArea) schoolCount++;
     if (style.plateau) plateauCount++;
+    if (style.regional) regionalCount++;
     let ux = 1,
       uz = 0;
     if (tour) {
@@ -383,7 +384,7 @@ function city(
       push(d.x, high, d.y, col);
       push(d.x, bottom, d.y, col);
     }
-    if(tour) shells.push(shellRange(vertices,first,left,top,style.plateau,style.schoolArea,trim));
+    if(tour) shells.push(shellRange(vertices,first,left,top,style.plateau,style.schoolArea,trim,!!style.regional));
   }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
@@ -607,6 +608,7 @@ function city(
   if (tour) {
     mesh.userData.gsiCount = gsiCount;
     mesh.userData.plateauCount = plateauCount;
+    mesh.userData.regionalCount = regionalCount;
     mesh.userData.schoolCount = schoolCount;
     mesh.userData.walkWalls = walls;
     mesh.userData.footprints = build;
@@ -849,11 +851,12 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
   const added = new Map<string, ReturnType<typeof city>>();
   // The low-resolution map layer is hidden at street level. Count only the
   // detailed neighborhood meshes Three actually submits for the current eye.
-  let triangles = 0, schoolSubmitted = 0, plateauSubmitted = 0;
+  let triangles = 0, schoolSubmitted = 0, plateauSubmitted = 0, regionalSubmitted = 0;
   function submitted(this: T.Mesh, _renderer: T.WebGLRenderer, _scene: T.Scene,
     _camera: T.Camera, geometry: T.BufferGeometry) {
     schoolSubmitted += this.userData.schoolCount ?? 0;
     plateauSubmitted += this.userData.plateauCount ?? 0;
+    regionalSubmitted += this.userData.regionalCount ?? 0;
     triangles += Math.min(geometry.drawRange.count,geometry.index?.count ?? geometry.getAttribute("position").count) / 3;
   }
   let revision = 0;
@@ -934,25 +937,42 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
             const cells = new Map<string, Cell>();
             detail.set(key, cells);
             waitingBlocks.add(key);
+            const idAt = (x:number,z:number) =>
+              (u * 32 + Math.floor(x / 512)) + ":" +
+              (v * 32 + Math.floor(z / 512));
+            function cell(id:string) {
+              if (!cells.has(id)) cells.set(id, { rows: [], lots: [] });
+              return cells.get(id)!;
+            }
+            function later(rows:number[][]) {
+              if (detail.get(key) !== cells) return;
+              const touched = new Set<string>();
+              for (const b of rows) {
+                const id = idAt(b[1], b[2]);
+                cell(id).rows.push(b);
+                touched.add(id);
+              }
+              for (const id of touched) {
+                const m=batches.get(id);
+                if(!m)continue;
+                m.removeFromParent();
+                m.geometry.dispose();
+                m.material.dispose();
+                batches.delete(id);
+              }
+              lastCell = "";
+              redraw();
+            }
             preparing(
-              district(key)
+              district(key,later)
                 .catch(() => ({ rows: source.get(key)?.build || [], lots: [] }))
                 .then(({ rows, lots }) => {
-                  function cell(x: number, z: number) {
-                    const id =
-                      u * 32 +
-                      Math.floor(x / 512) +
-                      ":" +
-                      (v * 32 + Math.floor(z / 512));
-                    if (!cells.has(id)) cells.set(id, { rows: [], lots: [] });
-                    return cells.get(id)!;
-                  }
-                  for (const b of rows) cell(b[1], b[2]).rows.push(b);
+                  for (const b of rows) cell(idAt(b[1], b[2])).rows.push(b);
                   for (const ring of lots) {
                     const coords = ring.map(
                       (n, i) => (((i % 2 ? v : u) * 16384 + n) * 69) / 128,
                     );
-                    cell(ring[0], ring[1]).lots.push(coords);
+                    cell(idAt(ring[0], ring[1])).lots.push(coords);
                   }
                   waitingBlocks.delete(key);
                   lastCell = "";
@@ -1026,6 +1046,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
     triangles = 0;
     schoolSubmitted = 0;
     plateauSubmitted = 0;
+    regionalSubmitted = 0;
     canvas.dataset.streetPhoto = String(
       updateStreetPhoto(cam.position.x, cam.position.z, tour, redraw),
     );
@@ -1178,6 +1199,8 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
       if (canvas.dataset.schoolBuildings !== buildings) canvas.dataset.schoolBuildings = buildings;
       const plateau = String(plateauSubmitted);
       if (canvas.dataset.plateauBuildings !== plateau) canvas.dataset.plateauBuildings = plateau;
+      const regional = String(regionalSubmitted);
+      if (canvas.dataset.regionalBuildings !== regional) canvas.dataset.regionalBuildings = regional;
       const count = String(triangles);
       if (canvas.dataset.streetTriangles !== count) canvas.dataset.streetTriangles = count;
     },

@@ -42,6 +42,10 @@ for(const dir of ["blocks","lanes","frontage","plots","wayside","land","tran"]){
  assert.deepEqual(readdirSync("dist/"+dir).sort(),files,dir)
  for(const file of files)local(dir+"/"+file)
 }
+const survey=JSON.parse(readFileSync("drive/settlements.json","utf8"))
+const outlines=Object.keys(survey).map(k=>k+".bin").sort()
+assert.deepEqual(readdirSync("dist/settlements").sort(),outlines)
+for(const name of outlines)local("settlements/"+name)
 for(const dir of ["kokusai","street"])for(const file of readdirSync("public/"+dir))local(dir+"/"+file)
 for(let i=0;i<4;i++)local(`car-${i}.bin`)
 let count=0,guides=0
