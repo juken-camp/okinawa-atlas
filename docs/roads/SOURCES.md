@@ -92,3 +92,7 @@ node --test tests/roads/*.test.mjs
 
 - 柱として描画される1,706地点のうち、単独の `power=tower` が1,115、`pole` が445、`transformer` が3、`portal` が1。残る126地点に power 属性なし、16地点には複数ノード。端点が必ず柱とは限らない。電線を含む既存データと同系統の検算。新規配信なし。
 - [辺戸付近の柱](https://www.openstreetmap.org/node/10685030067) は `pole`。一方、[琉球大学の南側にある点](https://www.openstreetmap.org/node/14086967686) は送電線 1548771574 と 1548771584 に共通し、柱のタグなし。独立の照合には地理院の航空写真を使用。[追加コース](../../scripts/roads/support-routes.mjs) の gate 78 m と corner 80 m で舗装が左右に開く角、逆向き gate 129 m 付近では側道を確認した。影と解像度の制限があり、個別の柱の有無・直径・実際のすみ切り半径は確定できない。公道上の有効幅と通行位置は再生用の推定で、現地の道幅や運転判断には使えない。
+
+## 一般道の法面
+
+2026-12-28、基点の標高場と既存の土地利用の区画を使用。`public/street/soil.webp` と `soil-normal.webp` は [本体クレジット](../../public/kokusai/credits.txt) の地表用の色・凹凸・粗さの統合素材。Poly Haven の [Gravel Ground 01](https://polyhaven.com/a/gravel_ground_01)、[Grass Path 3](https://polyhaven.com/a/grass_path_3) 等、[CC0](https://polyhaven.com/license)。本体の地形と同じテクスチャを共有し、追加配布なし。盛土・法尻の位置や仕上げは標高の不整合を埋める視覚的な推定。施工状況や擁壁の位置を表す測量データではない。

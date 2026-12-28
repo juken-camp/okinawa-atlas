@@ -56,6 +56,7 @@ export async function runModel({
   t = 0.5,
   height = () => 0,
   offline = [],
+  delayPacketMs = 0,
   inspect = () => {},
 } = {}) {
   const saved = {
@@ -79,6 +80,8 @@ export async function runModel({
       const encode = (v) => new Response(gzipSync(JSON.stringify(v)));
       if (path.startsWith("lanes/")) return encode(rows);
       if (details && path.startsWith("roads/v2/")) {
+        if (delayPacketMs)
+          await new Promise((done) => setTimeout(done, delayPacketMs));
         const digest = createHash("sha256")
           .update(JSON.stringify(rows))
           .digest("hex");
@@ -105,14 +108,21 @@ export async function runModel({
   const scene = new Scene();
   const ribbon = withRibbon ? new Mesh(g) : undefined;
   if (ribbon) scene.add(ribbon);
-  const roads = junctions(scene, height, () => {});
+  const pending = [];
+  const roads = junctions(
+    scene,
+    height,
+    () => {},
+    (job) => pending.push(job),
+  );
   const update = async (fraction) => {
     let i = 0;
     do {
       roads.update(at, length, fraction, g);
-      if (!assetsPending()) break;
+      if (!assetsPending() && !pending.length) break;
       if (++i > 12) throw Error("Unstable road loader");
       while (assetsPending()) await new Promise((ok) => setImmediate(ok));
+      await Promise.all(pending.splice(0));
       await new Promise((ok) => setImmediate(ok));
     } while (true);
   };

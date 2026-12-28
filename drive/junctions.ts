@@ -17,6 +17,7 @@ export function junctions(
   scene: T.Scene,
   height: (x: number, z: number) => number,
   redraw: () => void,
+  observe?: (job: Promise<void>) => void,
 ) {
   const refresh = () => {
     if (!disposed) {
@@ -24,7 +25,7 @@ export function junctions(
       redraw();
     }
   };
-  const pages = roadPages(refresh),
+  const pages = roadPages(refresh, observe),
     survey = roadSurvey(refresh);
   let dirty = true,
     disposed = false,
@@ -109,7 +110,7 @@ export function junctions(
   surface.renderOrder = 2;
   surface.frustumCulled = false;
   scene.add(surface);
-  const details = roadDetails(scene, height);
+  const details = roadDetails(scene, height, redraw);
   const mouths = new Set<number>(),
     controls = new Map<number, number>();
   function update(at: Path, length: number, t: number, geo: T.BufferGeometry) {

@@ -8,6 +8,8 @@ import * as T from "three";
 import type { Station } from "./openings.ts";
 import { groundContact } from "../daylight";
 import { wet } from "../light";
+import { soilSamples, soilTextures } from "../materials";
+import { plotUniforms, plotUV } from "../plot-layer";
 
 type Section = [number, number, number][];
 export type SectionPoint = Pick<Station, "x" | "z" | "nx" | "nz">;
@@ -20,6 +22,7 @@ export class Details {
   tint: number[] = [];
   // Start vertex and station of each concrete kerb section.
   kerbs: number[] = [];
+  banks: number[] = [];
   folded = -1;
   faces: number[] = [];
   colors = new Map<number, T.Color>();
@@ -106,6 +109,11 @@ export class Details {
         uv[k + 2 * j + 1] = v;
       }
     }
+    for (const k of this.banks)
+      for (let i = 0; i < 8; i++) {
+        uv[2 * (k + i)] = [1, 0.49, 0.08, 0, 0, 0.08, 0.49, 1][i];
+        uv[2 * (k + i) + 1] = 0.5;
+      }
     if (this.folded >= 0)
       for (let i = this.folded; i < uv.length / 2; i++) uv[2 * i + 1] = -1;
     g.setAttribute("uv", new T.BufferAttribute(uv, 2));
@@ -160,6 +168,7 @@ function islands(b: Details, samples: Station[], y: (s: Station) => number) {
 export function roadDetails(
   scene: T.Scene,
   height: (x: number, z: number) => number,
+  redraw: () => void,
 ) {
   const slats = pickets(scene);
   const walks = pavements(scene, height);
@@ -170,16 +179,23 @@ export function roadDetails(
     side: T.DoubleSide,
   });
   material.onBeforeCompile = (s) => {
-    s.uniforms.wet = wet;
+    Object.assign(s.uniforms, soilTextures(redraw), plotUniforms, { wet });
     s.vertexShader =
-      "varying vec2 kerbUV;\n" +
+      "varying vec2 kerbUV,bedUV,bedPlot; uniform vec2 plotOrigin;\n" +
       s.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nkerbUV=uv;",
+        `#include <begin_vertex>
+          kerbUV=uv;
+          bedPlot=${plotUV};
+          // 69/5.52 = 12.5. Do not lose the small coordinates when the
+          // origin changes as a new section of the street is streamed.
+          bedUV=position.xz/5.52+mod(modelMatrix[3].xz*12.5,4.);`,
       );
     s.fragmentShader =
-      `uniform float wet;
-      varying vec2 kerbUV;
+      soilSamples +
+      `
+      varying vec2 kerbUV,bedUV,bedPlot;
+      uniform sampler2D localPlots;
       float granular(vec2 p){
         vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
         v+=dot(v,v.yxz+33.33);
@@ -202,10 +218,39 @@ export function roadDetails(
           diffuseColor.rgb*=(.93+.18*panel+.24*grit)*(1.-.48*grout);
           roughnessFactor=clamp(.85+.12*grit,.74,.96);
        }
+       vec2 facets=vec2(0.);
+       if(kerbUV.y>.02 && kerbUV.y<.75){
+          vec2 tile=vec2(1.);
+          vec3 rock=soilSample(soilColour,bedUV,tile);
+          vec3 small=soilSample(soilNormal,bedUV,tile);
+          vec3 fines=soilSample(soilColour,bedUV.yx*3.,tile);
+          vec3 plants=soilSample(soilColour,bedUV,vec2(1.,0.));
+          vec3 grass=soilSample(soilNormal,bedUV,vec2(1.,0.));
+          vec4 lot=texture2D(localPlots,bedPlot);
+          vec2 d=abs(bedPlot-.5);
+          float visible=1.-smoothstep(.39,.49,max(d.x,d.y));
+          float sealed=smoothstep(1.04,1.91,lot.g+lot.b);
+          float wild=clamp(lot.r+lot.g+lot.b,0.,1.)*(1.-sealed)*visible;
+          float toe=clamp(kerbUV.x,0.,1.);
+          float patchy=smoothstep(.15,.71,toe+.8*(plants.g-fines.g));
+          float growth=patchy*(.13+.84*wild)*(1.-sealed*visible);
+          vec3 granularBed=rock*(.64+min(fines.g*2.,.71))*vec3(.90,.98,1.08);
+          diffuseColor.rgb=mix(diffuseColor.rgb*.72,granularBed,.83)
+              *mix(vec3(.38),vec3(.92,.94,.88),smoothstep(.04,.33,toe));
+          diffuseColor.rgb=mix(diffuseColor.rgb,plants*vec3(.70,.94,.67),growth);
+          vec3 bump=mix(small,grass,growth);
+          roughnessFactor=clamp(bump.b,.74,1.);
+          facets=(bump.rg*2.-1.)*.50*(1.-smoothstep(.29,1.85,length(vViewPosition)));
+       }
        if(kerbUV.y<-.5)roughnessFactor=.57;
        diffuseColor.rgb*=1.-.21*wet;
        roughnessFactor-=.26*wet;`,
       );
+    s.fragmentShader = s.fragmentShader.replace(
+      "#include <normal_fragment_begin>",
+      `#include <normal_fragment_begin>
+        normal=normalize(normal+viewMatrix[0].xyz*facets.x-viewMatrix[2].xyz*facets.y);`,
+    );
     s.fragmentShader = s.fragmentShader.replace(
       "#include <metalnessmap_fragment>",
       "#include <metalnessmap_fragment>\nif(kerbUV.y<-.5)metalnessFactor=.24;",
@@ -249,6 +294,7 @@ export function roadDetails(
         length,
         station,
         walls,
+        height,
       );
       const steel = new Details(x, z);
       geo.userData.piers = bridges(batch, steel, slats, samples, station);

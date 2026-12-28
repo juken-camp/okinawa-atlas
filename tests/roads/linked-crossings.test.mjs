@@ -138,3 +138,18 @@ test("壊れた横断角度や不正な相互参照は捨て、元の車道幅�
     });
   }
 });
+
+test("幾何計測では初回描画の期限を過ぎた横断線も読み終えてから測る", async () => {
+  await runModel({
+    rows: [...main, ...lanes(), ...controls],
+    details: [[], together, [], []],
+    delayPacketMs: 240,
+    inspect: ({ g }) => {
+      const [x, z, u, v] = axis(g.attributes.crossPaint, 60);
+      assert.ok(
+        Math.abs(x - 64 - 3 / 128) < 1e-6 && Math.abs(z - 64 - 12 / 128) < 1e-6,
+      );
+      assert.ok(Math.abs(v / u + 0.25) < 1e-5);
+    },
+  });
+});

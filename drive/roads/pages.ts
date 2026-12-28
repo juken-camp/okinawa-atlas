@@ -53,7 +53,17 @@ function insert(cells: Cells, row: Segment) {
 // A driver may seek between islands or switch from the car to a walk
 // without reloading the scene. Bound both caches, ignore late responses,
 // and keep the visible set independent of which tiles were seen before.
-export function roadPages(refresh: () => void) {
+export function roadPages(
+  refresh: () => void,
+  observe?: (job: Promise<void>) => void,
+) {
+  // The offline model measures the final state, even when gzip or the
+  // digest finishes after the first paint. Do not extend the player's
+  // initial wait or disable the actual late-response path in tests.
+  function preview(job: Promise<void>, ms: number) {
+    observe?.(job);
+    return firstFrame(job, ms);
+  }
   const known = new Set(index);
   const limits: Record<string, number[][]> = paths.spanLimits;
   const cache = new Map<string, Tile>();
@@ -85,7 +95,7 @@ export function roadPages(refresh: () => void) {
             page.segments = sideSegments(readSides(id, packet), u * 32, v * 32);
             if (page.segments.length) refresh();
           });
-          void preparing(firstFrame(job, 150));
+          void preparing(preview(job, 150));
         } else {
           sides.delete(id);
           sides.set(id, hit);
@@ -198,7 +208,7 @@ export function roadPages(refresh: () => void) {
         .catch(() => {
           /* Keep original rows after a failed check. */
         });
-      await firstFrame(enrich, 50);
+      await preview(enrich, 50);
       published = true;
       if (cache.get(id) === page) refresh();
     } catch {
@@ -266,7 +276,7 @@ export function roadPages(refresh: () => void) {
         }
         if (walking && !page.paths && paths.w1.includes(id)) {
           page.paths = new Map();
-          void preparing(firstFrame(walk(id, u, v, page), 300));
+          void preparing(preview(walk(id, u, v, page), 300));
         }
         for (let i = -11; i <= 11; i++)
           for (let j = -11; j <= 11; j++) {

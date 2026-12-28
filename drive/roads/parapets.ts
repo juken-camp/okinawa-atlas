@@ -169,6 +169,65 @@ function foundation(b: Details, s: Station, y: number, fill: number) {
   ]);
 }
 
+// A level cross section on a hillside can have topsoil immediately
+// below the centre line and daylight below the downhill shoulder. Do
+// not change the DEM (water, buildings and other roads share it).
+type Ground = (x: number, z: number) => number;
+function earthwork(s: Station, level: number, height: Ground) {
+  if (
+    !s.link ||
+    s.link.kind >= 10 ||
+    s.link.detail?.layer ||
+    s.span ||
+    s.bits & BRIDGE
+  )
+    return 0;
+  const ground = (d: number) =>
+    69 * height(s.x + s.nx * (d / 69), s.z + s.nz * (d / 69));
+  const base = Math.min(
+    ground(0),
+    ground(-radius(s, -1) - 0.19),
+    ground(radius(s, 1) + 0.19),
+  );
+  const drop = level - base;
+  // Require dry land under the width of the formation. A large
+  // elevation discrepancy can indicate a missing structure.
+  if (base <= 0.12 || drop <= 0 || drop >= 3.5) return 0;
+  const run = Math.min(3.8, drop * 1.58 + 0.32);
+  // Probe both toes too, leaving the shore at its original level.
+  if (
+    Math.min(ground(-radius(s, -1) - run), ground(radius(s, 1) + run)) <= 0.12
+  )
+    return 0;
+  return drop;
+}
+
+function bank(b: Details, s: Station, y: number, drop: number, height: Ground) {
+  // Roll off the lip into graded gravel, not the concrete side of a
+  // bridge. Vary the toe on the two sides to return to solid ground.
+  const l = radius(s, 1),
+    r = radius(s, -1);
+  const run = Math.min(3.8, drop * 1.58 + 0.32);
+  function depth(d: number) {
+    const h = height(s.x + s.nx * (d / 69), s.z + s.nz * (d / 69)) * 69;
+    return Math.max(0.56, y - h + 0.34);
+  }
+  const a = depth(-r - run),
+    c = depth(l + run);
+  const row = b.row(s, y, [
+    [-r - run, -a, 0x656143],
+    [-r - run * 0.43, -a * 0.39, 0x867e64],
+    [-r - 0.022, -0.024, 0x514d44],
+    [-r + 0.16, -0.084, 0x534e44],
+    [l - 0.16, -0.084, 0x534e44],
+    [l + 0.022, -0.024, 0x514d44],
+    [l + run * 0.43, -c * 0.39, 0x867e64],
+    [l + run, -c, 0x656143],
+  ]);
+  b.banks.push(row);
+  return row;
+}
+
 export function structures(
   b: Details,
   slats: Pickets,
@@ -178,29 +237,43 @@ export function structures(
   length: number,
   station: number,
   walls: number[],
+  height: Ground,
 ) {
   let support = 0;
-  const levels = samples.map((s) =>
-    live(s) ? 0 : initial ? Math.max(0, y(s) - 69 * initial(s.m / length)) : 0,
-  );
+  const soil = new Float32Array(samples.length);
+  const levels = samples.map((s, i) => {
+    if (live(s)) return 0;
+    const level = y(s);
+    const rise = initial ? Math.max(0, level - 69 * initial(s.m / length)) : 0;
+    if (rise > 0.04) return rise;
+    const depth = earthwork(s, level, height);
+    soil[i] = depth;
+    return depth > 0.38 ? depth : 0;
+  });
   const canFill = (i: number) =>
     !!samples[i] && (live(samples[i]) || levels[i] > 0.04);
   // Include a tie-in sample on both sides. Preserve every approach
   // station; the cross-section of the earthwork can change quickly.
+  const adjacent = (i: number, q: number) =>
+    canFill(q) && (soil[i] > 0 || !soil[q]);
   const base = (i: number) =>
+    !!samples[i] &&
     samples[i].m >= station - 475 &&
     samples[i].m <= station + 630 &&
-    (canFill(i) || canFill(i - 1) || canFill(i + 1));
+    (canFill(i) || adjacent(i, i - 1) || adjacent(i, i + 1));
   let i = 0;
   while (i < samples.length) {
-    if (!base(i)) {
+    if (!base(i) || !base(i + 1)) {
       i++;
       continue;
     }
     let previous = -1;
     function add(k: number) {
-      const s = samples[k],
-        at = foundation(b, s, y(s), levels[k]);
+      const s = samples[k];
+      const at =
+        soil[k] > 0
+          ? bank(b, s, y(s), soil[k], height)
+          : foundation(b, s, y(s), levels[k]);
       if (previous >= 0) {
         b.strip(previous, at, 8);
         b.faces.push(previous, at, previous + 7, previous + 7, at, at + 7);
