@@ -123,7 +123,9 @@ export function audit({
   function visible(a, b, c, u, v, w) {
     const lerp = (attr, get = "getX") =>
       attr[get](a) * u + attr[get](b) * v + attr[get](c) * w;
-    const width = lerp(g.attributes.roadWidth);
+    let width = lerp(g.attributes.roadWidth),
+      stationShift = 0;
+    const gradient = g.attributes.stationChange;
     let dx = (lerp(uv) - 0.5) * 16.8;
     const { crossAxis: axis, sweepChange: d } = g.attributes;
     if (axis && d) {
@@ -151,6 +153,8 @@ export function audit({
         -2,
         2,
       );
+      stationShift = s;
+      if (gradient) width += s * gradient.getY(c);
       nx += s * sx;
       nz += s * sz;
       dx =
@@ -164,7 +168,10 @@ export function audit({
     const why = flag(a) * u + flag(b) * v + flag(c) * w;
     const narrow = why > 0.5 || lerp(g.attributes.streetInfo, "getW") > 0.5;
     const lip = g.attributes.vergeM
-      ? lerp(g.attributes.vergeM, dx < 0 ? "getX" : "getY")
+      ? lerp(g.attributes.vergeM, dx < 0 ? "getX" : "getY") +
+        (gradient
+          ? stationShift * (dx < 0 ? gradient.getZ(c) : gradient.getW(c))
+          : 0)
       : width < 2.6
         ? 0.16
         : narrow

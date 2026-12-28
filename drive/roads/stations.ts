@@ -17,6 +17,7 @@ import {
   carPosition,
   walkingPositions,
   limitPosition,
+  type Placement,
 } from "./placement.ts";
 
 function limitSlope(
@@ -75,6 +76,7 @@ export function describe(
     paving,
     vergeM,
     markM,
+    stationChange,
   } = geo.attributes;
   const count = position.count / 2 - 1,
     step = length / count;
@@ -150,7 +152,7 @@ export function describe(
   if (data.walk) walkingPositions(samples);
   else for (const s of samples) s.offset = carPosition(s);
   smooth(samples, "offset", data.walk ? 2 : 4);
-  limitPosition(samples, data, step, at, length);
+  limitPosition(samples, data as Placement, step, at, length);
   const first = Math.max(0, Math.floor((t * length - 482) / step));
   const last = Math.min(count, Math.ceil((t * length + 632) / step));
   data.surveyCount = 0;
@@ -176,12 +178,20 @@ export function describe(
     const d = s.link?.detail;
     const style = d?.foot ? d.foot + 1 : (d?.concrete ?? 0);
     const direction = flow(s);
+    const prev = samples[Math.max(0, n - start - 1)];
     for (let v = 2 * n; v <= 2 * n + 1; v++) {
       roadWidth.setX(v, s.width);
       offsetM.setX(v, s.offset);
       crossingM.setX(v, crossing);
       markM.setXYZW(v, r, l, mark, direction);
       vergeM.setXY(v, s.vergeR, s.vergeL);
+      stationChange.setXYZW(
+        v,
+        (s.offset - prev.offset) / step,
+        (s.width - prev.width) / step,
+        (s.vergeR - prev.vergeR) / step,
+        (s.vergeL - prev.vergeL) / step,
+      );
       paving.setXYZW(v, s.paveR, s.paveL, d?.paint ?? 0, style);
       junction.setXY(v, s.right, s.left);
       // streetInfo is Uint8: use 2 for a positive record, 1 for an
@@ -204,6 +214,7 @@ export function describe(
     paving,
     vergeM,
     markM,
+    stationChange,
   ]) {
     if (a instanceof T.BufferAttribute) {
       a.clearUpdateRanges();

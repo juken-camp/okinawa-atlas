@@ -38,7 +38,7 @@ export function roadMaterial(
  varying vec2 opening,lips;
  varying float station,laneWidth,track;
  varying vec4 basis;
- flat varying vec4 sweep;
+ flat varying vec4 sweep, grad;
 `;
   m.onBeforeCompile = (s) => {
     reflections(s, redraw);
@@ -59,7 +59,7 @@ export function roadMaterial(
     });
     s.vertexShader =
       vary +
-      "attribute vec2 crossAxis,vergeM;attribute vec4 sweepChange,paving,markM;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
+      "attribute vec2 crossAxis,vergeM;attribute vec4 sweepChange,paving,markM,stationChange;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
       s.vertexShader.replace(
         "#include <uv_vertex>",
         `
@@ -70,7 +70,7 @@ export function roadMaterial(
  mark=vec4(markM.xy,markM.z>0.?uv.y-crossingM:-1000.,markM.w);
  vec2 pathUV=vec2((uv.x-.5)*${roadSpan.toFixed(1)},uv.y);
  opening=junction;track=offsetM;laneWidth=roadWidth;lips=vergeM;
- station=uv.y;basis=vec4(crossAxis,crossAxis*pathUV.x);sweep=sweepChange;
+ station=uv.y;basis=vec4(crossAxis,crossAxis*pathUV.x);sweep=sweepChange;grad=stationChange;
  vMapUv=pathUV/6.35;vNormalMapUv=vMapUv;vRoughnessMapUv=vMapUv;vAoMapUv=vMapUv;
  `,
       );
@@ -85,11 +85,15 @@ export function roadMaterial(
           `
  vec2 pathUV=sweepUV(basis,sweep,station);
  vec2 asphaltUV=pathUV/6.35;
- float x=abs(pathUV.x),edge=laneWidth*.5,along=pathUV.y;
- bool foot=laneWidth<2.6;
+ // Recover the same fraction for the guide, the pavement and its lips.
+ // Otherwise a varying offset falls on the triangle diagonal, especially
+ // on the inner edge of a bend where the side is shorter than the centre.
+ vec4 sizeM=vec4(track,laneWidth,lips)+grad*(pathUV.y-station);
+ float x=abs(pathUV.x),edge=sizeM.y*.5,along=pathUV.y;
+ bool foot=sizeM.y<2.6;
  float side=x-edge;
  bool softRoad=profile.w>.5;
- float lip=pathUV.x<0.?lips.x:lips.y;
+ float lip=pathUV.x<0.?sizeM.z:sizeM.w;
  float surface=pathUV.x<0.?finish.x:finish.y;
  bool shoulderOnly=surface<.5;
  vec2 pixel=clamp(fwidth(pathUV),vec2(.002),vec2(6.));
@@ -116,8 +120,8 @@ export function roadMaterial(
  road=mix(road,patina,.14+.44*repairs)*vec3(.96,1.04,1.12)*tone;
  float lanes=floor(profile.x+.5);
  bool oneWay=profile.y>.5;
- float n=(lanes>.5?min(lanes,4.):(oneWay&&laneWidth<5.?1.:2.));
- float laneSpace=laneWidth/n;
+ float n=(lanes>.5?min(lanes,4.):(oneWay&&sizeM.y<5.?1.:2.));
+ float laneSpace=sizeM.y/n;
  float fromLaneCentre=abs(mod(pathUV.x+edge,laneSpace)-laneSpace*.5);
  float wheelPath=abs(fromLaneCentre-.72);
  road*=.78+.22*smoothstep(.04,.5,wheelPath);
@@ -205,7 +209,7 @@ export function roadMaterial(
     float incidence=1.-max(dot(normalize(vViewPosition),normal),0.);
     outgoingLight=mix(outgoingLight,mirror,.39*wet*incidence*incidence*(.25+.75*repairs));
  }
- float dist=abs(pathUV.x-track);
+ float dist=abs(pathUV.x-sizeM.x);
  float arrow=fract(along/7.+dist*.165);
  float width=mix(.085,.59,overhead);
  float route=1.-smoothstep(width,width+aa,dist);

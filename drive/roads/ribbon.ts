@@ -70,6 +70,12 @@ export function roadGeometry(
     "markM",
     new T.BufferAttribute(new Float32Array((count + 1) * 8), 4),
   );
+  // Per-metre derivatives of the four interpolated lateral values.
+  // They are bounded by the transition slope limits in describe().
+  g.setAttribute(
+    "stationChange",
+    new T.BufferAttribute(new Int16Array((count + 1) * 8), 4, true),
+  );
   g.userData.deck = deck(vertices, length);
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   g.setIndex(idx);

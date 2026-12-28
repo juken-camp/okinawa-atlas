@@ -152,15 +152,62 @@ function fitView(
   }
 }
 
+// Relax local changes in lateral speed without ever exceeding either
+// the fitted pavement envelope or the inside-of-turn progression bound.
+function ease(samples: Station[], step: number, walk: boolean) {
+  const limit = step * (walk ? 0.224 : 0.18);
+  const turn = step * step * (walk ? 0.058 : 0.041);
+  const q = Float64Array.from(samples, (s) => Math.abs(s.offset));
+  for (let i = 1; i < q.length; i++) {
+    if (samples[i].offset * samples[i - 1].offset < 0) {
+      q[i] = Math.min(q[i], limit * 0.5);
+      q[i - 1] = Math.min(q[i - 1], limit * 0.5);
+    }
+  }
+  // Sweep in both directions so the result is stable through a reversal.
+  for (let k = 0; k < 8; k++) {
+    for (const sign of [1, -1]) {
+      for (
+        let i = sign > 0 ? 1 : q.length - 2;
+        i >= 0 && i < q.length;
+        i += sign
+      ) {
+        q[i] = Math.min(q[i], q[i - sign] + limit);
+        if (!i || i === q.length - 1) continue;
+        const h = q[i - 1] - 2 * q[i] + q[i + 1];
+        if (h > turn) {
+          // Trim the higher neighbour first. Subtracting the same delta
+          // from both sides of a one-sided bend propagates a new minimum
+          // and can pull a walker into the middle of the carriageway.
+          const cap =
+            2 * q[i] + turn - Math.min(q[i - 1], q[i + 1], q[i] + turn * 0.5);
+          q[i - 1] = Math.min(q[i - 1], cap);
+          q[i + 1] = Math.min(q[i + 1], cap);
+        } else if (h < -turn) q[i] += (h + turn) * 0.5;
+      }
+    }
+  }
+  for (let i = 1; i < q.length; i++) q[i] = Math.min(q[i], q[i - 1] + limit);
+  for (let i = q.length - 2; i >= 0; i--)
+    q[i] = Math.min(q[i], q[i + 1] + limit);
+  for (let i = 0; i < q.length; i++)
+    samples[i].offset = Math.sign(samples[i].offset) * q[i];
+}
+
+export type Placement = {
+  walk: boolean;
+  look: number;
+  traceLimits: Float32Array;
+  rightLimits?: Float32Array;
+};
 export function limitPosition(
   samples: Station[],
-  data: Record<string, any>,
+  data: Placement,
   step: number,
   at: (t: number) => Vector3,
   length: number,
 ) {
   fitView(samples, step, data.walk, data.look, at, length);
-  const limit = step * (data.walk ? 0.32 : 0.19);
   for (const s of samples) {
     const left = s.offset >= 0;
     const bound = data.walk
@@ -174,25 +221,5 @@ export function limitPosition(
     s.offset =
       Math.sign(s.offset) * Math.min(bound, Math.abs(s.offset), trace[s.index]);
   }
-  // Limit the magnitude, not the signed value, so that a negative offset
-  // cannot spill into a narrow adjacent path while approaching a crossing.
-  for (const sign of [1, -1]) {
-    for (
-      let i = sign > 0 ? 1 : samples.length - 2;
-      i >= 0 && i < samples.length;
-      i += sign
-    ) {
-      const s = samples[i],
-        q = samples[i - sign];
-      if (s.offset * q.offset < 0) {
-        q.offset =
-          Math.sign(q.offset) * Math.min(Math.abs(q.offset), limit / 2);
-        s.offset =
-          Math.sign(s.offset) * Math.min(Math.abs(s.offset), limit / 2);
-      }
-      s.offset =
-        Math.sign(s.offset) *
-        Math.min(Math.abs(s.offset), Math.abs(q.offset) + limit);
-    }
-  }
+  ease(samples, step, data.walk);
 }

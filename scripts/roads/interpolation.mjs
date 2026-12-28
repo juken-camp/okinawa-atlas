@@ -29,9 +29,14 @@ function measure(a, b, c, dx, dz, sx, sz, p, q, expected) {
     Z = nz + h * sz;
   const local =
     ((x - h * dx) * X + (z - h * dz) * Z) / Math.max(0.001, X * X + Z * Z);
-  return [Math.abs(mix("across") - expected), Math.abs(local - expected)];
+  return [
+    Math.abs(mix("across") - expected),
+    Math.abs(local - expected),
+    Math.abs(local - mix("track")),
+    Math.abs(local - mix("track") - h * c.gradient),
+  ];
 }
-export function interpolation(g) {
+export function interpolation(g, track = false, first = 0, last = Infinity) {
   const { position: p, uv, crossAxis: axis, sweepChange: d } = g.attributes;
   const vertex = (i) => {
     const across = (uv.getX(i) - 0.5) * 16.8,
@@ -43,17 +48,21 @@ export function interpolation(g) {
       nx,
       nz,
       across,
+      track: g.attributes.offsetM.getX(i),
+      gradient: g.attributes.stationChange?.getX(i) ?? 0,
       px: nx * across,
       pz: nz * across,
     };
   };
   const result = [];
-  for (let i = 2; i < p.count; i += 2) {
+  for (let i = 2 * (first + 1); i < p.count && i <= 2 * last; i += 2) {
     const delta = [d.getX(i), d.getY(i), d.getZ(i), d.getW(i)];
     if (Math.hypot(...delta.slice(2)) < 0.01) continue;
     const [a, b, c, f] = [i - 2, i - 1, i, i + 1].map(vertex);
     for (const t of [0.25, 0.5, 0.75]) {
-      for (const x of [-2, -1, 0, 1, 2]) {
+      for (const x of track
+        ? [a.track + (c.track - a.track) * t]
+        : [-2, -1, 0, 1, 2]) {
         if (Math.min(b.across, f.across) < Math.abs(x)) continue;
         const r = 0.5 + (0.5 * x) / b.across,
           s = 0.5 + (0.5 * x) / f.across;
