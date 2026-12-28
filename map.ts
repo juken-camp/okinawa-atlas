@@ -522,7 +522,8 @@ export function createMap(view: MapState, events: Events) {
     canvas.dataset.tilt = String(Math.round(90 - (pitch * 180) / Math.PI));
 
     const reading = selected >= 0;
-    const off = mobile() ? view.reach||view.journey?.section ? -22 : view.journey ? 21 : 0 : 0;
+    // Reserve the right-hand controls when fitting an entire route.
+    const off = mobile() && (view.reach || view.journey) ? -22 : 0;
     const centerY = view.journey?.section ? sectionCenter : view.reach ? (H<350?.38:Math.max(.35,.5-75/H)) :
       view.journey && mobile() && el("mapGrade") ? (H<400?.47:.39) : view.picking || view.journey || reading
         ? 0.5

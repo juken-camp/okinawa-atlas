@@ -1,7 +1,7 @@
 import {reverseCoverage,walkLimit} from "./reach.ts"
 // OSM node identity (including grade-separated crossings) is preserved.
 // Never draw a fabricated connection between a road and an address / campus.
-export type Coord = { lon: number; lat: number; campus?: boolean };
+export type Coord = { lon: number; lat: number; campus?: boolean; facility?: boolean };
 export type Route = {
   path: Coord[];
   length: number;
@@ -141,7 +141,7 @@ export class Network {
     const x = p.lon * 1e6,
       y = p.lat * 1e6;
     let best: Snap | undefined,
-      limit = required === undefined ? 200 : 100;
+      limit = required === undefined || (p.facility && !p.campus) ? 200 : 100;
     const k = tile(x, y);
     const lists = [this.long];
     for (let u = -1; u <= 1; u++)
@@ -264,24 +264,20 @@ export class Network {
       const end = this.root(e.a);
       let s: Snap = initial;
       if (start !== end) {
-        // A small disconnected internal school path can be skipped if a
-        // reachable street is within 100 m. The omitted approach stays explicit.
-        if (
-          from.campus &&
-          this.component[start] >= -64 &&
-          this.component[end] < -64
-        ) {
-          const alt = this.snap(from, sx, sy, noSteps, end);
+        // An attraction may snap to an isolated path inside its grounds.
+        // Reconsider only tiny components. Never join disjoint road graphs
+        // or add a fictitious last leg. Keep the existing 100 m school limit.
+        if ((from.campus || from.facility) && this.component[start] >= -64) {
+          const alt = this.snap(from, sx, sy, noSteps, this.component[end] < -64 ? end : "street");
           if (!alt) continue;
           s = alt;
-        } else if (
-          to.campus &&
-          this.component[end] >= -64 &&
-          this.component[start] < -64
-        ) {
-          e = this.snap(to, sx, sy, noSteps, start);
+        }
+        const street = this.root(s.a);
+        if ((to.campus || to.facility) && this.component[end] >= -64 && this.component[street] < -64) {
+          e = this.snap(to, sx, sy, noSteps, street);
           if (!e) continue;
-        } else continue;
+        }
+        if (street !== this.root(e.a)) continue;
       }
       const exit = e;
       const same = s.a === e.a && s.b === e.b;

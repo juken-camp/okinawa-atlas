@@ -5,10 +5,10 @@ import type {Point} from "./explore.ts"
 import {Network,type Coord,type Route} from "./foot.ts"
 import {direct,railway,type Trip,type Line} from "./transit.ts"
 import {profile,cutOff,type Summary} from "./commute.ts"
-type Input={ticket:number; area:number; from:Coord;noSteps:boolean;pace:number}&({mode:"guide";refs:number[]}|{mode:"access"}|{mode:"reach"}|{mode:"batch";targets:Coord[]}|{mode:"walk"|"bus"|"rail";to:Coord})
+type Input={ticket:number; area:number; from:Coord;noSteps:boolean;pace:number}&({mode:"guide";refs:number[]}|{mode:"access"}|{mode:"reach"}|{mode:"batch";targets:Coord[]}|{mode:"walk"|"bus"|"rail"|"car";to:Coord})
 export type RequestData=Input extends infer I?I extends Input?Omit<I,"ticket">:never:never
 export type Results={ticket:number;guide?:RoadNote[];reach?:WalkingArea|null;access?:AccessPoint[];route?:Route|null;trips?:Trip[];summaries?:(Summary|null)[];error?:boolean}
-let cache:{area:number;loaded:Promise<Network>}|undefined
+let cache:{area:number;motor:boolean;loaded:Promise<Network>}|undefined
 let buses:Promise<Line[]>|undefined
 let stops:Promise<Point[]>|undefined
 const guides=new WeakMap<Network,Promise<RoadIndex>>()
@@ -18,7 +18,8 @@ async function load(name:string) {
  if(!res.ok||!res.body)throw Error("missing graph")
  return new Response(res.body.pipeThrough(new DecompressionStream("gzip")))
 }
-async function network(area:number){
+async function network(area:number,motor:boolean){
+ if(motor)return new Network(await (await load("car-"+area)).arrayBuffer(),"car")
  const [data,dem]=await Promise.all([
    load("walk-"+area).then(r=>r.arrayBuffer()),
    load("elevation-"+area).then(r=>r.arrayBuffer()).catch(()=>null),
@@ -31,9 +32,12 @@ self.onmessage=async ({data}:{data:Input})=>{
  const {area,ticket,from,noSteps,pace}=data
  const reply=(result:Omit<Results,"ticket">)=>self.postMessage({...result,ticket})
  try{
-   if(!cache||cache.area!==area)cache={area,loaded:network(area)}
+   // Keep at most one large graph. Car requests never fall back to footpaths.
+   const motor=data.mode==="car"
+   if(!cache||cache.area!==area||cache.motor!==motor)cache={area,motor,loaded:network(area,motor)}
    const net=await cache.loaded
-   if(data.mode==="guide"){
+   if(data.mode==="car")reply({route:net.route(from,data.to,false)})
+   else if(data.mode==="guide"){
      // Optional information has its own retry path. The route, profile and
      // directions remain usable even if a separate metadata tile is missing.
      try{
@@ -58,7 +62,7 @@ self.onmessage=async ({data}:{data:Input})=>{
      reply({trips:direct(lines,net,from,data.to,noSteps)})
    }else reply({route:net.route(from,data.to,noSteps)})
  }catch{
-   if(cache?.area===area)cache=undefined
+   if(cache?.area===area&&cache.motor===(data.mode==="car"))cache=undefined
    buses=undefined
    stops=undefined
    reply({error:true})

@@ -1,0 +1,114 @@
+import type { Point } from "./explore.ts";
+import type { Route } from "./foot.ts";
+import type { Planner } from "./route-view.ts";
+import { areaOf } from "./map-state.ts";
+import { safe } from "./catalog.ts";
+import { icon, options } from "./ui.ts";
+import { meters, separation } from "./commute.ts";
+
+export type OutingFields = {
+  daily?: boolean;
+  destination?: Point;
+  motor?: boolean;
+  car?: Route;
+  kph?: number;
+};
+
+export const switchRoutes = (daily: boolean) =>
+  `<div class="purpose" role="group" aria-label="ルートの種類">
+    <button data-act="outing" aria-pressed="${daily}">${icon("pin", 16)}場所から場所</button>
+    <button data-act="schoolTrip" aria-pressed="${!daily}">${icon("school", 16)}高校への通学</button>
+  </div>`;
+
+export function routeProblem(from: Point, to: Point) {
+  if (areaOf(from) < 0 || areaOf(to) < 0 || areaOf(from) !== areaOf(to))
+    return "地域をまたぐ経路や船・飛行機には対応していません。同じ島の２地点を選んでください。";
+  if (separation(from, to) < 2)
+    return "２地点が近すぎます。出発地か目的地を変更してください。";
+  return "";
+}
+
+function endpoint(end: "from" | "to", p?: Point) {
+  const label = end === "from" ? "出発地" : "目的地";
+  return `<div class="every-end ${end}">
+    <button data-act="choosePoint" data-key="${end}" aria-label="${label}を選ぶ${p ? "　" + safe(p.name) : ""}">
+      <span class="every-dot"></span>
+      <span>${p ? `<small>${label}　${safe(p.kind)}</small>${safe(p.name)}` : label + "を検索"}</span>
+      ${icon(p ? "edit" : "search", 17)}
+    </button>
+    <button data-act="adjustPoint" data-key="${end}" aria-label="${label}を地図で指定" title="${label}を地図で指定">${icon("pick", 18)}</button>
+  </div>`;
+}
+
+const modes = [
+  ["walk", "徒歩"],
+  ["car", "車"],
+  ["bus", "バス"],
+  ["rail", "ゆいレール"],
+] as const;
+export function discovery() {
+  return `<div class="find-types" aria-label="ジャンルで検索">${["コンビニ", "カフェ", "飲食店", "ビーチ", "観光", "宿泊", "駐車場", "レンタカー", "駅", "バス停", "空港", "病院"].map((label) => `<button data-act="nearPlaces" data-key="${label}">${label}</button>`).join("")}</div>`;
+}
+
+export function outingPage(
+  p: Planner,
+  home: Point | undefined,
+  settings: string,
+  result: string,
+) {
+  const { origin, destination, motor } = p;
+  const ready = !!(origin && destination);
+  const mode = motor ? "car" : p.mode;
+  return `<div class="section-head"><button class="quiet" data-act="back">${icon("left", 18)}戻る</button><h2>ルート検索</h2><button class="icon-button" data-act="travelHelp" aria-label="経路の計算方法">${icon("help")}</button></div>
+  <div class="scroll planner outings">
+    ${switchRoutes(true)}
+    <div class="every-pair">
+      <div>${endpoint("from", origin)}${endpoint("to", destination)}</div>
+      <button data-act="swapPoints" class="swap" aria-label="出発地と目的地を入れ替える" ${origin || destination ? "" : "disabled"}>${icon("swap", 19)}</button>
+    </div>
+    <div class="outing-shortcuts">
+      <button data-act="outingGPS">${icon("gps", 15)}現在地から</button>
+      ${home ? `<button data-act="outingHome">${icon("home", 15)}自宅から</button>` : ""}
+      ${origin || destination ? `<button data-act="resetPoints">${icon("reset", 14)}クリア</button>` : ""}
+    </div>
+    <div class="mode-tabs places-modes">${modes.map(([key, label]) => `<button data-act="transport" data-key="${key}" aria-pressed="${key === mode}">${icon(key, 18)}${label}</button>`).join("")}</div>
+    ${
+      motor
+        ? `<label class="car-speed">計算に使う平均速度<select id="carSpeed">${options(
+            [20, 30, 40, 50].map((k) => [String(k), k + " km/h"] as const),
+            String(p.kph ?? 30),
+          )}</select></label>`
+        : settings
+    }
+    <div id="travelResult" aria-live="polite">${
+      ready
+        ? result
+        : `<div class="outing-invite">
+      ${origin || destination ? `<button class="light full" data-act="previewPlace">${icon("map", 17)}${destination ? "目的地" : "出発地"}を地図で見る</button>` : ""}
+      <button data-act="choosePoint" data-key="${destination ? "from" : "to"}" class="primary full">${icon("search", 18)}${destination ? "出発地" : "目的地"}を住所・施設名で探す</button>
+      ${destination ? "" : `<h3>${origin ? "出発地の近くで探す" : "ジャンルから探す"}</h3>${discovery()}`}
+      <p class="hint">２地点を選ぶと、自動で経路を計算します。地図のピンで入口付近に調整できます。</p></div>`
+    }</div>
+    <button class="text-link" data-act="travelHelp">${icon("info", 15)}計算範囲・注意点</button>
+  </div>`;
+}
+
+export const carTime = (m: number, speed: number) =>
+  "約" + Math.max(1, Math.ceil((m * 60) / (speed * 1000))) + "分";
+
+export function carResult(p: Planner) {
+  const r = p.car;
+  if (!r || r.length < 1 || r.path.length < 2)
+    return `<div class="blank">${icon("sign", 30)}
+  <h3>車でつながる経路が見つかりません</h3>
+  <p>施設の出入口に近い車道へピンを移すか、徒歩でお試しください。</p></div>`;
+  const [a, b] = r.gaps;
+  return `<div class="walk-top"><div><small>車の目安</small><b>${carTime(r.length, p.kph ?? 30)}</b></div>
+    <div><small>道路距離</small><b>${meters(r.length)}</b></div>
+    <div><small>平均速度</small><b>${p.kph ?? 30} km/h</b></div></div>
+    ${a > 100 || b > 100 ? '<p class="warn">計算地点が指定位置から100m以上離れています。地図でご確認ください。</p>' : ""}
+    <button class="light full" data-act="journey">${icon("map", 17)}全経路を地図で見る</button>
+    <button class="route-drive" data-act="drive" data-key="route">${icon("car", 19)}この道を３Ｄドライブ<small>試験版</small>${icon("right", 16)}</button>
+    <p class="hint">道路までの未計算区間　出発側 ${meters(a)} ／ 到着側 ${meters(b)}</p>
+    <p class="hint">下見用の概算です。渋滞・信号待ち・通行規制の一部は反映されません。実際の運転案内には使えません。</p>`;
+}

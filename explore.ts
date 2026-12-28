@@ -3,7 +3,7 @@ import {areaOf} from "./map-state.ts"
 import education from "./education.json" with {type:"json"};
 import addresses from "./addresses.json" with {type:"json"};
 
-import { district, loadDistricts } from "./locality.ts";
+import { district, loadDistricts, packed } from "./locality.ts";
 import { schools } from "./motifs.ts";
 import landmarks from "./map-places.ts";
 import { places } from "./towns.ts";
@@ -18,6 +18,11 @@ export type Point = {
   school?: number;
   ref?: string; // stop in MLIT P11, 2022 edition
 };
+export function routeLocation(p:Point) {
+  const campus=p.school!=null
+  const facility=!campus && !["ピン","地図上の地点","地図で指定","指定地点","現在地","自宅","道路","地名","住所","バス停","駅"].includes(p.kind)
+  return {lon:p.lon,lat:p.lat,campus,facility}
+}
 const types: Record<string, string> = {
   air: "空港",
   rail: "駅",
@@ -68,6 +73,7 @@ export async function loadStopIndex(){
   if(indexed)return
   const [ref,{listedStops}]=await Promise.all([stopRecords(),import("./school-access.ts"),loadPlaces()])
   extraStops=listedStops(namesOfStops,ref).filter(p=>p.ref&&areaOf(p)>=0)
+  searchable=undefined
   indexed=true
 }
 
@@ -100,6 +106,7 @@ export function loadPlaces() {
         group.push(p);
         seen.set(name, group);
         points.push(p);
+        searchable=undefined
       }
     })
     .catch((e) => {
@@ -142,7 +149,6 @@ export const safe = (text: string) =>
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
-let keys: string[] = [];
 const addressKey = (s: string) =>
   normalize(s)
     .replace(/^沖縄県/, "")
@@ -160,23 +166,100 @@ const towns = addresses.map(([name, lon, lat]) => ({
   lat: Number(lat),
   kind: "住所",
 }));
+type PlaceName = { p: Point; name: string; words: string; aliases: string; primary: boolean };
+const aliases: Record<string,string> = {
+  "那覇空港":"なはくうこう Naha Airport OKA 那霸機場",
+  "首里城":"しゅりじょう Shuri Castle Shurijo",
+  "国際通り":"こくさいどおり Kokusai Dori Kokusai Street",
+  "アメリカンビレッジ":"あめりかんびれっじ 美浜アメリカンヴィレッジ American Village Chatan",
+  "沖縄美ら海水族館":"ちゅらうみ水族館 ちゅらうみすいぞくかん Churaumi Aquarium",
+  "新石垣空港":"南ぬ島石垣空港 石垣空港 Ishigaki Airport ISG",
+  "宮古空港":"宮古島空港 Miyako Airport MMY",
+  "久米島空港":"Kumejima Airport UEO",
+  "パルコシティ":"サンエー浦添西海岸 PARCO CITY",
+  "イオンモール沖縄ライカム":"イオンライカム AEON Mall Rycom",
+  "石垣港離島ターミナル":"石垣港 Ishigaki Ferry Terminal",
+};
+const categories: Record<string,string> = {
+  "宿泊":"ホテル 旅館 hotel hostel", "観光":"観光地 名所", "ビーチ":"海水浴場 beach",
+  "カフェ":"喫茶店 cafe coffee", "飲食店":"食事 レストラン ランチ グルメ restaurant",
+  "薬局":"薬店 pharmacy", "病院":"hospital", "駐車場":"parking", "空港":"airport",
+  "スーパー":"スーパー 食料品 supermarket", "駅":"ゆいレール 駅 モノレール station",
+  "バス停":"バス乗り場 bus stop", "コンビニ":"コンビニエンスストア convenience store",
+  "ガソリンスタンド":"給油所 ガソリン fuel", "公園":"park", "レンタカー":"car rental",
+  "展望台":"景色 絶景 観光", "史跡":"遺跡 観光", "商業施設":"ショッピング モール",
+};
+
+let searchable: PlaceName[] | undefined;
+let named: Promise<void> | undefined;
+let extras: [string,number,number,string,string][] = [];
+
+// Only the search dialogs need multilingual names. Do not increase the
+// number of labels, nearby actors or buildings in a moving 3D scene.
+export function loadDestinations(){
+  return named ??= packed<typeof extras>("destinations").then(items=>{
+    extras=items
+    searchable=undefined
+  }).catch(e=>{named=undefined;throw e})
+}
+
+const simple = (s:string) => normalize(s).replace(/[・･,、.]/g,"").replace(/\s+/g," ")
+function buildNames() {
+  const index: PlaceName[] = [], seen = new Map<string,PlaceName[]>()
+  function add(p:Point,extra="",primary=false){
+    const name=simple(p.name), group=seen.get(name) ?? []
+    const same=group.find(r=>p.kind!=="バス停" && r.p.kind!=="バス停" && distance(r.p,p)<(r.primary?100:35))
+    const terms=simple([extra,aliases[p.name]||"",categories[p.kind]||"",p.kind].join(" "))
+    if(same) {
+      same.words+=" "+terms
+      same.aliases+=" "+simple(extra)
+      if(!same.primary && same.p.kind==="スポット") same.p=p
+      return
+    }
+    const aliasesText=simple([aliases[p.name]||"",extra].join(" "))
+    const key=simple(district(p)||"")
+    const r={p,name,words:[name,key+name,key.replace(/[市町村]$/,""),terms].join(" "),aliases:aliasesText,primary}
+    group.push(r);seen.set(name,group);index.push(r)
+  }
+  points.forEach((p,i)=>add(p,"",i<landmarks.length&&Number(landmarks[i][4])>=9))
+  for (const [name,lon,lat,kind,other] of extras) {
+    // Named aerodromes are often runway centroids. Prefer the public terminal.
+    if(kind==="空港" && (["那覇空港","宮古空港","石垣空港","久米島空港","AMC Terminal"].includes(name)))continue
+    add({name,lon,lat,kind},other)
+  }
+  for(const p of extraStops) add(p)
+  return index
+}
+
 export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):Point[]{
- const q=normalize(query.trim()).replace(/(\S)ばす停$/,"$1 ばす停")
+ const q=simple(query.trim()).replace(/(\S)ばす停$/,"$1 ばす停")
  const street=addressKey(q)
- const addresses=street.length>=2?towns.filter(t=>t.key.includes(street)).slice(0,5):[]
+ const addresses=street.length>=2?towns.filter(t=>t.key.includes(street)).slice(0,Math.min(limit,5)):[]
  const words=q.split(/\s+/).filter(Boolean)
- const result=points.flatMap((p,i)=>{
-   const key=keys[i]??=normalize([p.name,p.kind,district(p)].join(" "))
-   if(!words.every(w=>key.includes(w)))return []
-   const label=normalize(p.name)
-   return [{p,rank:q?(label===q?0:label.startsWith(q)?1:label.includes(q)?2:3):0,d:distance(ref??center,p)}]
- })
- if(q){
-   for(const p of extraStops){
-     const label=normalize(p.name)
-     if(!words.every(w=>label.includes(w)||normalize(p.kind).includes(w)||normalize(district(p)||"").includes(w)))continue
-     result.push({p,rank:label===q?.25:label.startsWith(q)?1.25:label.includes(q)?2.25:3.25,d:distance(ref??center,p)})
+ const result:{p:Point; rank:number; d:number}[]=[]
+ const origin=ref??center
+ const nearKind=q && Object.keys(categories).find(k=>simple(k)===q)
+ for(const item of searchable??=buildNames()){
+   const {p,name,primary}=item
+   if(!q && p.ref) continue
+   if(!words.every(w=>item.words.includes(w))) continue
+   const term = words[words.length-1]
+   // A sightseeing landmark takes precedence over e.g. a named bus stop
+   // or a restaurant whose name includes it. Category browsing is by proximity.
+   let rank=0
+   if(q){
+     if(nearKind) rank=p.kind===nearKind ? 0 : 1
+     else if(name===q)rank=primary?-.1:0
+     else if(name===term) rank=.15
+     else if(primary && (name.includes(term)||item.aliases.includes(term)))rank=.3
+     else if(name.startsWith(q)) rank=1
+     else if(name.includes(q)) rank=2
+     else if(item.aliases.includes(q)) rank=2.2
+     else rank=3
+     if(p.ref) rank+=.25
+     else if(p.kind==="バス停" && !q.includes("ばす") && name!==q)rank+=.5
    }
+   result.push({p,rank,d:distance(origin,p)})
  }
  result.sort((a,b)=>a.rank-b.rank||a.d-b.d)
  return [...addresses,...result.slice(0,limit-addresses.length).map(r=>r.p)]

@@ -1,3 +1,5 @@
+import {carResult,carTime,outingPage,switchRoutes,type OutingFields} from "./outing.ts"
+import {addressCaption} from "./address-search.ts"
 import {reviewButton} from "./road-view.ts"
 import {busGuide} from "./bus-guide.ts"
 import {busJourney} from "./bus-journey.ts"
@@ -13,18 +15,18 @@ import {meters,profile,walkingTime,walkEstimate} from "./commute.ts"
 import type {Trip} from "./transit.ts"
 import type {Route} from "./foot.ts"
 export type Travel="walk"|"bus"|"rail"
-export type Planner={clock:ClockState;adjusted?:boolean;previousOrigin?:Point;origin?:Point;home?:Point;school?:School;reverse:boolean;mode:Travel;pace:number;noSteps:boolean;walk?:Route;trips:Trip[];tripIndex:number;busy:boolean;error:string}
+export type Planner=OutingFields&{clock:ClockState;adjusted?:boolean;previousOrigin?:Point;origin?:Point;home?:Point;school?:School;reverse:boolean;mode:Travel;pace:number;noSteps:boolean;walk?:Route;trips:Trip[];tripIndex:number;busy:boolean;error:string}
 export function placeDialog(origin?:Point,home?:Point){
  return `<div class="place-toolbar">
- <label class="search">${icon("search",19)}<input type="search" id="placeQuery" autocomplete="off" spellcheck="false" placeholder="町名・駅・バス停・中学校・施設名" aria-label="地名や施設を検索"></label>
+ <label class="search">${icon("search",19)}<input type="search" id="placeQuery" autocomplete="off" spellcheck="false" placeholder="住所・施設名・駅・バス停" aria-label="住所や施設名を検索"></label>
  <div class="inline"><button class="light" data-act="gps">${icon("gps",17)}現在地</button><button class="light" data-act="pick">${icon("pick",17)}地図で指定</button>${home?'<button class="light" data-act="home">'+icon("home",17)+'自宅</button>':""}</div>
  </div>${origin?`<div class="my-origin"><span>${icon("flag",17)}${safe(origin.name)}</span><button data-act="clearOrigin">設定を解除</button></div>`:""}
- <p class="hint">町名・丁目は代表点です。番地や校門に合わせるときは、地図でピンを動かしてください。出発地の検索・計算は端末内で行います。</p>
+ <p class="hint">例　那覇市泉崎1-1-1 ／ 美ら海水族館<br>番地は一部地域のみ。入口は地図で調整できます。</p>
  <div role="status" id="placeCount"></div><div id="places"></div>
  <p class="hint">自宅は登録した場合だけこのブラウザに残ります。共有端末では最寄りの施設などをおすすめします。</p>${home?'<button class="text-link" data-act="forgetHome">自宅の登録を削除</button>':""}`
 }
 export function placeNames(ps:Point[]){
- return ps.map((p,i)=>`<button data-act="usePlace" data-id="${i}" class="place-row"><span class="kind">${safe(p.kind)}</span><span>${safe(p.name)}${p.ref?' <span class="year-ref">2022年度資料</span>':""}<small>${p.kind==="住所"?"町名・丁目の代表点":safe(district(p)||"沖縄県")}</small></span>${icon("right",16)}</button>`).join("")
+ return ps.map((p,i)=>`<button data-act="usePlace" data-id="${i}" class="place-row"><span class="kind">${safe(p.kind)}</span><span>${safe(p.name)}${p.ref?' <span class="year-ref">2022年度資料</span>':""}<small>${addressCaption(p.kind)||safe(district(p)||"沖縄県")}</small></span>${icon("right",16)}</button>`).join("")
 }
 export const paceOptions=[["60","ゆっくり · 分速60m"],["70","分速70m"],["80","標準 · 分速80m"],["90","分速90m"],["100","速め · 分速100m"]] as const
 const modes=[["walk","徒歩"],["rail","ゆいレール"],["bus","バス"]] as const
@@ -32,26 +34,28 @@ const time=(l:Route,speed:number)=>walkingTime(l.length,speed)+"分"
 export function pickerRows(results:Match[]){
  return results.map(({school:s,time})=>`<button data-act="destination" data-id="${s.index}" class="go-row"><span class="thumb">${thumb(s)}</span><span>${safe(s.name)}<small>${s.city}　${time!=null?"徒歩 約"+time+"分":s.isPrivate?"私立":"県立"}</small></span>${icon("right",16)}</button>`).join("")
 }
-export function plannerPage(p:Planner,fromCompare=false){
+export function plannerPage(p:Planner,fromCompare=false,home?:Point){
  const {origin,school:s,mode,pace,noSteps,reverse}=p
+ const settings=` <div class="route-settings"><label><select id="pace" aria-label="歩く速さ">${options([...paceOptions],String(pace))}</select></label><label class="check"><input type="checkbox" id="noSteps" ${noSteps?"checked":""}>階段を避ける</label></div>`
+ if(p.daily)return outingPage(p,home,settings,p.origin&&p.destination?travelResult(p):"")
  const point=`<button data-act="origin">${icon("flag",17)}<span>${safe(origin?.name??(reverse?"目的地を選ぶ":"出発地を選ぶ"))}</span>${icon("right",16)}</button>`
  const school=`<button data-act="destinations">${icon("school",18)}<span>${s?safe(s.name)+(p.adjusted?"（指定点）":""):"高校を選ぶ"}</span>${icon("right",16)}</button>`
  return `<div class="section-head"><button class="quiet" data-act="back">${icon("left",18)}${fromCompare?"比較に戻る":"戻る"}</button><h2>通学ルート</h2><button class="icon-button" data-act="travelHelp" aria-label="経路の計算方法">${icon("help")}</button></div>
- <div class="scroll planner">
+ <div class="scroll planner">${switchRoutes(false)}
  <div class="endpoints"><div>${reverse?school+point:point+school}</div><button class="swap" aria-label="出発地と目的地を入れ替える" data-act="reverse" ${origin&&s?"":"disabled"}>${icon("swap")}</button></div>
  ${origin?`<div class="place-links"><button data-act="pick">${icon("pin",15)}位置を調整</button>${origin.kind==="自宅"?'<button data-act="forgetHome">自宅を削除</button>':'<button data-act="saveHome">'+icon("home",15)+'自宅に登録</button>'}<button data-act="clearOrigin">解除</button></div>`:`<div class="row-actions basic-places"><button data-act="gps" class="light">${icon("gps",17)}現在地</button><button class="light" data-act="pick">${icon("pin",17)}地図で指定</button>${p.home?'<button class="light" data-act="home">'+icon("home",16)+'自宅</button>':""}</div>`}
  ${s?`<div class="entry-row"><button data-act="entry">${icon("pin",15)}${p.adjusted?"学校側の指定点を変更":"校門近くに地点を変更"}</button>${p.adjusted?'<button data-act="resetEntry">代表点に戻す</button>':'<small>現在は学校の代表点</small>'}</div>`:""}
  ${p.previousOrigin?`<button class="restore-stop" data-act="restoreOrigin">${icon("reset",14)}前の出発地に戻す<span>${safe(p.previousOrigin.name)}</span></button>`:""}
  ${origin?.ref?'<p class="access-note">この停留所は2022年度の国土数値情報に基づく参考位置です。現在の乗り場と運行状況は事業者にご確認ください。</p><details class="reference-stop"><summary>当時の停留所名・路線と確認先</summary><div id="stopReference"></div></details>':""}
  <div class="mode-tabs">${modes.map(([k,t])=>`<button data-act="mode" data-key="${k}" aria-pressed="${k===mode}">${icon(k,18)}${t}</button>`).join("")}</div>
- <div class="route-settings"><label><select id="pace" aria-label="歩く速さ">${options([...paceOptions],String(pace))}</select></label><label class="check"><input type="checkbox" id="noSteps" ${noSteps?"checked":""}>階段を避ける</label></div>
+ ${settings}
  ${s?.courses.some(c=>c.track==="通信制")?'<p class="warn">本校までの経路です。通信制は実際の登校先をご確認ください。</p>':""}
  <div id="travelResult" aria-live="polite">${!origin?`<div class="start-guide">${icon("route",33)}<h3>朝の道のりを調べよう</h3><p>場所を選ぶと、歩く時間や坂道を地図とグラフで確認できます。</p><button class="primary full" data-act="origin">${icon("search",18)}住所・場所から探す</button></div>`:s?travelResult(p):'<div id="commuteChoices"></div>'}</div>
  <details class="explain"><summary>計算する範囲と注意点</summary>${travelHelp()}</details>
  </div>`
 }
 export function travelHelp(){
- return `<p>徒歩はOpenStreetMapの歩行可能な道路をたどった概算です。学校は代表点、鉄道は駅の代表点で、校門や駅の入口とずれる場合があります。両端と道路の間、乗り降り、待ち時間、信号や坂の影響は含みません。</p>
+ return `<p>車はOpenStreetMapの車道で概算します。一方通行は収録道路の情報に基づき、右左折の禁止・通行止め・交通状況などは反映しきれません。下見用です。バスは収録された直通便の乗降情報に限ります。</p><p>徒歩はOpenStreetMapの歩行可能な道路をたどった概算です。学校は代表点、鉄道は駅の代表点で、校門や駅の入口とずれる場合があります。両端と道路の間、乗り降り、待ち時間、信号や坂の影響は含みません。</p>
  <p>一覧では同じ地域で道路距離12km以内の候補を計算します。個別の経路は長距離にも対応。200m以内で道路につながらないときはピンを道路へ移してください。</p>
  <p>高低差は地理院の標高データから約20mごとに推定。約50mの範囲で5％以上の登り・下りを色分けします。橋・トンネル・標高欠測や短すぎる区間は勾配を判定できません。</p>
  <p>「通学路の下見」では、徒歩区間ごとに通り名・歩道・照明などの記録を確認できます。記録がない区間は不明です。歩道の記録は片側だけの場合もあり、通行できることや夜道の安全性を示すものではありません。</p>
@@ -101,18 +105,20 @@ function landmarks(r:Route){
 const driveLink=`<button class="route-drive" data-act="drive" data-key="route">${icon("play",16)}<span>この道を徒歩で３Ｄ体験</span><small>試験版</small>${icon("right",15)}</button>`
 export function travelResult(p:Planner){
  if(p.busy)return '<div class="busy" role="status"><span class="loading-spinner"></span>端末内で経路を計算しています</div>'
+ if(p.daily&&p.error&&!p.error.includes("取得"))return `<p class="warn">${safe(p.error)}</p>`
  if(p.error)return `<div class="blank"><h3>${safe(p.error)}</h3><button class="light" data-act="retry">${icon("refresh",17)}再試行</button></div>`
+ if(p.motor)return carResult(p)
  const {mode,pace}=p
  const t=p.trips[p.tripIndex],walk=p.walk
  if(mode==="walk"?!walk:!t)return `<div class="blank">${icon("sign",30)}<h3>${mode==="bus"?"直通バスの候補がありません":mode==="rail"?"駅までの徒歩候補がありません":"経路が見つかりませんでした"}</h3>
  <p>${mode==="bus"?"近くの停留所を通る、乗り換えなしの収録路線を検索します。未収録の路線もあります。":mode==="rail"?"沖縄本島で両端から徒歩約2km以内の駅が対象です。":"出発地を近くの道路に合わせてください。島をまたぐ場合や未収録の道路では計算できません。"}</p>
- <button class="light" data-act="pick">${icon("pick",17)}位置を調整する</button>${mode==="bus"?busGuide(p.school):""}</div>`
+ <button class="light" ${p.daily?'data-act="adjustPoint" data-key="from"':'data-act="pick"'}>${icon("pick",17)}出発位置を調整する</button>${mode==="bus"?busGuide(p.school):""}</div>`
  const showMap=`<button class="light full" data-act="journey">${icon("map",17)}全経路を地図で見る</button>`
- const settings=`<p class="hint">道路上の概算です。信号待ち・校内の移動は含みません。地図の「発」「着」は道路上の計算地点です。階段には未登録の箇所があります。</p>`
+ const settings=`<p class="hint">道路上の概算です。信号待ち・施設内の移動は含みません。地図の「発」「着」は道路上の計算地点です。階段には未登録の箇所があります。</p>`
  const gapInfo=(a:number,b:number)=>`<p class="hint">道路までの未計算区間　出発側 ${meters(a)} ／ 到着側 ${meters(b)}</p>`
  if(mode==="walk"&&walk){
    const {summary:s}=profile(walk)
-   return `<div class="walk-top"><div><small>徒歩の目安</small><b>${walkEstimate(walk.length,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${showMap}${walk.length>=1?reviewButton(0)+driveLink:""}${planClock(p)}${chart(walk)}
+   return `<div class="walk-top"><div><small>徒歩の目安</small><b>${walkEstimate(walk.length,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${showMap}${walk.length>=1?reviewButton(0,p.daily?"歩く道の詳細を見る":undefined)+driveLink:""}${planClock(p)}${chart(walk)}
    ${landmarks(walk)}${gapInfo(...s.gaps)}${settings}`
  }
  const walkPart=(leg:Route)=>leg.length<.5?"":`<div>${icon("walk",17)}徒歩 ${time(leg,pace)}　${meters(leg.length)}</div>`
@@ -128,9 +134,9 @@ export function travelResult(p:Planner){
  </div><strong>${safe(t.exit)} で降車</strong>${walkPart(last)}</div>`}${showMap}
  ${first.length>=1?reviewButton(0,"乗車前の道を下見　"+meters(first.length)):""}
  ${last.length>=1?reviewButton(2,"降車後の道を下見　"+meters(last.length)):""}
- ${t.fare?`<h4>ゆいレールの通学費</h4><p>普通運賃 ${t.fare[0]}円（片道）</p>
- <p>通学定期　1か月 <b>${t.fare[2].toLocaleString("ja-JP")}円</b> ／ 3か月 <b>${t.fare[3].toLocaleString("ja-JP")}円</b></p>
- <p class="hint">公式運賃表の額です。通学証明、対象区間や補助制度をご確認ください。</p>
+ ${t.fare?`<h4>ゆいレールの${p.daily?"運賃":"通学費"}</h4><p>普通運賃 ${t.fare[0]}円（片道）</p>
+ ${p.daily?"":`<p>通学定期　1か月 <b>${t.fare[2].toLocaleString("ja-JP")}円</b> ／ 3か月 <b>${t.fare[3].toLocaleString("ja-JP")}円</b></p>
+ <p class="hint">公式運賃表の額です。通学証明、対象区間や補助制度をご確認ください。</p>`}
  ${external("https://www.yui-rail.co.jp/","ゆいレール公式で運賃・時刻を確認")}<p class="hint">駅情報から「${safe(t.board)}」を選んでください。</p>`:busGuide(p.school)}
  ${p.school?assistance(p.school.isPrivate,true):""}
  ${gapInfo(first.gaps[0],last.gaps[1])}<p class="hint">駅・停留所と道路の間の未計算区間は計 ${meters(first.gaps[1]+last.gaps[0])} です。</p>${settings}</div>`
@@ -138,7 +144,8 @@ export function travelResult(p:Planner){
 export function miniRoute(p:Planner){
  const t=p.trips[p.tripIndex],s=p.school
  let text=""
+ if(p.motor&&p.car)text="車 "+carTime(p.car.length,p.kph??30)+" · "+meters(p.car.length)
  if(p.mode==="walk"&&p.walk)text="徒歩 "+time(p.walk,p.pace)+" · "+meters(p.walk.length)
  if(p.mode!=="walk"&&t)text=t.board+" → "+t.exit
- return `<button data-act="commute" class="mini-main">${icon(p.mode,20)}<span><b>${safe(text)}</b><small>${safe(s?.name||"")}　経路の詳細</small></span>${icon("right",17)}</button><button data-act="closeMap" class="icon-button" aria-label="経路を閉じる">${icon("close")}</button>${p.walk&&p.mode==="walk"?chart(p.walk,true):""}`
+ return `<button data-act="commute" class="mini-main">${icon(p.motor?"car":p.mode,20)}<span><b>${safe(text)}</b><small>${safe(s?.name||p.destination?.name||"")}　経路の詳細</small></span>${icon("right",17)}</button><button data-act="closeMap" class="icon-button" aria-label="経路を閉じる">${icon("close")}</button>${p.walk&&p.mode==="walk"?chart(p.walk,true):""}`
 }

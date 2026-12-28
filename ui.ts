@@ -26,7 +26,7 @@ export function heart(s:HighSchool,yes:boolean,large=false){
 export const metricLabels=["偏差値","内申点","一般倍率","募集定員","特色選抜","徒歩時間"]
 export const sortOptions=[["kana","五十音順"],["area","エリア順"],["near","徒歩時間が短い順"],["dev","偏差値が高い順"],["grades","内申点が高い順"],["ratio","倍率が高い順"],["cap","特色上限が高い順"],["quota","募集定員が多い順"]] as const
 const tabs:[string,Glyph,string,string][]=[
- ["map","map","地図で探す","地図"],["list","list","高校一覧","一覧"],["commute","route","通学ルート","通学"],["saved","heart","保存した高校","保存"],["compare","compare","比較する","比較"]
+ ["map","map","地図で探す","地図"],["list","list","高校一覧","一覧"],["commute","route","ルート検索","ルート"],["saved","heart","保存した高校","保存"],["compare","compare","比較する","比較"]
 ]
 export function dateCard(){
  const n=nextEvent()

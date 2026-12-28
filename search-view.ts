@@ -47,12 +47,13 @@ export function filterTags(f:Filter){
  const tags:[keyof Filter,string][]=[["group",f.group==="public"?"県立":"私立"],["region",f.region==="0"?"本島":groupChoices.find(g=>g[0]===f.region)?.[1]??""],["city",f.city],["track",f.track],["field",f.field],["low","偏差値"+f.low+"〜"],["high","偏差値〜"+f.high],["grade","内申〜"+f.grade],["ratio","比重 "+f.ratio],["frame",f.frame==="×"?"特別枠なし":"特別枠"+f.frame],["town",f.town+"の学区"],["zoneOnly","区域内候補"],["minutes","徒歩"+f.minutes+"分以内"],["available","高校募集あり"]]
  return tags.filter(([k])=>f[k]).map(([k,v])=>`<button data-act="removeFilter" data-key="${k}">${safe(v)} ${icon("close",13)}</button>`).join("")
 }
+const placesButton=`<button class="place-lookup" data-act="choosePoint" data-key="to" aria-label="住所・施設名で行き方を検索">${icon("pin",16)}住所・施設</button>`
 export function searchHead(f:Filter,saved:boolean){
  return `<section id="finder">
  <div class="panorama ${saved?"my-schools":""}"><span>沖縄県　県立 59校・私立 12校</span><h2>${saved?"保存した高校":"高校を探す"}</h2><button class="wide icon-button" data-act="fold" aria-label="一覧を閉じる">${icon("hide")}</button></div>
  <div class="search-line">
- <label class="search">${icon("search",19)}<input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="高校名・学科・市町村" aria-label="高校名・学科・市町村を検索" value="${safe(f.query)}"></label>
- <button class="filter-button" data-act="filter">${icon("filter",17)}条件<span class="filter-count"></span></button></div>
+ <label class="search">${icon("search",19)}<input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="高校名・学科" aria-label="高校名・学科・市町村を検索" value="${safe(f.query)}"></label>
+ ${placesButton}<button class="filter-button" data-act="filter">${icon("filter",17)}条件<span class="filter-count"></span></button></div>
  <div class="quick"><button data-act="group" data-key="">すべて</button><button data-act="group" data-key="public">県立</button><button data-act="group" data-key="private">私立</button><button data-act="zone">${icon("area",15)}学区</button><button data-act="minutes">${icon("walk",16)}徒歩</button></div>
  <div class="applied"></div>
  </section>
@@ -87,5 +88,5 @@ export function legend(metric:number){
 }
 export function mobileSearch(f:Filter,total:number){
  const count=activeFilters(f)
- return `<button class="search-tap" data-act="search">${icon("search",20)}<span>${safe(f.query||"高校名・学科・市町村")}</span><b>${total}校</b></button><button class="filter-button" data-act="filter">${icon("filter",18)}条件${count||""}</button>`
+ return `<button class="search-tap" data-act="search">${icon("search",20)}<span>${safe(f.query||"高校名・学科")}</span><b>${total}校</b></button>${placesButton}<button class="filter-button" data-act="filter">${icon("filter",18)}条件${count||""}</button>`
 }

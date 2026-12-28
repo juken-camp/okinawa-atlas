@@ -1,5 +1,12 @@
+import { parseAddress } from "../address-search.ts";
 import { catalog, normal } from "../catalog.ts";
 import type { Point } from "../explore.ts";
+
+function addressKey(q: string) {
+  const a = parseAddress(q);
+  if (a) return [a.key, ...(a.chome ? [a.chome] : []), ...a.tail].join("-");
+}
+const addresses = catalog.map((s) => addressKey(s.address));
 
 // Give the school's maintained coordinates priority over similarly named
 // POIs. Preserve adjacent bus stops, e.g. "首里高校前".
@@ -15,6 +22,7 @@ export function includeCampuses(
       .replace(/^私立/, "");
   const needle = clean(q);
   if (!needle) return places;
+  const address = addressKey(q);
   const matches = catalog
     .flatMap((s) => {
       const labels = [
@@ -24,13 +32,14 @@ export function includeCampuses(
         s.contact.kana + "こうこう",
         s.contact.kana + "高校",
       ].map(clean);
-      const rank = labels.includes(needle)
-        ? 0
-        : labels.some((k) => k.startsWith(needle))
-          ? 1
-          : labels.some((k) => k.includes(needle))
-            ? 2
-            : 3;
+      const rank =
+        (address && address === addresses[s.index]) || labels.includes(needle)
+          ? 0
+          : labels.some((k) => k.startsWith(needle))
+            ? 1
+            : labels.some((k) => k.includes(needle))
+              ? 2
+              : 3;
       return rank < 3 ? [{ rank, s }] : [];
     })
     .sort((a, b) => a.rank - b.rank);

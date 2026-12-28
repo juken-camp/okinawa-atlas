@@ -1122,3 +1122,5 @@ test("３Ｄ体験は車・徒歩のみを受け入れ、無効な地点・空�
  for(const gaps of [undefined, [-2,0], [0,Infinity], [0]])assert.equal(validateRide({...data,route:{...data.route,gaps}}),false)
  for(const path of [[],[{lat:26,lon:NaN}], [null]])assert.equal(validateRide({...data,route:{path,length:200}}),false)
 })
+
+import "./tests/places.test.mjs"

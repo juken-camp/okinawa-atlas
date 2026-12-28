@@ -37,7 +37,8 @@ export function help(){
  <li>「真上」「立体」で視点を切り替え。コンパスで北を上に、丸い矢印で表示位置を戻します。地図上で矢印キー、＋、−も使えます。</li>
  <li>広域では校名を地域ごとに日替わりで表示。拡大すると校舎や目印が増えます。ミニチュアは位置を示す記号です。</li>
  <li>学校詳細の「徒歩圏を見る」で、学校に向かって5〜20分で歩ける道路を色分けします。分速のボタンで速度や階段回避を変更できます。色の付いた道を押して、そこからの通学ルートを確認できます。道路と学校の代表点の間や信号待ちは含みません。</li>
- <li>地図上の駅・施設をタップして、学校までの出発地にできます。徒歩時間は出発地を選ぶと利用できます。</li></ul>
+ <li>「住所・施設」から目的地を選び、出発地を設定すると、徒歩・車・バス・ゆいレールを切り替えて確認できます。高校は選ばずに使えます。地図上の駅・施設からも「行き方」を開けます。</li>
+ <li>通学では「ルート」から「高校への通学」を選び、学校と出発地を設定します。徒歩時間は出発地を選ぶと利用できます。</li></ul>
  <details><summary>３Ｄドライブ（試験版）の使い方</summary>
  <p>「ドライブ」からおすすめコースか任意の２地点を選びます。３Ｄ映像は車と徒歩に対応しています。通学ルートで調べた徒歩経路も「３Ｄ体験」から開けます。見回すときは画面をドラッグ、周辺地図の拡大は左上のミニ地図を押します。直通バスの路線と乗降場所、途中の停留所は「場所を選ぶ」で２地点を指定して「直通バスの乗り降りを確認」を開くか、通学ルートの「バス」で確認できます。</p>
  <p>地図をもとにしたシミュレーションです。建物の外観や店舗、人、信号、交通は演出を含みます。<strong>運転案内には使えません。運転中の操作・閲覧はおやめください。</strong>実際の通学時間や安全性、バスの運行は現地や交通機関にご確認ください。</p>
@@ -53,7 +54,8 @@ export function help(){
  <p>地形・標高・航空写真は国土地理院の地理院タイル（標高タイル、全国最新写真等）を加工。建物の高さには推定を含みます。那覇中心部の詳細建物は国土交通省の3D都市モデル（Project PLATEAU）を加工。撮影時期、解像度、整備範囲に差があります。</p>
  <p>${accessCredit()} 「近くの駅・バス停から歩く」の参考位置は道路上で3km以内を対象にしています。2022年度の停留所は現在の運行を確認できていません。</p>
  <p>学校周辺の緑の線は OpenStreetMap（2026年12月17日）に登録された校地・共用校地・旧校地や、学校の代表点を含む建物の概形です。敷地の境界や建物の用途を保証するものではありません。入口の記号は輪郭上の登録地点で、通行不可・関係者限定等の指定のある地点を除外しています。利用できる門と道路は学校にご確認ください。</p>
- <p>道路・施設・建物は © OpenStreetMap contributors（ODbL）、OpenFreeMap、OpenMapTilesなど。学校等は国土数値情報、行政界・町名の代表点も加工して利用しています。</p>
+ <p>番地はデジタル庁アドレス・ベース・レジストリを基にした ${external("https://github.com/geolonia/japanese-addresses-v2","Geolonia 住所データ v2")}（${external("https://creativecommons.org/licenses/by/4.0/deed.ja","CC BY 4.0")}、配布ファイル生成は2024年12月）を抽出・検査・圧縮して使用しています。35市町村の一部に対応。住居表示や地番の位置は施設の入口と異なることがあります。町名・丁目だけの候補は代表点です。</p>
+ <p>道路・施設・建物は © OpenStreetMap contributors（ODbL）、OpenFreeMap、OpenMapTilesなど。学校等は国土数値情報、行政界・町名の代表点も加工して利用しています。施設検索には OpenStreetMap の名称・別名と代表点を追加しています。${external("./destinations.bin","追加施設データ（gzip 圧縮 JSON、ODbL）")}</p>
  <div class="links">${external("https://www.openstreetmap.org/copyright","OpenStreetMap")}${external("https://maps.gsi.go.jp/development/ichiran.html","国土地理院")}${external("https://www.mlit.go.jp/plateau/open-data/","PLATEAU")}${external("https://nlftp.mlit.go.jp/ksj/","国土数値情報")}${external("https://openfreemap.org/","OpenFreeMap")}${external("https://openmaptiles.org/","OpenMapTiles")}${external("https://github.com/juken-camp/okinawa-atlas","データとライセンスの詳細")}</div>
  </details>
  <details><summary>個人情報とこの端末のデータ</summary>

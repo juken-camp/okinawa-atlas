@@ -1,11 +1,7 @@
 import "./launcher.css";
-import {
-  findPlaces,
-  loadPlaces,
-  loadStopIndex,
-  type Point,
-} from "../explore.ts";
-import { includeCampuses } from "./places.ts";
+import { type Point, routeLocation as coordinate } from "../explore.ts";
+import { searchAt } from "../place-search.ts";
+import { addressCaption } from "../address-search.ts";
 import { district } from "../locality.ts";
 import { areaOf } from "../map-state.ts";
 import { request } from "../session.ts";
@@ -25,17 +21,13 @@ export type Launch = {
   home?: Point;
   mode?: Mode;
   walk?: Route;
+  car?: Route;
   pace: number;
   noSteps: boolean;
   pin?: (end: End, at: Point | undefined, done: (p?: Point) => void) => void;
 };
 const label = { car: "車", walk: "徒歩" };
 const title = ["出発地", "目的地"];
-const coordinate = (p: Point) => ({
-  lon: p.lon,
-  lat: p.lat,
-  campus: p.school != null,
-});
 const box = (id: string) => document.getElementById(id)!;
 const preview: Ride = {
   mode: "car",
@@ -298,7 +290,7 @@ export function launch(input: Launch) {
       let route: Route | null | undefined;
       const reuse =
         input.from && input.to && same(from, input.from) && same(to, input.to);
-      if (mode === "car") route = await computeCar(area, from, to);
+      if (mode === "car") route = reuse && input.car ? input.car : await computeCar(area, from, to);
       else if (mode === "walk" && reuse && input.walk) route = input.walk;
       else {
         const result = await request({
@@ -355,22 +347,22 @@ export function launch(input: Launch) {
     level(
       title[n] + "を選ぶ",
       `<div class="dialog-body">
-   <label class="search">${icon("search", 19)}<input id="rideSearch" type="search" placeholder="地名・駅・高校・施設" aria-label="${title[n]}を検索" autocomplete="off"></label>
+   <label class="search">${icon("search", 19)}<input id="rideSearch" type="search" placeholder="住所・施設名・駅・高校" aria-label="${title[n]}を検索" autocomplete="off"></label>
    <div class="ride-tools">${input.pin ? `<button class="light" data-ride="pin">${icon("pick", 17)}地図で指定</button>` : ""}
    <button class="light" data-ride="gps">${icon("gps", 17)}現在地</button>
    ${input.home ? `<button class="light" data-ride="home">${icon("home", 17)}自宅</button>` : ""}</div>
-   <p class="hint">町名・丁目は代表点です。道路や校門の位置は地図のピンで調整できます。</p>
+   <p class="hint">例　那覇市泉崎1-1-1 ／ 美ら海水族館<br>番地は一部地域のみ。入口は地図で調整できます。</p>
    <p id="rideStatus" role="status"></p><div id="rideMatches"></div></div>`,
       true,
     );
     const q = box("rideSearch") as HTMLInputElement;
-    const update = () => {
-      if (token !== task || !q.isConnected) return;
+    const ref = ends[n] ?? ends[n ? 0 : 1];
+    searchAt(q,ref,true,(ps,note) => {
+      if (token !== task) return;
       const key = q.value.trim();
-      const ref = ends[n] ?? ends[n ? 0 : 1];
-      choices = includeCampuses(key, findPlaces(key, ref));
+      choices = ps;
       if (!searching)
-        box("rideStatus").textContent = !choices.length
+        box("rideStatus").textContent = note || (!choices.length
           ? "見つかりません。短い地名や施設名でもお試しください。"
           : key
             ? "候補 " +
@@ -379,27 +371,14 @@ export function launch(input: Launch) {
               "件"
             : ref
               ? ref.name + "の周辺"
-              : "近くの地点";
+              : "近くの地点");
       box("rideMatches").innerHTML = choices
         .map(
           (p, i) =>
-            `<button class="place-row" data-ride="select" data-i="${i}"><span class="kind">${safe(p.kind)}</span><span>${pointName(p)}<small>${safe(district(p) || "沖縄県")}${p.ref ? "・2022年度資料" : ""}</small></span>${icon("right", 16)}</button>`,
+            `<button class="place-row" data-ride="select" data-i="${i}"><span class="kind">${safe(p.kind)}</span><span>${pointName(p)}<small>${addressCaption(p.kind) || safe(district(p) || "沖縄県")}${p.ref ? "・2022年度資料" : ""}</small></span>${icon("right", 16)}</button>`,
         )
         .join("");
-    };
-    q.oninput = update;
-    update();
-    void loadPlaces()
-      .then(() => {
-        update();
-        return loadStopIndex();
-      })
-      .then(update)
-      .catch(() => {
-        if (q.isConnected)
-          box("rideStatus").textContent = "一部の候補を取得できませんでした。";
-      });
-    q.focus();
+    });
   }
   function select(n: End, p?: Point) {
     if (p) ends[n] = p;
