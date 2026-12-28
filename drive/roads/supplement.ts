@@ -1,0 +1,185 @@
+import files from "./tiles.json" with { type: "json" };
+
+// This is a sparse, optional join to the existing lane order. A truncated,
+// mismatched or old response must never relabel another segment.
+export type Detail = {
+  // Left and right follow the stored way, not necessarily the trip.
+  left?: number;
+  right?: number;
+  dm?: number;
+  rank?: number;
+  paint?: number;
+  concrete?: number;
+  layer?: number;
+  reverse?: number;
+  forward?: number;
+  slabs?: number;
+  stop?: number;
+  start?: number;
+  end?: number;
+  marking?: number;
+  tactile?: number;
+  foot?: number;
+};
+type Data = { details: Map<number, Detail>; rails: number[][] };
+const valid = (v: number, a: number, b: number) =>
+  Number.isSafeInteger(v) && v >= a && v <= b;
+
+export async function optionalPage(type: "v1" | "w1", id: string) {
+  if (!files[type].includes(id)) return;
+  const task = new AbortController();
+  const timer = setTimeout(() => task.abort(), 1800);
+  try {
+    const r = await fetch("./roads/" + type + "/" + id + ".bin", {
+      signal: task.signal,
+    });
+    if (!r.ok || !r.body) return;
+    const data = await new Response(
+      r.body.pipeThrough(new DecompressionStream("gzip")),
+    ).json();
+    if (Array.isArray(data) && data[0] === 1) return data;
+  } catch {
+    // Local tiles, an older build or offline mode. Never block the route.
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function readDetails(
+  bytes: ArrayBuffer,
+  rows: number[][],
+  packet?: unknown[],
+): Promise<Data | undefined> {
+  if (
+    !packet ||
+    packet[0] !== 1 ||
+    packet[2] !== rows.length ||
+    packet.length !== 7 ||
+    !globalThis.crypto?.subtle
+  )
+    return;
+  const [, hash, , lines, points, refs, rails] = packet;
+  if (
+    !Array.isArray(lines) ||
+    !Array.isArray(points) ||
+    !Array.isArray(refs) ||
+    !Array.isArray(rails)
+  )
+    return;
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  if (
+    Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("") !== hash
+  )
+    return;
+
+  const details = new Map<number, Detail>();
+  let last = -1;
+  for (const row of lines) {
+    if (!Array.isArray(row) || row.length < 2 || row.length > 12) return;
+    const [
+      i,
+      left = 0,
+      right = 0,
+      dm = 0,
+      rank = 0,
+      paint = 0,
+      concrete = 0,
+      layer = 0,
+      reverse = 0,
+      forward = 0,
+      slabs = 0,
+      stop = 0,
+    ] = row;
+    if (
+      !valid(i, last + 1, rows.length - 1) ||
+      rows[i][0] <= 0 ||
+      !valid(left, 0, 4) ||
+      !valid(right, 0, 4) ||
+      !(dm === 0 || valid(dm, 15, 160)) ||
+      !(valid(rank, 0, 5) || valid(rank, 11, 15)) ||
+      !valid(paint, 0, 2) ||
+      !valid(concrete, 0, 1) ||
+      !valid(layer, -4, 4) ||
+      !valid(reverse, 0, 1) ||
+      !valid(forward, 0, 6) ||
+      !valid(slabs, 0, 15) ||
+      !valid(stop, 0, 3)
+    )
+      return;
+    last = i;
+    details.set(i, {
+      left,
+      right,
+      dm,
+      rank,
+      paint,
+      concrete,
+      layer,
+      reverse,
+      forward,
+      slabs,
+      stop,
+    });
+  }
+  last = -1;
+  for (const row of points) {
+    if (!Array.isArray(row) || row.length !== 2) return;
+    const [i, bits] = row;
+    if (
+      !valid(i, last + 1, rows.length - 1) ||
+      rows[i][0] >= 0 ||
+      !valid(bits, 1, 11)
+    )
+      return;
+    last = i;
+    details.set(i, { marking: bits & 3, tactile: bits >> 2 });
+  }
+  last = -1;
+  for (const row of refs) {
+    if (!Array.isArray(row) || row.length !== 3) return;
+    const [i, start, end] = row;
+    if (
+      !valid(i, last + 1, rows.length - 1) ||
+      rows[i][0] <= 0 ||
+      !valid(start, 0, 1e12) ||
+      !valid(end, 0, 1e12)
+    )
+      return;
+    last = i;
+    const detail = details.get(i) ?? {};
+    detail.start = start;
+    detail.end = end;
+    details.set(i, detail);
+  }
+  for (const line of rails)
+    if (
+      !Array.isArray(line) ||
+      line.length !== 4 ||
+      line.some((v) => !valid(v, -32768, 163840))
+    )
+      return;
+  return { details, rails };
+}
+
+export function readPaths(id: string, packet?: unknown[]): number[][] {
+  if (!packet || packet.length !== 3 || packet[0] !== 1 || packet[1] !== id)
+    return [];
+  const rows = packet[2];
+  if (!Array.isArray(rows)) return [];
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== 5) return [];
+    const [x, z, dx, dz, bits] = row;
+    if (
+      !valid(x, -8192, 40960) ||
+      !valid(z, -8192, 40960) ||
+      !valid(dx, -16384, 16384) ||
+      !valid(dz, -16384, 16384) ||
+      (!dx && !dz) ||
+      !valid(bits, 1, 11) ||
+      !(bits & 3) ||
+      bits & 4
+    )
+      return [];
+  }
+  return rows;
+}
