@@ -1,24 +1,25 @@
 import * as T from "three";
 import {
   laneCount,
-  laneOffset,
   ONE_WAY,
   NO_WALK,
   SIDEWALK,
   UNPAVED,
 } from "../street-profile.ts";
-import { crossingDistance } from "../crossings.ts";
 import { openings, type Station } from "./openings.ts";
-import type { Graph } from "./network.ts";
-
-// A count and a mapped class are different levels of evidence for a width.
-// Neither is a surveyed lane edge.
-export const ROAD_CLASS = 1,
-  LANE_COUNT = 2;
+import { distanceSquared, type Graph } from "./network.ts";
+import { source } from "./width.ts";
+import {
+  verges,
+  flow,
+  carPosition,
+  walkingPositions,
+  limitPosition,
+} from "./placement.ts";
 
 function limitSlope(
   samples: Station[],
-  field: "width" | "offset",
+  field: "width" | "vergeR" | "vergeL",
   limit: number,
 ) {
   for (let i = 1; i < samples.length; i++) {
@@ -35,7 +36,11 @@ function limitSlope(
   }
 }
 
-function smooth(samples: Station[], field: "width" | "offset", radius: number) {
+function smooth(
+  samples: Station[],
+  field: "width" | "offset" | "vergeR" | "vergeL",
+  radius: number,
+) {
   const values = samples.map((s) => s[field]);
   for (let i = 0; i < samples.length; i++) {
     let sum = 0;
@@ -55,9 +60,19 @@ export function describe(
   t: number,
   mouths: Set<number>,
   controls: Map<number, number>,
+  paths?: Graph,
 ) {
-  const { position, roadWidth, streetInfo, offsetM, crossingM, junction } =
-    geo.attributes;
+  const {
+    position,
+    roadWidth,
+    streetInfo,
+    offsetM,
+    crossingM,
+    junction,
+    paving,
+    vergeM,
+    markM,
+  } = geo.attributes;
   const count = position.count / 2 - 1,
     step = length / count;
   const data = geo.userData;
@@ -69,13 +84,20 @@ export function describe(
     const dir = at((n + 1) / count)
       .sub(at((n - 1) / count))
       .normalize();
-    const e = graph.match({ x, z }, dir.x, dir.z);
+    let e = graph.match({ x, z }, dir.x, dir.z);
+    const foot = paths?.match({ x, z }, dir.x, dir.z);
+    if (
+      foot &&
+      distanceSquared(x, z, foot) < 0.43 ** 2 &&
+      (!e || distanceSquared(x, z, foot) + 0.07 ** 2 < distanceSquared(x, z, e))
+    )
+      e = foot;
     const j = n * 2;
     const vx = position.getX(j + 1) - position.getX(j),
       vz = position.getZ(j + 1) - position.getZ(j);
     const span = Math.hypot(vx, vz) || 1;
     const bits = e?.bits ?? 0;
-    data.source[n] = e ? ROAD_CLASS | (laneCount(bits) ? LANE_COUNT : 0) : 0;
+    data.source[n] = source(e);
     samples.push({
       index: n,
       x,
@@ -88,6 +110,13 @@ export function describe(
       link: e,
       bits,
       width: e?.width ?? data.fallback,
+      forward: !e || e.dx * dir.x + e.dz * dir.z >= 0,
+      sideL: 0,
+      sideR: 0,
+      vergeL: 0,
+      vergeR: 0,
+      paveR: 0,
+      paveL: 0,
       offset: 0,
       left: 0,
       right: 0,
@@ -97,24 +126,24 @@ export function describe(
   // a neighbouring road. A small margin keeps rolling windows consistent.
   smooth(samples, "width", 2);
   limitSlope(samples, "width", step * 0.7);
-  openings(graph, samples, at, length, step, mouths, controls);
-
-  for (const s of samples)
-    s.offset = data.walk
-      ? s.width < 2.6
-        ? 0
-        : s.width / 2 + 0.83
-      : laneOffset(s.width, s.bits);
-  smooth(samples, "offset", data.walk ? 2 : 4);
-  for (const s of samples) {
-    const bound = data.walk
-      ? s.width < 2.6
-        ? 0.6
-        : s.width / 2 + 1.1
-      : Math.max(0, s.width / 2 - 0.85);
-    s.offset = Math.min(bound, s.offset, data.traceLimits[s.index]);
+  for (const s of samples) verges(s);
+  for (const side of ["vergeL", "vergeR"] as const) {
+    smooth(samples, side, 2);
+    limitSlope(samples, side, step * 0.24);
   }
-  limitSlope(samples, "offset", step * (data.walk ? 0.32 : 0.19));
+  const { crossings, stops } = openings(
+    graph,
+    samples,
+    at,
+    length,
+    step,
+    mouths,
+    controls,
+  );
+  if (data.walk) walkingPositions(samples);
+  else for (const s of samples) s.offset = carPosition(s);
+  smooth(samples, "offset", data.walk ? 2 : 4);
+  limitPosition(samples, data, step, at, length);
   const first = Math.max(0, Math.floor((t * length - 482) / step));
   const last = Math.min(count, Math.ceil((t * length + 632) / step));
   for (let n = first; n <= last; n++) {
@@ -122,11 +151,29 @@ export function describe(
       bits = s.bits;
     data.under[n] = Number((s.link?.kind ?? 0) > 10);
     data.tags[n] = bits;
-    const crossing = crossingDistance(s.m, controls);
+    let crossing = 20,
+      mark = 0,
+      r = -1000,
+      l = -1000;
+    for (const p of crossings)
+      if (Math.abs(s.m - p.m) < Math.abs(crossing)) {
+        crossing = s.m - p.m;
+        mark = p.marking + p.tactile * 4;
+      }
+    for (const p of stops) {
+      if (p.side > 0 && Math.abs(s.m - p.m) < Math.abs(s.m - l)) l = p.m;
+      if (p.side < 0 && Math.abs(s.m - p.m) < Math.abs(s.m - r)) r = p.m;
+    }
+    const d = s.link?.detail;
+    const style = d?.foot ? d.foot + 1 : (d?.concrete ?? 0);
+    const direction = flow(s);
     for (let v = 2 * n; v <= 2 * n + 1; v++) {
       roadWidth.setX(v, s.width);
       offsetM.setX(v, s.offset);
       crossingM.setX(v, crossing);
+      markM.setXYZW(v, r, l, mark, direction);
+      vergeM.setXY(v, s.vergeR, s.vergeL);
+      paving.setXYZW(v, s.paveR, s.paveL, d?.paint ?? 0, style);
       junction.setXY(v, s.right, s.left);
       // streetInfo is Uint8: use 2 for a positive record, 1 for an
       // explicit absence, and 0 for missing. Decode before interpolation.
@@ -139,7 +186,16 @@ export function describe(
       );
     }
   }
-  for (const a of [roadWidth, offsetM, crossingM, junction, streetInfo]) {
+  for (const a of [
+    roadWidth,
+    offsetM,
+    crossingM,
+    junction,
+    streetInfo,
+    paving,
+    vergeM,
+    markM,
+  ]) {
     if (a instanceof T.BufferAttribute) {
       a.clearUpdateRanges();
       a.addUpdateRange(

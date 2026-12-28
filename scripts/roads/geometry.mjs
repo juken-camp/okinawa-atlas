@@ -52,7 +52,18 @@ export function inspectCourse(c, inspect, extra = {}) {
     ...extra,
   });
 }
-function audit({ c, g, at, length, height, t, size, scene, requests, roads }) {
+export function audit({
+  c,
+  g,
+  at,
+  length,
+  height,
+  t,
+  size,
+  scene,
+  requests,
+  roads,
+}) {
   const {
     position: p,
     roadWidth: w,
@@ -113,8 +124,44 @@ function audit({ c, g, at, length, height, t, size, scene, requests, roads }) {
     const lerp = (attr, get = "getX") =>
       attr[get](a) * u + attr[get](b) * v + attr[get](c) * w;
     const width = lerp(g.attributes.roadWidth);
-    const dx = (lerp(uv) - 0.5) * 16.8;
-    const why = lerp(g.attributes.streetInfo, "getZ");
+    let dx = (lerp(uv) - 0.5) * 16.8;
+    const { crossAxis: axis, sweepChange: d } = g.attributes;
+    if (axis && d) {
+      // Recover local metres from the same bilinear cell the fragment
+      // sees. Linear interpolation alone can miss a narrow inside verge.
+      const f = (k) => (uv.getX(k) - 0.5) * 16.8;
+      const mix = (key) =>
+        axis[key](a) * f(a) * u +
+        axis[key](b) * f(b) * v +
+        axis[key](c) * f(c) * w;
+      const px = mix("getX"),
+        pz = mix("getY");
+      let nx = lerp(axis),
+        nz = lerp(axis, "getY");
+      const x = d.getX(c),
+        z = d.getY(c),
+        sx = d.getZ(c),
+        sz = d.getW(c);
+      const A = z * sx - x * sz,
+        B = px * sz - pz * sx - x * nz + z * nx,
+        C = px * nz - pz * nx;
+      const s = MathUtils.clamp(
+        (-2 * C) /
+          Math.max(0.001, B + Math.sqrt(Math.max(0, B * B - 4 * A * C))),
+        -2,
+        2,
+      );
+      nx += s * sx;
+      nz += s * sz;
+      dx =
+        ((px - s * x) * nx + (pz - s * z) * nz) /
+        Math.max(0.001, nx * nx + nz * nz);
+    }
+    const flag = (i) => {
+      const value = g.attributes.streetInfo.getZ(i);
+      return value === 2 ? -1 : value;
+    };
+    const why = flag(a) * u + flag(b) * v + flag(c) * w;
     const narrow = why > 0.5 || lerp(g.attributes.streetInfo, "getW") > 0.5;
     const lip = g.attributes.vergeM
       ? lerp(g.attributes.vergeM, dx < 0 ? "getX" : "getY")
@@ -127,6 +174,8 @@ function audit({ c, g, at, length, height, t, size, scene, requests, roads }) {
           : width < 4.5 && !g.userData.walk && why > -0.5
             ? 0.45
             : 1.95;
+    if (process.env.TRACE && Math.abs(dx) > width / 2 + lip - 0.05)
+      console.error("edge", dx.toFixed(3), (width / 2 + lip).toFixed(3));
     return Math.abs(dx) <= width / 2 + lip;
   }
   const lane = branch && surfaceAt(branch.geometry, origin.x, origin.z);

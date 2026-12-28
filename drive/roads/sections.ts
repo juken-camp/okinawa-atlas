@@ -66,6 +66,7 @@ export function traceLimits(
   xz: Float64Array,
   step: number,
   half: Float64Array,
+  side = 1,
 ) {
   const n = half.length - 1;
   const limits = Float32Array.from(half, (h) => Math.max(0, h - 0.28));
@@ -91,7 +92,7 @@ export function traceLimits(
     const l = Math.hypot(x, z) || 1,
       dx = x / l,
       dz = z / l;
-    if (i && pz * dx - px * dz > 0.015) {
+    if (i && side * (pz * dx - px * dz) > 0.015) {
       const turn = Math.hypot(px - dx, pz - dz);
       const along =
         ((xz[i * 2] - xz[i * 2 - 2]) * (px + dx) +

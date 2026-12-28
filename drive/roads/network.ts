@@ -1,8 +1,9 @@
-import { crossWidth } from "../street-profile.ts";
+import type { Detail } from "./supplement.ts";
+import { carriageway } from "./width.ts";
 
 // Tile-local coordinates have been converted to scene units. Never snap
 // two nearby endpoints together here. The source resolution is 1/128 unit.
-export type Segment = [number, number, number, number, number, number];
+export type Segment = [number, number, number, number, number, number, Detail?];
 export type Point = { x: number; z: number };
 export type Node = Point & { links: Link[] };
 export type Link = {
@@ -14,6 +15,7 @@ export type Link = {
   width: number;
   kind: number;
   bits: number;
+  detail?: Detail;
 };
 const cell = (x: number, z: number) =>
   Math.floor(x * 4) * 65536 + Math.floor(z * 4);
@@ -35,8 +37,9 @@ export function network(rows: Iterable<Segment>) {
   const cells = new Map<number, Link[]>();
   const links = new Map<Segment, Link>();
   const controls: Segment[] = [];
-  function endpoint(x: number, z: number) {
-    const key = nodeKey(x, z);
+  function endpoint(x: number, z: number, ref?: number) {
+    // Quantized collisions have exact source node identities when available.
+    const key = ref ? -1e14 - ref : nodeKey(x, z);
     let p = nodes.get(key);
     if (!p) {
       p = { x, z, links: [] };
@@ -45,15 +48,15 @@ export function network(rows: Iterable<Segment>) {
     return p;
   }
   for (const row of rows) {
-    const [kind, x, z, X, Z, bits] = row;
+    const [kind, x, z, X, Z, bits, detail] = row;
     if (kind < 0) {
       controls.push(row);
       continue;
     }
     const len = Math.hypot(X - x, Z - z);
     if (!len) continue;
-    const a = endpoint(x, z),
-      b = endpoint(X, Z);
+    const a = endpoint(x, z, detail?.start),
+      b = endpoint(X, Z, detail?.end);
     // Repeated exports of the same endpoint pair are not separate arms.
     if (
       a.links.some(
@@ -67,7 +70,8 @@ export function network(rows: Iterable<Segment>) {
       dx: (X - x) / len,
       dz: (Z - z) / len,
       metres: len * 69,
-      width: crossWidth(kind % 10, bits),
+      width: carriageway(kind % 10, bits, detail),
+      detail,
       kind,
       bits,
     };

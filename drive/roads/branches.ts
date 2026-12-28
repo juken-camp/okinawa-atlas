@@ -138,7 +138,8 @@ export function buildBranches(
     const phase = ((a.x * dx + a.z * dz) * 69) % 8;
     const one = Number(!!(bits & ONE_WAY)),
       soil = Number(!!(bits & UNPAVED));
-    const lanes = Math.min(4, laneCount(bits) || (one && e.width < 5 ? 1 : 2));
+    const lanes = laneCount(bits);
+    const flow = one ? (e.detail?.reverse ? -8 : 8) : (e.detail?.forward ?? 0);
     const count = Math.ceil(metres / 7.2);
     for (let i = 0; i <= count; i++) {
       const f = i / count;
@@ -160,7 +161,7 @@ export function buildBranches(
           w,
           Math.min(m - lead, metres - m - tail, gap, 2),
         );
-        paint.push(lanes, one, soil);
+        paint.push(lanes, flow, soil, e.detail?.paint ?? 0);
       }
       if (i) idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
     }
@@ -168,7 +169,7 @@ export function buildBranches(
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   g.setAttribute("carriage", new T.Float32BufferAttribute(strips, 4));
-  g.setAttribute("markings", new T.Float32BufferAttribute(paint, 3));
+  g.setAttribute("markings", new T.Float32BufferAttribute(paint, 4));
   g.setIndex(idx);
   return g;
 }

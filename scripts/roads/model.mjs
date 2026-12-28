@@ -1,6 +1,7 @@
 // Node 24 geometry runner. Load the same TS modules as Vite, resolving the
 // extensionless imports, and replace only DOM image I/O and the HTTP transport.
 import { registerHooks } from "node:module";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { Scene, Vector3 } from "three";
@@ -43,6 +44,9 @@ export function segment(kind, x, z, u, v, tags = 0) {
 
 export async function runModel({
   rows,
+  details,
+  paths,
+  survey,
   at = testPath,
   length = 90,
   walking = false,
@@ -68,10 +72,20 @@ export async function runModel({
     requests.push(path);
     if (offline.some((dir) => path.startsWith(dir)))
       return new Response(null, { status: 404 });
-    if (rows)
-      return path.startsWith("lanes/")
-        ? new Response(gzipSync(JSON.stringify(rows)))
-        : new Response(null, { status: 404 });
+    if (rows) {
+      const encode = (v) => new Response(gzipSync(JSON.stringify(v)));
+      if (path.startsWith("lanes/")) return encode(rows);
+      if (details && path.startsWith("roads/v1/")) {
+        const digest = createHash("sha256")
+          .update(JSON.stringify(rows))
+          .digest("hex");
+        return encode([1, digest, rows.length, ...details]);
+      }
+      if (paths && path.startsWith("roads/w1/"))
+        return encode([1, path.split("/").pop().slice(0, -4), paths]);
+      if (survey && path.startsWith("tran/")) return encode(survey);
+      return new Response(null, { status: 404 });
+    }
     if (!/^(lanes|tran|roads)\/[a-zA-Z0-9/-]+\.bin$/.test(path))
       throw Error("Unexpected request " + path);
     const file = "public/" + path;

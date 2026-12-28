@@ -17,10 +17,16 @@ export function roadGeometry(
     uv: number[] = [];
   const count = Math.min(100000, Math.max(2, Math.ceil(length / 1.5)));
   const centres = new Float64Array((count + 1) * 2);
+  let longest = 0;
   for (let i = 0; i <= count; i++) {
     const { x, z } = at(i / count);
     centres[2 * i] = x;
     centres[2 * i + 1] = z;
+    if (i)
+      longest = Math.max(
+        longest,
+        Math.hypot(x - centres[2 * i - 2], z - centres[2 * i - 1]),
+      );
   }
   const { angle, half } = sections(centres, length / count, walking);
   for (let i = 0; i <= count; i++) {
@@ -41,7 +47,29 @@ export function roadGeometry(
   const { axes, change } = sweepBasis(centres, angle, length / count);
   g.setAttribute("crossAxis", new T.BufferAttribute(axes, 2));
   g.setAttribute("sweepChange", new T.BufferAttribute(change, 4));
+  // at() is proportional to cumulative projected distance. A chord on
+  // any straight section recovers the player's look-ahead in fractions.
+  g.userData.look = 0.095 / (longest * count || 1);
   g.userData.traceLimits = traceLimits(centres, length / count, half);
+  if (walking)
+    g.userData.rightLimits = traceLimits(centres, length / count, half, -1);
+  g.setAttribute(
+    "vergeM",
+    new T.BufferAttribute(
+      new Float32Array((count + 1) * 4).fill(walking ? 0.16 : 0.56),
+      2,
+    ),
+  );
+  // Per side (right, left) material, paint evidence and surface type.
+  g.setAttribute(
+    "paving",
+    new T.BufferAttribute(new Uint8Array((count + 1) * 8), 4),
+  );
+  // Stop positions on both approaches, crossing style and orientation.
+  g.setAttribute(
+    "markM",
+    new T.BufferAttribute(new Float32Array((count + 1) * 8), 4),
+  );
   g.userData.deck = deck(vertices, length);
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   g.setIndex(idx);

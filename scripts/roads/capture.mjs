@@ -38,6 +38,14 @@ addEventListener('message',event=>{
 </script></body></html>`;
 
 async function capture(course) {
+  if (env.STATION || env.START_M) {
+    assert.equal(
+      env.COURSES,
+      course.id,
+      "Station overrides need a single named course",
+    );
+    if (env.STATION) course = { ...course, metres: +env.STATION };
+  }
   const trip = plan(course);
   const point = station(course, trip.route);
   const pin =
@@ -213,14 +221,17 @@ async function capture(course) {
           roadProbe.pinnedRows = rows;
         }, pin.rows);
       const start =
-        {
-          chatan: 37,
-          itoman: 19,
-          nago: 46,
-          naha: 318,
-          tunnel: 45,
-          boundary: 2840,
-        }[course.id] ?? course.metres;
+        env.START_M != null
+          ? +env.START_M
+          : ({
+              chatan: 37,
+              itoman: 19,
+              nago: 46,
+              naha: 318,
+              tunnel: 45,
+              boundary: 2840,
+            }[course.id] ?? course.metres);
+      assert.ok(start >= 0 && start < trip.route.length);
       const initial = Math.round((start / trip.route.length) * 10000);
       await f.evaluate((value) => {
         const s = document.getElementById("seek");

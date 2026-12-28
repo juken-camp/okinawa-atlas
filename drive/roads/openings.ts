@@ -21,6 +21,13 @@ export type Station = Point & {
   left: number;
   right: number;
   offset: number;
+  forward: boolean;
+  vergeR: number;
+  vergeL: number;
+  sideR: number;
+  sideL: number;
+  paveR: number;
+  paveL: number;
 };
 
 type Hit = { index: number; m: number; d2: number };
@@ -157,6 +164,16 @@ export function openings(
       dz = next.z - prev.z;
     for (const e of p.links) {
       if (e === enter || e === leave || e.kind > 10) continue;
+      // A shared rounded XY pair is insufficient across layer changes.
+      const level = e.detail?.layer ?? 0;
+      if (
+        enter &&
+        leave &&
+        ((level !== (enter.detail?.layer ?? 0) &&
+          level !== (leave.detail?.layer ?? 0)) ||
+          (e.bits ^ enter.bits) & (e.bits ^ leave.bits) & BRIDGE)
+      )
+        continue;
       const cross = (e.dx * dz - e.dz * dx) * (p === e.a ? 1 : -1);
       if (Math.abs(cross) < 0.025 * Math.hypot(dx, dz)) continue;
       cutArm(samples, p, e, hit, Math.sign(cross), step);
@@ -185,7 +202,9 @@ export function openings(
   }
 
   const points: { m: number; kind: number }[] = [];
-  for (const [kind, x, z] of graph.controls) {
+  const crossings: { m: number; marking: number; tactile: number }[] = [];
+  for (const [kind, x, z, , , , detail] of graph.controls) {
+    if (kind === -2 && detail?.marking === 1) continue;
     let best: Hit | undefined;
     for (let i = 0; i < samples.length - 1; i++) {
       const q = project(samples[i], samples[i + 1], x, z);
@@ -193,7 +212,7 @@ export function openings(
     }
     if (!best) continue;
     const s = samples[best.index - samples[0].index];
-    if (s.bits & BRIDGE || (s.link?.kind ?? 0) > 10) continue;
+    if (!s.link || s.bits & BRIDGE || s.link.kind > 10) continue;
     // A mapped control on a side street may be close to the centreline
     // without belonging to the road we are following.
     if (
@@ -203,7 +222,14 @@ export function openings(
       best.d2 > 0.5 ** 2
     )
       continue;
-    points.push({ m: best.m, kind });
+    // Keep painted crossings independent of the coarser signal/prop slots.
+    if ((detail?.marking ?? 0) >= 2)
+      crossings.push({
+        m: best.m,
+        marking: detail!.marking!,
+        tactile: detail?.tactile ?? 0,
+      });
+    if (kind === -1 || detail?.marking === 2) points.push({ m: best.m, kind });
   }
   const last = [-Infinity, -Infinity, -Infinity];
   for (const { m, kind } of points.sort((a, b) => a.m - b.m)) {
@@ -212,4 +238,26 @@ export function openings(
     if (!controls.has(slot) || kind === -1) controls.set(slot, kind);
     last[-kind] = m;
   }
+  const stops: { m: number; side: number }[] = [];
+  const seen = new Set<Link>();
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i],
+      e = s.link,
+      stop = e?.detail?.stop;
+    if (!e || !stop || seen.has(e)) continue;
+    seen.add(e);
+    for (const bit of [1, 2]) {
+      if (!(stop & bit)) continue;
+      const p = bit === 1 ? e.a : e.b;
+      let best: Hit | undefined;
+      for (let k = Math.max(0, i - 2); k + 1 < samples.length; k++) {
+        if (k > i + 2 && samples[k - 2].link !== e) break;
+        const hit = project(samples[k], samples[k + 1], p.x, p.z);
+        if (hit && hit.d2 < (best?.d2 ?? Infinity)) best = hit;
+      }
+      if (best)
+        stops.push({ m: best.m, side: (bit === 2) === s.forward ? 1 : -1 });
+    }
+  }
+  return { crossings, stops };
 }

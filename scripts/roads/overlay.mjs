@@ -22,6 +22,10 @@ try {
     const rows = existsSync(shots + "/" + id + "/profile.json")
       ? json(shots + "/" + id + "/profile.json").samples
       : [];
+    const statsFile = shots + "/" + id + "/stats.json";
+    const cameras = existsSync(statsFile)
+      ? json(statsFile).rows.map((r) => [r.camera[0], r.camera[2]])
+      : [];
     const photos = Object.entries(sources)
       .filter(([k, h]) => k.startsWith("seamlessphoto") && h)
       .map(([k]) => {
@@ -86,7 +90,18 @@ try {
       '<style>body{margin:0;background:#132233}canvas{display:block}</style><canvas width="1320" height="500"></canvas>',
     );
     await page.evaluate(
-      async ({ id, photos, focus, lines, lanes, masks, rows, points, p }) => {
+      async ({
+        id,
+        photos,
+        focus,
+        lines,
+        lanes,
+        masks,
+        rows,
+        points,
+        p,
+        cameras,
+      }) => {
         const ctx = document.querySelector("canvas").getContext("2d");
         const s = p.metresPerUnit * 4,
           x = (a) => (a - focus.x) * s + 220,
@@ -108,7 +123,7 @@ try {
         for (const [i, title] of [
           "国土地理院 全国最新写真 z18",
           "地理院Vector z16（白）・z15（点線） / OSM（橙）",
-          "PLATEAU（青）・車道（灰）・視点（黄）",
+          "PLATEAU（青）・車道（灰）・横位置（黄）・カメラ（赤）",
         ].entries()) {
           ctx.fillText(title, 440 * i + 8, 20);
           ctx.save();
@@ -156,10 +171,15 @@ try {
               ctx.fillStyle = "#2387bf";
               ctx.fill("evenodd");
             }
-            const side = (r, delta) => [
-              (r[1] + r[4]) / 2 + ((r[4] - r[1]) * delta) / 16.8,
-              (r[3] + r[6]) / 2 + ((r[6] - r[3]) * delta) / 16.8,
-            ];
+            const side = (r, delta) => {
+              const span = Math.hypot(r[4] - r[1], r[6] - r[3]) * 69;
+              if (!span) return [r[1], r[3]];
+              delta = Math.max(-span / 2, Math.min(span / 2, delta));
+              return [
+                (r[1] + r[4]) / 2 + ((r[4] - r[1]) * delta) / span,
+                (r[3] + r[6]) / 2 + ((r[6] - r[3]) * delta) / span,
+              ];
+            };
             for (let j = 1; j < rows.length; j++) {
               const a = rows[j - 1],
                 b = rows[j];
@@ -175,6 +195,16 @@ try {
                 true,
               );
             }
+            if (rows[0]?.[16] != null)
+              for (const sign of [-1, 1]) {
+                stroke(
+                  rows.map((r) =>
+                    side(r, sign * (r[7] / 2 + r[sign > 0 ? 17 : 16])),
+                  ),
+                  "#93efb0",
+                  1.8,
+                );
+              }
             for (const l of lines)
               if (l.level === 16) stroke(l.xy, "#ffffff95", 1);
             stroke(
@@ -183,7 +213,13 @@ try {
               3,
             );
           }
-          if (i > 0) stroke(points, "#ff5885", 1.6);
+          if (i > 0) stroke(points, "#fa83bd", 1.6);
+          if (i === 2 && cameras.length) {
+            stroke(cameras, "#de2320", 2.25);
+            ctx.fillStyle = "#aa1c02";
+            for (const [a, b] of cameras)
+              ctx.fillRect(x(a) - 1.5, z(b) - 1.5, 3, 3);
+          }
           ctx.strokeStyle = "#ceff76";
           ctx.lineWidth = 1.7;
           ctx.beginPath();
@@ -203,12 +239,12 @@ try {
         }
         ctx.fillText(
           id +
-            "  北が上　出典 国土地理院ベクトルタイル提供実験・全国最新写真（加工） / © OpenStreetMap contributors / 国土交通省 PLATEAU 那覇市 2020年度　桃＝経路中心",
+            "  北が上　出典 国土地理院ベクトルタイル提供実験・全国最新写真（加工） / © OpenStreetMap contributors / 国土交通省 PLATEAU 那覇市 2020年度　桃＝経路中心　緑線＝路肩の外側",
           8,
           488,
         );
       },
-      { id, photos, focus, lines, lanes, masks, rows, points, p },
+      { id, photos, focus, lines, lanes, masks, rows, points, p, cameras },
     );
     await page.screenshot({ path: shots + "/" + id + "-overlay.png" });
   }

@@ -1,0 +1,38 @@
+// Approximate dimensions of Japanese pavement markings. Distances in
+// metres. Derivative filtering converges to average paint coverage instead
+// of making thin paint wider with distance or flashing between on and off.
+export const paintShader = `
+float band(float d,float halfSize,float pixel) {
+ float w=max(.001,pixel);
+ return clamp((halfSize-abs(d))/w+.5,0.,1.)*min(1.,2.*halfSize/w);
+}
+float bars(float s,float period,float halfSize,float pixel){
+ float r=mod(s+.5*period,period)-.5*period;
+ return mix(band(r,halfSize,pixel),2.*halfSize/period,smoothstep(.42,1.,pixel/period));
+}
+// A tagged lack of stripes takes precedence. Width alone does not imply
+// a legal centre line. Avoid assigning restrictions or orange paint.
+float lines(float x,float s,float edge,float n,float flow,float spec,vec2 pixel) {
+ if(spec==1. || (spec==0.&&n<1.))return 0.;
+ float count=n<1.?(abs(flow)>7.?1.:2.):n;
+ float span=2.*edge/count, margin=edge-abs(x);
+ float outer=edge>2.4||abs(flow)>7.?band(margin-.34,.075,pixel.x):0.;
+ if(count<2. || margin<.5 ||(edge<2.72&&spec<2.))return outer;
+ if(mod(count,2.)==1. && flow==0.)return outer;
+ float stripe=mod(x+edge+.5*span,span)-.5*span;
+ return max(outer, band(stripe,.065,pixel.x)*bars(s,8.,2.,pixel.y));
+}
+float stopLine(float along,float across,float edge,float n,vec4 mark,float zebra,float code,vec2 pixel) {
+ float flow=mark.w;
+ bool one=abs(flow)>7.;
+ float split=n>1.&&flow>0.&&!one?edge*(1.-2.*flow/n):0.;
+ float signDir=one?sign(flow):sign(across-split);
+ float d=signDir>0.?mark.y:mark.x;
+ float line=band(along-d,.18,pixel.y);
+ // The setback at an explicitly signal-controlled crossing is a visual
+ // estimate. Do not put a stop line on every crossing or at lone lights.
+ if(code==3. && abs(d-mark.z)>7.)line=max(line,band(zebra+signDir*3.18,.18,pixel.y));
+ if(!one)line*=smoothstep(0.,.08+pixel.x,abs(across-split));
+ return line;
+}
+`;
