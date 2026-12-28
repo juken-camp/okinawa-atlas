@@ -42,6 +42,8 @@ python3 -m venv "$OUT/venv"
 "$OUT/venv/bin/python" scripts/roads/pack.py /path/to/kyushu-261221.osm.pbf "$OUT/v2"
 node scripts/roads/paths.mjs "$OUT/w1"
 "$OUT/venv/bin/python" scripts/roads/sidewalks.py /path/to/kyushu-261221.osm.pbf "$OUT/s1"
+python3 scripts/roads/bridges.py "$OUT/b1"
+diff -qr "$OUT/b1" public/roads/b1
 diff -qr "$OUT/v2" public/roads/v2
 diff -qr "$OUT/w1" public/roads/w1
 diff -qr "$OUT/s1" public/roads/s1
@@ -65,3 +67,7 @@ node --test tests/roads/*.test.mjs
 - **車道幅員** は両側を合わせた値。中央帯・路肩は別で停車帯を含む。右左折のための付加車線は **車線数** に含まない。県内一般国道の2車線152区間で中央値6.5 m、4車線141区間で13.0 m、6車線24区間で19.6 m。主要地方道・一般県道の2車線は231・385区間でいずれも6.0 m。[道路構造令](https://laws.e-gov.go.jp/law/345CO0000000320) 第5条の区分ごとの車線幅も参照。
 - 北谷町の一般国道58号の4区間（47300580320〜350）は6車線、車道幅員19 m、中央帯3.6 m。1方向に単純に割ると車道は9.5 m。古宇利屋我地線（47602470010〜20）は車道部7.25 m、車道6.25 m、歩道は片側3 mで反対側0 m。
 - 調査年が古く、値は区間の代表値。信号直前の増幅や橋ごとの局所断面を保証しない。個々の地点への貼り付けや正解データとしての誤差集計はせず、県内の寸法の妥当性を検討する材料にとどめる。
+
+### 橋の縦断・横断 b1
+
+[橋の資料、採用値、照合範囲と不足](BRIDGES.md)。2026-12-28に県の公表した橋長・幅員等と地図を照合。基点の `lanes` の橋の行を順にたどり、橋単位で推定した断面・高さ曲線を区画に分けた。© OpenStreetMap contributors、ODbL 1.0。県の写真や図面の転載・変形はしていない。経路探索、勾配の案内や通行の判断には用いない。
