@@ -8,7 +8,9 @@ import {
 } from "../street-profile.ts";
 import { openings, type Station } from "./openings.ts";
 import { distanceSquared, type Graph } from "./network.ts";
-import { source } from "./width.ts";
+import { source, AREA } from "./width.ts";
+import type { Area } from "../road-areas.ts";
+import { fitOutline } from "./outline.ts";
 import {
   verges,
   flow,
@@ -61,6 +63,7 @@ export function describe(
   mouths: Set<number>,
   controls: Map<number, number>,
   paths?: Graph,
+  areas: Area[] = [],
 ) {
   const {
     position,
@@ -127,6 +130,10 @@ export function describe(
   smooth(samples, "width", 2);
   limitSlope(samples, "width", step * 0.7);
   for (const s of samples) verges(s);
+  if (areas.length) {
+    fitOutline(areas, samples, data.source);
+    limitSlope(samples, "width", step * 0.7);
+  }
   for (const side of ["vergeL", "vergeR"] as const) {
     smooth(samples, side, 2);
     limitSlope(samples, side, step * 0.24);
@@ -146,7 +153,9 @@ export function describe(
   limitPosition(samples, data, step, at, length);
   const first = Math.max(0, Math.floor((t * length - 482) / step));
   const last = Math.min(count, Math.ceil((t * length + 632) / step));
+  data.surveyCount = 0;
   for (let n = first; n <= last; n++) {
+    if (data.source[n] & AREA) data.surveyCount++;
     const s = samples[n - start],
       bits = s.bits;
     data.under[n] = Number((s.link?.kind ?? 0) > 10);

@@ -1,12 +1,55 @@
-import pages from "./tran.json";
+import pages from "./tran.json" with { type: "json" };
 import { packed } from "../locality.ts";
 import { preparing } from "./drive-assets";
 
 // PLATEAU tran:Road, including interior rings. Coordinates in decimetres.
 // Only the paved envelope is known. Lines, drainage and kerbs are inferred.
 export type Area = [number, number, number, number, number[][]];
+
+// The ground mask and the travelled road use the same nearby polygons.
+// Share the in-flight request, decode once, and drop unsuccessful responses.
+const pagesNear = new Map<string, Promise<Area[]>>();
+function read(id: string) {
+  const old = pagesNear.get(id);
+  if (old) pagesNear.delete(id);
+  const page =
+    old ??
+    packed<Area[]>("tran/" + id)
+      .then((areas) => {
+        if (
+          !Array.isArray(areas) ||
+          areas.some(
+            (a) =>
+              !Array.isArray(a) ||
+              a.length !== 5 ||
+              !a.slice(0, 4).every(Number.isSafeInteger) ||
+              a[0] > a[2] ||
+              a[1] > a[3] ||
+              a[2] - a[0] > 25000 ||
+              a[3] - a[1] > 25000 ||
+              !Array.isArray(a[4]) ||
+              !a[4].length ||
+              a[4].some(
+                (r) =>
+                  !Array.isArray(r) ||
+                  r.length < 6 ||
+                  r.length % 2 ||
+                  !r.every(Number.isSafeInteger),
+              ),
+          )
+        )
+          throw Error(id);
+        return areas;
+      })
+      .catch((): Area[] => {
+        if (pagesNear.get(id) === page) pagesNear.delete(id);
+        return [];
+      });
+  pagesNear.set(id, page);
+  while (pagesNear.size > 6) pagesNear.delete(pagesNear.keys().next().value!);
+  return page;
+}
 export function roadSurvey(refresh: () => void) {
-  const cache = new Map<string, Promise<Area[]>>();
   let active = "",
     near: Area[] = [];
   return (x: number, z: number) => {
@@ -27,21 +70,9 @@ export function roadSurvey(refresh: () => void) {
     const key = ids.join();
     if (key !== active) {
       active = key;
-      for (const id of cache.keys()) if (!ids.includes(id)) cache.delete(id);
-      if (!ids.length) near = [];
-      else
-        preparing(
-          Promise.all(
-            ids.map((id) => {
-              if (!cache.has(id))
-                cache.set(
-                  id,
-                  packed<Area[]>("tran/" + id).catch(() => []),
-                );
-              return cache.get(id)!;
-            }),
-          ),
-        ).then((result) => {
+      near = [];
+      if (ids.length)
+        preparing(Promise.all(ids.map(read))).then((result) => {
           if (key === active) {
             near = result.flat();
             refresh();

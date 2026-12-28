@@ -1,4 +1,4 @@
-import index from "../../map-index.json" with { type: "json" };
+import index from "../../map-index.json";
 import paths from "./tiles.json" with { type: "json" };
 import { preparing } from "../drive-assets";
 import { UNPAVED } from "../street-profile.ts";

@@ -1,3 +1,4 @@
+import { roadSurvey } from "./road-areas.ts";
 import { paintShader } from "./roads/paint.ts";
 import { buildBranches } from "./roads/branches.ts";
 import { network } from "./roads/network.ts";
@@ -15,12 +16,14 @@ export function junctions(
   height: (x: number, z: number) => number,
   redraw: () => void,
 ) {
-  const pages = roadPages(() => {
+  const refresh = () => {
     if (!disposed) {
       dirty = true;
       redraw();
     }
-  });
+  };
+  const pages = roadPages(refresh),
+    survey = roadSurvey(refresh);
   let dirty = true,
     disposed = false,
     last = "",
@@ -103,7 +106,8 @@ export function junctions(
   function update(at: Path, length: number, t: number, geo: T.BufferGeometry) {
     if (disposed || !(length > 0)) return false;
     const p = at(t),
-      center = key(p.x, p.z);
+      center = key(p.x, p.z),
+      areas = survey(p.x * 69, p.z * 69);
     // Going around a loop or seeking may return to the same map cell
     // hundreds of metres further along the route. Keep the draw range
     // (−410/+560) inside the written attribute window (−482/+632).
@@ -137,6 +141,7 @@ export function junctions(
       mouths,
       controls,
       foot.size ? network(foot) : undefined,
+      areas,
     );
     geo.userData.guardRails = rails;
     const mesh = buildBranches(near, graph, samples, geo, height);
