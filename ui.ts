@@ -36,7 +36,7 @@ export function shell(){
  return `<a class="skip" href="#side">高校情報へ</a><header id="appbar">
  <button class="brand" data-act="top"><h1>沖縄の高校３Ｄマップ</h1><span>Designed by <b>JUKEN CAMP</b></span></button>
  <nav id="navigation" aria-label="メイン">${tabs.map(([a,g,label,short])=>`<button data-act="${a}" data-tab="${a}">${icon(g,21)}<span class="wide">${label}</span><span class="narrow">${short}</span>${a==="compare"||a==="saved"?'<b class="counter" id="'+a+'Count" hidden></b>':""}</button>`).join("")}</nav>
- <div class="right-head"><button data-act="drive" class="ride-open" aria-label="３Ｄドライブ（試験版）">${icon("car",21)}<span>ドライブ</span><small>試験版</small></button><button data-act="dates" class="dates-btn">${icon("calendar",19)}入試日程</button><button class="icon-button" data-act="help" aria-label="使い方・データの出典">${icon("help",23)}</button></div>
+ <div class="right-head"><button data-act="drive" class="ride-open" aria-label="３Ｄドライブ（試験版）"><span class="ride-mark">${icon("car",20)}<b>3D</b></span><span>ドライブ</span><small>試験版</small></button><button data-act="dates" class="dates-btn">${icon("calendar",19)}入試日程</button><button class="icon-button" data-act="help" aria-label="使い方・データの出典">${icon("help",23)}</button></div>
  </header>
  <main id="workspace"><section id="side" tabindex="-1" aria-label="高校情報"></section>
  <section id="directory" aria-label="学科別に探す" hidden></section><section id="world" aria-label="沖縄の3D高校地図">

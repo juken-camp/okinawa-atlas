@@ -17,6 +17,8 @@ button{display:inline-flex;align-items:center;justify-content:center;font-weight
 button:disabled{opacity:.55;cursor:default}
 button:active:not(:disabled){filter:brightness(.94)}
 :focus-visible{outline:3px solid #0069ce}
+/* A programmatic reading position is not a control. Keep keyboard rings on buttons and inputs. */
+:is(h1,h2,h3,h4,h5,h6)[tabindex="-1"]:focus{outline:none}
 a{text-decoration:none;color:var(--deep)}
 a:focus-visible,button:focus-visible{position:relative;z-index:5}
 svg.icon{vertical-align:middle;flex:none}
@@ -1195,9 +1197,12 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 
 /* Only the launcher belongs to the school finder. Map gestures and the
    navigation bar keep the same space when the experimental player is shut. */
-.ride-open{border-radius:24px;padding:9px 12px;color:var(--deep);background:var(--sea);font-size:13px;white-space:nowrap;min-height:42px}
+.ride-open{border-radius:24px;padding:9px 13px;background:linear-gradient(115deg,#007d7a,#074464);color:white;font-size:14px;white-space:nowrap;min-height:44px;box-shadow:0 2px 6px #06415d21;gap:5px}
+.ride-open .ride-mark{display:inline-flex;align-items:center;gap:4px;color:#fff}
+.ride-mark b{font-size:14px;line-height:1;color:#aff7e7;font-weight:850}
 .ride-open small,.route-drive small,.drive-dialog h2 small{background:#fff0cd;color:#724306;border-radius:7px;font-size:11px;padding:3px 6px;line-height:1.3;white-space:nowrap}
-.ride-open:hover,.route-drive:hover{background:#d2eeeb}
+.ride-open:hover{box-shadow:0 3px 10px #00506440;background:var(--navy)}
+.route-drive:hover{background:#d2eeeb}
 .route-drive{border-radius:12px;min-height:44px;padding:10px 12px;width:100%;gap:7px;background:#ebf8f6;color:var(--deep);font-size:13px;margin:10px 0 1px}
 .route-drive svg:last-child{margin-left:auto}
 .finding .ride-open{display:none}
@@ -1208,6 +1213,8 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 @media(min-width:841px) and (max-width:1180px),(max-width:470px){
  .ride-open,.right-head .dates-btn{width:54px;font-size:11px;letter-spacing:0;flex-direction:column;gap:2px;line-height:1.35;padding:5px 2px;border-radius:12px;border:0;min-height:45px}
  .right-head .dates-btn{background:transparent}
+ .ride-open{width:66px;line-height:1.3;font-size:12px;gap:1px}
+ .ride-mark b{font-size:12px}
  .right-head{gap:1px}
 }
 @media(min-width:841px) and (max-width:990px){
@@ -1217,7 +1224,9 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 }
 @media(max-width:370px){
  .ride-open,.right-head .dates-btn{font-size:10px;width:46px;min-height:41px}
- .right-head .icon-button{width:29px}
+ .right-head .icon-button{width:30px}
+ .ride-open{width:54px;font-size:11px}
+ .ride-open .ride-mark{gap:2px}
 }
 @media(max-height:500px) and (orientation:landscape){
  .right-head .ride-open,.right-head .dates-btn{min-height:35px;height:36px;padding:3px 8px;width:auto;flex-direction:row;gap:4px}

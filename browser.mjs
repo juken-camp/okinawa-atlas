@@ -323,6 +323,7 @@ async function academics(p,mobile,urls){
  await act(p,"clearFilters","#modal")
  await act(p,"dates","#appbar")
  await snap(p,"dates")
+ await headingFocus(p,"#dialogTitle")
  const ics=await textDownload(p,'#modal .primary[data-act=download]')
  assert.equal((ics.match(/BEGIN:VEVENT/g)||[]).length,milestones.length)
  assert.ok(ics.includes("20270205")&&ics.includes("20270208"))
@@ -1055,6 +1056,11 @@ async function streetMap(p,mobile,urls){
 
 const ride=(p,name)=>p.locator('[data-ride="'+name+'"]')
 const rideComputed=async p=>p.waitForSelector('[data-ride="start"]:enabled')
+async function headingFocus(p,id){
+ assert.ok(await p.locator(id).evaluate(h=>h===document.activeElement&&getComputedStyle(h).outlineStyle==="none"))
+ await p.keyboard.press("Tab")
+ assert.ok(await p.evaluate(()=>document.activeElement.matches("button:focus-visible")&&getComputedStyle(document.activeElement).outlineStyle==="solid"))
+}
 async function driveMenu(p,mobile,urls){
  await p.goto(base)
  await waitMap(p)
@@ -1070,6 +1076,7 @@ async function driveMenu(p,mobile,urls){
   await image.decode()
  })
  await snap(p,"drive-intro")
+ await headingFocus(p,"#rideTitle")
  await ride(p,"custom").click()
  assert.deepEqual((await p.locator(".ride-modes button").allTextContents()).map(s=>s.trim()),["車","徒歩"])
  assert.equal(await ride(p,"bus").count(),0)
