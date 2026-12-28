@@ -1,0 +1,121 @@
+// Independent validation only. Source: 国土地理院ベクトルタイル提供実験
+// https://maps.gsi.go.jp/development/vt_expt.html and 全国最新写真（シームレス）.
+// No additional network requests in the application. Pass a private cache directory.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { VectorTile } from "@mapbox/vector-tile";
+import { PbfReader } from "pbf";
+import { plan, selected, station, pathAt } from "./courses.mjs";
+
+const cache = process.argv[2];
+if (!cache)
+  throw Error(
+    "Usage: node scripts/roads/reference.mjs <local cache directory>",
+  );
+mkdirSync(cache, { recursive: true });
+const host = "https://cyberjapandata.gsi.go.jp/xyz/";
+function tile(id) {
+  const key = id.replaceAll("/", "_");
+  const file = cache + "/" + key;
+  if (!existsSync(file)) {
+    if (!process.env.FETCH_GSI)
+      throw Error("Missing tile " + id + ". Opt in with FETCH_GSI=1.");
+    const local = "public/ortho/" + id.slice("seamlessphoto/".length);
+    if (id.startsWith("seamlessphoto/") && existsSync(local)) {
+      writeFileSync(file, readFileSync(local));
+    } else {
+      const bytes = execFileSync(
+        "curl",
+        [
+          "--compressed",
+          "-sS",
+          "-L",
+          "--max-time",
+          "45",
+          "-w",
+          "%{http_code}",
+          host + id,
+        ],
+        { maxBuffer: 8000000 },
+      );
+      const status = +bytes.subarray(-3).toString();
+      if (![200, 404].includes(status)) throw Error(id + " HTTP " + status);
+      writeFileSync(file, status === 200 ? bytes.subarray(0, -3) : "");
+    }
+  }
+  return readFileSync(file);
+}
+for (const c of selected()) {
+  const { route } = plan(c);
+  const { at } = pathAt(route);
+  const p = station(c, route);
+  const focus = at(p.seek / 10000);
+  const sources = {};
+  const lines = [];
+  for (const level of [15, 16, 18]) {
+    const size = 524288 / 2 ** level;
+    const x = (448512 + focus.x) / size,
+      z = (222208 + focus.z) / size;
+    const r = (level === 18 ? 57 : 106) / p.metresPerUnit / size;
+    for (let i = Math.floor(x - r); i <= Math.floor(x + r); i++)
+      for (let j = Math.floor(z - r); j <= Math.floor(z + r); j++) {
+        const photo = level === 18;
+        const id =
+          (photo ? "seamlessphoto/" : "experimental_bvmap/") +
+          level +
+          "/" +
+          i +
+          "/" +
+          j +
+          (photo ? ".jpg" : ".pbf");
+        const data = tile(id);
+        sources[id] = data.length
+          ? createHash("sha256").update(data).digest("hex")
+          : null;
+        if (photo || !data.length) continue;
+        const road = new VectorTile(new PbfReader(data)).layers.road;
+        if (!road) continue;
+        for (let n = 0; n < road.length; n++) {
+          const f = road.feature(n),
+            { ftCode, orgGILvl, rnkWidth, lvOrder, medSect, Width } =
+              f.properties;
+          if (level === 16 && ftCode >= 2700) continue;
+          for (const ring of f.loadGeometry()) {
+            const xy = ring.map((pt) => [
+              (pt.x / road.extent + i) * size - 448512,
+              (pt.y / road.extent + j) * size - 222208,
+            ]);
+            if (
+              xy.every(([a]) => a > focus.x + 2) ||
+              xy.every(([a]) => a < focus.x - 2) ||
+              xy.every(([, b]) => b > focus.z + 2) ||
+              xy.every(([, b]) => b < focus.z - 2)
+            )
+              continue;
+            lines.push({
+              level,
+              ftCode,
+              orgGILvl,
+              rnkWidth,
+              lvOrder,
+              medSect,
+              Width,
+              xy,
+            });
+          }
+        }
+      }
+  }
+  writeFileSync(
+    cache + "/" + c.id + ".json",
+    JSON.stringify({ c, focus, p, sources, lines }),
+  );
+  console.log(
+    c.id,
+    lines.length,
+    "lines,",
+    Object.values(sources).filter((s) => s === null).length,
+    "tiles missing",
+  );
+}

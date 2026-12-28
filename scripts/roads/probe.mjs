@@ -1,0 +1,112 @@
+// Test-only adapter. Observe the real renderer using Three's DevTools events.
+// All rendering, scene updates, seeking and material selection stay in the player.
+export function installProbe(seed) {
+  if (window === parent) return;
+  const state = (window.roadProbe = {
+    count: 0,
+    rows: [],
+    images: [],
+    steps: 0,
+  });
+  Math.random = () => {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  let started, previousStamp, clock;
+  const raf = requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (callback) =>
+    raf((stamp) => {
+      // Use one timestamp per animation frame. Fixed deltas are enabled only
+      // for the short moving sequence, never during first paint or stationary views.
+      if (previousStamp !== stamp) {
+        previousStamp = stamp;
+        clock = state.steps ? clock + state.delta : stamp;
+      }
+      started = performance.now();
+      return callback(clock);
+    });
+  const events = (window.__THREE_DEVTOOLS__ = new EventTarget());
+  events.addEventListener("observe", ({ detail: renderer }) => {
+    if (!renderer.isWebGLRenderer) return;
+    const original = renderer.render.bind(renderer);
+    const gl = renderer.getContext(),
+      pixel = new Uint8Array(4);
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    state.adapter = ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+    renderer.render = (scene, camera) => {
+      const before = performance.now();
+      original(scene, camera);
+      if (!camera.userData.road || renderer.getRenderTarget()) return;
+      const submitted = performance.now();
+      // Force command completion, including shader compilation, before timing.
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      const done = performance.now();
+      const { t, length, at, deck } = camera.userData.road;
+      const main = scene.children.find((m) => m.geometry?.attributes.roadWidth);
+      const g = main.geometry,
+        a = g.attributes;
+      const i = Math.round(t * (a.position.count / 2 - 1));
+      const { calls, triangles } = renderer.info.render;
+      const c = renderer.domElement;
+      state.count++;
+      const row = (state.last = {
+        n: state.count,
+        metres: length * t,
+        time: done,
+        ms: done - started,
+        update: before - started,
+        submit: submitted - before,
+        wait: done - submitted,
+        calls,
+        triangles,
+        buffer: [c.width, c.height],
+        camera: camera.position.toArray(),
+        euler: camera.rotation.toArray().slice(0, 3),
+        fov: camera.fov,
+        centre: at(t).toArray(),
+        deck: deck(t),
+        width: a.roadWidth.getX(2 * i),
+        offset: +document.getElementById("tour").dataset.offset,
+        junction: [a.junction.getX(2 * i), a.junction.getY(2 * i)],
+        flags: g.userData.tags[i],
+        under: g.userData.under[i],
+        areasInMask: Number(c.dataset.roadAreas || 0),
+        survey: g.userData.surveyCount ?? 0,
+        source: g.userData.source?.[i] ?? 0,
+      });
+      state.extract = () => {
+        const samples = [],
+          count = a.position.count / 2 - 1;
+        for (let k = Math.max(0, i - 110); k <= Math.min(count, i + 110); k++) {
+          const j = 2 * k,
+            b = a.position;
+          samples.push([
+            (k * length) / count,
+            b.getX(j),
+            b.getY(j),
+            b.getZ(j),
+            b.getX(j + 1),
+            b.getY(j + 1),
+            b.getZ(j + 1),
+            a.roadWidth.getX(j),
+            a.offsetM.getX(j),
+            a.junction.getX(j),
+            a.junction.getY(j),
+            g.userData.tags[k],
+            g.userData.under[k],
+            a.streetInfo.getZ(j),
+            a.crossingM.getX(j),
+            g.userData.source?.[k] ?? 0,
+          ]);
+        }
+        return { samples, scene: { ...c.dataset } };
+      };
+      if (state.steps) {
+        state.rows.push(row);
+        if (state.record)
+          state.images.push(c.toDataURL("image/jpeg", 0.94).split(",")[1]);
+        if (!--state.steps) document.getElementById("play").click();
+      }
+    };
+  });
+}

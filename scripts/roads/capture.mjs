@@ -1,0 +1,275 @@
+// BASE=http://127.0.0.1:4273/ SHOTS=shots/roads node scripts/roads/capture.mjs
+import { mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { chromium, webkit } from "playwright";
+import assert from "node:assert/strict";
+import { plan, selected, station } from "./courses.mjs";
+import { installProbe } from "./probe.mjs";
+
+const env = process.env;
+const base = new URL(env.BASE || "http://127.0.0.1:4273/");
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(base.hostname));
+const out = env.SHOTS || "shots/roads";
+const viewport = { width: +(env.WIDTH || 393), height: +(env.HEIGHT || 852) };
+const touch = viewport.width <= 840 || viewport.height <= 480;
+const wk = env.ENGINE === "webkit",
+  seed = 20261228;
+const browser = wk
+  ? await webkit.launch({ executablePath: webkit.executablePath() })
+  : await chromium.launch({
+      executablePath: env.CHROME || "/usr/bin/chromium",
+      args: ["--enable-unsafe-swiftshader", "--disable-dev-shm-usage"],
+    });
+const noSurvey = env.NO_SURVEY === "1",
+  noExtra = env.NO_EXTRA === "1";
+const frames = Number(env.FRAMES ?? 12);
+const save = (file, data) =>
+  writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
+const pageSource = `<!doctype html><html lang="ja"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+body{margin:0}iframe{width:100vw;height:100vh;display:block;border:0}
+</style><body><script>
+window.signals={};
+addEventListener('message',event=>{
+  if(event.origin!==location.origin||event.source!==rideFrame.contentWindow)return;
+  const key=event.data?.player;
+  if(!key)return;
+  window.signals[key]=performance.now();
+  if(key==='ready')rideFrame.contentWindow.postMessage({ride:window.ride},location.origin);
+});
+</script></body></html>`;
+
+async function capture(course) {
+  const trip = plan(course);
+  const point = station(course, trip.route);
+  const dir = out + "/" + course.id;
+  if (env.RESUME && existsSync(dir + "/stats.json")) return;
+  mkdirSync(dir, { recursive: true });
+  const p = await browser.newPage({
+    viewport,
+    isMobile: touch,
+    hasTouch: touch,
+    deviceScaleFactor: 1,
+    locale: "ja-JP",
+    timezoneId: "Asia/Tokyo",
+    reducedMotion: "reduce",
+  });
+  p.setDefaultTimeout(150000);
+  const errors = [],
+    blocked = [];
+  p.on("pageerror", (e) => errors.push(String(e)));
+  p.on("console", (m) => {
+    if (m.type() === "error" && !m.text().includes("Failed to load resource")) {
+      console.error(course.id, m.text().slice(0, 2000));
+      errors.push(m.text());
+    }
+  });
+  await p.addInitScript(installProbe, seed);
+  await p.route("**/*", (route) => {
+    const u = new URL(route.request().url());
+    if (u.origin !== base.origin) return route.abort();
+    if (u.pathname === "/__road_lab")
+      return route.fulfill({ contentType: "text/html", body: pageSource });
+    if (
+      (noSurvey && u.pathname.includes("/tran/")) ||
+      (noExtra && u.pathname.includes("/roads/"))
+    ) {
+      blocked.push(u.pathname);
+      return route.abort();
+    }
+    return route.continue();
+  });
+  try {
+    await p.goto(new URL("/__road_lab", base).href);
+    await p.evaluate((ride) => {
+      window.ride = ride;
+      const iframe = document.createElement("iframe");
+      iframe.id = "rideFrame";
+      iframe.src = "./drive.html";
+      window.start = performance.now();
+      document.body.append(iframe);
+    }, trip);
+    await p.waitForFunction(() => signals.painted || signals.error);
+    const signals = await p.evaluate(() =>
+      Object.fromEntries(
+        Object.entries(window.signals).map(([k, v]) => [k, v - window.start]),
+      ),
+    );
+    assert.ok(signals.painted, JSON.stringify({ signals, errors }));
+    const f = p.frames().find((f) => f.url().endsWith("/drive.html"));
+    assert.ok(f);
+    const { seek } = point;
+    await f.evaluate((seek) => {
+      document.getElementById("play").click();
+      const s = document.getElementById("seek");
+      s.value = String(seek);
+      s.dispatchEvent(new Event("input"));
+    }, seek);
+    await p.evaluate(() =>
+      document
+        .getElementById("rideFrame")
+        .contentWindow.postMessage({ action: "play" }, location.origin),
+    );
+    const settle = async () => {
+      await p.waitForLoadState("networkidle");
+      await f.evaluate(
+        () =>
+          new Promise((ok) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => ok())),
+          ),
+      );
+    };
+    await f.waitForFunction(
+      (seek) =>
+        window.roadProbe?.count >= 2 &&
+        Math.abs(
+          roadProbe.last.metres -
+            (window.parent.ride.route.length * seek) / 10000,
+        ) < 0.001,
+      seek,
+    );
+    await settle();
+    const views = {};
+    async function render(name, action, param) {
+      const previous = await f.evaluate(() => roadProbe.count);
+      await f.evaluate(action, param);
+      await f.waitForFunction((n) => roadProbe.count > n, previous);
+      await settle();
+      views[name] = await f.evaluate(() => roadProbe.last);
+      await p.screenshot({ path: dir + "/" + name + ".jpg", quality: 94 });
+    }
+    await render("eye", () =>
+      document.getElementById("seek").dispatchEvent(new Event("input")),
+    );
+    const data = await f.evaluate(() => roadProbe.extract());
+    save(dir + "/profile.json", data);
+    assert.equal(data.scene.mapErrors, "0");
+    const transfer = await f.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .concat(performance.getEntriesByType("navigation"))
+        .map(({ name, transferSize, encodedBodySize }) => [
+          new URL(name).pathname,
+          transferSize,
+          encodedBodySize,
+        ]),
+    );
+    save(dir + "/resources.json", transfer);
+    const toggle = (id) => document.getElementById(id).click();
+    if (env.QUICK !== "1") {
+      await render("clear", toggle, "panorama");
+      if (course.id === "itoman" || env.SIDE === "1") {
+        await render("left", () => {
+          for (let i = 0; i < 9; i++)
+            document
+              .getElementById("look")
+              .dispatchEvent(
+                new KeyboardEvent("keydown", { key: "ArrowLeft" }),
+              );
+        });
+        await f.evaluate(toggle, "front");
+      }
+      for (const weather of (env.WEATHER || "")
+        .split(",")
+        .filter(Boolean)
+        .concat(env.WEATHER ? ["sun"] : []))
+        await render(
+          weather,
+          (mode) => {
+            const el = document.getElementById("weather");
+            el.value = mode;
+            el.dispatchEvent(new Event("change"));
+          },
+          weather,
+        );
+      await f.evaluate(toggle, "panorama");
+      await render("above", toggle, "view");
+      assert.equal(views.above.fov, 60);
+      await render("return", toggle, "view");
+    }
+    if (frames) {
+      const start =
+        {
+          chatan: 37,
+          itoman: 19,
+          nago: 46,
+          naha: 318,
+          tunnel: 45,
+          boundary: 2840,
+        }[course.id] ?? course.metres;
+      const initial = Math.round((start / trip.route.length) * 10000);
+      await f.evaluate((value) => {
+        const s = document.getElementById("seek");
+        s.value = String(value);
+        s.dispatchEvent(new Event("input"));
+      }, initial);
+      await f.waitForFunction(
+        (seek) =>
+          Math.abs(
+            roadProbe.last.metres - (parent.ride.route.length * seek) / 10000,
+          ) < 0.001,
+        initial,
+      );
+      await settle();
+      await f.evaluate(
+        ({ frames, record }) => {
+          const v = document.getElementById("speed");
+          v.value = parent.ride.mode === "walk" ? "5" : "2";
+          v.dispatchEvent(new Event("change"));
+          roadProbe.delta = 200;
+          roadProbe.record = record;
+          roadProbe.steps = frames;
+          document.getElementById("play").click();
+        },
+        { frames, record: env.PERF !== "1" },
+      );
+      await f.waitForFunction(() => !roadProbe.steps);
+    }
+    const { rows, images, adapter } = await f.evaluate(() => ({
+      rows: roadProbe.rows,
+      images: roadProbe.images,
+      adapter: roadProbe.adapter,
+    }));
+    assert.equal(rows.length, frames);
+    images.forEach((b, i) =>
+      writeFileSync(
+        dir + "/frame-" + String(i).padStart(3, "0") + ".jpg",
+        Buffer.from(b, "base64"),
+      ),
+    );
+    const stats = {
+      course,
+      length: trip.route.length,
+      gaps: trip.route.gaps,
+      point,
+      seed,
+      viewport,
+      engine: wk ? "webkit" : "chromium",
+      version: browser.version(),
+      adapter,
+      signals,
+      transferBytes: transfer.reduce((s, r) => s + r[1], 0),
+      encodedBytes: transfer.reduce((s, r) => s + r[2], 0),
+      blocked,
+      views,
+      rows,
+      errors,
+    };
+    assert.deepEqual(errors, []);
+    save(dir + "/stats.json", stats);
+    console.log(
+      course.id,
+      Math.round(signals.painted),
+      "ms",
+      views.eye.calls,
+      views.eye.triangles,
+      rows.length,
+      "frames",
+    );
+  } finally {
+    await p.close();
+  }
+}
+try {
+  for (const course of selected()) await capture(course);
+} finally {
+  await browser.close();
+}

@@ -1,0 +1,197 @@
+// Public destinations and road pins only. Use the same graph and coordinate
+// projection as switch.worker and tour.prepare, including endpoint snapping.
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { pathToFileURL } from "node:url";
+import { Vector3 } from "three";
+import { Network } from "../../foot.ts";
+import { samples } from "../../drive/samples.ts";
+import { maneuvers } from "../../drive/guidance.ts";
+import schools from "../../schools.json" with { type: "json" };
+
+const pin = (name, lon, lat) => ({ name, lon, lat });
+function school(name) {
+  const { lon, lat } = schools.find((s) => s.name === name);
+  return { name: name + "高校付近", lon, lat, campus: true };
+}
+const prefecture = samples[0][0];
+const kume = samples[7];
+const toKouri = [
+  pin("屋我地島側", 128.01165, 26.67634),
+  pin("古宇利島側", 128.0218, 26.69474),
+];
+const nagoTunnel = [
+  pin("名護東側", 128.023067, 26.603222),
+  pin("名護西側", 128.019476, 26.60571),
+];
+const kurima = [
+  pin("来間大橋・宮古島側", 125.27228, 24.73133),
+  pin("来間大橋・来間島側", 125.25542, 24.72024),
+];
+const divided = [
+  pin("北谷南側", 127.76208, 26.303817),
+  pin("北谷北側", 127.758953, 26.320369),
+];
+
+// Task, region, graph, mode, stations (m), origin, destination and holdout.
+export const courses = [
+  ["chatan", "中部", 0, "car", 25, ...samples[1]],
+  ["itoman", "南部", 0, "car", 0, ...samples[6]],
+  ["nago", "北部", 0, "walk", 26, ...samples[5]],
+  ["naha", "南部", 0, "car", 310, ...samples[2]],
+  ["shuri", "南部", 0, "walk", 3400, prefecture, school("首里")],
+  ["route58", "中部", 0, "car", 705, ...divided],
+  ["tunnel", "北部", 0, "car", 44, ...nagoTunnel],
+  ["boundary", "南部", 0, "walk", 2837, prefecture, school("首里")],
+  ["kouri", "北部", 0, "car", 220, ...toKouri],
+  ["kume", "久米島", 1, "car", 415, ...kume],
+  ["kume-school", "久米島", 1, "walk", 370, kume[1], school("久米島")],
+  ["miyako", "宮古", 2, "car", 135, ...samples[3]],
+  ["kurima", "宮古", 2, "car", 145, ...kurima],
+  ["ishigaki", "石垣", 3, "car", 130, ...samples[4]],
+  ["yaeyama", "石垣", 3, "walk", 50, school("八重山農林"), school("八重山")],
+  ["nago-school", "北部", 0, "car", 100, school("名護"), samples[5][0], true],
+  ["koza", "中部", 0, "walk", 165, school("コザ"), school("美里工業"), true],
+  ["nahasho", "南部", 0, "car", 120, school("那覇商業"), school("那覇"), true],
+  ["kume-port", "久米島", 1, "walk", 75, school("久米島"), kume[0], true],
+  [
+    "hirara",
+    "宮古",
+    2,
+    "walk",
+    80,
+    school("宮古"),
+    school("宮古総合実業"),
+    true,
+  ],
+  [
+    "ishigaki-east",
+    "石垣",
+    3,
+    "car",
+    140,
+    school("八重山商工"),
+    samples[4][0],
+    true,
+  ],
+].map(([id, region, area, mode, metres, from, to, holdout = false]) => ({
+  id,
+  region,
+  area,
+  mode,
+  metres,
+  from,
+  to,
+  holdout,
+}));
+
+export function project({ lon, lat }) {
+  return new Vector3(
+    (((lon + 180) / 360) * 2048 - 1752) * 256,
+    0,
+    ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) * 1024 - 868) *
+      256,
+  );
+}
+export function coord({ x, z }) {
+  return {
+    lon: ((1752 + x / 256) / 2048) * 360 - 180,
+    lat:
+      (Math.atan(Math.sinh((1 - (868 + z / 256) / 1024) * Math.PI)) * 180) /
+      Math.PI,
+  };
+}
+export function pathAt(route) {
+  const points = route.path.map(project),
+    lengths = [0];
+  for (let i = 1; i < points.length; i++)
+    lengths.push(lengths[i - 1] + points[i].distanceTo(points[i - 1]));
+  const size = lengths.at(-1);
+  const at = (t) => {
+    const s = Math.max(0, Math.min(1, t)) * size;
+    let lo = 0,
+      hi = points.length - 1;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (lengths[mid] < s) lo = mid;
+      else hi = mid;
+    }
+    return points[lo]
+      .clone()
+      .lerp(points[hi], (s - lengths[lo]) / (lengths[hi] - lengths[lo] || 1));
+  };
+  return { at, size, points, lengths };
+}
+let recent;
+export function plan(c) {
+  const { from, to, area, mode } = c;
+  const file = `public/${mode}-${area}.bin`;
+  if (recent?.file !== file) {
+    const data = gunzipSync(readFileSync(file));
+    recent = { file, graph: new Network(Uint8Array.from(data).buffer, mode) };
+  }
+  const route = recent.graph.route(from, to);
+  if (!route || route.length < 1 || c.metres > route.length)
+    throw Error(`${c.id}: invalid station or route (length ${route?.length})`);
+  return { mode, area, name: to.name, to, route, walkPace: 80 };
+}
+export function selected() {
+  const list = process.env.COURSES?.split(",");
+  const set = courses.filter((c) =>
+    list
+      ? list.includes(c.id)
+      : process.env.SET === "all" ||
+        c.holdout === (process.env.SET === "holdout"),
+  );
+  if (!set.length || (list && set.length !== list.length))
+    throw Error("Unknown course");
+  return set;
+}
+export function station(c, route) {
+  const { at, size } = pathAt(route);
+  const seek = Math.round((10000 * c.metres) / route.length);
+  const t = seek / 10000,
+    a = at(t),
+    d = at(t + 0.095 / size).sub(at(t - (0.095 * 0.55) / size));
+  const p = coord(a);
+  return {
+    seek,
+    lon: +p.lon.toFixed(7),
+    lat: +p.lat.toFixed(7),
+    bearing: +(((Math.atan2(d.x, -d.z) * 180) / Math.PI + 360) % 360).toFixed(
+      2,
+    ),
+    metresPerUnit: +(
+      (40075017 * Math.cos((p.lat * Math.PI) / 180)) /
+      524288
+    ).toFixed(3),
+  };
+}
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  for (const c of selected()) {
+    const { route } = plan(c);
+    const { at } = pathAt(route),
+      { length } = route;
+    const turns = maneuvers(at, length).map((x) => x.icon + x.distance);
+    const tiles = [];
+    let last = "";
+    for (let i = 0; i < length; i += 2) {
+      const { x, z } = at(i / length);
+      const tile =
+        3504 + Math.floor(x / 128) + "-" + (1736 + Math.floor(z / 128));
+      if (tile !== last) tiles.push(tile + "@" + i);
+      last = tile;
+    }
+    console.log(
+      c.id,
+      Math.round(length),
+      route.gaps.map(Math.round),
+      turns.join(" "),
+      [...tiles].join(" "),
+      station(c, route),
+    );
+  }
+}
