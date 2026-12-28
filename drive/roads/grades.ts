@@ -1,6 +1,9 @@
 import * as T from "three";
+import { boreGrades } from "./bore-grades.ts";
+import type { Bore } from "./bores.ts";
 import type { Station } from "./openings.ts";
 import { locate, levelAt, type Located, type Span } from "./spans.ts";
+import { recut } from "../verge.ts";
 import { BRIDGE } from "../street-profile.ts";
 
 type Field = { seen: Set<number>; stations: Map<number, Located> };
@@ -84,8 +87,15 @@ function normalAt(
     normal.setXYZ(k, -v * dy * scale, y * scale, u * dy * scale);
 }
 
-export function fitGrades(g: T.BufferGeometry, length: number, spans: Span[]) {
-  if (!spans.length) return;
+export function fitGrades(
+  g: T.BufferGeometry,
+  length: number,
+  spans: Span[],
+  bores: Bore[] = [],
+  height?: (x: number, z: number) => number,
+) {
+  const refit = height && boreGrades(g, length, bores, height);
+  if (!spans.length && !refit) return;
   let field = fields.get(g);
   if (!field) {
     field = { seen: new Set(), stations: new Map() };
@@ -95,8 +105,8 @@ export function fitGrades(g: T.BufferGeometry, length: number, spans: Span[]) {
     normal = g.attributes.normal as T.BufferAttribute;
   const n = p.count / 2 - 1,
     step = length / n;
-  let first = n,
-    last = 0;
+  let first = refit ? 0 : n,
+    last = refit ? n : 0;
   const marks = field.stations;
   for (const s of spans) {
     if (field.seen.has(s.way)) continue;
@@ -108,6 +118,7 @@ export function fitGrades(g: T.BufferGeometry, length: number, spans: Span[]) {
   }
   if (first >= last) return;
   const initial = (i: number) =>
+    g.userData.boreBase?.[Math.max(0, Math.min(n, i))] ??
     g.userData.initialDeck(Math.max(0, Math.min(1, i / n))) * 69;
   const write = (i: number, y: number) => {
     p.setY(2 * i, y / 69);
@@ -168,6 +179,7 @@ export function fitGrades(g: T.BufferGeometry, length: number, spans: Span[]) {
   }
   g.boundingSphere = null;
   g.boundingBox = null;
+  recut(g.userData.deck);
 }
 
 // Keep physical side widths in the direction of travel. Expansion

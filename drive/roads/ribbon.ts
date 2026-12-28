@@ -80,6 +80,11 @@ export function roadGeometry(
     "stationChange",
     new T.BufferAttribute(new Int16Array((count + 1) * 8), 4, true),
   );
+  // Keep the unfiltered samples. Otherwise a surface ridge may already
+  // have lifted the approaches to a tunnel by tens of metres.
+  const relief = new Float32Array(count + 1);
+  for (let i = 0; i <= count; i++) relief[i] = vertices[6 * i + 1];
+  g.userData.relief = relief;
   const initial = deck(vertices, length);
   const position = new T.Float32BufferAttribute(vertices, 3);
   g.setAttribute("position", position);

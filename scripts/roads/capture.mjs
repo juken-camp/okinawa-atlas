@@ -123,6 +123,7 @@ async function capture(course) {
       return route.fulfill({ contentType: "text/html", body: pageSource });
     if (
       (noSurvey && u.pathname.includes("/tran/")) ||
+      (env.NO_TUNNELS === "1" && u.pathname.includes("/roads/t1/")) ||
       (env.NO_SPANS === "1" && u.pathname.includes("/roads/b2/")) ||
       (env.NO_SIDES === "1" && u.pathname.includes("/roads/s1/")) ||
       (noExtra && u.pathname.includes("/roads/"))
@@ -200,6 +201,15 @@ async function capture(course) {
       seek,
     );
     await settle();
+    // Absolute world coordinates are useful for material comparisons.
+    // When the road itself moved vertically retain the height above it.
+    if (pin && env.PIN_DECK === "1")
+      await f.evaluate(() => (roadProbe.relative = true));
+    const compare = (r, a) => {
+      const target = a.camera.slice();
+      if (env.PIN_DECK === "1") target[1] += r.deck - a.deck;
+      assert.deepEqual(r.camera, target);
+    };
     const views = {};
     async function render(name, action, param) {
       if (pin) {
@@ -213,7 +223,7 @@ async function capture(course) {
       views[name] = await f.evaluate(() => roadProbe.last);
       if (pin) {
         assert.equal(views[name].fov, pin.views[name].fov);
-        assert.deepEqual(views[name].camera, pin.views[name].camera);
+        compare(views[name], pin.views[name]);
         assert.ok(
           Math.abs(views[name].metres - pin.views[name].metres) < 0.001,
         );
@@ -420,7 +430,7 @@ async function capture(course) {
     assert.equal(rows.length, frames);
     if (pin)
       for (const [k, r] of rows.entries()) {
-        assert.deepEqual(r.camera, pin.rows[k].camera);
+        compare(r, pin.rows[k]);
         assert.equal(r.fov, pin.rows[k].fov);
         assert.ok(Math.abs(r.metres - pin.rows[k].metres) < 0.001);
       }
@@ -441,6 +451,7 @@ async function capture(course) {
       version: browser.version(),
       adapter,
       pinned: !!pin,
+      relative: !!pin && env.PIN_DECK === "1",
       stroll,
       signals,
       transferBytes: transfer.reduce((s, r) => s + r[1], 0),

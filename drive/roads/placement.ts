@@ -251,3 +251,27 @@ export function limitPosition(
   if (trim)
     for (let n = 0; n < 3 && trim(); n++) ease(samples, step, data.walk);
 }
+
+// A sidewalk can widen outside a tunnel. Ease toward the inner edge
+// of the narrow shoulder before the first lining panel, on either side.
+// Clipping an unloaded verge must not transfer the walk to the far side.
+export function passageWalk(samples: Station[], step: number) {
+  if (!samples.some((s) => (s.link?.kind ?? 0) > 10)) return;
+  const reach = Math.ceil(16 / step);
+  for (let i = 0; i < samples.length; i++) {
+    const s = samples[i];
+    if ((s.link?.kind ?? 0) <= 10) continue;
+    const room = s.width * 0.5 + 0.13;
+    s.offset = Math.sign(s.offset) * Math.min(room, Math.abs(s.offset));
+    for (const dir of [-1, 1]) {
+      if ((samples[i + dir]?.link?.kind ?? 0) > 10) continue;
+      for (let k = 1; k <= reach; k++) {
+        const q = samples[i + k * dir];
+        if (!q || (q.link?.kind ?? 0) > 10 || q.dx * s.dx + q.dz * s.dz < 0.74)
+          break;
+        const bound = room + 0.105 * Math.max(0, k * step - 2.5);
+        q.offset = Math.sign(q.offset) * Math.min(bound, Math.abs(q.offset));
+      }
+    }
+  }
+}

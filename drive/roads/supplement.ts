@@ -29,7 +29,7 @@ const valid = (v: number, a: number, b: number) =>
   Number.isSafeInteger(v) && v >= a && v <= b;
 
 export async function optionalPage(
-  type: "v2" | "w1" | "s1" | "b2",
+  type: "v2" | "w1" | "s1" | "b2" | "t1",
   id: string,
   life: AbortSignal,
 ) {
@@ -42,15 +42,16 @@ export async function optionalPage(
   // Bridge profiles can shift the eye by several metres. Give a slow
   // phone time to fetch one before initial paint, but stay well inside
   // the player's 12 s escape deadline even on a missing response.
-  const timer = setTimeout(stop, type === "b2" ? 4500 : 15000);
+  const grade = type === "b2" || type === "t1";
+  const timer = setTimeout(stop, grade ? 4500 : 15000);
   try {
     const r = await fetch("./roads/" + type + "/" + id + ".bin", {
       signal: task.signal,
     });
     if (!r.ok || !r.body) return;
     let body = r.body;
-    if (type === "b2") {
-      // Each current b2 file is under 1 KiB. Detach completed bytes
+    if (grade) {
+      // Each current grade file is under 2 KiB. Detach completed bytes
       // from the network deadline before starting asynchronous inflate.
       const bytes = await r.arrayBuffer();
       clearTimeout(timer);

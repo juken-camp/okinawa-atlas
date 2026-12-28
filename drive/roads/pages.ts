@@ -1,6 +1,7 @@
 import index from "../../map-index.json";
 import paths from "./tiles.json" with { type: "json" };
 import { preparing } from "../drive-assets";
+import { readBores, type Bore } from "./bores.ts";
 import { readSpans, type Span } from "./spans.ts";
 import { BRIDGE, UNPAVED } from "../street-profile.ts";
 import type { Segment } from "./network.ts";
@@ -16,6 +17,9 @@ type Cells = Map<number, Segment[]>;
 type Tile = {
   roads: Cells;
   spans?: Span[];
+  bores?: Bore[];
+  borePacket?: ReturnType<typeof optionalPage>;
+  boreBase?: { data: ArrayBuffer; rows: number[][] };
   packet?: ReturnType<typeof optionalPage>;
   bridge?: { data: ArrayBuffer; rows: number[][]; links: Segment[] };
   paths?: Cells;
@@ -66,6 +70,7 @@ export function roadPages(
   }
   const known = new Set(index);
   const limits: Record<string, number[][]> = paths.spanLimits;
+  const tunnels: Record<string, number[][]> = paths.boreLimits;
   const cache = new Map<string, Tile>();
   const sides = new Map<
     string,
@@ -144,6 +149,24 @@ export function roadPages(
         .catch(() => {}),
     );
   }
+  function applyBores(id: string, u: number, v: number, page: Tile) {
+    const { boreBase, borePacket } = page;
+    if (!boreBase || !borePacket) return;
+    page.bores = [];
+    delete page.boreBase;
+    delete page.borePacket;
+    void preparing(
+      borePacket
+        .then((data) => readBores(boreBase.data, boreBase.rows, u, v, data))
+        .then((result) => {
+          if (result?.length && cache.get(id) === page) {
+            page.bores = result;
+            refresh();
+          }
+        })
+        .catch(() => {}),
+    );
+  }
   async function lanes(id: string, u: number, v: number, page: Tile) {
     const { signal } = page.life;
     const packet = optionalPage("v2", id, signal);
@@ -184,6 +207,13 @@ export function roadPages(
           page.bridge = { data, rows: chords, links: edges };
           applySpans(id, u, v, page);
         }
+      }
+      if (tunnels[id]) {
+        const cut: number[][] = new Array(rows.length);
+        for (let i = 0; i < rows.length; i++)
+          if (rows[i][0] > 10) cut[i] = rows[i];
+        page.boreBase = { data, rows: cut };
+        applyBores(id, u, v, page);
       }
       let published = false;
       const enrich = packet
@@ -238,6 +268,7 @@ export function roadPages(
       withinReach = new Set<Segment>(),
       foot = new Set<Segment>(),
       spans: Span[] = [],
+      bores: Bore[] = [],
       rails: Segment[] = [];
     const centre = cell(x, z);
     for (
@@ -274,6 +305,17 @@ export function roadPages(
           page.packet = optionalPage("b2", id, page.life.signal);
           applySpans(id, u, v, page);
         }
+        if (
+          !page.bores &&
+          !page.borePacket &&
+          tunnels[id]?.some(
+            ([a, b, c, d]) =>
+              x >= a - 13 && z >= b - 13 && x <= c + 13 && z <= d + 13,
+          )
+        ) {
+          page.borePacket = optionalPage("t1", id, page.life.signal);
+          applyBores(id, u, v, page);
+        }
         if (walking && !page.paths && paths.w1.includes(id)) {
           page.paths = new Map();
           void preparing(preview(walk(id, u, v, page), 300));
@@ -289,6 +331,7 @@ export function roadPages(
               for (const row of page.paths.get(k) ?? []) foot.add(row);
           }
         if (page.spans) spans.push(...page.spans);
+        if (page.bores) bores.push(...page.bores);
         for (const row of page.rails)
           if (Math.abs(row[1] - x) < 4 && Math.abs(row[2] - z) < 4)
             rails.push(row);
@@ -301,7 +344,15 @@ export function roadPages(
       cache.delete(key);
       old.life.abort();
     }
-    return { near, withinReach, foot, rails, spans, sides: sidewalks(x, z) };
+    return {
+      near,
+      withinReach,
+      foot,
+      rails,
+      spans,
+      bores,
+      sides: sidewalks(x, z),
+    };
   }
   return {
     around,

@@ -144,12 +144,9 @@ export function junctions(
     path = at;
     mouths.clear();
     controls.clear();
-    const { near, withinReach, foot, rails, spans, sides } = pages.around(
-      p.x,
-      p.z,
-      !!geo.userData.walk,
-    );
-    fitGrades(geo, length, spans);
+    const { near, withinReach, foot, rails, spans, bores, sides } =
+      pages.around(p.x, p.z, !!geo.userData.walk);
+    fitGrades(geo, length, spans, bores, height);
     const graph = network(withinReach);
     const samples = describe(
       graph,

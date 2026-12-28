@@ -3,7 +3,7 @@
 import { readdirSync, writeFileSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 const files = Object.fromEntries(
-  ["v2", "w1", "s1", "b2"].map((key) => [
+  ["v2", "w1", "s1", "b2", "t1"].map((key) => [
     key,
     readdirSync("public/roads/" + key)
       .filter((f) => /^\d{4,5}-\d{4}\.bin$/.test(f))
@@ -14,26 +14,29 @@ const files = Object.fromEntries(
 // One coarse AABB per bridge in scene units. Per-span bounds keep
 // spatially distant bridges in the same 8.8 km tile from enlarging
 // each other's network window. Never infer a grade from the bounds.
-files.spanLimits = Object.fromEntries(
-  files.b2.map((id) => {
-    const payload = JSON.parse(
-      gunzipSync(readFileSync("public/roads/b2/" + id + ".bin")),
-    );
-    return [
-      id,
-      payload[3].map(({ line }) => {
-        const x = line.map(([a]) => a / 128),
-          z = line.map(([, b]) => b / 128);
-        return [
-          Math.floor(Math.min(...x)),
-          Math.floor(Math.min(...z)),
-          Math.ceil(Math.max(...x)),
-          Math.ceil(Math.max(...z)),
-        ];
-      }),
-    ];
-  }),
-);
+const limits = (key) =>
+  Object.fromEntries(
+    files[key].map((id) => {
+      const payload = JSON.parse(
+        gunzipSync(readFileSync("public/roads/" + key + "/" + id + ".bin")),
+      );
+      return [
+        id,
+        payload[3].map(({ line }) => {
+          const x = line.map(([a]) => a / 128),
+            z = line.map(([, b]) => b / 128);
+          return [
+            Math.floor(Math.min(...x)),
+            Math.floor(Math.min(...z)),
+            Math.ceil(Math.max(...x)),
+            Math.ceil(Math.max(...z)),
+          ];
+        }),
+      ];
+    }),
+  );
+files.spanLimits = limits("b2");
+files.boreLimits = limits("t1");
 const content = JSON.stringify(files) + "\n",
   dest = "drive/roads/tiles.json";
 if (process.argv.includes("--check")) {
@@ -48,5 +51,7 @@ console.log(
     files.s1.length +
     " sidewalk pages, " +
     files.b2.length +
-    " bridge pages",
+    " bridge pages, " +
+    files.t1.length +
+    " tunnel pages",
 );

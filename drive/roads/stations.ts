@@ -23,6 +23,7 @@ import {
   flow,
   carPosition,
   walkingPositions,
+  passageWalk,
   limitPosition,
   type Placement,
 } from "./placement.ts";
@@ -194,6 +195,7 @@ export function describe(
     turnMargins(samples, data.source, step);
     for (const s of samples) s.offset = carPosition(s);
   }
+  if (data.walk) passageWalk(samples, step);
   smooth(samples, "offset", data.walk ? 2 : 4);
   limitPosition(
     samples,
@@ -205,7 +207,10 @@ export function describe(
       ? () => avoidSupports(samples, passes, geo, at, length)
       : undefined,
   );
-  if (data.walk) turnMargins(samples, data.source, step);
+  if (data.walk) {
+    passageWalk(samples, step);
+    turnMargins(samples, data.source, step);
+  }
   const limits = wallLimits(samples, walls);
   data.openMargins = openMargins(
     samples,

@@ -48,6 +48,9 @@ export function installProbe(seed) {
       const before = performance.now();
       if (pin) {
         camera.position.fromArray(pin.camera);
+        if (state.relative)
+          camera.position.y +=
+            camera.userData.road.deck(camera.userData.road.t) - pin.deck;
         camera.rotation.set(...pin.euler, "YXZ");
         camera.updateMatrixWorld(true);
       }
@@ -86,6 +89,7 @@ export function installProbe(seed) {
         junction: [a.junction.getX(2 * i), a.junction.getY(2 * i)],
         flags: g.userData.tags[i],
         under: g.userData.under[i],
+        boreFit: g.userData.boreFit?.[i] ?? 0,
         areasInMask: Number(c.dataset.roadAreas || 0),
         survey: g.userData.surveyCount ?? 0,
         source: g.userData.source?.[i] ?? 0,

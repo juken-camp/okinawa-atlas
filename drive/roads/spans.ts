@@ -200,8 +200,8 @@ export function levelAt(s: Span, m: number) {
 
 // Parallel footways and channel crossings must not acquire this deck.
 // Use the same direction and lateral evidence as the tagged road.
-export function locate(
-  span: Span,
+export function locate<T extends { line: Knot[] }>(
+  span: T,
   x: number,
   z: number,
   dx: number,
@@ -210,7 +210,7 @@ export function locate(
   if (dx === 0 && dz === 0) return;
   const { line } = span;
   let best = ((1.15 * 128) / 69) ** 2,
-    result: Located | undefined;
+    result: { span: T; m: number; along: boolean } | undefined;
   for (let j = 1; j < line.length; j++) {
     const [a, b, start] = line[j - 1],
       [A, B, end] = line[j];

@@ -1,4 +1,39 @@
 import * as T from "three";
+type Deck = (t: number) => number;
+const dependents = new WeakMap<Deck, Set<() => void>>();
+
+// Heights can arrive after a tile was built, even while the player is
+// paused. Keep only the points in the cut, not a second terrain grid.
+function retain(g: T.PlaneGeometry, deck: Deck, list: number[]) {
+  if (!list.length) return;
+  const points = Float32Array.from(list);
+  const refresh = () => {
+    const v = g.getAttribute("position");
+    for (let i = 0; i < points.length; i += 4) {
+      const k = points[i],
+        ground = points[i + 1],
+        d = points[i + 2];
+      v.setY(k, cut(ground, deck(points[i + 3]), d));
+    }
+    v.needsUpdate = true;
+    g.computeVertexNormals();
+    g.boundingBox = null;
+    g.boundingSphere = null;
+  };
+  const active = dependents.get(deck) ?? new Set<() => void>();
+  active.add(refresh);
+  dependents.set(deck, active);
+  function release() {
+    active.delete(refresh);
+    g.removeEventListener("dispose", release);
+  }
+  g.addEventListener("dispose", release);
+}
+
+export function recut(deck: Deck) {
+  for (const refresh of dependents.get(deck) ?? []) refresh();
+}
+
 // 138m base triangles can cut straight through the street on a slope.
 // Refine the camera neighbourhood on a world-anchored grid, stitching back
 // to the same coarse coordinates on either side of a map tile boundary.
@@ -53,7 +88,8 @@ export function streetGrid(
   // *every* sample in a 16 m radius used to dig a trench uphill. Project
   // onto a segment so the crossfall does not change in two-metre steps.
   const distance = new Float32Array(v.count).fill(Infinity);
-  const level = new Float32Array(v.count);
+  const level = new Float32Array(v.count),
+    fraction = level.slice();
   const start = Math.max(0, 2 * Math.floor((length * t - 480) / 2));
   const end = Math.min(length, 2 * Math.ceil((length * t + 630) / 2));
   const radius = 0.24;
@@ -82,15 +118,19 @@ export function streetGrid(
         if (d >= radius * radius || d >= distance[id]) continue;
         distance[id] = d;
         level[id] = T.MathUtils.lerp(y, h, s);
+        fraction[id] = T.MathUtils.lerp(m / length, f, s);
       }
     p = q;
     y = h;
   }
+  const samples: number[] = [];
   for (let i = 0; i < v.count; i++) {
     if (!Number.isFinite(distance[i])) continue;
+    samples.push(i, v.getY(i), distance[i], fraction[i]);
     v.setY(i, cut(v.getY(i), level[i], distance[i]));
   }
   g.computeVertexNormals();
+  retain(g, deck, samples);
   return g;
 }
 

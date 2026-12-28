@@ -103,3 +103,10 @@ node --test tests/roads/*.test.mjs
 
 - [道路構造令第8条](https://laws.e-gov.go.jp/law/345CO0000000320#Mp-At_8)の路肩の区分（第三種の0.75〜1.25 m、第四種の0.5 m等）も参照。両側に空地があり他の根拠が乏しい通過道路では推定1.25 mまで、片側の歩道が長く続く場合は対岸の未確認の余白を0.71 mまでとする試算に使った。道路の種級、現地の寸法、歩行可否を確定したものではない。
 - 地理院の[実験用ベクトルタイルの属性](https://github.com/gsi-cyberjapan/gsimaps-vector-experiment#属性等の仕様詳細)、[属性コード一覧](https://maps.gsi.go.jp/help/pdf/vector/attribute.pdf)、[データ仕様](https://maps.gsi.go.jp/help/pdf/vector/dataspec.pdf)を2026-12-28に確認。`orgGILvl` は出典地理情報レベル。精度の保証値ではない。`rnkWidth` 0〜4 は幅員区分で境界は3、5.5、13、19.5 m。実幅員 `Width` とは区別する。z15中心線の幅員区分とz16左右縁の間隔が一致するかも確認。調査時期や取得対象の違いがあり、道路縁が区分を外れる点も集計に残した。ゲームはこれらの中心線・縁・写真を取得しない。
+
+## トンネル
+
+[坑口のデータと制限](TUNNELS.md)。2026-12-28に国土地理院の[標高タイル](https://maps.gsi.go.jp/development/demtile.html)を取得し坑外の道路上で標高を補間、集計。出典「国土地理院」、地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成。[国土地理院コンテンツ利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html)（公共データ利用規約第1.0版に準拠）、出典と加工の旨を[配布データの表示](../../public/roads/NOTICE.txt)にも記載。標高タイルそのものの再配布はない。元の経路網と地図は変えない。
+
+- `public/roads/t1` の線と接続は基点の `public/lanes`（2026-12-17版）、[試験点](../../scripts/roads/tunnel-routes.mjs)は九州の2026-12-21版の坑口と接続道路上。© OpenStreetMap contributors、ODbL 1.0。試験の経路検索も本体のもの。現実との照合には名護市の[トンネル点検結果と長寿命化修繕計画](https://www.city.nago.okinawa.jp/kurashi/2018071800601/)を参照。記載寸法との比較のみ。図面・写真の転載なし。
+- 国交省[道路照明施設設置基準](https://www.mlit.go.jp/road/sign/kijyun/pdf/20251001syoumei.pdf)5章をトンネル内の明るさの変化の参考にした。個別の灯具配置、調光や気象は不明。資料の確認日はいずれも2026-12-28。

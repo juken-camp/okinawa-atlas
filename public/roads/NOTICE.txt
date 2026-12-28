@@ -1,4 +1,4 @@
-道路の追加データ public/roads/v2、public/roads/w1、public/roads/s1、public/roads/b2
+道路の追加データ public/roads/v2、public/roads/w1、public/roads/s1、public/roads/b2、public/roads/t1
 
 © OpenStreetMap contributors   https://www.openstreetmap.org/copyright
 Open Data Commons Open Database License (ODbL) 1.0
@@ -10,7 +10,12 @@ extracted from OpenStreetMap via Geofabrik's Kyūshū extracts of
 https://download.geofabrik.de/asia/japan/kyushu.html
 The transformed databases and conversion code are in this repository.
 See docs/roads/SOURCES.md, scripts/roads/pack.py, scripts/roads/paths.mjs
-scripts/roads/sidewalks.py and scripts/roads/bridges.py.
+scripts/roads/sidewalks.py, scripts/roads/bridges.py and scripts/roads/bores.py.
+
+t1 は地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成。
+出典　国土地理院　https://maps.gsi.go.jp/development/demtile.html
+https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html
+坑口の外側の標高から再生用に推定。坑内の標高を測ったものではありません。
 
 橋の寸法の照合は沖縄県「沖縄県の離島架橋2016」を参照。
 https://www.pref.okinawa.lg.jp/machizukuri/dorokotsu/1012976/1013000/1035613/1020538.html

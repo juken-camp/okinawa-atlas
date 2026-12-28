@@ -21,6 +21,7 @@ const data = views.map((view) => {
       m: r.metres,
       fov: r.fov,
       camera: r.camera,
+      above: r.camera[1] - r.deck,
       rotation: r.euler,
       url:
         "data:image/jpeg;base64," +
@@ -37,6 +38,8 @@ for (const [a, b] of data) {
     "camera Δ",
     (Math.hypot(...a.camera.map((v, i) => v - b.camera[i])) * 69).toFixed(3),
     "m",
+    "eye Δ",
+    (69 * Math.abs(a.above - b.above)).toFixed(3) + " m",
     "rotation Δ",
     Math.max(...a.rotation.map((v, i) => Math.abs(v - b.rotation[i]))).toFixed(
       6,
