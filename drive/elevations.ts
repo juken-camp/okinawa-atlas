@@ -5,6 +5,11 @@ import type { appearance } from "./frontage.ts";
 // There is no catalogue of the individual buildings' doors and windows.
 type Style = ReturnType<typeof appearance>;
 
+// Use one height for the rendered outline, roof fixtures and eaves.
+export function shellHeight(metres: number) {
+  return Math.max(2, Math.min(120, metres));
+}
+
 export function buildingSeed(b: number[]) {
   // Coordinates are in 1/128 of a world unit. Avalanche the low bits:
   // orthogonal blocks often have many corners on one grid line.

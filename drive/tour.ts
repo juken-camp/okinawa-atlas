@@ -42,6 +42,10 @@ const format = (seconds: number) =>
   Math.floor(seconds / 60) +
   ":" +
   String(Math.floor(seconds % 60)).padStart(2, "0");
+const supportCounts = [
+  "mappedSupports", "openFrames", "hardware", "taggedTowers", "taggedPoles",
+];
+
 export function tour(
   scene: T.Scene,
   project: (lon: number, lat: number) => T.Vector3,
@@ -736,6 +740,10 @@ export function tour(
     canvas.dataset.lighting = String(roadData.roadLights ?? 0);
     canvas.dataset.flowers = String(roadData.planters ?? 0);
     canvas.dataset.treeBeds = String(roadData.treeBeds ?? 0);
+    for (const k of supportCounts) {
+      const count = String(roadData[k] ?? 0);
+      if (canvas.dataset[k] !== count) canvas.dataset[k] = count;
+    }
     canvas.dataset.reflectedTrees = String(roadData.reflectedTrees ?? 0);
     canvas.dataset.roadMetres = widths.getX(Math.round(atIndex) * 2).toFixed(2);
     const sideMeters = city

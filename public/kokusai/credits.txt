@@ -16,6 +16,8 @@ Khronos logo © 2015 and 3D Commerce logo © 2017, Khronos Group.
 Trademarks belong to their respective owners. No endorsement implied.
 
 Poly Haven assets, CC0 https://polyhaven.com/license
+https://polyhaven.com/a/modular_electricity_poles
+既存の配電設備の金具をBlenderで減面・着色して使用。支点・線の位置と一部の種類はOpenStreetMap。鉄骨・金具・ケーブルの高さ、本数、色とたるみ、街並みを補う配電柱は推定表現です。
 https://polyhaven.com/a/island_tree_02
 https://polyhaven.com/a/asphalt_02
 https://polyhaven.com/a/concrete_pavement

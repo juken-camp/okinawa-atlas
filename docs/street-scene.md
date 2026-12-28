@@ -185,3 +185,27 @@ FIELDS=off node scripts/scene-gallery.mjs 4w:6200
 - `tree-ground.ts` は植栽の中心と四隅の計5箇所で描画用の三角形と接地高さを調べ、支道や占有箇所、段差、ねじれがある場所を除く。歩道の内側に0.98 mの帯を残す。Blender 4.3.2 で高さ5.3 mに換算した2種の樹木の地上18 cmまでの半径は0.531 mと0.618 m。幹の太さと変形を考慮して植樹桝を決め、スキャンした根元の白い面を沈めても頂部は動かさない。`tree-bed.ts` で傾斜に合わせた縁石・土をインスタンス化する。実際の歩行空間を保証する数値ではない。
 - `emitters.ts` はGLBの発光部の頂点から街灯と走行車の光源を算出。街灯は近くの最大2灯で周囲を照らし、遠くなるにつれて減光。小さな光のにじみは深度テストを有効にした一括描画。駐車中の車は走行中の車両と別の非発光マテリアルを使う。昼は追加灯を使わない。追加の影生成や車ごとの動的な投光は行わない。夜景を初めて選ぶ際にシェーダの準備が必要。
 - `node --test tests/tree-ground.test.mjs tests/emitters.test.mjs` で寸法・傾斜・除外・発光点と光源の交代を検査。`BASE=http://127.0.0.1:4173/ EMITTERS=required WEATHER=sun,night node scripts/scene-gallery.mjs 1c:800 3c:4500` で北谷と宮古島を昼夜に実描画し、植樹桝と追加灯の数を記録。街灯の有無を問わず検査する場合は `EMITTERS=on`。数値は描画対象の数で、物体による隠れは画面で確認する。
+
+## 電柱・鉄塔と架線
+
+- `public/power.json` の支点位置と線形は [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)（ODbL 1.0）。[Geofabrik 九州版](https://download.geofabrik.de/asia/japan/kyushu.html) 2026年12月17日のデータで `power` 属性を照合した。線の端点と独立した点を重複なしで数えた1,706地点に、鉄塔1,115、電柱445、変圧器3、門型1、分類できない地点142を含む。分類できない点を柱の有無の判定には使わない。３Ｄ用の高さ10 mと22 m、塔の構造、機器の取付位置・配色、ケーブルのたるみ・本数は推定で、設備状況を表すデータではない。
+- 位置を保持し、架線の向きを軸として腕金を配置する。道や建物に近い場合や敷地に高低差がある場合は脚を広げない。塔のモデルは鉄塔と分類できた地点だけで使用。既存の街並み補完で使う配電柱は表示用の推定であり、実在地点の集計には含めない。`public/schools/22.jpg`・`27.jpg` の校門前の電柱の太さ、腕金と空の間の抜けを参考にした。実証区間の独自街灯とは分けている。
+- [Poly Haven Modular Electricity Poles](https://polyhaven.com/a/modular_electricity_poles) の金具だけを使用。[CC0](https://polyhaven.com/license) の1K glTFをフォルダ構成を保って展開。Blender 4.3.2 で頂点を統合し減面後、元のテクスチャの色と遮蔽を16段階の頂点色用のパレットに格納。元の木柱は使用していない。ゲーム中の再ダウンロードはない。
+- 道路側にも提供する元データの2配列は読み取り専用。属性は `drive/power-kinds.json` に別に持ち、`tests/utility-network.test.mjs` で元のファイルのSHA-256と対応順を検査。属性や支点を変更する場合は再生成し、情報源の範囲と変更内容も確認する。
+
+```sh
+python scripts/power-kinds.py /path/to/kyushu-261217.osm.pbf
+blender -b --factory-startup -t 1 --python-exit-code 1 -P scripts/service-gear.py -- /path/to/modular_electricity_poles_1k.gltf drive/service-gear.json
+node --test tests/utility-network.test.mjs
+TRIPS='{"m":["西原台団地公園","沖縄キリスト教学院大学"]}' SUPPORTS=towers node scripts/scene-gallery.mjs mc:0
+TRIPS='{"n":["国立琉球大学教育学部附属小学校","琉球大学医学部附属病院"]}' SUPPORTS=poles node scripts/scene-gallery.mjs nc:5600
+SUPPORTS=off node scripts/scene-gallery.mjs 1c:800
+```
+
+上記の2地点検索は収録時の施設名を使う表示テスト。現時点の名称や移転先、通行可否を示すものではない。
+
+## 段差のある外壁と後付けの設備
+
+- 県内の通常建物は立ち上げた外周、屋上設備、ひさしで同じ高さを使う。国際通りのように三角形の実形状があるときは、建物全体の高さをそのまま雨どいに使わず、設置箇所の壁面を `drive/wall-span.ts` で検査する。縦の壁の読込時に 12 m ごとの帯で絞り、対象壁と平面距離 8 cm 以内に全頂点がある面を登録する。端・中央・途中の各頂点の両脇を鉛直に切り、足元から連続した低い方の高さで制限する。上階の張り出しやセットバックは別扱い。メッシュ自体と写真の UV は変えない。
+- `node --test tests/wall-span.test.mjs` で段差、開口、斜め屋根と `public/kokusai/city.bin` の 32,391 面を検査。136 の正面から雨どい 107 本が対象で 70 本を短縮し、袖看板を付けない位置が 12 か所。これは配置可能位置の数であり、現地にある設備の数ではない。室外機、ベランダ、看板、配管そのものはすべて景観補完。
+- 同点再現は `WIDTH=393 HEIGHT=852 node scripts/scene-gallery.mjs 0c:0,15,160,1000`。久茂地三丁目、東 68° で空に浮く線と屋上を確認。画面内の計数は UV 切り分け等の後の描画用三角形なので、元ファイルの面数とは区別する。

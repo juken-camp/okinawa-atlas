@@ -661,7 +661,7 @@ test("架線の補完では登録済み電柱の周辺、トンネル、建物�
   }));
   function count(known = [[], []], under = 0, clear = () => true) {
     return serviceLines(
-      { box() {}, quad() {} },
+      { box() {}, quad() {}, tri() {} },
       32,
       64,
       (m) => ({ x: 0, z: m, y: 0, w: 6, dx: 0, dz: 1, under }),

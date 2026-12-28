@@ -22,6 +22,7 @@ import { streetImage } from "./drive-assets";
 import { props } from "./props";
 import { night, light } from "./light";
 import { junctions } from "./junctions";
+import { utilityScene } from "./utility-scene";
 import { traffic } from "./traffic";
 import * as T from "three";
 
@@ -71,18 +72,7 @@ export function scenery(
   batches.push(flowers);
   let lastCover = -1,
     lastPage = -1;
-  const pole = batch(new T.CylinderGeometry(0.115, 0.19, 1, 8), 0x8a847a, 200);
-  const cables = new T.LineSegments(
-    new T.BufferGeometry(),
-    new T.LineBasicMaterial({
-      color: 0x27323c,
-      transparent: true,
-      opacity: 0.68,
-    }),
-  );
-  cables.renderOrder = 14;
-  cables.frustumCulled = false;
-  group.add(cables);
+  const overhead = utilityScene(group, height);
   let utilities: number[][][] = [[], []],
     alive = true;
   const refresh = () => {
@@ -164,7 +154,7 @@ export function scenery(
     pitch = 0,
   ) {
     if (m.count >= m.instanceMatrix.count) return;
-    if (m === palm || m === post || m === pole || m === crown)
+    if (m === palm || m === post || m === crown)
       boundaries.push(x, z, x, z);
     if (m === wall) {
       const dx = (Math.sin(yaw) * d) / 138,
@@ -265,43 +255,13 @@ export function scenery(
     trees.clear();
     broad.clear();
     lamps.clear();
-    const here = at(t),
-      wires: number[] = [];
+    const here = at(t);
     grove.reset(here.x * 69, here.z * 69);
-    const near = (x: number, z: number) =>
-      Math.abs(x - here.x) < 4 && Math.abs(z - here.z) < 4;
-    const supports = new Set<string>();
-    function support(x: number, z: number, h: number) {
-      const id = x + ":" + z;
-      if (!near(x, z) || supports.has(id)) return;
-      supports.add(id);
-      const y = height(x, z);
-      add(pole, x, y + h / 138, z, 1, h, 1);
-      add(bar, x, y + (h - 0.4) / 69, z, 2.5, 0.13, 0.12);
-    }
-    for (const [x, z, X, Z, h] of utilities[1]) {
-      if (!near(x, z) && !near(X, Z)) continue;
-      support(x, z, h);
-      support(X, Z, h);
-      const y = height(x, z),
-        Y = height(X, Z),
-        sag = Math.min(0.043, Math.hypot(x - X, z - Z) * 0.035);
-      for (const side of [-1, 0, 1])
-        for (let j = 0; j < 8; j++)
-          for (const a of [j / 8, (j + 1) / 8]) {
-            wires.push(
-              x + (X - x) * a + side * 0.015,
-              y + (Y - y) * a + (h - 0.35) / 69 - 4 * sag * a * (1 - a),
-              z + (Z - z) * a,
-            );
-          }
-    }
-    for (const [x, z] of utilities[0]) support(x, z, 10);
-    cables.geometry.dispose();
-    cables.geometry = new T.BufferGeometry();
-    cables.geometry.setAttribute(
-      "position",
-      new T.Float32BufferAttribute(wires, 3),
+    Object.assign(
+      geo.userData,
+      overhead.update(utilities, geo, here, t, boundaries, (x, z) =>
+        !streets.fixtureBlocked(x, z),
+      ),
     );
     // Stable block rhythms for this route. Never sprout a planter in an
     // intersection, on a bridge, on an explicitly unlit road or in open sea.
@@ -635,8 +595,7 @@ export function scenery(
       broad.dispose();
       lamps.dispose();
       signTexture.dispose();
-      cables.material.dispose();
-      cables.geometry.dispose();
+      overhead.dispose();
       roads.dispose();
       cars.dispose();
 

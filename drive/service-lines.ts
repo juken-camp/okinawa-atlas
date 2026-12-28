@@ -1,3 +1,4 @@
+import { distribution } from "./utility-support.ts";
 import { BRIDGE } from "./street-profile.ts";
 import type { Batch } from "./palm";
 import { clearance } from "./rooftop.ts";
@@ -49,67 +50,14 @@ export function serviceLines(
     if (drawn.has(p)) return;
     drawn.add(p);
     obstacles.push(p.x, p.z);
-    function tube(
-      u: number,
-      k: number,
-      h: number,
-      top: number,
-      r: number,
-      R: number,
-      col: number,
-    ) {
-      for (let i = 0; i < 10; i++) {
-        const point = (n: number, t: number, d: number) =>
-          at(
-            p,
-            u + Math.cos((n * Math.PI) / 5) * d,
-            t,
-            k + Math.sin((n * Math.PI) / 5) * d,
-          );
-        batch.quad(
-          point(i, h, r),
-          point(i, top, R),
-          point(i + 1, top, R),
-          point(i + 1, h, r),
-          col,
-        );
-      }
-    }
-    tube(0, 0, -0.28, 9.9, 0.176, 0.106, 0x998e7b);
-    for (const h of [1.6, 5.4, 6.3, 8.2, 9.5])
-      tube(0, 0, h, h + 0.074, 0.183 - h * 0.007, 0.183 - h * 0.007, 0x464741);
-    batch.box(...at(p, 0, 9.53), 2.05, 0.087, 0.11, 0x596063, p.a);
-    batch.box(...at(p, 0, 6.26), 0.86, 0.085, 0.12, 0x595857, p.a);
-    for (const u of [-0.89, 0, 0.89]) {
-      tube(u, 0, 9.55, 9.86, 0.058, 0.045, 0xd3d0bd);
-      for (const h of [9.62, 9.71, 9.8])
-        tube(u, 0, h, h + 0.05, 0.089, 0.071, 0x9babad);
-    }
-    if ((p.m / 32) % 2 === 0) {
-      batch.box(...at(p, 0, 7.05), 1.18, 0.09, 0.27, 0x494e4f, p.a);
-      tube(0.492, 0, 7.08, 7.91, 0.283, 0.283, 0x829297);
-      tube(0.492, 0, 7.91, 8, 0.31, 0.315, 0x606b72);
-      for (let j = 0; j < 6; j++)
-        batch.box(
-          ...at(p, 0.31 + j * 0.07, 7.5, 0.273),
-          0.027,
-          0.68,
-          0.107,
-          0x859299,
-          p.a,
-        );
-    }
-    // Yellow and black reflective guard on the road face.
-    for (let i = 0; i < 9; i++)
-      tube(
-        0,
-        0,
-        0.22 + i * 0.12,
-        0.34 + i * 0.12,
-        0.185,
-        0.185,
-        i % 2 ? 0x383737 : 0xe6ac34,
-      );
+    distribution(
+      batch,
+      [p.x, p.y, p.z],
+      p.a,
+      (p.m / 32) % 2 === 0,
+      Math.abs(p.m - station) < 59,
+      (p.m / 32) % 3 !== 1,
+    );
   }
   let previous: Post | undefined;
   for (
@@ -168,8 +116,9 @@ export function serviceLines(
       [-0.35, 6.31, 0.86],
       [0.29, 6.31, 0.93],
     ]) {
-      const a = at(q, u, h),
-        b = at(r, u, h);
+      const k = h > 8 ? 0.204 : 0;
+      const a = at(q, u, h, k),
+        b = at(r, u, h, k);
       const point = (i: number, d: number): V => {
         const t = i / 10;
         return [

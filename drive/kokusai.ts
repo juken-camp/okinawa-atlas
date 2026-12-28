@@ -4,6 +4,7 @@ import { planter, covers } from "./streetgarden";
 import { streetReflection } from "./streetlight";
 import { pedestrians, loadActors } from "./pedestrians";
 import { arcade } from "./streetfront";
+import { fittings, wallIndex } from "./wall-span";
 import { Batch, coconut } from "./palm";
 // Coordinates in this scene are metres. +X is right of the street, -Z is towards Makishi.
 import * as T from "three";
@@ -251,6 +252,14 @@ export async function districtScene(baking = false) {
     native: [] as number[],
     material: mat(fronts, 0.6),
   }));
+  const planes = wallIndex();
+  const mounts = data.walls.map(([x, s, dx, ds, y, h]) => {
+    const d = x < axis(s) ? 1 : -1,
+      angle = -Math.atan(dx / ds) + (d === 1 ? Math.PI / 2 : -Math.PI / 2);
+    const w = Math.hypot(dx, ds) - 0.14;
+    const at = planes.register(x, y, -s, w, angle);
+    return { x, s, dx, y, h, d, angle, w, at };
+  });
   let index = 0;
   const walls = [
     0xeee9dc, 0xf2e3ca, 0xc9aaaa, 0xeae5de, 0xe6c9a5, 0xd6d5cf, 0xc7d7dc,
@@ -289,6 +298,7 @@ export async function districtScene(baking = false) {
         ]),
       ).getNormal(new T.Vector3());
       if (Math.abs(normal.y) < 0.08) {
+        planes.add(a, b, c);
         boundary(a, b);
         boundary(a, c);
         boundary(b, c);
@@ -796,10 +806,8 @@ export async function districtScene(baking = false) {
     boundary,
     (s) => profile(s),
   );
-  for (const [x, s, dx, ds, y, h] of data.walls) {
-    const d = x < axis(s) ? 1 : -1,
-      angle = -Math.atan(dx / ds) + (d === 1 ? Math.PI / 2 : -Math.PI / 2);
-    const w = Math.hypot(dx, ds) - 0.14;
+  for (const { x, s, dx, y, h, d, angle, w, at } of mounts) {
+    const fit = fittings(at, w, h, d);
     const pos = (u: number, v: number, k: number): V => [
       x + Math.cos(angle) * u + Math.sin(angle) * k,
       y + v,
@@ -845,7 +853,7 @@ export async function districtScene(baking = false) {
       pos(-size / 2, 3.97, 0.34),
       title,
     );
-    if (rand() > 0.23) {
+    if (rand() > 0.23 && fit.sign) {
       const u = d * (w / 2 - 0.41);
       block(u, 4.72, 0.8, 0.19, 0.93, 1.6, col);
       // Printed on both sides. Reverse the texture across the back panel
@@ -865,11 +873,13 @@ export async function districtScene(baking = false) {
     for (let j = 0; j < Math.min(5, Math.floor((h - 5) / 3.3)); j++) {
       const v = 4.15 + 3.3 * j;
       if (style % 3 === 0) {
+        if (v + 0.98 > fit.balcony) break;
         block(0, v, 0.36, w, 0.17, 0.83, 0xc0b4a4);
         block(0, v + 0.95, 0.73, w, 0.06, 0.06, 0x615d52);
         for (let i = -w / 2; i < w / 2; i += 0.53)
           block(i, v + 0.49, 0.73, 0.039, 1, 0.039, 0x807b72);
       } else if ((j + style) % 2 === 0) {
+        if (v + 0.715 > fit.unit) break;
         const u = w * 0.31;
         block(u, v + 0.39, 0.25, 0.91, 0.65, 0.48, 0xe3ded2);
         for (let i = -3; i <= 3; i++)
@@ -885,7 +895,8 @@ export async function districtScene(baking = false) {
         block(u, v + 0.02, 0.23, 1.02, 0.09, 0.61, 0x6b6665);
       }
     }
-    if (w > 5) block(w * 0.47, h * 0.49, 0.11, 0.1, h * 0.98, 0.12, 0x927e6a);
+    if (fit.pipe > 0)
+      block(w * 0.47, fit.pipe / 2, 0.11, 0.1, fit.pipe, 0.12, 0x927e6a);
   }
   retail.finish();
   const lampFaces = new Batch(),

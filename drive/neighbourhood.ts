@@ -12,7 +12,7 @@ import { roadSurvey } from "./road-areas";
 import { gardens } from "./courtyard";
 import { gardenBed, type Entrance, type Survey } from "./setback";
 import { appearance } from "./frontage";
-import { buildingSeed } from "./elevations";
+import { buildingSeed, shellHeight } from "./elevations";
 import { roofSite } from "./rooftop";
 import { bakeContact } from "./daylight";
 import { coverAt, landRevision } from "./relief";
@@ -387,10 +387,10 @@ export function neighbourhood(
             ),
           );
         const sign = T.ShapeUtils.isClockWise(ring) ? -1 : 1;
-        const base = ground(ring[0].x, ring[0].y);
+        const roof = ground(ring[0].x, ring[0].y) + shellHeight(b[0]);
         sites.push({
           ring,
-          y: base + Math.max(2, Math.min(120, b[0])),
+          y: roof,
           b,
           d: distance({ b, x: dx, z: dz }),
         });
@@ -446,7 +446,7 @@ export function neighbourhood(
           z - S * u + C * k,
         ];
         const hash = Math.abs(Math.imul(b[1], 733) ^ Math.imul(b[2], 371));
-        const top = base + b[0] - y;
+        const top = roof - y;
         const poi = nearby
           .map((p) => ({
             p,

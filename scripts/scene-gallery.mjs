@@ -79,6 +79,8 @@ try {
     await p.route("**/*", (r) => {
       const url = new URL(r.request().url());
       if (url.origin !== new URL(base).origin) return r.abort();
+      if (env.SUPPORTS === "off" && url.pathname.endsWith("/power.json"))
+        return r.abort();
       if (url.pathname.endsWith("/street/reflection-grove.webp")) {
         groveRequests++;
         if (env.GROVE === "off") return r.abort();
@@ -320,6 +322,22 @@ try {
               +sample.stats.reflectedTrees > 0,
               "actual street tree placements",
             );
+        }
+        if (env.SUPPORTS) {
+          const {
+            mappedSupports,
+            openFrames,
+            hardware,
+            taggedTowers,
+            taggedPoles,
+          } = sample.stats;
+          assert.ok(+mappedSupports >= +taggedTowers + +taggedPoles);
+          assert.ok(+openFrames <= +taggedTowers);
+          assert.ok(+hardware <= +mappedSupports);
+          if (env.SUPPORTS === "off") assert.equal(+mappedSupports, 0);
+          if (env.SUPPORTS === "poles")
+            assert.ok(+taggedPoles > 0 && +hardware > 0);
+          if (env.SUPPORTS === "towers") assert.ok(+openFrames > 0);
         }
         if (env.EMITTERS) {
           const { treeBeds, litPools, litSources } = sample.stats;

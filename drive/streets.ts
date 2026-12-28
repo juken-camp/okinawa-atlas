@@ -8,7 +8,7 @@ import { reflections } from "./skyline";
 import {glassTrees} from "./window-grove";
 import { packed } from "../locality.ts";
 import { windowBays } from "./facade-shader";
-import { buildingSeed, elevation } from "./elevations";
+import { buildingSeed, elevation, shellHeight } from "./elevations";
 import { appearance, district } from "./frontage";
 import { groundContact } from "./daylight";
 import { streetGrid } from "./verge";
@@ -209,7 +209,7 @@ function city(
     const high =
       ground +
       (tour
-        ? Math.max(2, Math.min(120, b[0])) / 69
+        ? shellHeight(b[0]) / 69
         : 0.18 + Math.min(120, b[0]) * 0.06);
     const variant = buildingSeed(b);
     const style = appearance(b, variant);
