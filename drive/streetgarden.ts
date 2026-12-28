@@ -76,8 +76,11 @@ export function planter(group: T.Group, redraw = () => {}, hedge = false) {
       #include <begin_vertex>
       leaf.x=position.y;
       leaf.y=.5;
-      #ifdef USE_INSTANCING
-      leaf.y=fract(sin(dot(instanceMatrix[3].xz,vec2(23.25,16.2)))*73.);
+      #ifdef USE_INSTANCING_COLOR
+        // The local origin can move. Courtyard plants carry their own seed.
+        leaf.y=fract(dot(instanceColor,vec3(5.1,2.3,1.8)));
+      #elif defined(USE_INSTANCING)
+        leaf.y=fract(sin(dot(instanceMatrix[3].xz,vec2(23.25,16.2)))*73.);
       #endif
     `,
       );

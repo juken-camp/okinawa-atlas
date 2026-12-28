@@ -58,6 +58,8 @@ try {
       });
     console.log("Course", id);
     const errors = [];
+    let skippedGuide = 0;
+    let failedTiles = 0;
     p.on("pageerror", (e) => {
       console.error(e.stack ?? e.message);
       errors.push(e.message);
@@ -81,6 +83,17 @@ try {
         )
       ) {
         fieldRequests++;
+        return r.abort();
+      }
+      if (
+        env.GUIDE === "off" &&
+        url.pathname.endsWith("/guide-structures.bin")
+      ) {
+        skippedGuide++;
+        return r.abort();
+      }
+      if (env.TILES === "off" && url.pathname.includes("/map/")) {
+        failedTiles++;
         return r.abort();
       }
       if (url.pathname.includes("/settlements/")) {
@@ -120,14 +133,25 @@ try {
     const f = await (
       await p.locator("#rideFrame").elementHandle()
     ).contentFrame();
-    await f.evaluate(() => {
+    await f.evaluate((hud) => {
       const e = (id) => document.getElementById(id);
       if (e("play").textContent === "一時停止") e("play").click();
-      if (!e("tour").classList.contains("panorama")) e("panorama").click();
-    });
+      if (e("tour").classList.contains("panorama") === hud)
+        e("panorama").click();
+    }, Boolean(env.HUD));
     await f.waitForFunction(
       () => document.querySelector("#play").textContent === "再生",
     );
+    if (env.GUIDE === "off") assert.ok(skippedGuide > 0);
+    if (env.TILES === "off") assert.ok(failedTiles > 0);
+    const first = await f.evaluate(() => {
+      const d = document.querySelector("#world canvas").dataset;
+      return { tiles: +d.tiles, errors: +d.mapErrors, ready: d.mapReady };
+    });
+    console.log("Ground on arrival", id, first);
+    if (env.TILES === "required") {
+      assert.ok(first.tiles > 0 && first.errors === 0);
+    }
     if (env.AERIAL) {
       await f.evaluate(() => document.querySelector("#view").click());
       await f.waitForFunction(
@@ -138,14 +162,20 @@ try {
     for (const pos of stops.split(",")) {
       for (const weather of (env.WEATHER || "sun").split(",")) {
         await f.evaluate(
-          ({ pos, weather }) => {
+          ({ pos, weather, pan }) => {
             const e = (id) => document.getElementById(id);
             e("weather").value = weather;
             e("weather").dispatchEvent(new Event("change"));
             e("seek").value = pos;
             e("seek").dispatchEvent(new Event("input"));
+            if (pan) {
+              e("front").click();
+              const key = pan < 0 ? "ArrowRight" : "ArrowLeft";
+              for (let i = 0; i < Math.abs(pan); i++)
+                e("look").dispatchEvent(new KeyboardEvent("keydown", { key }));
+            }
           },
-          { pos, weather },
+          { pos, weather, pan: Math.trunc(+(env.PAN || 0)) },
         );
         await f.evaluate(
           () =>
@@ -199,6 +229,11 @@ try {
         const name = id + "-" + pos + "-" + weather;
         const data = await f.evaluate(() => ({
           address: document.querySelector("#guideAddress").textContent,
+          note: document.querySelector("#guideNote").textContent,
+          clipped: ["#guideAddress", "#guideNote"].filter((id) => {
+            const e = document.querySelector(id);
+            return e.scrollWidth > e.clientWidth + 1;
+          }),
           heading: document.querySelector("#tripCompass").textContent,
           station: document.querySelector("#seek").value,
           stats: { ...document.querySelector("#world canvas").dataset },
@@ -260,6 +295,12 @@ try {
           data.stats.streetTriangles,
           data.stats.mapErrors,
         );
+        if (env.COURTS === "required") {
+          assert.ok(+data.stats.entryScreens > 0);
+          assert.ok(+data.stats.entryBeds >= +data.stats.entryScreens);
+          assert.ok(+data.stats.entryScreens <= (width < 800 ? 3 : 6));
+          assert.ok(+data.stats.entryBeds <= (width < 800 ? 9 : 18));
+        }
         if (env.FIELDS === "off") {
           assert.ok(fieldRequests >= 5);
           assert.equal(+data.stats.bladeGroups, 0);

@@ -136,3 +136,17 @@ python scripts/field-check.py /tmp/shores
 FIELDS=required node scripts/scene-gallery.mjs 4w:6200 7c:7500
 FIELDS=off node scripts/scene-gallery.mjs 4w:6200
 ```
+
+## 住宅の前庭
+
+玄関脇の花ブロックは正面・背面・面取りと開口の内側を持つ形状。Blender 4.3.2 で `blender -b --factory-startup -t 2 --python-exit-code 1 -P scripts/hana.py` を実行すると `drive/hana.json` を生成する。一片396 mm、厚さ124 mmの架空のモジュール。近くは288三角形、遠景と影は80三角形で貫通・面方向を検査。画面と太陽の範囲ごとに描く部材を絞る。建物に合わせて4〜6列×2段、側面への折り返しと基礎。材質は既存 CC0 コンクリートと低木を再利用。塀・鉢と植物はそれぞれインスタンスを共有する。スマホ幅で最大3面と9鉢。位置も用途も演出であり、実際の花壇や門を示さない。
+
+- 近景の外壁前（67 m以内）に限る。入口中央2.5 mを確保して左右の候補を検討。建物、駐車場、水面、公共施設・既存の植生・設備や通行空間を除外。9点で高さ、道路と他の物体からの離れを検査し、高低差が中心から9.5 cm超の地点には置かない。歩行と散策の衝突回避に四辺を渡す。
+- `BASE=http://127.0.0.1:4173/ PAN=14 COURTS=required node scripts/scene-gallery.mjs 1c:800` で北谷の同じ地点・西向きを再現。`PAN` は操作画面の左矢印の回数（負なら右）。`WEATHER=sun,sunset,rain,night` でも比較。初案の歩道寄りの小さな独立壁は、建物寄りの折り返しを持つ塀と別の幅の鉢に変更した。
+
+## 走行地点の地名
+
+車の視点は車線に寄せる一方、通り名は経路の中心線で照合する。候補の接線と進行方向（逆向きも可）の一致度0.93以上、横ずれ1.2 m未満。同じ地点で見回しても通り名を変えない。歩行は近くの平行な道を12 m以内で「沿い」と区別し、自由散策に経路の通り名は出さない。橋・トンネルの名前は当該種別の経路かつ同方向の線がある場合だけ追加。海上の町名がないときは、この先の経路上で町名の分かる距離と町名を添える。行政界までの正確な距離ではない。主となる地名と進行方向はタップすると周辺地図とともに全文を表示する。
+
+- `PYTHONPATH=... python scripts/guide-structures.py /path/to/kyushu.osm.pbf` で `public/guide-structures.bin` を再作成する。地名照合用の地物、© OpenStreetMap contributors / ODbL、[九州版](https://download.geofabrik.de/asia/japan/kyushu.html) 2026-12-17。橋289名称390区間、トンネル39名称52区間、道路の別称12名称101区間。一般道グラフの道順や描画には無関係。追加の名称データは任意で、未取得でも通り名・町名・走行は使用できる。
+- `HUD=1 WIDTH=393 HEIGHT=852 BASE=http://127.0.0.1:4173/ node scripts/scene-gallery.mjs 6c:4700,5100` で糸満を再撮影。国道331号（糸満道路）。「糸満道路」は橋の名前ではなく、地図に記録された道路の別称。走行中の実用ナビには対応しない。

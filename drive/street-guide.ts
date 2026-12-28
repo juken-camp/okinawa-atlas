@@ -4,6 +4,8 @@ import type { Point } from "../explore.ts";
 type Path = number[]; // Interleaved longitude, latitude in microdegrees
 export type Town = [string, string, Path[]];
 export type Street = [string, Path];
+export type Crossing = "bridge" | "tunnel";
+export type StructureNames = Record<Crossing | "alias", Street[]>;
 const unit = 1e6;
 // Okinawa: roughly 10 cm east and 11 cm north per microdegree.
 const east = 0.1,
@@ -167,6 +169,9 @@ export function guide() {
   let locate: ReturnType<typeof towns> | undefined,
     road: ReturnType<typeof streets> | undefined;
   let nearby: ReturnType<typeof sights> | undefined;
+  let structures:
+    Record<keyof StructureNames, ReturnType<typeof streets>> | undefined;
+  let priorCrossing: Crossing | undefined;
   let prev: Coord | undefined,
     previousMode = "";
   return {
@@ -181,6 +186,14 @@ export function guide() {
       road = streets(data);
       prev = undefined;
     },
+    structures(data: StructureNames) {
+      structures = {
+        bridge: streets(data.bridge),
+        tunnel: streets(data.tunnel),
+        alias: streets(data.alias),
+      };
+      prev = undefined;
+    },
     landmarks(data: Point[]) {
       nearby = sights(data);
       prev = undefined;
@@ -192,10 +205,12 @@ export function guide() {
       fallback: string,
       forward: (meters: number) => Coord,
       remaining: number,
+      crossing?: Crossing,
     ) {
       if (
         prev &&
         previousMode === mode &&
+        priorCrossing === crossing &&
         Math.hypot((prev.lon - p.lon) * 1e5, (prev.lat - p.lat) * 111000) <
           (mode === "walk" ? 2 : 4)
       )
@@ -203,13 +218,33 @@ export function guide() {
       const reset = !prev || previousMode !== mode;
       prev = p;
       previousMode = mode;
+      priorCrossing = crossing;
       const heading = direction();
       const dx = Math.sin(heading),
         dy = Math.cos(heading);
       const town = locate?.(p);
       const locality = town ? town.city + " " + town.name : fallback;
-      const street = mode === "roam" ? "" : road?.(p, dx, dy, mode === "walk");
-      const address = [locality, street].filter(Boolean).join(" ・ ");
+      // The simulator's eyes are offset from the recorded path by a whole
+      // lane. A wider matching radius would pick up frontage roads. Use the
+      // *route*, retaining actual eye position for the town and left/right.
+      const origin = mode === "car" ? forward(0) : p;
+      const street =
+        mode === "roam" ? "" : road?.(origin, dx, dy, mode === "walk");
+      // Require both the correct level (bridge vs tunnel) and a centreline
+      // match. An alternate street name is not a surveyed structure name.
+      const name =
+        crossing && mode !== "roam" && mode !== "done"
+          ? structures?.[crossing](origin, dx, dy, false)
+          : "";
+      const alias =
+        crossing && mode === "car" && !name && !locality
+          ? structures?.alias(origin, dx, dy, false)
+          : "";
+      const roadText =
+        alias && street && !street.includes(alias)
+          ? street + "（" + alias + "）"
+          : street || alias;
+      const address = [locality, name || roadText].filter(Boolean).join(" ・ ");
       const compass = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"][
         (Math.round((heading * 4) / Math.PI) + 8) % 8
       ];
@@ -219,7 +254,7 @@ export function guide() {
           note: mode === "done" ? "目的地の周辺です" : "",
           compass,
         };
-      const offset = mode === "walk" ? 45 : 100;
+      const offset = Math.min(remaining, mode === "walk" ? 45 : 100);
       const further = forward(offset);
       const next = locate?.(further);
       let note = nearby?.(p, dx, dy, reset);
@@ -233,7 +268,23 @@ export function guide() {
           (next.city === town.city ? "" : next.city + " ") +
           next.name;
       }
-      if (!note && road) {
+      // Administrative polygons stop at the shore. Only describe land
+      // actually reached ahead on this route. Never assign a nearest town
+      // to the water, extend a leg, or guess the length of a crossing.
+      if (!town && locate && (!locality || crossing)) {
+        for (const meters of [
+          50, 100, 250, 500, 750, 1000, 1500, 2000, 2500, 3000, 3500, 4000,
+        ]) {
+          if (meters > remaining) break;
+          const area = locate(forward(meters));
+          if (area) {
+            note = "約" + meters + " m先は" + area.city + " " + area.name;
+            break;
+          }
+        }
+      }
+      if (!note && name && street && name !== street) note = street;
+      if (!note && road && offset > 5) {
         const before = forward(offset - 5);
         const vx = (further.lon - before.lon) * east,
           vy = (further.lat - before.lat) * north;
@@ -261,7 +312,13 @@ export function guide() {
           }
         }
       }
-      return { address, note: note || "", compass };
+      const fallbackType =
+        crossing === "tunnel"
+          ? "トンネル内"
+          : crossing === "bridge"
+            ? "橋の上"
+            : "";
+      return { address: address || fallbackType, note: note || "", compass };
     },
   };
 }

@@ -1107,7 +1107,10 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
         ? 3072
         : Math.min(zoom, cap);
     const mid = cam.getWorldDirection(new T.Vector3());
-    mid.multiplyScalar(-cam.position.y / mid.y).add(cam.position);
+    // At eye level a nearly horizontal ray can hit the ocean kilometres
+    // behind the driver. Load the ground under the camera first.
+    if (tour) mid.copy(cam.position);
+    else mid.multiplyScalar(-cam.position.y / mid.y).add(cam.position);
     near.sort(
       (a, b) =>
         Math.hypot(a.left + 64 - mid.x, a.top + 64 - mid.z) -
@@ -1123,6 +1126,11 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
       !flat && Array.from(loaded.values()).some((b) => b.buildings),
     );
     if (!updates.length || moving) return;
+    if (tour) {
+      // Fetch in parallel with the shore layer. mapFeatures deduplicates
+      // these with the route inset and the worker below.
+      for (const tile of updates.slice(0,5)) void mapFeatures(tile.key);
+    }
     timer = window.setTimeout(
       async () => {
         const shores = tour
@@ -1133,8 +1141,10 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
             ))
           : undefined;
         if (ticket !== task) return;
-        for (let start = 0; start < updates.length; start += 5) {
-          const batch = updates.slice(start, start + 5);
+        for (let start = 0; start < updates.length;) {
+          // A stalled peripheral tile should not block the very first one.
+          const batch = updates.slice(start, start + (tour && !start ? 1 : 5));
+          start+=batch.length;
           await Promise.all(batch.map(({ key }) => mapFeatures(key)));
           if (task !== ticket) return;
           for (const { key, left, top } of batch) {
@@ -1155,6 +1165,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
             if (b.buildings) b.buildings.visible = !flat && !tour;
             loaded.set(key, b);
             scene.add(b.surface);
+            if(tour)canvas.dataset.tiles=String(loaded.size);
             await new Promise((resolve) => window.setTimeout(resolve, 0));
             if (task !== ticket) return;
           }

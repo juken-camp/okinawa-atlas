@@ -13,7 +13,13 @@ import { corridor } from "./clearance";
 import { roadMaterial } from "./road";
 import { points, loadPlaces, schoolPoint } from "../explore.ts";
 import { scenery } from "./scenery";
-import { guide, type Street, type Town } from "./street-guide";
+import {
+  guide,
+  type Street,
+  type Town,
+  type StructureNames,
+} from "./street-guide";
+import { BRIDGE } from "./street-profile";
 import { schools } from "../motifs.ts";
 import { district, packed } from "../locality.ts";
 import * as T from "three";
@@ -57,6 +63,7 @@ export function tour(
   const street = guide();
   let roadData: Promise<void> | undefined,
     townData: Promise<void> | undefined,
+    structureData: Promise<void> | undefined,
     placesData: Promise<void> | undefined;
   guideBar.onclick = () => el("mini").click();
   const top = panel.querySelector<HTMLElement>(".tripTop")!;
@@ -215,11 +222,18 @@ export function tour(
     deadline = 0,
     wake = 0;
   function readyForPaint(canvas: HTMLCanvasElement) {
-    return (
-      !warming ||
-      performance.now() >= deadline ||
-      (!assetsPending() && (!!city || canvas.dataset.mapReady === "true"))
-    );
+    if (!warming) return true;
+    const mapReady = !!city || canvas.dataset.mapReady === "true";
+    if (mapReady && !assetsPending()) return true;
+    // Only start the network fallback once the first camera update has
+    // selected and requested the visible map tiles. Slow synchronous GPU
+    // setup must not spend this window before there is anything to await.
+    if (!deadline) {
+      deadline = performance.now() + 12000;
+      wake = window.setTimeout(schedule, 12050);
+      return false;
+    }
+    return performance.now() >= deadline;
   }
   function painted() {
     if (!warming) return;
@@ -434,8 +448,7 @@ export function tour(
     city = district;
     streetTime = previousProgress = 0;
     warming = true;
-    deadline = performance.now() + 12000;
-    wake = window.setTimeout(schedule, 12050);
+    deadline = 0;
     panel.classList.add("warming");
     el("waitingName").textContent = name;
     el("panorama").hidden = false;
@@ -482,6 +495,12 @@ export function tour(
       .then(schedule)
       .catch(() => {
         roadData = undefined;
+      });
+    structureData ??= packed<StructureNames>("guide-structures")
+      .then(street.structures)
+      .then(schedule)
+      .catch(() => {
+        structureData = undefined;
       });
     placesData ??= loadPlaces()
       .then(() => {
@@ -867,6 +886,13 @@ export function tour(
       location,
       (meters) => unproject(l.at(fraction + meters / (l.length || 1))),
       l.length * (1 - fraction),
+      roam.active
+        ? undefined
+        : roadData.under[Math.round(atIndex)]
+          ? "tunnel"
+          : roadData.tags[Math.round(atIndex)] & BRIDGE
+            ? "bridge"
+            : undefined,
     );
     if (update) {
       guideBar.hidden = !update.address && !update.note;

@@ -7,6 +7,10 @@ import { nearPlots } from "./plot-layer";
 import { serviceLines } from "./service-lines";
 import { bakeSkyline } from "./skyline";
 import { roadSurvey } from "./road-areas";
+import { gardens } from "./courtyard";
+import { gardenBed, type Entrance, type Survey } from "./setback";
+import { appearance } from "./frontage";
+import { buildingSeed } from "./elevations";
 import { roofSite } from "./rooftop";
 import { bakeContact } from "./daylight";
 import { coverAt, landRevision } from "./relief";
@@ -68,6 +72,7 @@ export function neighbourhood(
   scene.add(root, plants);
   root.scale.setScalar(1 / unit);
   root.add(fixed, moving, market);
+  const yard = gardens(root, redraw);
   let dirty = true,
     alive = true,
     last = "",
@@ -344,6 +349,7 @@ export function neighbourhood(
         (p) => Math.abs(p.x - ox) < 170 && Math.abs(p.z - oz) < 170,
       );
       const used = new Set();
+      const entries: Entrance[] = [];
       let retail: ReturnType<typeof arcade> | undefined;
       const limit = innerWidth < 800 ? 78 : 103;
       const blocks = [...local, ...more];
@@ -481,6 +487,24 @@ export function neighbourhood(
           fronts++;
         } else if (homes < 66 && top > 2.9) {
           homes++;
+          const seed = buildingSeed(b);
+          const face = appearance(b, seed);
+          if (
+            !poi &&
+            !face.schoolArea &&
+            !face.industrial &&
+            slope < 0.6 &&
+            ![1, 3].includes(face.entrance)
+          )
+            entries.push({
+              x,
+              z,
+              angle,
+              w,
+              clear,
+              seed,
+              home: face.family >= 2,
+            });
           const shade = [0xede4d2, 0xc2c0b5, 0xc8d5db, 0xc7ae8a][hash % 4];
           const box = (
             u: number,
@@ -637,6 +661,36 @@ export function neighbourhood(
           obstacles,
         ),
       );
+      // Outside all measured footprints and mapped property uses. Check
+      // *after* trees, utilities and plot walls so those always take precedence.
+      const test: Survey = {
+        ground,
+        occupied: blocked,
+        nearest,
+        excluded: (x, z) =>
+          !!parcels.at(x, z) ||
+          parcels.water(x, z) ||
+          reserved.contains(x, z) ||
+          !!g.userData.nearLane?.((x + ox) / unit, (z + oz) / unit, 0.8),
+      };
+      yard.begin();
+      entries.sort((a, b) => a.x ** 2 + a.z ** 2 - b.x ** 2 - b.z ** 2);
+      for (const e of entries) {
+        if (yard.full) break;
+        const bed = gardenBed(e, test, yard.capacity);
+        if (!bed) continue;
+        yard.arrange(bed);
+        reserved.add([bed.corners], 0.13);
+        obstacles.push(bed.x, bed.z);
+        const c = bed.corners;
+        for (let i = 0; i < c.length; i += 2) {
+          const j = (i + 2) % c.length;
+          boundary([c[i], bed.y, c[i + 1]], [c[j], bed.y, c[j + 1]]);
+        }
+      }
+      const stats = yard.flush();
+      canvas.dataset.entryBeds = String(stats.beds);
+      canvas.dataset.entryScreens = String(stats.panels);
       const bases = obstacles.slice();
       for (let i = 0; i < roots.length; i += 2)
         bases.push(roots[i] - ox, roots[i + 1] - oz);
@@ -862,6 +916,7 @@ export function neighbourhood(
       parkedCars.dispose();
       parkedHatch.dispose();
       trees.dispose();
+      yard.dispose();
       lamps.dispose();
       for (const model of Object.values(roofProps)) model.dispose();
       clean(fixed);

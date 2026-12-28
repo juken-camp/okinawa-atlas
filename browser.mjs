@@ -1402,6 +1402,19 @@ const playback=kind=>async(p,mobile,urls)=>{
    await snap(p,"drive-panorama")
    await f.click("#panorama")
  }else if(kind==="itoman"){
+   // Mid-crossing the driver is displaced by a whole lane and the town
+   // polygon ends at the shoreline. Read the road on the route itself.
+   await f.locator("#seek").evaluate(el=>{el.value="4700";el.dispatchEvent(new Event("input"))})
+   await f.waitForFunction(()=>document.querySelector("#guideAddress").textContent==="国道331号（糸満道路）" &&
+      document.querySelector("#guideNote").textContent==="約100 m先は糸満市 西崎一丁目")
+   assert.ok(await f.locator("#guideAddress").evaluate(b=>b.scrollWidth<=b.clientWidth+1))
+   await snap(p,"drive-itoman-guide")
+   await f.click("#streetGuide")
+   await f.waitForSelector("#tripMap[open]")
+   assert.equal(await read(f,"#mapTitle"),"国道331号（糸満道路）")
+   assert.match(await read(f,"#mapContext"),/西崎一丁目/)
+   await f.click("#closeTripMap")
+   await f.waitForSelector("#tripMap",{state:"hidden"})
    await f.locator("#seek").evaluate(el=>{el.value="0";el.dispatchEvent(new Event("input"))})
    await f.waitForFunction(()=>Number(document.querySelector("#seek").value)===0)
    await f.locator("#look").evaluate(el=>{

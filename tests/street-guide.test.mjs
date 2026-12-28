@@ -1,0 +1,112 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { guide, streets } from "../drive/street-guide.ts";
+
+const read = (name) =>
+  JSON.parse(gunzipSync(readFileSync("public/guide-" + name + ".bin")));
+const data = read("structures");
+const labels = (rows) => new Set(rows.map(([name]) => name));
+test("橋・トンネル名と別称を分離し、離島と本島の実データの座標を確認", () => {
+  assert.equal(labels(data.bridge).size, 289);
+  assert.equal(labels(data.tunnel).size, 39);
+  assert.equal(labels(data.alias).size, 12);
+  for (const rows of Object.values(data)) {
+    const query = streets(rows);
+    for (const [label, path] of rows) {
+      assert.ok(label && path.length >= 4 && path.length % 2 === 0);
+      for (let i = 0; i < path.length; i += 2) {
+        assert.ok(
+          path[i] > 122e6 &&
+            path[i] < 132e6 &&
+            path[i + 1] > 24e6 &&
+            path[i + 1] < 28e6,
+        );
+      }
+      const dx = (path[2] - path[0]) * 0.1,
+        dy = (path[3] - path[1]) * 0.111,
+        d = Math.hypot(dx, dy);
+      if (!d) continue;
+      const p = {
+        lon: (path[2] + path[0]) / 2e6,
+        lat: (path[1] + path[3]) / 2e6,
+      };
+      const answer = query(p, dx / d, dy / d, false);
+      assert.ok(answer, "must match its own direction: " + label);
+      assert.equal(query(p, -dx / d, -dy / d, false), answer);
+    }
+  }
+  assert.ok(labels(data.bridge).has("古宇利大橋"));
+  assert.ok(labels(data.bridge).has("伊良部大橋"));
+  assert.ok(labels(data.tunnel).has("屋嘉トンネル"));
+  assert.ok(!labels(data.bridge).has("糸満道路"));
+  assert.ok(labels(data.alias).has("糸満道路"));
+});
+test("糸満市の橋上で運転席と道路中心がずれても経路の道路名とこの先の陸地を表示する", () => {
+  const here = { lon: 127.66447186, lat: 26.13229776 };
+  const gaze = { lon: here.lon - 0.000028, lat: here.lat };
+  const delta = { lon: -0.001012 / 397, lat: 0.003459 / 397 };
+  const heading = Math.atan2(delta.lon * 100000, delta.lat * 111000);
+  const system = guide();
+  const roads = read("roads");
+  assert.equal(
+    streets(roads)(gaze, Math.sin(heading), Math.cos(heading), false),
+    "",
+  );
+  system.roads(roads);
+  system.areas(read("towns"));
+  const go = (distance) =>
+    system.sample(
+      gaze,
+      () => heading,
+      "car",
+      "",
+      (m) => {
+        assert.ok(m >= 0 && m <= distance);
+        return { lon: here.lon + delta.lon * m, lat: here.lat + delta.lat * m };
+      },
+      distance,
+      "bridge",
+    );
+  assert.equal(go(25).address, "国道331号");
+  system.structures(data);
+  const result = go(800);
+  assert.equal(result.address, "国道331号（糸満道路）");
+  assert.match(result.note, /^約\d+ m先は糸満市 /);
+  system.reset();
+  assert.equal(go(4).note, "");
+});
+test("交差する橋とトンネルを区別し、隣の車道・歩行中・自由散策に橋の名前を誤って付けない", () => {
+  const test = guide();
+  test.roads([
+    ["県道", [-500, 0, 500, 0]],
+    ["側道", [-500, 25, 500, 25]],
+  ]);
+  test.structures({
+    bridge: [["橋A", [-500, 0, 500, 0]]],
+    tunnel: [["トンネルB", [-500, 0, 500, 0]]],
+    alias: [],
+  });
+  let p = { lon: 0, lat: 0 };
+  const run = (level, mode = "car", angle = Math.PI / 2) =>
+    test.sample(
+      p,
+      () => angle,
+      mode,
+      "",
+      () => p,
+      25,
+      level,
+    );
+  assert.equal(run("bridge").address, "橋A");
+  assert.equal(run("tunnel").address, "トンネルB");
+  assert.equal(run(undefined).address, "県道");
+  p = { lon: 0, lat: 0.000025 };
+  assert.equal(run("bridge").address, "側道");
+  assert.equal(run("bridge", "walk").address, "側道");
+  assert.equal(run(undefined, "roam").address, "");
+  assert.equal(run("bridge", "car", 0).address, "橋の上");
+  test.reset();
+  assert.equal(run("tunnel", "car", 0).address, "トンネル内");
+});
