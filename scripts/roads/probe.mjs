@@ -96,6 +96,8 @@ export function installProbe(seed) {
         camera.quaternion.copy(current[1]);
         camera.updateMatrixWorld(true);
       }
+      if (window.inspectRoadSpace)
+        state.inspect = () => window.inspectRoadSpace(scene, main, camera);
       state.extract = () => {
         const samples = [],
           count = a.position.count / 2 - 1;

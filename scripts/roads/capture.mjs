@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import { plan, selected, station } from "./courses.mjs";
+import { installSpace } from "./space.mjs";
 import { installProbe } from "./probe.mjs";
 
 const env = process.env;
@@ -81,6 +82,7 @@ async function capture(course) {
     }
   });
   await p.addInitScript(installProbe, seed);
+  if (env.SPACE) await p.addInitScript(installSpace);
   if (env.TRACE_IO)
     await p.addInitScript(() => {
       if (window === parent) return;
@@ -214,6 +216,8 @@ async function capture(course) {
         ]),
     );
     save(dir + "/resources.json", transfer);
+    if (env.SPACE)
+      save(dir + "/space.json", await f.evaluate(() => roadProbe.inspect()));
     if (env.TRACE_IO)
       save(
         dir + "/io.json",
@@ -319,6 +323,11 @@ async function capture(course) {
         { frames, record: env.PERF !== "1" },
       );
       await f.waitForFunction(() => !roadProbe.steps);
+      if (env.SPACE)
+        save(
+          dir + "/space-end.json",
+          await f.evaluate(() => roadProbe.inspect()),
+        );
     }
     const { rows, images, adapter } = await f.evaluate(() => ({
       rows: roadProbe.rows,

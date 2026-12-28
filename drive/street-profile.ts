@@ -52,6 +52,24 @@ export function vergeKind(
   return "urban";
 }
 
+// The three rotations of the low-branched tree.glb in scenery.ts.
+// Outermost vertices below 1.92 m, including prop scale variation. See
+// scripts/roads/tree-clearance.mjs. Only affects illustrative street trees.
+function roomForTree(
+  width: number,
+  bits: number,
+  side: number,
+  i: number,
+  seed: number,
+) {
+  const k = (i * 113 + 341 + seed + side * 2) % 17;
+  if (k % 6 !== 0) return true;
+  const inward = side === 1 ? [2.52, 2.58, 1.92] : [2.16, 2.35, 2.3];
+  const offset = side === 1 ? laneOffset(width, bits) : 0;
+  const available = width * 0.5 + 1.43 - offset - 0.84;
+  return available > inward[k / 6] + 0.04;
+}
+
 // Stable blocks of planting. Do not turn entire rural roads into a line of
 // planters. No extra lamps where an unlit road is explicitly recorded.
 export function vergePlan(
@@ -80,6 +98,7 @@ export function vergePlan(
     kind !== "bridge" &&
     !light &&
     !bed &&
-    shifted % (kind === "park" ? 6 : 10) === 3;
+    shifted % (kind === "park" ? 6 : 10) === 3 &&
+    roomForTree(width, bits, side, i, seed);
   return { light, bed, tree };
 }

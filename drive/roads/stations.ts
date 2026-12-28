@@ -8,6 +8,7 @@ import {
 } from "../street-profile.ts";
 import { openings, type Station } from "./openings.ts";
 import { distanceSquared, type Graph } from "./network.ts";
+import { clearance } from "./clearance.ts";
 import { source, AREA } from "./width.ts";
 import type { Area } from "../road-areas.ts";
 import { fitOutline } from "./outline.ts";
@@ -231,6 +232,6 @@ export function describe(
     }
     a.needsUpdate = true;
   }
-  data.nearLane = graph.nearLane;
+  data.nearLane = clearance(samples, data.walk, graph.nearLane);
   return samples;
 }
