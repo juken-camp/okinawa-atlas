@@ -1,5 +1,12 @@
 import * as T from "three";
 import { indexLevel } from "./index-level.ts";
+import {
+  plant,
+  stand,
+  stridePose,
+  type Footing,
+  type Sole,
+} from "./footing.ts";
 
 // Four decimated, fully clothed MakeHuman characters. Positions are in
 // 0.1 mm units; UV seams have been split during offline export.
@@ -50,11 +57,6 @@ export function readCasts(data: ArrayBuffer) {
 
 const frames = 12;
 const smooth = T.MathUtils.smoothstep;
-function foot(q: number) {
-  const swing = q < 0.5 ? 0 : Math.sin((q - 0.5) * Math.PI * 2);
-  const z = 0.285 * (q < 0.5 ? 1 - q * 4 : -Math.cos((q - 0.5) * Math.PI * 2));
-  return { z, lift: 0.107 * swing * swing };
-}
 function mesh(
   bytes: DataView,
   start: number,
@@ -110,6 +112,7 @@ function mesh(
   const hip = female ? 0.85 : 0.92,
     ankle = 0.085,
     shin = (hip - ankle) * 0.5;
+  const contact: Sole[] = [];
   g.morphAttributes.position = Array.from({ length: frames }, (_, frame) => {
     const xyz = base.slice();
     const turn = Math.cos(((frame + 0.39) * Math.PI * 2) / frames);
@@ -117,7 +120,7 @@ function mesh(
     const bob = -0.026 - 0.022 * Math.cos((frame * Math.PI * 4) / frames);
     for (const side of [-1, 1]) {
       const q = (frame / frames + (side < 0 ? 0.5 : 0)) % 1;
-      const { z: stride, lift } = foot(q);
+      const { z: stride, lift, roll } = stridePose(q);
       const kneeZ =
         stride * 0.5 +
         Math.sqrt(
@@ -168,6 +171,7 @@ function mesh(
           x * turn * (0.104 * turnWeight - 0.07 * pelvis) +
           0.004 * nod;
       }
+      contact.push(plant(base, xyz, side, roll, lift));
     }
     return new T.BufferAttribute(xyz, 3);
   });
@@ -213,7 +217,7 @@ function mesh(
   inst.setMorphAt(0, actor);
   inst.setColorAt(0, new T.Color());
   inst.count = 0;
-  return { inst, actor, end: end + 2 * count };
+  return { inst, actor, contact, end: end + 2 * count };
 }
 export function pedestrians(
   group: T.Group,
@@ -233,12 +237,27 @@ export function pedestrians(
   });
   if (start !== data.byteLength) throw Error("Unexpected character data");
   const shade = shadow.clone();
-  shade.opacity = 0.58;
+  // The sun can project the head and shoulders past the narrow ankle
+  // shadows. Add a broad, soft ambient lobe immediately below the body,
+  // and stronger contact directly at each sole, all in the same draw.
+  shade.opacity = 0.62;
+  shade.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace(
+      "#include <color_fragment>",
+      `
+      #ifdef USE_COLOR
+        diffuseColor.a*=vColor.r;
+      #endif
+    `,
+    );
+  };
   const feet = new T.InstancedMesh(
     new T.PlaneGeometry(0.38, 0.55).rotateX(-Math.PI / 2),
     shade,
-    100,
+    24 * actors.length * 3,
   );
+  const occlusion = new T.Color();
+  feet.setColorAt(0, occlusion);
   feet.frustumCulled = false;
   group.add(feet);
   const matrix = new T.Matrix4(),
@@ -258,7 +277,7 @@ export function pedestrians(
       side: number,
       dir: number,
       id: number,
-    ) => { x: number; y: number; z: number; yaw: number } | undefined,
+    ) => ({ x: number; z: number; yaw: number } & Footing) | undefined,
     style = 0,
   ) => {
     for (const { inst } of actors) inst.count = 0;
@@ -278,13 +297,13 @@ export function pedestrians(
         ) - 49;
       if (place) s += 777 * Math.round((station - s) / 777);
       if (Math.abs(s - station) > (innerWidth < 800 ? 46 : 66)) continue;
-      const { inst, actor } =
+      const { inst, actor, contact } =
         actors[(person + Math.floor(person / 7)) % actors.length];
       const pos = place?.(s, side, dir, i);
       if (place && !pos) continue;
       const u = side * (dir === 1 ? 6.46 : 7.32);
       const x = pos?.x ?? axis(s) + u,
-        y = pos?.y ?? ground(s) + (clear(Math.floor(s), 3.5) ? 0.14 : 0.008);
+        y = pos?.y ?? ground(s) + (clear(Math.floor(s), 3.5) ? 0.13 : 0);
       const h = 1 + 0.052 * Math.sin(person * 12.75);
       matrix
         .makeRotationY(
@@ -294,7 +313,9 @@ export function pedestrians(
             0.036 * Math.sin(i * 17.2 + seconds * 1.39),
         )
         .scale(scale.set(h * (1 + 0.072 * Math.sin(i * 4.33)), h, h))
-        .setPosition(x, y, pos?.z ?? -s);
+        .setPosition(x, y + 0.001, pos?.z ?? -s);
+      const slopeZ = pos?.slopeZ ?? ground(s - 0.5) - ground(s + 0.5);
+      stand(matrix, pos?.slopeX ?? 0, slopeZ);
       const phase =
           frames *
           T.MathUtils.euclideanModulo(travelled / (1.14 * h) + i * 0.127, 1),
@@ -309,18 +330,38 @@ export function pedestrians(
         colors[(Math.imul(person + 1, 431) >>> 0) % colors.length],
       );
       inst.setMatrixAt(inst.count++, matrix);
-      for (const d of [-1, 1]) {
-        const { z, lift } = foot((phase / frames + (d < 0 ? 0.5 : 0)) % 1);
-        origin.set(d * 0.095, 0, z + 0.078).applyMatrix4(matrix);
-        origin.y = pos
-          ? y + 0.021
-          : ground(-origin.z) +
-            (clear(Math.floor(-origin.z), 3.5) ? 0.149 : 0.019);
+      origin.set(0, 0.005, 0.038).applyMatrix4(matrix);
+      feet.setColorAt(feet.count, occlusion.setScalar(0.42));
+      feet.setMatrixAt(
+        feet.count++,
+        footMatrix
+          .copy(matrix)
+          .scale(scale.set(2.55, 1, 2.15))
+          .setPosition(origin),
+      );
+      // Follow the weighted heel / toe contact of the same two morph poses.
+      for (let d = 0; d < 2; d++) {
+        const f = contact[2 * a + d],
+          b = contact[2 * ((a + 1) % frames) + d],
+          w = phase - a;
+        const lift = T.MathUtils.lerp(f.lift, b.lift, w);
+        origin
+          .set(
+            T.MathUtils.lerp(f.x, b.x, w),
+            0.006,
+            T.MathUtils.lerp(f.z, b.z, w),
+          )
+          .applyMatrix4(matrix);
+        if (!pos)
+          origin.y =
+            ground(-origin.z) +
+            (clear(Math.floor(-origin.z), 3.5) ? 0.137 : 0.007);
+        feet.setColorAt(feet.count, occlusion.setScalar(1 - 9.8 * lift));
         feet.setMatrixAt(
           feet.count++,
           footMatrix
             .copy(matrix)
-            .scale(scale.setScalar(1 - 5 * lift))
+            .scale(scale.setScalar(1 - 8 * lift))
             .setPosition(origin),
         );
       }
@@ -331,6 +372,7 @@ export function pedestrians(
       inst.morphTexture!.needsUpdate = true;
     }
     feet.instanceMatrix.needsUpdate = true;
-    return feet.count / 2;
+    feet.instanceColor!.needsUpdate = true;
+    return feet.count / 3;
   };
 }

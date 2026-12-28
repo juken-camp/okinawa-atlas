@@ -1,4 +1,5 @@
 import { routeStyle } from "./flow";
+import { supportSurface } from "./footing.ts";
 import { bridgeRails } from "./bridge";
 import { footTraffic, footfall, passOffset } from "./street-life";
 import { BRIDGE, NO_WALK } from "./street-profile";
@@ -829,11 +830,13 @@ export function neighbourhood(
             if ((x - occupied[j]) ** 2 + (z - occupied[j + 1]) ** 2 < 0.62 ** 2)
               return;
           }
+          const base = supportSurface(g, m / length, x + ox, z + oz, p.y, unit);
+          if (!base) return;
           occupied.push(x, z);
           return {
             x,
             z,
-            y: p.y + 0.01,
+            ...base,
             yaw: Math.atan2(p.dx * dir, p.dz * dir),
           };
         },

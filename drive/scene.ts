@@ -2,6 +2,7 @@ import "./stage.css";
 import { streetHorizon } from "./middle-distance.ts";
 import { landscape } from "./distant-terrain.ts";
 import { frameBudget } from "./frame-budget.ts";
+import { shadowBudget, shadowResolution } from "./shadow-budget.ts";
 import * as T from "three";
 import { readSky } from "./environment.ts";
 import { instanceView } from "./instance-view.ts";
@@ -32,6 +33,7 @@ async function run(ride: Ride) {
     );
   const compact = matchMedia("(pointer:coarse)").matches;
   const budget = frameBudget(Boolean(software), compact);
+  const shadows = shadowBudget(compact || matchMedia("(max-width:850px)").matches);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.toneMapping = T.NeutralToneMapping;
@@ -142,6 +144,9 @@ async function run(ride: Ride) {
         w = W;
         h = H;
       }
+      // Update the light-space grid before the camera snaps it to texels.
+      const texels=shadows(now,painted,moving,budget.level);
+      if (sun.castShadow) shadowResolution(sun,texels);
       const eye = player.frame(now, W, H, canvas);
       distant?.(eye, canvas);
       if (!player.city) drawStreets(eye, 0.01, false, false, canvas, true);
@@ -158,6 +163,8 @@ async function run(ride: Ride) {
         submittedAt = now;
         submitted = queue.fenceSync(queue.SYNC_GPU_COMMANDS_COMPLETE, 0);
       }
+      const shadowWidth=String(sun.castShadow ? sun.shadow.map?.width || 0 : 0);
+      if(canvas.dataset.shadowWidth!==shadowWidth)canvas.dataset.shadowWidth=shadowWidth;
       canvas.dataset.environment =
         scene.environment?.mapping === T.CubeUVReflectionMapping
           ? "cubeuv"

@@ -1437,6 +1437,10 @@ const playback=kind=>async(p,mobile,urls)=>{
  await f.waitForFunction(()=>document.getElementById("play").textContent==="再生")
  await f.waitForSelector("#streetGuide:not([hidden])")
  assert.equal(await f.getAttribute("#tripSound","aria-pressed"),"false")
+ await f.waitForFunction(()=>{
+   const compact=matchMedia("(pointer:coarse)").matches||matchMedia("(max-width:850px)").matches
+   return +document.querySelector("#world canvas").dataset.shadowWidth===(compact?1024:2048)
+ })
  if(kind!=="pilot"){
    await f.waitForFunction(()=>{
      const {distantCells,distantSamples}=document.querySelector("#world canvas").dataset
