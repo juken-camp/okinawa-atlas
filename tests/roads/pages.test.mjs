@@ -12,7 +12,7 @@ const regular = JSON.stringify([segment(6, -45, 0, 45, 0, 64)]);
 const response = (v) =>
   new Response(gzipSync(typeof v === "string" ? v : JSON.stringify(v)));
 const attrs = [
-  1,
+  2,
   createHash("sha256").update(regular).digest("hex"),
   1,
   [[0, 2, 1, 69]],
@@ -24,7 +24,7 @@ const paths = [1, id, [[16200, 16384, 500, 0, 1]]];
 const sides = [1, "14017-6946", [[84, 8000, 18, 321, 0]]];
 const requests = [
   "./roads/s1/14017-6946.bin",
-  "./roads/v1/3504-1736.bin",
+  "./roads/v2/3504-1736.bin",
   "./roads/w1/3504-1736.bin",
 ];
 

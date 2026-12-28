@@ -1,3 +1,4 @@
+import { type Joined, alongFootway, connectBars } from "./linked-crossings.ts";
 import { BRIDGE, UNPAVED } from "../street-profile.ts";
 import type { Link, Node, Segment } from "./network.ts";
 
@@ -19,6 +20,7 @@ function connected(e: Link) {
   return e.kind < 10 && !(e.bits & (BRIDGE | UNPAVED)) && !e.detail?.layer;
 }
 export function crossPaint(nodes: Iterable<Node>, controls: Segment[]) {
+  const spans: Joined[] = [];
   const byPoint = new Map<Segment, CrossPaint>();
   const byEdge = new Map<Link, Along[]>();
   const marked = new Map<number, Segment | null>();
@@ -55,6 +57,8 @@ export function crossPaint(nodes: Iterable<Node>, controls: Segment[]) {
         code: row[6]!.marking!,
         tactile: row[6]?.tactile ?? 0,
       };
+      const heading = row[6]?.axis;
+      if (heading !== undefined) alongFootway(paint, heading);
       byPoint.set(row, paint);
       for (const arm of p.links) {
         let q: Node = p,
@@ -72,6 +76,23 @@ export function crossPaint(nodes: Iterable<Node>, controls: Segment[]) {
         }
       }
     }
+    for (const [k, a] of matched) {
+      const first = marked.get(k);
+      const pair = first?.[6]?.pair;
+      if (!a || !first || !pair) continue;
+      const [dx, dz] = pair;
+      const next = key(a.x + dx / 128, a.z + dz / 128);
+      if (next <= k) continue;
+      const b = matched.get(next),
+        second = marked.get(next);
+      const back = second?.[6]?.pair;
+      if (!b || !second || !back || back[0] !== -dx || back[1] !== -dz)
+        continue;
+      const left = byPoint.get(first),
+        right = byPoint.get(second);
+      if (left && right && connectBars(a, b, left, right))
+        spans.push({ a, b, paint: left });
+    }
   }
   function along(e: Link, m: number) {
     const all = byEdge.get(e);
@@ -87,5 +108,5 @@ export function crossPaint(nodes: Iterable<Node>, controls: Segment[]) {
     }
     return best;
   }
-  return { byPoint, along };
+  return { byPoint, along, spans };
 }

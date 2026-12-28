@@ -76,11 +76,11 @@ export async function runModel({
     if (rows) {
       const encode = (v) => new Response(gzipSync(JSON.stringify(v)));
       if (path.startsWith("lanes/")) return encode(rows);
-      if (details && path.startsWith("roads/v1/")) {
+      if (details && path.startsWith("roads/v2/")) {
         const digest = createHash("sha256")
           .update(JSON.stringify(rows))
           .digest("hex");
-        return encode([1, digest, rows.length, ...details]);
+        return encode([2, digest, rows.length, ...details]);
       }
       if (paths && path.startsWith("roads/w1/"))
         return encode([1, path.split("/").pop().slice(0, -4), paths]);

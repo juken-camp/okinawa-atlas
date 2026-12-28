@@ -9,17 +9,17 @@ import tiles from "../../drive/roads/tiles.json" with { type: "json" };
 const open = (name) => gunzipSync(readFileSync("public/" + name + ".bin"));
 
 test("全区画で元の車道データ順を検証し、誤った版・範囲外の参照を拒否する", async () => {
-  for (const kind of ["v1", "w1"])
+  for (const kind of ["v2", "w1"])
     assert.deepEqual(
       readdirSync("public/roads/" + kind)
         .filter((f) => f.endsWith(".bin"))
         .sort(),
       tiles[kind].map((f) => f + ".bin"),
     );
-  for (const id of tiles.v1) {
+  for (const id of tiles.v2) {
     const data = Uint8Array.from(open("lanes/" + id)).buffer;
     const rows = JSON.parse(new TextDecoder().decode(data)),
-      packet = JSON.parse(open("roads/v1/" + id));
+      packet = JSON.parse(open("roads/v2/" + id));
     const result = await readDetails(data, rows, packet);
     assert.ok(result, id);
     assert.deepEqual(result.rails, packet[6]);
@@ -27,12 +27,12 @@ test("全区画で元の車道データ順を検証し、誤った版・範囲�
       packet.slice(3, 6).flatMap((p) => p.map((r) => r[0])),
     );
     assert.equal(result.details.size, indices.size);
-    for (const code of [0, 2, 99])
+    for (const code of [0, 1, 99])
       assert.equal(
         await readDetails(data, rows, [code, ...packet.slice(1)]),
         undefined,
       );
-    if (id === tiles.v1[0]) {
+    if (id === tiles.v2[0]) {
       assert.equal(await readDetails(data.slice(1), rows, packet), undefined);
       for (const x of [-1, rows.length, 0.5])
         assert.equal(

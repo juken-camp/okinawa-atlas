@@ -1,4 +1,4 @@
-道路の追加データ public/roads/v1、public/roads/w1、public/roads/s1
+道路の追加データ public/roads/v2、public/roads/w1、public/roads/s1
 
 © OpenStreetMap contributors   https://www.openstreetmap.org/copyright
 Open Data Commons Open Database License (ODbL) 1.0

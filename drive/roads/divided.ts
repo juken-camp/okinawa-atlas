@@ -3,7 +3,7 @@ import type { Graph, Link } from "./network.ts";
 import type { Station } from "./openings.ts";
 import { flow } from "./placement.ts";
 
-type Gap = NonNullable<Station["median"]>;
+type Gap = NonNullable<Station["median"]> & { flat: boolean };
 const eligible = (e: Link) =>
   e.kind >= 6 &&
   e.kind <= 9 &&
@@ -43,7 +43,9 @@ function gap(s: Station, graph: Graph): Gap | undefined {
   if (side * tangent * (b.detail?.reverse ? -1 : 1) < 0.967) return;
   const inner = s.width * 0.5 + 0.32,
     outer = dist - (b.width * 0.5) / Math.abs(tangent) - 0.32;
-  if (outer - inner < 0.66 || outer - inner > 5.45) return;
+  if (outer - inner < 0.66 || outer - inner > 7.05) return;
+  // Never turn a wide painted buffer into a raised obstacle.
+  let flat = outer - inner > 5.45;
   // A side arm can start on the opposite carriageway, even if it
   // never joins our way. Also reject a third road within the gap.
   const m = ((inner + outer) * 0.5 * side) / 69;
@@ -59,7 +61,7 @@ function gap(s: Station, graph: Graph): Gap | undefined {
         Math.abs(e.dz * s.nx - e.dx * s.nz) < 0.94,
     )
   )
-    return;
+    flat = true;
   // Suppress the median near traffic controls, including unmarked
   // pedestrian crossings and signals on the opposing side.
   for (const [, x, z] of graph.controls) {
@@ -67,9 +69,9 @@ function gap(s: Station, graph: Graph): Gap | undefined {
       v = (z - s.z) * 69;
     const d = (u * s.nx + v * s.nz) * side;
     if (d >= -1.3 && d <= dist + 1.3 && Math.abs(u * s.nz - v * s.nx) < 5.2)
-      return;
+      flat = true;
   }
-  return { side, inner, outer };
+  return { side, inner, outer, flat };
 }
 
 // Require a persistent pair. Bound fluctuations caused by rounding of
@@ -108,6 +110,8 @@ export function fitDividers(
       s[right ? "paveR" : "paveL"] = 0;
       mouths.add(Math.round(s.m / 2) * 3 + g.side);
       if (s.bits & BRIDGE) continue;
+      s.pavedGap = g;
+      if (g.flat) continue;
       const a = gaps[Math.max(k - 1, start)]!,
         b = gaps[Math.min(k + 1, i - 1)]!;
       const outer = Math.min(g.outer, (a.outer + b.outer + 2 * g.outer) * 0.25);
@@ -127,5 +131,15 @@ export function dividerSections(samples: Station[]) {
     }
     kept.push([s.index, inner * side, outer * side]);
   }
-  return kept;
+  // Do not leave tiny isolated stubs between two consecutive openings.
+  let i = 0;
+  while (i < samples.length) {
+    const a = samples[i].median,
+      j = i++;
+    if (!a) continue;
+    while (samples[i]?.median?.side === a.side) i++;
+    if (samples[i - 1].m - samples[j].m < 6)
+      for (let k = j; k < i; k++) samples[k].median = undefined;
+  }
+  return kept.filter(([i]) => samples[i - samples[0].index].median);
 }

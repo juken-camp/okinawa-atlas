@@ -25,7 +25,7 @@ async function roads(requests, focus) {
     if (!file.startsWith("lanes/")) continue;
     const raw = unpack(file),
       rows = JSON.parse(raw),
-      packet = "roads/v1/" + name;
+      packet = "roads/v2/" + name;
     const extras = existsSync("public/" + packet)
       ? await readDetails(raw, rows, JSON.parse(unpack(packet)))
       : null;

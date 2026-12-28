@@ -88,6 +88,8 @@ def collect(source, areas):
     candidates = defaultdict(dict)
     refs, split = {}, set()
     stops, gates = {}, defaultdict(list)
+    marked, courses = {}, defaultdict(set)
+    for_axes = defaultdict(set)
 
     def insert(k, a, b, info, endpoints):
         i = math.floor((a[0] + b[0]) / 2)
@@ -126,8 +128,39 @@ def collect(source, areas):
                 point = xy(loc)
                 signal = h == "traffic_signals" or t.get("crossing") == "traffic_signals"
                 tactile = {"no": 1, "yes": 2}.get(t.get("tactile_paving"), 0)
-                insert(-1 if signal else -2, point, point, marking(t) + tactile * 4, (w.id,))
+                paint = marking(t)
+                insert(-1 if signal else -2, point, point, paint + tactile * 4, (w.id,))
+                if paint >= 2 and t.get("crossing:island") != "yes":
+                    marked[w.id] = tuple(round(v * 16384) for v in point)
             continue
+        if (h == "footway" and t.get("footway") == "crossing"
+                and marking(t) >= 2 and t.get("crossing:island") != "yes"
+                and t.get("tunnel", "no") == "no" and t.get("bridge", "no") == "no"
+                and t.get("access") not in ("no", "private") and t.get("foot") != "no"
+                and t.get("layer", "0") == "0"):
+            # Only a single, uninterrupted edge between two marked highway
+            # points can carry paint across the middle. Separated crossings
+            # and staggered safety islands deliberately keep individual axes.
+            nodes = list(w.nodes)
+            hits = [i for i, n in enumerate(nodes) if n.ref in marked]
+            if len(hits) == 2 and hits[0] + 1 == hits[1]:
+                a, b = (nodes[i].ref for i in hits)
+                courses[a].add(b)
+                courses[b].add(a)
+            for i in hits:
+                if i == 0 or i + 1 == len(nodes):
+                    continue
+                pts = nodes[i - 1:i + 2]
+                if not all(p.location.valid() for p in pts):
+                    continue
+                a, b, c = (xy(p.location) for p in pts)
+                dx, dz = b[0] - a[0], b[1] - a[1]
+                ex, ez = c[0] - b[0], c[1] - b[1]
+                u, v = math.hypot(dx, dz), math.hypot(ex, ez)
+                if min(u, v) * 8832 < 1 or dx * ex + dz * ez < .965 * u * v:
+                    continue
+                angle = math.degrees(math.atan2(dz / u + ez / v, dx / u + ex / v))
+                for_axes[nodes[i].ref].add(round(angle) % 180)
         if t.get("barrier") == "guard_rail":
             nodes = list(w.nodes)
             for a, b in zip(nodes, nodes[1:]):
@@ -159,12 +192,22 @@ def collect(source, areas):
                         + 2 * int(stops.get(n.ref) == "forward"))
                 insert(kind, prev[0], p, (*info, stop), (prev[1], n.ref))
             prev = (p, n.ref)
-    return candidates, split, gates
+    axes = {ref: [next(iter(v))] for ref, v in for_axes.items() if len(v) == 1}
+    for a, refs in courses.items():
+        if len(refs) != 1:
+            continue
+        b = next(iter(refs))
+        if len(courses[b]) != 1:
+            continue
+        dx, dz = (t - s for s, t in zip(marked[a], marked[b]))
+        if 8 <= math.hypot(dx, dz) <= 39:
+            axes[a] = [dx, dz]
+    return candidates, split, gates, axes
 
 
 def pack(source, destination):
     names = sorted(p.stem for p in Path("public/lanes").glob("*.bin"))
-    candidates, split, gates = collect(source, set(names))
+    candidates, split, gates, axes = collect(source, set(names))
     destination.mkdir(parents=True, exist_ok=True)
     stats = Counter()
     for tile in names:
@@ -184,7 +227,10 @@ def pack(source, destination):
             stats["matched_" + typ] += 1
             if row[0] < 0:
                 if info:
-                    markings.append([index, info])
+                    axis = axes.get(endpoints[0], [])
+                    markings.append([index, info, *axis])
+                    if axis:
+                        stats["paired_point" if len(axis) == 2 else "foot_axis"] += 1
                     stats["marking_" + str(info & 3)] += 1
                     if info >> 2:
                         stats["tactile_" + str(info >> 2)] += 1
@@ -213,7 +259,7 @@ def pack(source, destination):
         stats["rail_pieces"] += len(rails)
         if not (lines or markings or distinct or rails):
             continue
-        packet = [1, hashlib.sha256(raw).hexdigest(), len(rows), lines, markings, distinct, rails]
+        packet = [2, hashlib.sha256(raw).hexdigest(), len(rows), lines, markings, distinct, rails]
         data = gzip.compress(json.dumps(packet, separators=(",", ":")).encode(), mtime=0)
         (destination / (tile + ".bin")).write_bytes(data)
         stats["tiles"] += 1

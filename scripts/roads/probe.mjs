@@ -138,7 +138,17 @@ export function installProbe(seed) {
           l,
           r,
         ]);
+        const j = i * 2;
+        const bars = a.crossPaint;
+        const branch = scene.children.find(
+          (o) => o.geometry?.attributes?.carriage,
+        );
         const features = {
+          bars: bars
+            ? [bars.getX(j), bars.getY(j), bars.getZ(j), bars.getW(j)]
+            : null,
+          centrePaving: branch?.geometry.userData.centrePaving ?? 0,
+          crossingSpans: branch?.geometry.userData.crossingSpans ?? 0,
           divider,
           triangles: part?.visible ? part.geometry.index.count / 3 : 0,
         };

@@ -19,6 +19,9 @@ export type Detail = {
   end?: number;
   marking?: number;
   tactile?: number;
+  // Crossing footway used only for the direction of recorded markings.
+  axis?: number;
+  pair?: [number, number];
   foot?: number;
 };
 type Data = { details: Map<number, Detail>; rails: number[][] };
@@ -26,7 +29,7 @@ const valid = (v: number, a: number, b: number) =>
   Number.isSafeInteger(v) && v >= a && v <= b;
 
 export async function optionalPage(
-  type: "v1" | "w1" | "s1",
+  type: "v2" | "w1" | "s1",
   id: string,
   life: AbortSignal,
 ) {
@@ -45,7 +48,7 @@ export async function optionalPage(
     const data = await new Response(
       r.body.pipeThrough(new DecompressionStream("gzip")),
     ).json();
-    if (Array.isArray(data) && data[0] === 1) return data;
+    if (Array.isArray(data) && data[0] === (type === "v2" ? 2 : 1)) return data;
   } catch {
     // Local tiles, an older build or offline mode. Never block the route.
   } finally {
@@ -61,7 +64,7 @@ export async function readDetails(
 ): Promise<Data | undefined> {
   if (
     !packet ||
-    packet[0] !== 1 ||
+    packet[0] !== 2 ||
     packet[2] !== rows.length ||
     packet.length !== 7 ||
     !globalThis.crypto?.subtle
@@ -132,8 +135,8 @@ export async function readDetails(
   }
   last = -1;
   for (const row of points) {
-    if (!Array.isArray(row) || row.length !== 2) return;
-    const [i, bits] = row;
+    if (!Array.isArray(row) || row.length < 2 || row.length > 4) return;
+    const [i, bits, a, b] = row;
     if (
       !valid(i, last + 1, rows.length - 1) ||
       rows[i][0] >= 0 ||
@@ -141,7 +144,24 @@ export async function readDetails(
     )
       return;
     last = i;
-    details.set(i, { marking: bits & 3, tactile: bits >> 2 });
+    const detail: Detail = { marking: bits & 3, tactile: bits >> 2 };
+    if (row.length > 2) {
+      if ((bits & 3) < 2) return;
+      if (row.length === 3) {
+        if (!valid(a, 0, 179)) return;
+        detail.axis = a;
+      } else {
+        if (
+          !valid(a, -39, 39) ||
+          !valid(b, -39, 39) ||
+          Math.hypot(a, b) < 8 ||
+          Math.hypot(a, b) > 39
+        )
+          return;
+        detail.pair = [a, b];
+      }
+    }
+    details.set(i, detail);
   }
   last = -1;
   for (const row of refs) {

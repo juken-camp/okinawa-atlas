@@ -101,7 +101,7 @@ export function roadPages(refresh: () => void) {
   }
   async function lanes(id: string, u: number, v: number, page: Tile) {
     const { signal } = page.life;
-    const packet = optionalPage("v1", id, signal);
+    const packet = optionalPage("v2", id, signal);
     try {
       const response = await fetch("./lanes/" + id + ".bin", { signal });
       if (!response.ok || !response.body || cache.get(id) !== page) return;

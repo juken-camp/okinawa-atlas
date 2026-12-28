@@ -1,4 +1,5 @@
 // BASE=http://127.0.0.1:4273/ SHOTS=shots/roads node scripts/roads/capture.mjs
+import { gzipSync, gunzipSync } from "node:zlib";
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
@@ -124,6 +125,18 @@ async function capture(course) {
     ) {
       blocked.push(u.pathname);
       return route.abort();
+    }
+    if (env.NO_AXES === "1" && u.pathname.startsWith("/roads/v2/")) {
+      // Control for the crossing-direction experiment only. Preserve every
+      // other tag and the base digest. Do not use intercepted bytes for timing.
+      const response = await route.fetch();
+      const payload = JSON.parse(gunzipSync(await response.body()));
+      assert.equal(payload[0], 2);
+      payload[4] = payload[4].map(([i, bits]) => [i, bits]);
+      return route.fulfill({
+        contentType: "application/octet-stream",
+        body: gzipSync(JSON.stringify(payload)),
+      });
     }
     if (+env.SLOW_EXTRA > 0 && u.pathname.includes("/roads/")) {
       await new Promise((resolve) => setTimeout(resolve, +env.SLOW_EXTRA));
@@ -363,6 +376,7 @@ async function capture(course) {
       transferBytes: transfer.reduce((s, r) => s + r[1], 0),
       encodedBytes: transfer.reduce((s, r) => s + r[2], 0),
       blocked,
+      removedAxes: env.NO_AXES === "1",
       views,
       rows,
       errors,

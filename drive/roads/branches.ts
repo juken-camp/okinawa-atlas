@@ -128,9 +128,38 @@ export function buildBranches(
     paint: number[] = [],
     crosses: number[] = [],
     idx: number[] = [];
+  // Fill the paired corridor first, below all painted branch surfaces.
+  // A level gap can be a crossing, turning space or separator. This quiet
+  // finish is not a regulation or a graph edge.
+  let centrePaving = 0,
+    lastSide = 0;
+  for (const s of samples) {
+    const d = s.pavedGap;
+    if (!d || !s.link) {
+      lastSide = 0;
+      continue;
+    }
+    const k = vertices.length / 3;
+    for (const offset of [d.inner - 0.67, d.outer + 0.72]) {
+      const x = s.x + (s.nx * offset * d.side) / 69,
+        z = s.z + (s.nz * offset * d.side) / 69;
+      const { y } = project(x, z, s.link);
+      vertices.push(x, y - 0.009 / 69, z);
+      strips.push(0, s.m, 2, 0);
+      paint.push(0, 0, 0, 0);
+      crosses.push(0, 0, 0, 0);
+    }
+    if (lastSide === d.side) {
+      idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
+      centrePaving++;
+    }
+    lastSide = d.side;
+  }
+  const drawn = new Set<Link>();
   for (const row of visible) {
     const e = graph.links.get(row);
     if (!e || e.kind > 10) continue;
+    drawn.add(e);
     const { a, b, dx, dz, metres, bits } = e;
     const start = join(e, a),
       end = join(e, b);
@@ -180,7 +209,37 @@ export function buildBranches(
       if (i) idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
     }
   }
+  let crossingSpans = 0;
+  // Reuse the branch batch and its material. The road ribbon is still
+  // the depth-writing surface over the travelled lane. Only the opening
+  // between carriageways needs an additional strip.
+  for (const { a, b, paint: p } of graph.paint.spans) {
+    if (
+      !a.links.some((e) => drawn.has(e)) ||
+      !b.links.some((e) => drawn.has(e))
+    )
+      continue;
+    const n = Math.hypot(p.u, p.v),
+      x = p.u / n,
+      z = p.v / n;
+    for (const [i, f] of [0, 0.25, 0.5, 0.75, 1].entries()) {
+      const k = vertices.length / 3;
+      for (const sign of [-1, 1]) {
+        const u = a.x + (b.x - a.x) * f + (sign * 2.04 * x) / 69;
+        const v = a.z + (b.z - a.z) * f + (sign * 2.04 * z) / 69;
+        const { y } = project(u, v, a.links[0]);
+        vertices.push(u, y, v);
+        strips.push(0, f * 69, 2.04, 0);
+        paint.push(0, 0, 2 * p.code, 0);
+        crosses.push(p.x, p.z, p.u, p.v);
+      }
+      if (i) idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
+    }
+    crossingSpans++;
+  }
   const g = new T.BufferGeometry();
+  g.userData.crossingSpans = crossingSpans;
+  g.userData.centrePaving = centrePaving;
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   g.setAttribute("carriage", new T.Float32BufferAttribute(strips, 4));
   g.setAttribute("markings", new T.Float32BufferAttribute(paint, 4));

@@ -23,6 +23,7 @@ export type Station = Point & {
   right: number;
   offset: number;
   median?: { side: number; inner: number; outer: number };
+  pavedGap?: { side: number; inner: number; outer: number };
   forward: boolean;
   vergeR: number;
   vergeL: number;
