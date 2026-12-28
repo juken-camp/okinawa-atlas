@@ -62,15 +62,25 @@ test("道路ブランチのコミット、作業中のファイル、移動元�
   const start = commit();
   save("drive/road.ts");
   const candidate = commit();
+  const checkMain = (sha) => checkScope(start, sha, dir, "main").problems;
+  assert.deepEqual(checkMain(start), []);
+  assert.deepEqual(checkMain(candidate), ["drive/road.ts"]);
   assert.deepEqual(checkScope(start, candidate, dir), {
     start,
     end: candidate,
     count: 1,
     problems: [],
   });
-  git("mv", "index.html", "drive/roads/old.html");
   save("drive/scene.ts");
+  assert.deepEqual(checkMain(), ["drive/road.ts"]);
+  git("mv", "index.html", "drive/roads/old.html");
+  assert.deepEqual(checkMain(), ["drive/road.ts", "drive/roads/old.html"]);
   symlinkSync("../road.ts", join(dir, "drive/roads/link"));
+  assert.deepEqual(checkMain(), [
+    "drive/road.ts",
+    "drive/roads/link",
+    "drive/roads/old.html",
+  ]);
   assert.deepEqual(checkScope(start, undefined, dir).problems, [
     "drive/roads/link",
     "drive/scene.ts",

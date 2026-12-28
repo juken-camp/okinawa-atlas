@@ -10,6 +10,8 @@
 | 道路 | 別cloneの専用ブランチ。`drive/roads/` と道路用の既存8ファイル、専用の資料、試験、配信用素材のみ。正確な範囲は `scripts/check-road-scope.mjs`。進捗は `docs/roads/PROGRESS.md`。 |
 | 統合 | 本体側が成果のSHA、差分、出典、試験を確認。最新の main に対する別の統合用作業ツリーでリハーサル後に判断。 |
 
+[４地点のブラウザ画面と再現手順](road-baseline/README.md) は本体の記録です。道路側は `docs/roads/` に新しい検証記録を残します。専用ブランチが完成するまで、本体のコミット前にも `node scripts/check-road-scope.mjs --main 48e1f715744260c0166db18f4f4e5201786fb9dd` で、分岐以降の本体差分・作業ファイルに道路担当分が入っていないか確認できます。`--main` は本体側の予約範囲を調べるためのオプションです。統合済みの成果や道路専用ブランチの合否判定には使いません。
+
 ## 互換性
 
 道路側が提供する `roadGeometry(at, length, walking, height)` は Three.js の BufferGeometry を返します。`at` は0〜1の進行率からワールド座標を返し、`length` はm、`height(x,z)` はワールド座標での地面の高さです。時間・経路順・視点は本体が制御します。各標本は左右2頂点、隣接標本間は6インデックス。`position`、`normal`、`uv`、`roadWidth`、`crossingM`、`offsetM`、`junction`、`streetInfo`、`userData.deck`、`tags`、`under`、`walk`、`fallback` ほか、参照元と型、更新順を維持します。主な参照先は `drive/tour.ts`、`drive/scenery.ts`、`drive/streets.ts`、`drive/neighbourhood.ts`。目線・上空の切り替え、バス乗降、シーク時の作り直し・解放も対象です。
@@ -26,6 +28,7 @@ ROAD_BASE=48e1f715744260c0166db18f4f4e5201786fb9dd
 git fetch origin main feature/drive-roads-v1
 CANDIDATE=$(git rev-parse origin/feature/drive-roads-v1)
 MAIN=$(git rev-parse origin/main)
+node scripts/check-road-scope.mjs --main "$ROAD_BASE" "$MAIN"
 node scripts/check-road-scope.mjs "$ROAD_BASE" "$CANDIDATE"
 git diff --check "$ROAD_BASE" "$CANDIDATE"
 git diff --stat "$ROAD_BASE" "$CANDIDATE"
@@ -41,4 +44,5 @@ git merge --no-ff --no-commit "$CANDIDATE"
 ```
 
 4. 競合時は該当ファイルと必要な判断を整理します。競合がなくても、候補の資料に従い新しい道路テストを実行し、`npm ci`、`npm run check`、`npm test`、`node --test scripts/road-scope.test.mjs`、`npm run build`、通常のブラウザ試験、`DRIVE=1` の動作試験を行います。別ポートを使い、同じ経路・方向・時刻・端末で最新 main 単独と統合候補の画像・映像・性能を比較します。とくに地域境界、データ欠測、車から徒歩、バスの乗降、地図からの起動・終了、経路再計算を確認します。道路の専用素材が通常の学校画面で取得されないことも再確認します。
+   道路の幅や属性の扱いを変更した場合、本体側で `python scripts/drive-footprints.py --check`（環境は [データの説明](data.md) 参照）も実行します。学校周辺の補足建物の採否に影響する場合は差分と現地資料を照合し、必要な再生成だけを本体側の独立コミットで実施します。道路側は `public/frontage` を直接更新しません。
 5. 最終確認時に main と候補の先端が試験済みの組み合わせと一致するか再確認してください。本体側が統合を決めた場合だけ、確認済みの履歴を保持する独立のマージコミットにまとめ、公開前の main と候補のSHA、ビルド結果を記録します。公開後も配信内容とブラウザでの再生を照合します。問題時には他の本体変更を残し、対象マージの第1親が直前の本体であることを確認したうえで `git revert -m 1 <対象マージSHA>` の差分を検証して戻します。強制pushや過去の本体丸ごとの復元は行いません。

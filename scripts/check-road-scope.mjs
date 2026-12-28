@@ -1,5 +1,7 @@
 // Read-only check for a road candidate based on a fixed main commit.
-// node scripts/check-road-scope.mjs <full-base-sha> [full-candidate-sha]
+// node scripts/check-road-scope.mjs [--main] <full-base-sha> [full-candidate-sha]
+// --main reverses the path rule while the parallel road branch is active.
+// It is for the original main checkout, never for an integrated candidate.
 // Without a candidate, inspect HEAD plus staged, unstaged and new files.
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync } from "node:fs";
@@ -32,7 +34,13 @@ export function isRoadPath(name) {
   );
 }
 
-export function checkScope(base, candidate, cwd = process.cwd()) {
+export function checkScope(
+  base,
+  candidate,
+  cwd = process.cwd(),
+  side = "roads",
+) {
+  if (side !== "roads" && side !== "main") throw Error("Invalid scope.");
   const git = (...args) =>
     execFileSync("git", args, {
       cwd,
@@ -65,6 +73,14 @@ export function checkScope(base, candidate, cwd = process.cwd()) {
     ])
       changed.add(name);
   }
+  // A main change must not occupy any reserved subpath or the directory
+  // itself (a file at e.g. drive/roads would also block integration).
+  if (side === "main") {
+    const problems = [...changed]
+      .filter((k) => isRoadPath(k) || paths.includes(k + "/"))
+      .sort();
+    return { start, end, count: changed.size, problems };
+  }
   const problems = new Set([...changed].filter((k) => !isRoadPath(k)));
   for (const line of files("ls-tree", "-r", "-z", end)) {
     const name = line.slice(line.indexOf("\t") + 1);
@@ -82,11 +98,18 @@ if (
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
   try {
-    if (process.argv.length < 3 || process.argv.length > 4)
+    const main = process.argv[2] === "--main";
+    const args = process.argv.slice(main ? 3 : 2);
+    if (args.length < 1 || args.length > 2)
       throw Error(
-        "Use node scripts/check-road-scope.mjs <base-sha> [candidate-sha]",
+        "Use node scripts/check-road-scope.mjs [--main] <base-sha> [candidate-sha]",
       );
-    const report = checkScope(process.argv[2], process.argv[3]);
+    const report = checkScope(
+      args[0],
+      args[1],
+      process.cwd(),
+      main ? "main" : "roads",
+    );
     console.log(JSON.stringify(report, null, 2));
     if (report.problems.length) process.exitCode = 1;
   } catch (e) {
