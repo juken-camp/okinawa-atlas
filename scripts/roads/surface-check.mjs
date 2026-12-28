@@ -42,6 +42,9 @@ export function trace(
   const ribbon = surfaceAt(g, ox, oz);
   const m = scene.children.find((m) => m.geometry?.attributes?.carriage);
   const streets = surfaceAt(m.geometry, ox, oz);
+  report.triangles = m.geometry.index.count / 3;
+  report.added = m.geometry.userData.extraTriangles ?? 0;
+  report.refined = m.geometry.userData.refined ?? 0;
   const detail = scene.getObjectByName("road-details");
   const base = detail.visible
     ? surfaceAt(
@@ -125,6 +128,8 @@ export function trace(
       if (r === undefined) continue;
       report.branch++;
       const d = r - a;
+      if (process.env.RAY_CSV === "1" && s === 0)
+        console.error([m, q(a), q(r), q(ground), q(y)].join(","));
       report.over = Math.max(report.over, d);
       report.under = Math.min(report.under, d);
       if (d > 0.02) report.near++;

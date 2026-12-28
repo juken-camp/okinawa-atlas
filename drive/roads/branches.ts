@@ -1,8 +1,31 @@
 import * as T from "three";
 import type { Graph, Link, Node, Segment } from "./network.ts";
+import { fittedPair, roadbed, uneven } from "./roadbed.ts";
 import { levelAt } from "./spans.ts";
 import type { Station } from "./openings.ts";
 import { BRIDGE, ONE_WAY, UNPAVED, laneCount } from "../street-profile.ts";
+
+// Match actual end nodes, never a plan-view intersection. A mitred road
+// end can extend a little into the first span, where the nearer sample
+// already has the bridge bit or layer. Keep that end on the same deck.
+function sameLevel(s: Station, e: Link, x: number, z: number) {
+  const q = s.link;
+  if (q === e) return true;
+  if (
+    !((s.bits ^ e.bits) & BRIDGE) &&
+    (q?.kind ?? 0) <= 10 &&
+    (q?.detail?.layer ?? 0) === (e.detail?.layer ?? 0)
+  )
+    return true;
+  if (!q) return false;
+  const reach = (Math.max(e.width, s.width) * 0.65 + 1.4) / 69;
+  return (
+    ((e.a === q.a || e.a === q.b) &&
+      (e.a.x - x) ** 2 + (e.a.z - z) ** 2 <= reach ** 2) ||
+    ((e.b === q.a || e.b === q.b) &&
+      (e.b.x - x) ** 2 + (e.b.z - z) ** 2 <= reach ** 2)
+  );
+}
 
 // Project both sides of every joining strip onto the longitudinal grade.
 // The left and right edge can be several decimetres apart in height at a T.
@@ -14,6 +37,7 @@ function surface(
 ) {
   const grid = new Map<number, number[]>();
   const pos = geo.attributes.position;
+  const swept = roadbed(geo, samples);
   for (let i = 0; i < samples.length - 1; i++) {
     const a = samples[i],
       b = samples[i + 1];
@@ -63,13 +87,11 @@ function surface(
       mix,
     );
     const d = Math.sqrt(dist) * 69;
-    const separate =
-      Boolean((s.bits ^ e.bits) & BRIDGE) || (s.link?.kind ?? 0) > 10;
-    if (separate && s.link !== e) return { y: ground, gap: 2 };
+    if (!sameLevel(s, e, x, z)) return { y: ground, gap: 2 };
     const edge = s.width / 2;
     return {
       y: T.MathUtils.lerp(
-        h - 0.018 / 69,
+        ((d < 8.5 ? swept(index, x, z) : undefined) ?? h) - 0.018 / 69,
         ground,
         T.MathUtils.smoothstep(d, edge + 2.6, 22),
       ),
@@ -124,6 +146,9 @@ export function buildBranches(
   height: (x: number, z: number) => number,
 ) {
   const project = surface(samples, geo, height);
+  const refine = uneven(geo, samples);
+  let refined = 0,
+    extraTriangles = 0;
   const vertices: number[] = [],
     strips: number[] = [],
     paint: number[] = [],
@@ -171,7 +196,10 @@ export function buildBranches(
       soil = Number(!!(bits & UNPAVED));
     const lanes = laneCount(bits);
     const flow = one ? (e.detail?.reverse ? -8 : 8) : (e.detail?.forward ?? 0);
+    const detail = refine(e);
     const count = Math.ceil(metres / 7.2);
+    let previous = -1;
+    if (detail) refined++;
     for (let i = 0; i <= count; i++) {
       const f = i / count;
       const m = f * (metres + start.extend + end.extend) - start.extend;
@@ -220,7 +248,20 @@ export function buildBranches(
         if (cross) crosses.push(cross.x, cross.z, cross.u, cross.v);
         else crosses.push(0, 0, 0, 0);
       }
-      if (i) idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
+      if (i) {
+        if (detail) {
+          const old = idx.length;
+          fittedPair(e, previous, k, project, {
+            vertices,
+            strips,
+            paint,
+            crosses,
+            idx,
+          });
+          extraTriangles += (idx.length - old) / 3 - 2;
+        } else idx.push(previous, previous + 1, k, k, previous + 1, k + 1);
+      }
+      previous = k;
     }
   }
   let crossingSpans = 0;
@@ -252,6 +293,8 @@ export function buildBranches(
     crossingSpans++;
   }
   const g = new T.BufferGeometry();
+  g.userData.refined = refined;
+  g.userData.extraTriangles = extraTriangles;
   g.userData.crossingSpans = crossingSpans;
   g.userData.centrePaving = centrePaving;
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));

@@ -558,3 +558,43 @@ COURSES=rail-narrow-car STATION=35.5 START_M=22 SPACE=1 FLANK=-5.6 HEIGHT_M=.32 
 ![隙間と灰色の壁の比較](banks-cast.jpg)
 ![左右の斜面に合わせた砂利](banks-earth.jpg)
 ![上端と地表の応答の調整](banks-grade.jpg)
+
+## 22　橋の手前と坂で枝道が本線を離れる
+
+来間大橋に向かう一般道の最後の点が橋の標本に最も近く、上下に重なる別の道と判定されて地形の高さへ戻っていた。西原付近の下り坂では、道路の中心線への射影で縦断の高さを求める処理が、カーブの内側の短い三角形に合わない。また、枝道の最長約7.2 mの面が縦断変化を直線でまたいでいた。
+
+- `branches.ts` で接続する端点を実際に共有し、その近傍なら橋の最初の断面と高さを合わせる。平面上で交差する別層の道路は除外。`roadbed.ts` はGPUに渡す精度で本線の左右の三角形上の高さを求め、枝道に約1.8 cmの下がりを持たせる。左右の幅や標高を共有するカメラ側の属性は不変。
+- 四隅だけを本線に合わせると西原の別測定窓（335 m）で最大突出が11.3 → 12.5 cm、通行位置から上14 cm超〜1.81 m未満の点が4 → 26。そこで勾配変化のある道路を1.25 m以下に分割すると最大1.9 cm、0点にできたが、開発15区間で合計46,702三角形、最多8,190枚増。追加28経路にもまだ2 cm超が5点あった。
+- 辺の中央で誤差を検出し、長い辺では両端から1/4の点も使い、必要な場所だけ分割。辺戸の逆向き徒歩で2 cm超が14点残った。斜めの長い辺の中央がすでに道の外にあるときに端点の距離も加味すると0点。最終版の分割は最大4回で40 cm未満の辺は保持。共有辺の中点の一致と表裏、平らな道での節点数、別層との交差も専用試験で確認。
+
+**縦断検査**　前節と同じ車幅・歩幅5点の鉛直線のうち本線と枝道の両方に当たる点（橋上・トンネルを除く）。列のしきい値はメッシュ同士の上下差。2 cmは意図した下がりと同程度が逆向きに出た場合を拾うための検査値。実道の測量精度や画面上での誤表示の件数とは異なる。
+
+| 場所 | 対応点数 | 2 cm超上 | 12 cm超下 | 上の最大 | 下の最大 | 追加三角形 合計 / 最大 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 開発15区間 | 31,959 | 68 → 0 | 105 → 0 | 4.1 → 0 cm | 385.8 → 10.9 cm | 1,637 / 567 |
+| 追加28経路 | 52,888 → 52,886 | 485 → 0 | 42 → 0 | 8.3 → 1.9 cm | 17.4 → 5.8 cm | 9,816 / 1,073 |
+| 西原付近 下り335 m | 3,420 | 292 → 0 | 0 → 0 | 11.3 → 0.1 cm | 10.8 → 4.1 cm | 1,030 / 1,030 |
+
+開発区間の修正後の下の最大は古宇利。来間単独では385.8 → 2.7 cm。三角形の分割で境界の判定に2点の差が出た。追加28経路の通行位置9,020点で本線外、路面高不一致、地中、支持面なし、急な跳ねはいずれも0。
+
+![2地点で実際の三角形の高さを比較](branch-heights.png)
+
+**ブラウザ**　西原の341.98 mで通行位置の検査に当たった枝道4点が0点に。初期52描画のまま249,845 → 試作254,693 → 採用250,875三角形。来間の191.06 mは36描画のまま192,882 → 192,903。来間と西原の車各10枚、辺戸と西原の徒歩、タクジトンネル各9枚、計47組でカメラ差0。枝道は深度を書かずに先に描き、重複部分は本線が覆うため、これらの目線画像の差は小さい。幾何検査で出た3.86 mの差が車の高さや画面の段差として出ていたわけではない。徒歩の人物等を含む接触候補の数も変わらない。車の比較元は前節の路床材の調整中の版。タクジトンネル周辺は法面の数も異なる。表と縦断図の変更前は前節の確定版。
+
+![来間の橋台手前と走行中](return-road.jpg)
+![西原の勾配変化と一律分割](grade-mesh.jpg)
+![誤差に応じた分割と走行中](grade-fit.jpg)
+![徒歩での屈曲部](grade-walk.jpg)
+
+```sh
+node scripts/roads/surface-check.mjs
+COURSES=$PINS node scripts/roads/surface-check.mjs
+COURSES=post-gate-car-rev STATION=335 node scripts/roads/surface-check.mjs
+# 標準エラーへ距離・本線・枝道・地表・deckの各mを出力。来間は kurima と191に変更。
+RAY_CSV=1 COURSES=post-gate-car-rev STATION=342 node scripts/roads/surface-check.mjs
+COURSES=kurima STATION=191 START_M=173 FLANK=8 HEIGHT_M=1.1 AIM=-.41 SPACE=1 SIDE=1 FRAMES=10 node scripts/roads/capture.mjs
+COURSES=post-gate-car-rev STATION=342 START_M=324 FLANK=-4 HEIGHT_M=.32 AIM=.03 SPACE=1 SIDE=1 FRAMES=10 node scripts/roads/capture.mjs
+COURSES=rail-narrow-walk-rev STATION=237.25 START_M=232 FRAMES=9 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
+COURSES=post-gate-walk STATION=124 START_M=120 FRAMES=9 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
+COURSES=tunnel FRAMES=9 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
+```
