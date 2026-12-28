@@ -2,10 +2,10 @@
 // absent tile. Do not request tiles with no optional records.
 import { readdirSync, writeFileSync, readFileSync } from "node:fs";
 const files = Object.fromEntries(
-  ["v1", "w1"].map((key) => [
+  ["v1", "w1", "s1"].map((key) => [
     key,
     readdirSync("public/roads/" + key)
-      .filter((f) => /^\d{4}-\d{4}\.bin$/.test(f))
+      .filter((f) => /^\d{4,5}-\d{4}\.bin$/.test(f))
       .sort()
       .map((f) => f.slice(0, -4)),
   ]),
@@ -17,5 +17,10 @@ if (process.argv.includes("--check")) {
     throw Error("Road tile list is stale");
 } else writeFileSync(dest, content);
 console.log(
-  files.v1.length + " attribute pages, " + files.w1.length + " walk pages",
+  files.v1.length +
+    " attribute pages, " +
+    files.w1.length +
+    " walk pages, " +
+    files.s1.length +
+    " sidewalk pages",
 );

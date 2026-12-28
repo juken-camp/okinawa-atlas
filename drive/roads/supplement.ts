@@ -26,7 +26,7 @@ const valid = (v: number, a: number, b: number) =>
   Number.isSafeInteger(v) && v >= a && v <= b;
 
 export async function optionalPage(
-  type: "v1" | "w1",
+  type: "v1" | "w1" | "s1",
   id: string,
   life: AbortSignal,
 ) {
@@ -189,6 +189,40 @@ export function readPaths(id: string, packet?: unknown[]): number[][] {
       bits & 4
     )
       return [];
+  }
+  return rows;
+}
+
+// An s1 record starts with the finish, bridge flag, signed level and
+// optional literal width. The following positions use delta coding.
+export function readSides(id: string, packet?: unknown[]): number[][] {
+  if (!packet || packet.length !== 3 || packet[0] !== 1 || packet[1] !== id)
+    return [];
+  const rows = packet[2];
+  if (!Array.isArray(rows)) return [];
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length < 5 || !(row.length % 2)) return [];
+    let [code, x, z] = row;
+    const slab = code & 7,
+      dm = code >> 8;
+    if (
+      !valid(code, 2, 12973) ||
+      slab < 2 ||
+      slab > 5 ||
+      ((code >> 4) & 15) > 10 ||
+      (dm && dm < 8) ||
+      !valid(x, -2048, 10240) ||
+      !valid(z, -2048, 10240)
+    )
+      return [];
+    for (let k = 3; k < row.length; k += 2) {
+      const a = row[k],
+        b = row[k + 1];
+      if (!valid(a, -446, 446) || !valid(b, -446, 446) || (!a && !b)) return [];
+      x += a;
+      z += b;
+      if (!valid(x, -2048, 10240) || !valid(z, -2048, 10240)) return [];
+    }
   }
   return rows;
 }

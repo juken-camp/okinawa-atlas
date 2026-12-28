@@ -12,6 +12,7 @@ import { clearance } from "./clearance.ts";
 import { source, AREA } from "./width.ts";
 import type { Area } from "../road-areas.ts";
 import { fitOutline } from "./outline.ts";
+import { fitSides, type SideSegment } from "./sidewalks.ts";
 import {
   verges,
   flow,
@@ -66,6 +67,7 @@ export function describe(
   controls: Map<number, number>,
   paths?: Graph,
   areas: Area[] = [],
+  sides: SideSegment[] = [],
 ) {
   const {
     position,
@@ -138,6 +140,10 @@ export function describe(
     fitOutline(areas, samples, data.source);
     limitSlope(samples, "width", step * 0.7);
   }
+  data.sideBasis ??= new Uint8Array(count + 1);
+  data.sideBasis.fill(0, start, end + 1);
+  if (sides.length)
+    fitSides(samples, sides, data.sideBasis, data.source, graph);
   for (const side of ["vergeL", "vergeR"] as const) {
     smooth(samples, side, 2);
     limitSlope(samples, side, step * 0.24);

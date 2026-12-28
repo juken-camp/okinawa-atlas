@@ -46,6 +46,7 @@ export async function runModel({
   rows,
   details,
   paths,
+  sides,
   survey,
   at = testPath,
   length = 90,
@@ -83,6 +84,10 @@ export async function runModel({
       }
       if (paths && path.startsWith("roads/w1/"))
         return encode([1, path.split("/").pop().slice(0, -4), paths]);
+      if (sides && path.startsWith("roads/s1/")) {
+        const id = path.split("/").pop().slice(0, -4);
+        return encode([1, id, sides(id)]);
+      }
       if (survey && path.startsWith("tran/")) return encode(survey);
       return new Response(null, { status: 404 });
     }

@@ -224,7 +224,10 @@ for (const c of selected()) {
       totals[k].push({ ...r, level: target.level, group });
       rows[k].push(r);
     });
-    if (process.env.TRACE) console.error(c.id, m.toFixed(1), target, results);
+    if (process.env.TRACE === "json")
+      console.error(JSON.stringify({ id: c.id, m, target, results }));
+    else if (process.env.TRACE)
+      console.error(c.id, m.toFixed(1), target, results);
   }
   detail.push([c.id, ...rows.map(sum)]);
 }

@@ -26,6 +26,8 @@ export type Station = Point & {
   vergeR: number;
   vergeL: number;
   sideR: number;
+  walkL?: number;
+  walkR?: number;
   sideL: number;
   paveR: number;
   paveL: number;

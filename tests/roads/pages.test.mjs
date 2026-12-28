@@ -21,6 +21,12 @@ const attrs = [
   [],
 ];
 const paths = [1, id, [[16200, 16384, 500, 0, 1]]];
+const sides = [1, "14017-6946", [[84, 8000, 18, 321, 0]]];
+const requests = [
+  "./roads/s1/14017-6946.bin",
+  "./roads/v1/3504-1736.bin",
+  "./roads/w1/3504-1736.bin",
+];
 
 function offer(t) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -32,7 +38,9 @@ function offer(t) {
     signal.addEventListener("abort", () => abort.push(name));
     await delayed.promise;
     signal.throwIfAborted();
-    return response(name.includes("/w1/") ? paths : attrs);
+    return response(
+      name.includes("/w1/") ? paths : name.includes("/s1/") ? sides : attrs,
+    );
   });
   let touched = 0;
   const pages = roadPages(() => {
@@ -63,11 +71,13 @@ test("補足が遅くても元の道路は先に有効になり、2.8秒後の�
   const [a] = read().near;
   assert.equal(a[6], undefined);
   assert.equal(read().foot.size, 0);
+  assert.equal(read().sides.length, 0);
   t.mock.timers.tick(2350);
   assert.deepEqual(abort, []);
   const n = count();
   delayed.resolve();
-  await ready(() => read().foot.size && a[6]?.dm);
+  await ready(() => read().foot.size && read().sides.length && a[6]?.dm);
+  assert.equal(read().sides.length, 1);
   assert.equal(a[6].dm, 69);
   assert.equal(read().near.size, 1);
   assert.ok(count() > n);
@@ -79,7 +89,7 @@ test("破棄済みの区画で補足の通信を打ち切り、遅い応答は�
   const n = count();
   delayed.resolve();
   for (let i = 0; i < 10; i++) await tick();
-  assert.equal(abort.length, 2);
+  assert.deepEqual(abort.sort(), requests);
   assert.equal(count(), n);
   assert.equal(assetsPending(), false);
 });
@@ -90,7 +100,8 @@ test("応答のない区画も一定時間で解放する", async (t) => {
   t.mock.timers.tick(21000);
   delayed.resolve();
   await ready(() => !assetsPending());
-  assert.equal(abort.length, 2);
+  assert.deepEqual(abort.sort(), requests);
   assert.equal(read().near.size, 1);
   assert.equal(read().foot.size, 0);
+  assert.equal(read().sides.length, 0);
 });

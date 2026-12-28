@@ -64,7 +64,12 @@ export function walkingPositions(samples: Station[]) {
     for (; i < j; i++) {
       const s = samples[i],
         lip = side > 0 ? s.vergeL : s.vergeR;
-      s.offset = side * (s.width * 0.5 + Math.min(0.93, lip * 0.56));
+      const centre = side > 0 ? s.walkL : s.walkR;
+      s.offset =
+        side *
+        (centre === undefined
+          ? s.width * 0.5 + Math.min(0.93, lip * 0.56)
+          : Math.min(centre, s.width * 0.5 + Math.max(0, lip - 0.32)));
     }
   }
 }

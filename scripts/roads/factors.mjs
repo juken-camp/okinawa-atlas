@@ -24,6 +24,11 @@ const fields = [
   "lipL",
   "surfaceR",
   "surfaceL",
+  "marked",
+  "pavement",
+  "marking",
+  "flow",
+  "sideBasis",
 ];
 const [off, on] = process.argv.slice(2);
 if (!on) throw Error("Expected OFF and ON capture directories");
@@ -46,7 +51,7 @@ for (const { id } of selected()) {
   if (a.length !== b.length || a.some(([s], i) => Math.abs(s - b[i][0]) > 0.01))
     throw Error("Different stations " + id);
   const delta = {};
-  for (let j = 1; j < fields.length; j++) {
+  for (let j = 1; j < Math.min(fields.length, a[0].length, b[0].length); j++) {
     const rows = a.filter((row, i) => Math.abs(row[j] - b[i][j]) > 1e-5);
     if (rows.length) delta[fields[j]] = rows.length;
   }

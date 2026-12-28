@@ -125,6 +125,11 @@ export function installProbe(seed) {
             a.vergeM?.getY(j) ?? null,
             a.paving?.getX(j) ?? null,
             a.paving?.getY(j) ?? null,
+            a.paving?.getZ(j) ?? null,
+            a.paving?.getW(j) ?? null,
+            a.markM?.getZ(j) ?? null,
+            a.markM?.getW(j) ?? null,
+            g.userData.sideBasis?.[k] ?? 0,
           ]);
         }
         return { samples, scene: { ...c.dataset } };

@@ -131,7 +131,7 @@ export function junctions(
     path = at;
     mouths.clear();
     controls.clear();
-    const { near, withinReach, foot, rails } = pages.around(
+    const { near, withinReach, foot, rails, sides } = pages.around(
       p.x,
       p.z,
       !!geo.userData.walk,
@@ -147,6 +147,7 @@ export function junctions(
       controls,
       foot.size ? network(foot) : undefined,
       areas,
+      sides,
     );
     geo.userData.guardRails = rails;
     const mesh = buildBranches(near, graph, samples, geo, height);

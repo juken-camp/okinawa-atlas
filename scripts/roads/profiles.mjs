@@ -8,6 +8,7 @@ if (!dir) throw Error("Expected an empty output directory");
 for (const c of selected()) {
   const offline = [];
   if (process.env.NO_EXTRA) offline.push("roads/");
+  if (process.env.NO_SIDES) offline.push("roads/s1/");
   if (process.env.NO_SURVEY) offline.push("tran/");
   await inspectCourse(
     c,
@@ -55,6 +56,7 @@ for (const c of selected()) {
           b?.getW(k) ?? null,
           m?.getZ(k) ?? null,
           m?.getW(k) ?? null,
+          g.userData.sideBasis?.[i] ?? 0,
         ]);
         counts[s] = (counts[s] ?? 0) + 1;
       }

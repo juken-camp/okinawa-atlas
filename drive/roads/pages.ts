@@ -3,7 +3,13 @@ import paths from "./tiles.json" with { type: "json" };
 import { preparing } from "../drive-assets";
 import { UNPAVED } from "../street-profile.ts";
 import type { Segment } from "./network.ts";
-import { optionalPage, readDetails, readPaths } from "./supplement.ts";
+import {
+  optionalPage,
+  readDetails,
+  readPaths,
+  readSides,
+} from "./supplement.ts";
+import { sideSegments, type SideSegment } from "./sidewalks.ts";
 
 type Cells = Map<number, Segment[]>;
 type Tile = {
@@ -46,6 +52,53 @@ function insert(cells: Cells, row: Segment) {
 export function roadPages(refresh: () => void) {
   const known = new Set(index);
   const cache = new Map<string, Tile>();
+  const sides = new Map<
+    string,
+    { life: AbortController; segments: SideSegment[] }
+  >();
+  const hasSides = new Set(paths.s1);
+  function sidewalks(x: number, z: number) {
+    const lines: SideSegment[] = [];
+    // One quarter of a lanes tile per axis. 345 m covers the active
+    // neighbourhood plus a 65 m update step and the maximum 61 m
+    // midpoint displacement of an s1 piece. No walk graph needed.
+    for (let u = Math.floor((x - 5) / 32); u <= Math.floor((x + 5) / 32); u++)
+      for (
+        let v = Math.floor((z - 5) / 32);
+        v <= Math.floor((z + 5) / 32);
+        v++
+      ) {
+        const id = 14016 + u + "-" + (6944 + v);
+        if (!hasSides.has(id)) continue;
+        const hit = sides.get(id);
+        if (!hit) {
+          const life = new AbortController();
+          const page = { life, segments: [] as SideSegment[] };
+          sides.set(id, page);
+          const job = optionalPage("s1", id, life.signal).then((packet) => {
+            if (life.signal.aborted || sides.get(id) !== page) return;
+            page.segments = sideSegments(readSides(id, packet), u * 32, v * 32);
+            if (page.segments.length) refresh();
+          });
+          void preparing(firstFrame(job, 150));
+        } else {
+          sides.delete(id);
+          sides.set(id, hit);
+          for (const e of hit.segments)
+            if (
+              Math.abs(e.x + 0.5 * e.u - x) < 6 + Math.abs(0.5 * e.u) &&
+              Math.abs(e.z + 0.5 * e.v - z) < 6 + Math.abs(0.5 * e.v)
+            )
+              lines.push(e);
+        }
+      }
+    while (sides.size > 6) {
+      const [k, old] = sides.entries().next().value!;
+      sides.delete(k);
+      old.life.abort();
+    }
+    return lines;
+  }
   async function lanes(id: string, u: number, v: number, page: Tile) {
     const { signal } = page.life;
     const packet = optionalPage("v1", id, signal);
@@ -172,13 +225,15 @@ export function roadPages(refresh: () => void) {
       cache.delete(key);
       old.life.abort();
     }
-    return { near, withinReach, foot, rails };
+    return { near, withinReach, foot, rails, sides: sidewalks(x, z) };
   }
   return {
     around,
     dispose() {
       for (const page of cache.values()) page.life.abort();
       cache.clear();
+      for (const page of sides.values()) page.life.abort();
+      sides.clear();
     },
   };
 }

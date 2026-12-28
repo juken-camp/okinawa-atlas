@@ -110,6 +110,31 @@ export function network(rows: Iterable<Segment>) {
       }
     return best;
   }
+  // Intersect a transverse section with parallel mapped centre lines.
+  // Positive offset is to the left of travel. A hit is geometry only,
+  // never a connection or a claim that either road is accessible.
+  function parallels(p: Point, nx: number, nz: number, range: number) {
+    const id = cell(p.x, p.z),
+      span = Math.ceil((range + 4.32) / 17.25);
+    const all = new Map<Link, number>();
+    for (let i = -span; i <= span; i++)
+      for (let j = -span; j <= span; j++) {
+        const group = cells.get(id + i * 65536 + j);
+        if (!group) continue;
+        for (const e of group) {
+          if (all.has(e)) continue;
+          const tangent = e.dz * nx - e.dx * nz;
+          if (Math.abs(tangent) < 0.84) continue;
+          const u = (e.a.x - p.x) * 69,
+            v = (e.a.z - p.z) * 69;
+          const t = (u * nz - v * nx) / tangent;
+          if (t < 0 || t > e.metres) continue;
+          const d = (u + t * e.dx) * nx + (v + t * e.dz) * nz;
+          if (Math.abs(d) <= range) all.set(e, d);
+        }
+      }
+    return all;
+  }
   function nearLane(x: number, z: number, radius: number) {
     const id = cell(x, z);
     for (let i = -1; i <= 1; i++)
@@ -131,6 +156,7 @@ export function network(rows: Iterable<Segment>) {
     controls,
     match,
     nearLane,
+    parallels,
     paint: crossPaint(nodes.values(), controls),
   };
 }
