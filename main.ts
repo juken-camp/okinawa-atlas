@@ -21,7 +21,8 @@ import {directoryTable,directoryFilters} from "./directory.ts"
 import {sources} from "./sources.ts"
 import {routeProblem,discovery} from "./outing.ts"
 import {searchAt} from "./place-search.ts"
-import {stopRecords,schoolPoint,routeLocation as toCoord,type Point} from "./explore.ts"
+import {placeTimes} from "./nearby-view.ts"
+import {stopRecords,schoolPoint,placeDistrict,routeLocation as toCoord,type Point} from "./explore.ts"
 import {areaOf,type MapState,type Action,type DisplayRoute} from "./map-state.ts"
 import {calendarFile,milestones} from "./calendar.ts"
 import {shell,all,el,val,icon,heart,thumb,external,pathFor,url,badge,dateCard} from "./ui.ts"
@@ -332,7 +333,7 @@ function cards(){
  else if(c)box.innerHTML=`<button data-act="school" data-id="${c.index}" class="mini-main"><span class="thumb">${thumb(c,true)}</span><span><b>${safe(c.name)}</b><small>${c.city} ・ 学科と入試を見る</small></span></button><button class="light" data-act="cardRoute">${icon("route",18)}通学</button><button class="icon-button" data-act="closeMap" aria-label="閉じる">${icon("close")}</button>`
  if(c&&campus)box.innerHTML+=`<button data-act="campusEntry" class="site-select">${icon("pin",16)}通学ルートの学校側を指定する ${icon("right",15)}</button>`
  else if(p)box.innerHTML=`<div class="poi-card">
-   <div><div class="mini-main">${icon("pin")}<span><b>${safe(p.name)}</b><small>${safe(p.kind)}${p.kind==="住所"?"・代表点":""}　${safe(district(p))}</small></span></div><button class="icon-button" data-act="closeMap" aria-label="閉じる">${icon("close")}</button></div>
+   <div><div class="mini-main">${icon("pin")}<span><b>${safe(p.name)}</b><small>${safe(p.kind)}${p.kind==="住所"?"・代表点":""}　${safe(placeDistrict(p))}</small></span></div><button class="icon-button" data-act="closeMap" aria-label="閉じる">${icon("close")}</button></div>
    <div><button data-act="fromPlace" class="light">${icon("flag",16)}ここから</button>
     <button data-act="toPlace" class="primary">${icon("route",16)}行き方</button>
     <button data-act="cardStart" class="quiet">${icon("school",16)}通学</button></div>
@@ -609,15 +610,19 @@ const outingPoint=(v:TripEnd)=>v==="from"?outing.origin:outing.destination
 function choosePoint(end:TripEnd,category=""){
  onOrigin=end
  const current=outingPoint(end),other=outingPoint(end==="from"?"to":"from")
- show(end==="from"?"出発地を選ぶ":"目的地を選ぶ",placeDialog(current,plan.home).replace('<div role="status" id="placeCount">','<div id="categories">'+discovery()+'</div><div role="status" id="placeCount">'),"places-dialog")
+ show(end==="from"?"出発地を選ぶ":"目的地を選ぶ",placeDialog(current,plan.home,discovery()),"places-dialog")
  const input=el("placeQuery") as HTMLInputElement
  input.value=category
+ input.addEventListener("input",()=>{const body=input.closest(".dialog-body");if(body)body.scrollTop=0})
+ const compareRoads=placeTimes(input,el("places"),el("nearTools"),other,end==="from",outing)
  searchAt(input,other??current,true,(ps,note)=>{
+   if(!modal.open||!input.isConnected)return
    placeResults=ps
    const q=input.value.trim()
    el("categories").hidden=!!q
    el("placeCount").textContent=note||(q?"候補 "+(ps.length>=24?"上位":"")+ps.length+"件":other?"もう一方の地点の近く":current?"指定地点の近く":"地図の中心付近")
    el("places").innerHTML=placeNames(ps)||'<div class="blank"><p>町名や短い施設名でお試しください。</p><button class="light" data-act="pick">地図で指定する</button></div>'
+   compareRoads?.(ps)
  })
  if(category)input.blur()
 }

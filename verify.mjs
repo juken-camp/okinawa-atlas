@@ -1140,3 +1140,4 @@ import "./tests/footing.test.mjs";
 
 import "./tests/fronds.test.mjs";
 import "./tests/grove.test.mjs";
+import "./tests/nearby.test.mjs";

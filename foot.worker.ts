@@ -5,9 +5,10 @@ import type {Point} from "./explore.ts"
 import {Network,type Coord,type Route} from "./foot.ts"
 import {direct,railway,type Trip,type Line} from "./transit.ts"
 import {profile,cutOff,type Summary} from "./commute.ts"
-type Input={ticket:number; area:number; from:Coord;noSteps:boolean;pace:number}&({mode:"guide";refs:number[]}|{mode:"access"}|{mode:"reach"}|{mode:"batch";targets:Coord[]}|{mode:"walk"|"bus"|"rail"|"car";to:Coord})
+import {routeEstimates,type NearbyRequest,type NearbyValue} from "./nearby.ts"
+type Input={ticket:number; area:number; from:Coord;noSteps:boolean;pace:number}&(NearbyRequest|{mode:"guide";refs:number[]}|{mode:"access"}|{mode:"reach"}|{mode:"batch";targets:Coord[]}|{mode:"walk"|"bus"|"rail"|"car";to:Coord})
 export type RequestData=Input extends infer I?I extends Input?Omit<I,"ticket">:never:never
-export type Results={ticket:number;guide?:RoadNote[];reach?:WalkingArea|null;access?:AccessPoint[];route?:Route|null;trips?:Trip[];summaries?:(Summary|null)[];error?:boolean}
+export type Results={ticket:number;nearby?:NearbyValue[];guide?:RoadNote[];reach?:WalkingArea|null;access?:AccessPoint[];route?:Route|null;trips?:Trip[];summaries?:(Summary|null)[];error?:boolean}
 let cache:{area:number;motor:boolean;loaded:Promise<Network>}|undefined
 let buses:Promise<Line[]>|undefined
 let stops:Promise<Point[]>|undefined
@@ -33,10 +34,11 @@ self.onmessage=async ({data}:{data:Input})=>{
  const reply=(result:Omit<Results,"ticket">)=>self.postMessage({...result,ticket})
  try{
    // Keep at most one large graph. Car requests never fall back to footpaths.
-   const motor=data.mode==="car"
+   const motor=data.mode==="car"||data.mode==="nearby"&&data.motor
    if(!cache||cache.area!==area||cache.motor!==motor)cache={area,motor,loaded:network(area,motor)}
    const net=await cache.loaded
-   if(data.mode==="car")reply({route:net.route(from,data.to,false)})
+   if(data.mode==="nearby")reply({nearby:routeEstimates(net,from,data.targets,data.motor,data.reverse,noSteps)})
+   else if(data.mode==="car")reply({route:net.route(from,data.to,false)})
    else if(data.mode==="guide"){
      // Optional information has its own retry path. The route, profile and
      // directions remain usable even if a separate metadata tile is missing.
@@ -62,7 +64,7 @@ self.onmessage=async ({data}:{data:Input})=>{
      reply({trips:direct(lines,net,from,data.to,noSteps)})
    }else reply({route:net.route(from,data.to,noSteps)})
  }catch{
-   if(cache?.area===area&&cache.motor===(data.mode==="car"))cache=undefined
+   if(cache?.area===area&&cache.motor===(data.mode==="car"||data.mode==="nearby"&&data.motor))cache=undefined
    buses=undefined
    stops=undefined
    reply({error:true})

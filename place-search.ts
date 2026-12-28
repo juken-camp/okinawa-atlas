@@ -1,9 +1,9 @@
+import { afterPress } from "./place-activation.ts";
 import { addressInput, parseAddress } from "./address-search.ts";
 import {
   findPlaces,
-  loadPlaces,
-  loadDestinations,
-  loadStopIndex,
+  placeDistrict,
+  prepareSearch,
   type Point,
 } from "./explore.ts";
 import { includeCampuses } from "./drive/places.ts";
@@ -16,7 +16,11 @@ export function searchAt(
   campuses: boolean,
   display: (places: Point[], note: string) => void,
 ) {
-  let missing = false;
+  let missing = false,
+    loading = true;
+  const showAfterPress = afterPress(input);
+  let revision = 0,
+    shown = "";
   const redraw = addressInput(input, ({ points, message, fallback }) => {
     const q = input.value.trim();
     let names = findPlaces(fallback ?? q, ref);
@@ -39,28 +43,40 @@ export function searchAt(
       places.some((p) => p.kind === "住所") &&
       /[0-9０-９]/.test(q) &&
       !/(丁目|ちょうめ)$/.test(q);
-    display(
-      places,
+    const note =
       message ??
-        (none
-          ? "町名・丁目までの候補です。番地は地図で確認してください。"
+      (none
+        ? "町名・丁目までの候補です。番地は地図で確認してください。"
+        : loading && !places.length
+          ? "施設を読み込み中…"
           : missing
             ? "一部の施設情報を取得できませんでした。"
-            : ""),
-    );
+            : "");
+    const current = ++revision;
+    showAfterPress(() => {
+      if (
+        current !== revision ||
+        !input.isConnected ||
+        q !== input.value.trim()
+      )
+        return;
+      const state = JSON.stringify([
+        q,
+        note,
+        places,
+        places.map(placeDistrict),
+      ]);
+      if (state === shown) return;
+      shown = state;
+      display(places, note);
+    });
   });
   input.oninput = redraw;
   redraw();
-  const fallback = () => {
-    missing = true;
+  void prepareSearch(redraw).then((partial) => {
+    loading = false;
+    missing = partial;
     redraw();
-  };
-  void loadPlaces()
-    .then(() => {
-      redraw();
-      void loadStopIndex().then(redraw).catch(fallback);
-    })
-    .catch(fallback);
-  void loadDestinations().then(redraw).catch(fallback);
+  });
   input.focus();
 }

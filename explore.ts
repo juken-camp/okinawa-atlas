@@ -3,6 +3,7 @@ import {areaOf} from "./map-state.ts"
 import education from "./education.json" with {type:"json"};
 import addresses from "./addresses.json" with {type:"json"};
 
+import {decodePlaceDistricts,type PlaceDistricts} from "./place-areas.ts";
 import { district, loadDistricts, packed } from "./locality.ts";
 import { schools } from "./motifs.ts";
 import landmarks from "./map-places.ts";
@@ -166,7 +167,7 @@ const towns = addresses.map(([name, lon, lat]) => ({
   lat: Number(lat),
   kind: "住所",
 }));
-type PlaceName = { p: Point; name: string; words: string; aliases: string; primary: boolean };
+type PlaceName = { p: Point; name: string; words: string; area: string; aliases: string; primary: boolean };
 const aliases: Record<string,string> = {
   "那覇空港":"なはくうこう Naha Airport OKA 那霸機場",
   "首里城":"しゅりじょう Shuri Castle Shurijo",
@@ -203,53 +204,162 @@ export function loadDestinations(){
   }).catch(e=>{named=undefined;throw e})
 }
 
+let labels:ReturnType<typeof decodePlaceDistricts>|undefined;
+let labelsReady:Promise<void>|undefined;
+export function loadPlaceDistricts(){
+ return labelsReady??=packed<PlaceDistricts>("place-areas").then(rows=>{
+   labels=decodePlaceDistricts(rows)
+   searchable=undefined
+ }).catch(e=>{labelsReady=undefined;throw e})
+}
+// Statistical areas of facility representatives are useful for identifying
+// branches of the same chain. They are never presented as house numbers.
+export function placeDistrict(p:Point){
+ const city=district(p);
+ const t=labels?.(p);
+ if(!t || city&&t.city!==city)return city;
+ return t.city+" "+t.name;
+}
+
 const simple = (s:string) => normalize(s).replace(/[・･,、.]/g,"").replace(/\s+/g," ")
-function buildNames() {
+const kindWords = new Map<string,string>()
+const byKind = new Map<string,string>()
+for (const [key, other] of Object.entries(categories)) {
+  const words = simple(key + " " + other)
+  for (const term of words.split(" ")) byKind.set(term, key)
+  kindWords.set(key, words)
+}
+byKind.set("bus stop","バス停")
+byKind.set("car rental","レンタカー")
+byKind.set("convenience store","コンビニ")
+const endings = [...byKind.keys()].filter(q => q.length >= 2 && /[ぁ-んァ-ヶ一-龠]/.test(q)).sort((a,b)=>b.length-a.length)
+
+const basicCount = points.length
+function nameBuilder() {
   const index: PlaceName[] = [], seen = new Map<string,PlaceName[]>()
+  const areas=new Map<string,{key:string,terms:string}>()
   function add(p:Point,extra="",primary=false){
-    const name=simple(p.name), group=seen.get(name) ?? []
+    const name=simple(p.name), identity=name.replaceAll(" ",""), group=seen.get(identity) ?? []
     const same=group.find(r=>p.kind!=="バス停" && r.p.kind!=="バス停" && distance(r.p,p)<(r.primary?100:35))
-    const terms=simple([extra,aliases[p.name]||"",categories[p.kind]||"",p.kind].join(" "))
+    const aliasesText=extra||aliases[p.name]?simple([aliases[p.name]||"",extra].join(" ")):""
+    const words=kindWords.get(p.kind)??simple(p.kind)
+    const terms=aliasesText+" "+words
     if(same) {
-      same.words+=" "+terms
-      same.aliases+=" "+simple(extra)
+      same.words+=" "+name+" "+terms
+      same.aliases+=" "+aliasesText
       if(!same.primary && same.p.kind==="スポット") same.p=p
       return
     }
-    const aliasesText=simple([aliases[p.name]||"",extra].join(" "))
-    const key=simple(district(p)||"")
-    const r={p,name,words:[name,key+name,key.replace(/[市町村]$/,""),terms].join(" "),aliases:aliasesText,primary}
-    group.push(r);seen.set(name,group);index.push(r)
+    const city=district(p), zone=placeDistrict(p)
+    let area=areas.get(zone)
+    if(!area) {
+      const key=simple(city),place=simple(zone).replaceAll(" ","")
+      const address=place!==key ? addressKey(place) : ""
+      area={key,terms:[key.replace(/[市町村]$/,""),place,address].join(" ")}
+      areas.set(zone,area)
+    }
+    const r={p,name,words:[name,identity,area.key+name,area.terms,terms].join(" "),area:area.terms,aliases:aliasesText,primary}
+    group.push(r);seen.set(identity,group);index.push(r)
   }
-  points.forEach((p,i)=>add(p,"",i<landmarks.length&&Number(landmarks[i][4])>=9))
-  for (const [name,lon,lat,kind,other] of extras) {
-    // Named aerodromes are often runway centroids. Prefer the public terminal.
-    if(kind==="空港" && (["那覇空港","宮古空港","石垣空港","久米島空港","AMC Terminal"].includes(name)))continue
-    add({name,lon,lat,kind},other)
+  const known=(p:Point,i:number)=>add(p,"",i<landmarks.length&&Number(landmarks[i][4])>=9)
+  return {index,add,known}
+}
+
+// Give landmarks and street-address queries an immediate result. Build one
+// full dictionary cooperatively, without rebuilding ~30k names on every
+// network response or tying up the map while the user is typing.
+let initial: PlaceName[] | undefined
+let preparing: Promise<boolean> | undefined
+function basicNames() {
+  if (!initial) {
+    const {index,known}=nameBuilder()
+    points.slice(0,basicCount).forEach(known)
+    initial=index
   }
-  for(const p of extraStops) add(p)
-  return index
+  return initial
+}
+async function indexNames() {
+  const {index,add,known}=nameBuilder()
+  const channel=new MessageChannel()
+  const yieldToUI=()=>new Promise<void>(resolve=>{
+    channel.port1.onmessage=()=>resolve()
+    channel.port2.postMessage(null)
+  })
+  // Snapshot each array for a consistent result during a slow download.
+  const basic=points.length, other=extras, historic=extraStops
+  const end=basic+other.length
+  let start=performance.now()
+  try {
+    for(let i=0;i<end+historic.length;i++){
+      if(i%128===0 && performance.now()-start>=6){
+        await yieldToUI()
+        start=performance.now()
+      }
+      if(i<basic)known(points[i],i)
+      else if(i>=end)add(historic[i-end])
+      else {
+        const [name,lon,lat,kind,names]=other[i-basic]
+        // Prefer the passenger terminal over runway centroids.
+        if(kind==="空港" && ["那覇空港","宮古空港","石垣空港","久米島空港","AMC Terminal"].includes(name))continue
+        add({name,lon,lat,kind},names)
+      }
+    }
+  } finally {
+    channel.port1.close()
+    channel.port2.close()
+  }
+  searchable=index
+  initial=undefined
+}
+const listeners=new Set<()=>void>()
+async function prepareNames() {
+  const full=Promise.allSettled([loadPlaces(),loadDestinations(),loadPlaceDistricts(),loadStopIndex()])
+  // A stalled optional file must not hold back working facilities.
+  let timer=0
+  const early=await Promise.race([full,new Promise<null>(resolve=>{timer=window.setTimeout(()=>resolve(null),500)})])
+  clearTimeout(timer)
+  if(!early) {
+    await indexNames()
+    for (const onPartial of listeners)onPartial()
+  }
+  const [shops,extra,areas,stops]=early??await full
+  await indexNames()
+  const missing=[shops,extra,stops].some(r=>r.status==="rejected")
+  if(missing || areas.status==="rejected")preparing=undefined
+  return missing
+}
+export function prepareSearch(onPartial:()=>void) {
+  listeners.add(onPartial)
+  preparing??=prepareNames().catch(()=>{preparing=undefined;return true})
+  return preparing.finally(()=>listeners.delete(onPartial))
 }
 
 export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):Point[]{
  const q=simple(query.trim()).replace(/(\S)ばす停$/,"$1 ばす停")
+ const compact=q.replaceAll(" ","")
  const street=addressKey(q)
  const addresses=street.length>=2?towns.filter(t=>t.key.includes(street)).slice(0,Math.min(limit,5)):[]
  const words=q.split(/\s+/).filter(Boolean)
  const result:{p:Point; rank:number; d:number}[]=[]
  const origin=ref??center
- const nearKind=q && Object.keys(categories).find(k=>simple(k)===q)
- for(const item of searchable??=buildNames()){
+ const tail=words[words.length-1]
+ const joined=q && words.length===1 && !byKind.has(q) && endings.find(w=>q.length>w.length && q.endsWith(w))
+ const zone=joined ? addressKey(q.slice(0,-joined.length)) : ""
+ const queryKind=byKind.get(q)
+ const nearKind=queryKind??byKind.get(joined||tail)
+ for(const item of searchable??basicNames()){
    const {p,name,primary}=item
    if(!q && p.ref) continue
-   if(!words.every(w=>item.words.includes(w))) continue
-   const term = words[words.length-1]
+   const regional=joined && item.area.includes(zone) && item.words.includes(joined)
+   if(!regional && !words.every(w=>item.words.includes(w))) continue
+   const term = tail
    // A sightseeing landmark takes precedence over e.g. a named bus stop
    // or a restaurant whose name includes it. Category browsing is by proximity.
    let rank=0
    if(q){
-     if(nearKind) rank=p.kind===nearKind ? 0 : 1
-     else if(name===q)rank=primary?-.1:0
+     if(queryKind)rank=p.kind===nearKind ? 0 : 1
+     else if(name===q || name.replaceAll(" ","")===compact || (primary && q.length>=3 && item.aliases.includes(q)))rank=primary?-.1:0
+     else if(nearKind) rank=p.kind===nearKind ? .05 : 1
      else if(name===term) rank=.15
      else if(primary && (name.includes(term)||item.aliases.includes(term)))rank=.3
      else if(name.startsWith(q)) rank=1
@@ -262,5 +372,11 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
    result.push({p,rank,d:distance(origin,p)})
  }
  result.sort((a,b)=>a.rank-b.rank||a.d-b.d)
- return [...addresses,...result.slice(0,limit-addresses.length).map(r=>r.p)]
+ // An exact place (e.g. おもろまち station) is a better first result
+ // than the first one of several districts for the unnumbered query.
+ let exact=0
+ if (addresses.length && !/[0-9]/.test(q) && !queryKind) {
+   while (exact<3 && result[exact]?.rank<=0)exact++
+ }
+ return [...result.slice(0,exact).map(r=>r.p),...addresses,...result.slice(exact,limit-addresses.length).map(r=>r.p)].slice(0,limit)
 }

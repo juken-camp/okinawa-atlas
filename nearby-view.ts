@@ -1,0 +1,170 @@
+import { afterPress } from "./place-activation.ts";
+import { areaOf } from "./map-state.ts";
+import { safe } from "./catalog.ts";
+import { icon } from "./ui.ts";
+import { request } from "./session.ts";
+import { routeLocation, type Point } from "./explore.ts";
+import type { Planner } from "./route-view.ts";
+import { byRoad, eligible } from "./nearby.ts";
+
+// Scope both the event and any pending reply to this one place dialog.
+// Additional indexes can arrive during a search. Re-run an explicit request
+// when they change the list, but never reorder a new query or a new dialog.
+export function placeTimes(
+  field: HTMLInputElement,
+  list: HTMLElement,
+  panel: HTMLElement,
+  anchor: Point | undefined,
+  reverse: boolean,
+  planner: Planner,
+) {
+  if (!anchor || (!planner.motor && planner.mode !== "walk")) return;
+  const after = afterPress(field);
+  const motor = !!planner.motor;
+  const ref = routeLocation(anchor);
+  const speed = motor ? (planner.kph ?? 30) : planner.pace;
+  const mode = motor ? "車" : "徒歩";
+  const label = mode + "時間で比較";
+  const point = reverse ? "目的地" : "出発地";
+  panel.innerHTML = `<div class="near-order">
+    <div><small>${point}</small><b>${safe(anchor.name)}</b></div>
+    <button type="button" class="near-sort" aria-pressed="false">${icon(motor ? "car" : "walk", 17)}<span>${label}</span></button>
+  </div><p role="status" class="near-status" hidden></p>`;
+  const button = panel.querySelector("button")!;
+  const text = button.querySelector("span")!;
+  const notice = panel.querySelector("p")!;
+  const accessible = anchor.name + (reverse ? "まで" : "から");
+  let token = 0,
+    lastQuery = "",
+    requested = false,
+    failed = false,
+    rows: HTMLElement[] = [],
+    results: Point[] = [];
+  let sorted: ReturnType<typeof byRoad> | undefined;
+  const valid = () =>
+    panel.isConnected &&
+    panel.closest("dialog")?.open &&
+    field.value.trim() === lastQuery;
+  const unavailable =
+    "道路データを読み込めません。再度お試しいただくか、候補をそのまま選べます。";
+  function status(s: string, busy = false) {
+    if (notice.textContent !== s) notice.textContent = s;
+    notice.hidden = !s;
+    button.setAttribute("aria-pressed", String(requested));
+    button.setAttribute("aria-busy", String(busy));
+    button.setAttribute("aria-disabled", String(busy));
+    const caption = busy ? "計算中…" : requested ? "元の順に戻す" : label;
+    if (text.textContent !== caption) text.textContent = caption;
+    button.setAttribute(
+      "aria-label",
+      requested ? text.textContent : accessible + label,
+    );
+  }
+  function show() {
+    if (!sorted) return;
+    const measured = sorted.filter((r) => r.time);
+    if (!measured.length) {
+      requested = false;
+      status(
+        "つながる経路が見つかりません。別の場所を選ぶか、地図で位置を調整できます。",
+      );
+      return;
+    }
+    list.classList.add("near-ranked");
+    const warning = measured.some((r) => r.warning);
+    for (const r of sorted) {
+      const row = rows[r.i];
+      const badge = document.createElement("span");
+      badge.className = "near-time";
+      const content = row.children[1];
+      if (r.time && r.displacement) {
+        badge.innerHTML = `<b>${r.time}</b><small>${r.distance}</small>`;
+        const [a, b] = r.displacement;
+        if (r.warning) {
+          const gap = document.createElement("small");
+          gap.className = "near-warning";
+          gap.textContent = `計算点とのずれ　出発側${a} m・到着側${b} m`;
+          content.append(gap);
+        }
+      } else {
+        badge.textContent =
+          areaOf(ref) !== areaOf(results[r.i])
+            ? "地域外"
+            : !eligible(ref, results[r.i])
+              ? "同じ地点"
+              : "経路なし";
+        badge.classList.add("near-missing");
+      }
+      row.insertBefore(badge, row.lastElementChild);
+      list.append(row);
+    }
+    const basis = motor
+      ? `平均${speed} km/h`
+      : `分速${speed} m${planner.noSteps ? "・階段を避ける" : ""}`;
+    status(
+      `${mode} ${basis}で、候補のうち${measured.length}件を道路距離順に表示。道路までの移動は含みません。${warning ? "計算点とのずれが100 mを超える候補は後に表示します。" : ""}`,
+    );
+  }
+  async function compare() {
+    const current = ++token;
+    requested = true;
+    failed = false;
+    if (sorted) {
+      show();
+      return;
+    }
+    status("", true);
+    const r = await request({
+      mode: "nearby",
+      from: ref,
+      area: areaOf(ref),
+      targets: results.map(routeLocation),
+      noSteps: planner.noSteps,
+      pace: planner.pace,
+      motor,
+      reverse,
+    });
+    after(() => {
+      if (token !== current || !valid()) return;
+      if (!r.nearby || r.nearby.length !== rows.length) {
+        requested = false;
+        failed = true;
+        status(unavailable);
+        return;
+      }
+      sorted = byRoad(r.nearby, motor, speed);
+      show();
+    });
+  }
+  button.onclick = () => {
+    if (!valid() || button.getAttribute("aria-busy") === "true") return;
+    if (!requested) {
+      void compare();
+      return;
+    }
+    requested = false;
+    list.classList.remove("near-ranked");
+    for (const row of rows) {
+      row.querySelector(".near-time")?.remove();
+      row.querySelector(".near-warning")?.remove();
+      list.append(row);
+    }
+    status("");
+  };
+  return (ps: Point[]) => {
+    token++;
+    if (field.value.trim() !== lastQuery) {
+      requested = false;
+      failed = false;
+    }
+    lastQuery = field.value.trim();
+    results = ps;
+    rows = Array.from(list.querySelectorAll(".place-row"));
+    sorted = undefined;
+    list.classList.remove("near-ranked");
+    panel.hidden = !ps.some((p) => eligible(ref, p));
+    if (panel.hidden) requested = false;
+    if (requested) void compare();
+    else status(failed ? unavailable : "");
+  };
+}

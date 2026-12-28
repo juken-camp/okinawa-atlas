@@ -1,8 +1,7 @@
 import "./launcher.css";
-import { type Point, routeLocation as coordinate } from "../explore.ts";
+import { placeDistrict, type Point, routeLocation as coordinate } from "../explore.ts";
 import { searchAt } from "../place-search.ts";
 import { addressCaption } from "../address-search.ts";
-import { district } from "../locality.ts";
 import { areaOf } from "../map-state.ts";
 import { request } from "../session.ts";
 import { icon, options } from "../ui.ts";
@@ -375,7 +374,7 @@ export function launch(input: Launch) {
       box("rideMatches").innerHTML = choices
         .map(
           (p, i) =>
-            `<button class="place-row" data-ride="select" data-i="${i}"><span class="kind">${safe(p.kind)}</span><span>${pointName(p)}<small>${addressCaption(p.kind) || safe(district(p) || "沖縄県")}${p.ref ? "・2022年度資料" : ""}</small></span>${icon("right", 16)}</button>`,
+            `<button class="place-row" data-ride="select" data-i="${i}"><span class="kind">${safe(p.kind)}</span><span>${pointName(p)}<small>${addressCaption(p.kind) || safe(placeDistrict(p) || "沖縄県")}${p.ref ? "・2022年度資料" : ""}</small></span>${icon("right", 16)}</button>`,
         )
         .join("");
     });

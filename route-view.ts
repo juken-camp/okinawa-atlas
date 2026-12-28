@@ -8,8 +8,7 @@ import {planClock} from "./arrival-view.ts"
 import type {ClockState} from "./arrival.ts"
 import {assistance} from "./aid.ts"
 import {catalog,safe,type School,type Match} from "./catalog.ts"
-import type {Point} from "./explore.ts"
-import {district} from "./locality.ts"
+import {placeDistrict,type Point} from "./explore.ts"
 import {badge,icon,external,options,thumb} from "./ui.ts"
 import {slopePalette} from "./map-state.ts"
 import {meters,profile,walkingTime,walkEstimate} from "./commute.ts"
@@ -17,17 +16,18 @@ import type {Trip} from "./transit.ts"
 import type {Route} from "./foot.ts"
 export type Travel="walk"|"bus"|"rail"
 export type Planner=OutingFields&{clock:ClockState;adjusted?:boolean;previousOrigin?:Point;origin?:Point;home?:Point;school?:School;reverse:boolean;mode:Travel;pace:number;noSteps:boolean;walk?:Route;trips:Trip[];tripIndex:number;busy:boolean;error:string}
-export function placeDialog(origin?:Point,home?:Point){
+export function placeDialog(origin?:Point,home?:Point,browse=""){
  return `<div class="place-toolbar">
  <label class="search">${icon("search",19)}<input type="search" id="placeQuery" autocomplete="off" spellcheck="false" placeholder="住所・施設名・駅・バス停" aria-label="住所や施設名を検索"></label>
  <div class="inline"><button class="light" data-act="gps">${icon("gps",17)}現在地</button><button class="light" data-act="pick">${icon("pick",17)}地図で指定</button>${home?'<button class="light" data-act="home">'+icon("home",17)+'自宅</button>':""}</div>
  </div>${origin?`<div class="my-origin"><span>${icon("flag",17)}${safe(origin.name)}</span><button data-act="clearOrigin">設定を解除</button></div>`:""}
  <p class="hint">例　那覇市泉崎1-1-1 ／ 美ら海水族館<br>番地は一部地域のみ。入口は地図で調整できます。</p>
- <div role="status" id="placeCount"></div><div id="places"></div>
+ ${browse?`<div id="categories">${browse}</div>`:""}
+ <div role="status" id="placeCount"></div>${browse?'<div id="nearTools" hidden></div>':""}<div id="places"></div>
  <p class="hint">自宅は登録した場合だけこのブラウザに残ります。共有端末では最寄りの施設などをおすすめします。</p>${home?'<button class="text-link" data-act="forgetHome">自宅の登録を削除</button>':""}`
 }
 export function placeNames(ps:Point[]){
- return ps.map((p,i)=>`<button data-act="usePlace" data-id="${i}" class="place-row"><span class="kind">${safe(p.kind)}</span><span>${safe(p.name)}${p.ref?' <span class="year-ref">2022年度資料</span>':""}<small>${addressCaption(p.kind)||safe(district(p)||"沖縄県")}</small></span>${icon("right",16)}</button>`).join("")
+ return ps.map((p,i)=>`<button data-act="usePlace" data-id="${i}" class="place-row"><span class="kind">${safe(p.kind)}</span><span>${safe(p.name)}${p.ref?' <span class="year-ref">2022年度資料</span>':""}<small>${addressCaption(p.kind)||safe(placeDistrict(p)||"沖縄県")}</small></span>${icon("right",16)}</button>`).join("")
 }
 export const paceOptions=[["60","ゆっくり · 分速60m"],["70","分速70m"],["80","標準 · 分速80m"],["90","分速90m"],["100","速め · 分速100m"]] as const
 const modes=[["walk","徒歩"],["rail","ゆいレール"],["bus","バス"]] as const

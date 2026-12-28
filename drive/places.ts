@@ -43,6 +43,8 @@ export function includeCampuses(
       return rank < 3 ? [{ rank, s }] : [];
     })
     .sort((a, b) => a.rank - b.rank);
+  // Keep destination ranking for station, landmark and translated names.
+  if (!matches.length) return places.slice(0, limit);
   const schools: Point[] = matches
     .slice(0, Math.max(4, Math.floor(limit / 3)))
     .map(({ s }) => ({

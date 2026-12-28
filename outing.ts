@@ -1,3 +1,5 @@
+import { motorTime as carTime } from "./nearby.ts";
+export {carTime};
 import { mapAndSteps, gapInfo } from "./step-view.ts";
 import type { Point } from "./explore.ts";
 import type { Route } from "./foot.ts";
@@ -93,9 +95,6 @@ export function outingPage(
     <button class="text-link" data-act="travelHelp">${icon("info", 15)}計算範囲・注意点</button>
   </div>`;
 }
-
-export const carTime = (m: number, speed: number) =>
-  "約" + Math.max(1, Math.ceil((m * 60) / (speed * 1000))) + "分";
 
 export function carResult(p: Planner) {
   const r = p.car;
