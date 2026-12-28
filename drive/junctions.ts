@@ -154,7 +154,7 @@ export function junctions(
       sides,
     );
     geo.userData.guardRails = rails;
-    details.update(samples, geo, p.x, p.z, length, station);
+    details.update(samples, geo, p.x, p.z, length, station, at);
     const mesh = buildBranches(near, graph, samples, geo, height);
     surface.geometry.dispose();
     surface.geometry = mesh;

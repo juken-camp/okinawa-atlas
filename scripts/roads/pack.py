@@ -171,8 +171,10 @@ def collect(source, areas):
                 y = math.floor((start[1] + end[1]) / 2)
                 name = f"{x}-{y}"
                 if name in areas:
-                    gates[name].append([round((p - q) * 131072)
-                                        for p, q in zip(start + end, (x, y, x, y))])
+                    # Match wayside at its original 0.1 m precision. Do
+                    # not add another rail beside an unmatched fence.
+                    gates[name].append(tuple(round((p - o) * 8832, 1)
+                                      for p, o in zip(start + end, (3504, 1736) * 2)))
         if not h:
             continue
         kind = KINDS.get(h.split("_link")[0])
@@ -255,7 +257,20 @@ def pack(source, destination):
             if any(ends):
                 distinct.append([index, *ends])
                 stats["separated"] += 1
-        rails = gates[tile]
+        rails = []
+        path = Path("public/wayside", tile + ".bin")
+        if gates[tile] and path.exists():
+            existing = Counter(tuple(r[1:]) for r in json.loads(gzip.decompress(path.read_bytes()))
+                               if r[0] == "rail")
+            for piece, n in Counter(gates[tile]).items():
+                if n != 1 or existing[piece] != 1:
+                    stats["unmatched_rail"] += 1
+                    continue
+                # Preserve the v2 format. Its 1/1024 unit is smaller
+                # than a decimetre, so rounding back is unambiguous.
+                origin = ((i - 3504) * 8832, (j - 1736) * 8832)
+                rails.append([round((p - o) * 1024 / 69)
+                              for p, o in zip(piece, origin * 2)])
         stats["rail_pieces"] += len(rails)
         if not (lines or markings or distinct or rails):
             continue

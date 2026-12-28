@@ -90,6 +90,10 @@ export function installProbe(seed) {
         survey: g.userData.surveyCount ?? 0,
         source: g.userData.source?.[i] ?? 0,
         ...(pin && { actual: current[0].toArray() }),
+        ...(state.stroll && {
+          roam: +document.getElementById("tour").dataset.roam,
+          message: document.querySelector("#onFoot small").textContent,
+        }),
       });
       if (pin) {
         camera.position.copy(current[0]);
@@ -147,6 +151,7 @@ export function installProbe(seed) {
           bars: bars
             ? [bars.getX(j), bars.getY(j), bars.getZ(j), bars.getW(j)]
             : null,
+          guards: g.userData.guards,
           wallSegments: (part?.userData.walkWalls?.length ?? 0) / 4,
           raisedM: g.userData.raisedM ?? 0,
           pathTriangles:
@@ -169,7 +174,13 @@ export function installProbe(seed) {
         state.rows.push(row);
         if (state.record)
           state.images.push(c.toDataURL("image/jpeg", 0.94).split(",")[1]);
-        if (!--state.steps) document.getElementById("play").click();
+        if (!--state.steps) {
+          if (state.stroll)
+            window.dispatchEvent(
+              new KeyboardEvent("keyup", { code: state.stroll }),
+            );
+          else document.getElementById("play").click();
+        }
       }
     };
   });

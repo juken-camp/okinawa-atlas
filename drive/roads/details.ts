@@ -1,3 +1,4 @@
+import { guardFaces } from "./guards.ts";
 import { bridges } from "./bridges.ts";
 import { pavements } from "./pavement.ts";
 import { structures } from "./parapets.ts";
@@ -19,6 +20,7 @@ export class Details {
   tint: number[] = [];
   // Start vertex and station of each concrete kerb section.
   kerbs: number[] = [];
+  folded = -1;
   faces: number[] = [];
   colors = new Map<number, T.Color>();
   constructor(x: number, z: number) {
@@ -104,6 +106,8 @@ export class Details {
         uv[k + 2 * j + 1] = v;
       }
     }
+    if (this.folded >= 0)
+      for (let i = this.folded; i < uv.length / 2; i++) uv[2 * i + 1] = -1;
     g.setAttribute("uv", new T.BufferAttribute(uv, 2));
     g.setIndex(this.faces);
     return g;
@@ -198,9 +202,14 @@ export function roadDetails(
           diffuseColor.rgb*=(.93+.18*panel+.24*grit)*(1.-.48*grout);
           roughnessFactor=clamp(.85+.12*grit,.74,.96);
        }
+       if(kerbUV.y<-.5)roughnessFactor=.57;
        diffuseColor.rgb*=1.-.21*wet;
        roughnessFactor-=.26*wet;`,
       );
+    s.fragmentShader = s.fragmentShader.replace(
+      "#include <metalnessmap_fragment>",
+      "#include <metalnessmap_fragment>\nif(kerbUV.y<-.5)metalnessFactor=.24;",
+    );
     groundContact(s);
   };
   const mesh = new T.Mesh(new T.BufferGeometry(), material);
@@ -224,6 +233,7 @@ export function roadDetails(
       z: number,
       length: number,
       station: number,
+      at: (t: number) => T.Vector3,
     ) {
       const batch = new Details(x, z);
       const y = (s: Station) => 69 * geo.attributes.position.getY(2 * s.index);
@@ -246,6 +256,19 @@ export function roadDetails(
       raised.geometry = steel.bake();
       raised.position.set(steel.ox, 0, steel.oz);
       raised.visible = steel.faces.length > 0;
+      // Last range in this mesh. Attribute signs distinguish folded
+      // zinc sheet from the shared concrete and kerb material.
+      batch.folded = batch.position.length / 3;
+      geo.userData.guards = guardFaces(
+        batch,
+        geo,
+        samples,
+        station,
+        height,
+        walls,
+        at,
+        length,
+      );
       mesh.userData.walkWalls = walls;
       slats.finish(batch.ox, batch.oz);
       mesh.geometry.dispose();

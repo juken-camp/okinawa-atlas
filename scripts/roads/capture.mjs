@@ -24,6 +24,8 @@ const browser = wk
 const noSurvey = env.NO_SURVEY === "1",
   noExtra = env.NO_EXTRA === "1";
 const frames = Number(env.FRAMES ?? 12);
+const stroll = env.STROLL ? "Key" + env.STROLL : "";
+assert.ok(!stroll || /^Key[WASD]$/.test(stroll));
 const save = (file, data) =>
   writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
 const pageSource = `<!doctype html><html lang="ja"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
@@ -358,18 +360,38 @@ async function capture(course) {
       );
       await settle();
       await f.evaluate(
-        ({ frames, record }) => {
+        ({ frames, record, stroll }) => {
           const v = document.getElementById("speed");
           v.value = parent.ride.mode === "walk" ? "5" : "2";
           v.dispatchEvent(new Event("change"));
           roadProbe.delta = 200;
           roadProbe.record = record;
           roadProbe.steps = frames;
-          document.getElementById("play").click();
+          if (stroll) {
+            roadProbe.stroll = stroll;
+            document.getElementById("stroll").click();
+            window.dispatchEvent(
+              new KeyboardEvent("keydown", { code: stroll }),
+            );
+          } else document.getElementById("play").click();
         },
-        { frames, record: env.PERF !== "1" },
+        { frames, record: env.PERF !== "1", stroll },
       );
       await f.waitForFunction(() => !roadProbe.steps);
+      if (stroll) {
+        await settle();
+        views.strollEnd = await f.evaluate(() => roadProbe.last);
+        await p.screenshot({ path: dir + "/strollEnd.jpg", quality: 94 });
+        await render("backOnRoad", () =>
+          document.querySelector("#onFoot button").click(),
+        );
+        assert.equal(
+          await f.evaluate(() =>
+            document.getElementById("tour").classList.contains("roaming"),
+          ),
+          false,
+        );
+      }
       if (env.SPACE)
         save(
           dir + "/space-end.json",
@@ -405,6 +427,7 @@ async function capture(course) {
       version: browser.version(),
       adapter,
       pinned: !!pin,
+      stroll,
       signals,
       transferBytes: transfer.reduce((s, r) => s + r[1], 0),
       encodedBytes: transfer.reduce((s, r) => s + r[2], 0),

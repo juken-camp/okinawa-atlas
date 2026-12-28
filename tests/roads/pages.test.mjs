@@ -2,7 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
-import { setImmediate as tick } from "node:timers/promises";
+import {
+  setImmediate as tick,
+  setInterval as interval,
+} from "node:timers/promises";
 import { segment } from "../../scripts/roads/model.mjs";
 import { assetsPending } from "../../drive/drive-assets.ts";
 const { roadPages } = await import("../../drive/roads/pages.ts");
@@ -54,9 +57,14 @@ function offer(t) {
   return { read, pages, delayed, abort, count: () => touched };
 }
 async function ready(fn) {
-  for (let i = 0; i < 2000; i++) {
+  // The application's setTimeout clock is frozen. The gzip reader is a
+  // real libuv job, so counting event-loop turns races the worker pool,
+  // especially when no road lookup takes place in the predicate.
+  if (fn()) return;
+  const deadline = performance.now() + 4000;
+  for await (const _ of interval(2)) {
     if (fn()) return;
-    await tick();
+    if (performance.now() >= deadline) break;
   }
   assert.ok(fn(), "readiness predicate");
 }

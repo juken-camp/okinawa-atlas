@@ -1,5 +1,6 @@
 // Public destinations and road pins only. Use the same graph and coordinate
 // projection as switch.worker and tour.prepare, including endpoint snapping.
+import { barrierRoutes } from "./barrier-routes.mjs";
 import { bridgeRoutes } from "./bridge-routes.mjs";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -138,10 +139,9 @@ export function plan(c) {
 }
 export function selected() {
   const list = process.env.COURSES?.split(",");
-  const panel =
-    list && list.some((id) => id.startsWith("bridge-"))
-      ? [...courses, ...bridgeRoutes()]
-      : courses;
+  const panel = list
+    ? [...courses, ...bridgeRoutes(), ...barrierRoutes()]
+    : courses;
   const set = panel.filter((c) =>
     list
       ? list.includes(c.id)
