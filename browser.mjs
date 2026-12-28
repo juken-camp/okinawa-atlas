@@ -1364,6 +1364,12 @@ const playback=kind=>async(p,mobile,urls)=>{
  await f.waitForFunction(()=>document.getElementById("play").textContent==="再生")
  await f.waitForSelector("#streetGuide:not([hidden])")
  assert.equal(await f.getAttribute("#tripSound","aria-pressed"),"false")
+ if(kind!=="pilot"){
+   await f.waitForFunction(()=>{
+     const {distantCells,distantSamples}=document.querySelector("#world canvas").dataset
+     return Number(distantCells)>0 && Number(distantSamples)>0
+   })
+ }
  const controlsOK=await f.evaluate(()=>{
    const buttons=Array.from(document.querySelectorAll("#tripTools > button,#tripTools > select,.playRow button,.playRow select")).filter(b=>b.offsetWidth)
    const r=buttons.map(b=>b.getBoundingClientRect())

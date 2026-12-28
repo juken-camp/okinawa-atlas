@@ -139,7 +139,21 @@ export function sky(
     );
     scene.fog = new T.FogExp2(
       dark ? 0x162642 : r ? 0x96aabc : sunset ? 0xf6c395 : 0xc4dbeb,
-      r ? 0.55 : dark ? 0.36 : sunset ? 0.32 : 0.255,
+      street
+        ? r
+          ? 0.55
+          : dark
+            ? 0.36
+            : sunset
+              ? 0.32
+              : 0.255
+        : r
+          ? 0.4
+          : dark
+            ? 0.26
+            : sunset
+              ? 0.186
+              : 0.149,
     );
     scene.environmentIntensity = dark ? 0.12 : r ? 0.45 : sunset ? 0.65 : 0.9;
     bounce.intensity = dark ? 0 : r ? 0.19 : sunset ? 0.39 : 0.59;

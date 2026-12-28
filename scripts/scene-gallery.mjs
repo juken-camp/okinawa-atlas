@@ -87,6 +87,13 @@ try {
     await f.waitForFunction(
       () => document.querySelector("#play").textContent === "再生",
     );
+    if (env.AERIAL) {
+      await f.evaluate(() => document.querySelector("#view").click());
+      await f.waitForFunction(
+        () => document.querySelector("#view").textContent === "目線",
+      );
+      await p.waitForTimeout(1300);
+    }
     for (const pos of stops.split(",")) {
       for (const weather of (env.WEATHER || "sun").split(",")) {
         await f.evaluate(
@@ -121,6 +128,11 @@ try {
           undefined,
           { timeout: 20000 },
         );
+        if (id[0] !== "0")
+          await f.waitForFunction(() => {
+            const d = document.querySelector("#world canvas").dataset;
+            return +d.distantCells > 0 && +d.distantSamples > 0;
+          });
         const name = id + "-" + pos + "-" + weather;
         const data = await f.evaluate(() => ({
           address: document.querySelector("#guideAddress").textContent,

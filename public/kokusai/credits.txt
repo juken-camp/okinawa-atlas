@@ -135,3 +135,13 @@ Geofabrik 九州版 2026-12-17 を加工。車用道路網（car-*.bin）、歩�
 https://opendatacommons.org/licenses/odbl/1-0/
 https://github.com/juken-camp/okinawa-atlas/tree/main/public
 周辺地図・街並み・道路名は更新時期や精度が異なります。収録した一部の通行規制やバス路線に基づく試験用の映像です。
+
+３Ｄドライブの遠景
+国土地理院「標高タイル」DEM10B・DEM5A・DEM5B を加工
+https://maps.gsi.go.jp/development/demtile.html
+ESA WorldCover 2021 v200 (© ESA WorldCover project / Contains modified Copernicus Sentinel data (2021), processed by ESA WorldCover consortium) を加工
+https://doi.org/10.5281/zenodo.7254221
+https://creativecommons.org/licenses/by/4.0/
+樹冠の高さや個体の位置、建物外観、光と霞は推定・演出。
+@mapbox/martini 0.2.0 © 2019 Mapbox
+https://okinawa-map.jp/martini-LICENSE.txt

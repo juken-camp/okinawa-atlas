@@ -77,3 +77,19 @@ BASE=http://127.0.0.1:4173/ ENGINE=webkit node scripts/scene-audio.mjs
 ```
 
 音の試験は実際のブラウザ上で、初期状態、再生、雨、一時停止、目線と上空の往復、徒歩への切り替え、消音と終了を検査する。音量は出力ノード直前のサンプルを測定する。スマートフォンの実機スピーカーによる確認は別途必要。
+
+## 遠景の検証
+
+通常区間は島ごとの圧縮データを1ファイルだけ追加で読む。本島、久米島、宮古、八重山の順に 439,707 / 20,696 / 59,548 / 133,720 バイト。各観測点の住所・緯度経度を配信元に送る必要はない。国際通りの実証区間は既存の専用モデルを維持する。遠景の取得に失敗したら同梱済みの広域地形を利用する。
+
+- `scripts/distant-land.py` は `scripts/walk-elevation.py` の標高画像キャッシュと `public/land` を同じ投影の128×128セルに集約する。欠測と海面を区別する。樹冠の高さは森林・マングローブ被覆率から最大6.6mを加えた表現。個々の木や外観を実測として扱わない。
+- 地表から見える山並みには [Mapbox Martini](https://github.com/mapbox/martini)（[ISC](../public/martini-LICENSE.txt)）を使用。カメラの基準点を固定格子に置き、距離で傾斜の許容誤差を変え、遠方では地球の曲率を加味する。地形は最大14,800三角形。通常の街路の描画距離の外まで地形だけを表示する。視野判定は同じ地形の連続する面をまとめて行う。
+- 数百m圏の建物は読み込み済みの調査・地図データの外形から、近景9区画との重なりを除いて描く。精細モデルの描画数（`plateauBuildings`）に合算しない。`farHouses` は作成済み外形の数、`farGroves` は視野内の樹群候補数。`distantCells` は受信した区画数、`distantSamples` は簡略化後の全方位地形に使うズーム14由来の頂点数。いずれも画面上で実際に見える物体の数ではない。
+- 石垣市の県道208号、久米島、名護、那覇などの同じ位置で、山並みの欠落、林の白浮き、天候間の見え方、視点を上げたときの接続を確認する。自動試験では地形の境界を除く全辺が２面で共有されること、画面外の建物を間引き、振り返って復元できることも確認する。
+
+```sh
+python scripts/distant-land.py /path/to/walk-elevation-cache /tmp/terrain-audit
+node --test tests/distant-terrain.test.mjs
+BASE=http://127.0.0.1:4173/ WEATHER=sun,sunset,rain,night node scripts/scene-gallery.mjs 4w:6200 7c:7500 5w:0 2w:1500
+BASE=http://127.0.0.1:4173/ AERIAL=1 node scripts/scene-gallery.mjs 4w:6200 1c:800 6c:4700
+```

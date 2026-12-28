@@ -1130,3 +1130,4 @@ import "./tests/elevations.test.mjs"
 import "./tests/motion.test.mjs"
 
 import "./tests/performance.test.mjs";
+import "./tests/distant-terrain.test.mjs";

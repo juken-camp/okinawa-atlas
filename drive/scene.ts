@@ -1,4 +1,6 @@
 import "./stage.css";
+import { streetHorizon } from "./middle-distance.ts";
+import { landscape } from "./distant-terrain.ts";
 import { frameBudget } from "./frame-budget.ts";
 import * as T from "three";
 import { readSky } from "./environment.ts";
@@ -81,7 +83,11 @@ async function run(ride: Ride) {
   inform("terrain");
   const backdrop: HTMLImageElement[] = [];
   backdrop[ride.area] = terrain.material.map!.image as HTMLImageElement;
-  const drawStreets = streets(scene, height, schedule);
+  const distant = ride.pilot
+    ? undefined
+    : landscape(scene, ride.area, height, sun, schedule);
+  const fringe = distant ? streetHorizon(scene, height, schedule) : undefined;
+  const drawStreets = streets(scene, height, schedule, !!distant);
   const route = ride.route;
   const goal = () => ({
     area: ride.area,
@@ -137,7 +143,9 @@ async function run(ride: Ride) {
         h = H;
       }
       const eye = player.frame(now, W, H, canvas);
+      distant?.(eye, canvas);
       if (!player.city) drawStreets(eye, 0.01, false, false, canvas, true);
+      fringe?.(eye, canvas, drawStreets.skyline, sun);
       if (!player.readyForPaint(canvas)) return;
       if (!painted) inform("rendering");
       terrain.visible = !player.city && !Number(canvas.dataset.tiles);

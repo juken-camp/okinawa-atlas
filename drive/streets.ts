@@ -621,6 +621,7 @@ function block(
   size: number,
   height: Height,
   redraw: () => void,
+  distant: boolean,
 ) {
   const g = new T.PlaneGeometry(128, 128, 64, 64)
     .rotateX(-Math.PI / 2)
@@ -753,8 +754,14 @@ function block(
       float runUp=abs(shoreM-.74-.43*chop-.23*clamp(ripples*4.,-1.,1.));
       float spray=1.-smoothstep(.045,.61+min(fwidth(shoreM),.6),runUp);
       waterColour+=spray*lagoon*mix(.038,.31,mappedSand)*(.67+.54*noise.g);
-      diffuseColor.rgb=mix(colour,waterColour,water);`,
+      diffuseColor.rgb=mix(colour,waterColour,water);
+      ${distant ? 'diffuseColor.a*=1.-smoothstep(3.62,7.13,length(vViewPosition));' : ''}`,
         ).replace("#include <normal_fragment_begin>",soilNormals);
+      if(distant) shader.fragmentShader=shader.fragmentShader.replace("#include <fog_fragment>",`
+       #ifdef USE_FOG
+        float amount=1.-exp(-fogDensity*fogDensity*vFogDepth*vFogDepth*.16);
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,amount);
+       #endif`);
     };
   const surface = new T.Mesh(g, material);
   surface.renderOrder = -3;
@@ -825,7 +832,7 @@ export async function mapFeatures(key: string) {
   return source.get(key);
 }
 
-export function streets(scene: T.Scene, height: Height, redraw: () => void) {
+export function streets(scene: T.Scene, height: Height, redraw: () => void, distant = false) {
   const loaded = new Map<string, ReturnType<typeof block>>();
   const cells = index.map((key) => {
     const [a, b] = key.split("-").map(Number);
@@ -1141,7 +1148,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
                   },
                 }
               : features;
-            const b = block(view, left, top, size, height, redraw);
+            const b = block(view, left, top, size, height, redraw, distant);
             if (b.buildings) b.buildings.visible = !flat && !tour;
             loaded.set(key, b);
             scene.add(b.surface);
@@ -1156,6 +1163,14 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void) {
     );
   };
   return Object.assign(draw, {
+    // Existing footprint cache only. Do not request extra neighbourhoods.
+    skyline: {
+      get revision(){return revision;},
+      rows(i:number,j:number){
+        const x=Math.floor(i/32)+3504,z=Math.floor(j/32)+1736;
+        return detail.get(x+"-"+z)?.get(i+":"+j)?.rows;
+      }
+    },
     report(canvas: HTMLCanvasElement) {
       // Count submitted footprints intersecting the camera frustum.
       // Buildings can occlude each other; this is not a pixel count.
