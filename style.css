@@ -1300,3 +1300,67 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 @media(max-width:840px){
  #world:has(.poi-card) #scale{bottom:calc(var(--point-height,128px) + 39px)}
 }
+
+/* Uninterrupted map, with the same segments available as a text itinerary. */
+.every-end button>span:nth-child(2),.trace-summary p{text-wrap:balance}
+.route-gaps span{display:inline-block;white-space:nowrap}
+.route-choice{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:11px 0}
+.map-error .route-choice{grid-template-columns:1fr}
+.route-choice .light{min-width:0;min-height:46px;padding:9px 6px;gap:6px;font-size:14px}
+.route-choice .light:last-child{background:var(--teal);color:white}
+.route-choice .light:last-child:hover{background:var(--deep)}
+.route-steps{font-variant-numeric:tabular-nums}
+.trace-summary{padding:13px 16px 15px;border-radius:16px;background:linear-gradient(122deg,#e3f7f2,#edf8fb)}
+.trace-summary>div,.trace-summary strong,.trace-key,.trace-goal{display:flex;align-items:center;gap:7px}
+.trace-summary>div{padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid #c5e6e2;color:var(--deep);font-size:14px}
+.trace-summary>div span{margin-left:auto}
+.trace-summary>div b{font-size:18px;letter-spacing:.01em}
+.trace-summary p{position:relative;padding-left:22px;margin:0;line-height:1.5;font-size:15px;font-weight:700;color:var(--navy);overflow-wrap:anywhere}
+.trace-summary p+p{margin-top:7px}
+.trace-summary p::before{content:"";box-sizing:border-box;position:absolute;left:2px;top:.43em;border-radius:50%;width:10px;height:10px;background:white;border:3px solid #137eb8;z-index:1}
+.trace-summary p+p::before{border-color:#dc465b}
+.trace-summary p:first-of-type::after{content:"";position:absolute;left:6px;top:.8em;height:calc(100% + 7px);width:2px;background:#a5cbcf}
+.route-steps .hint{font-size:13px;line-height:1.65;margin:11px 0}
+.trace-key{font-size:13px;justify-content:space-between;color:var(--muted);border-bottom:1px solid var(--line);margin-top:18px;padding:0 5px 8px}
+.route-steps ol{list-style:none;margin:0;padding:0}
+.route-steps li{margin:0}
+.route-steps li button{display:grid;align-items:center;grid-template-columns:auto minmax(0,1fr) auto auto;gap:10px;width:100%;min-height:70px;min-width:0;border-bottom:1px solid var(--line);text-align:left;padding:11px 2px}
+.route-steps li button:not(:disabled):hover{background:var(--soft)}
+.route-steps li button:disabled{opacity:1}
+.route-steps li b,.route-steps li small{display:block;overflow-wrap:anywhere;line-height:1.48}
+.route-steps li b{font-size:15px;color:var(--navy)}
+.route-steps li small{font-size:13px;font-weight:500;color:var(--muted);margin-top:3px}
+.route-steps li strong{color:var(--deep);font-size:15px;white-space:nowrap}
+.route-steps li .icon{color:#637e89}
+.turn-sign{display:grid;place-items:center;height:38px;width:38px;border-radius:13px;color:var(--deep);background:var(--sea)}
+.route-steps li:first-child .turn-sign{background:#087471;color:white}
+.trace-goal{margin-top:13px;padding-left:12px;color:var(--muted);font-size:14px;font-weight:700}
+.trace-goal .icon{color:#de415a}
+.step-card b{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.step-card b span,.step-card .turn{color:var(--deep)}
+.step-card small{overflow-wrap:anywhere;line-height:1.4}
+@media(max-width:380px){
+ .route-steps li button{gap:5px}
+ .route-steps li b,.route-steps li strong{font-size:14px}
+ .route-steps li small{font-size:12px}
+ .turn-sign{height:34px;width:34px;border-radius:10px}
+ .route-choice .light{font-size:13px;gap:4px}
+}
+
+/* Keep the first directions in view on landscape phones. */
+@media(min-width:535px) and (max-height:480px) {
+ #modal.step-review{--pad:16px;width:min(890px,calc(100% - 26px));max-height:calc(100dvh - 20px)}
+ #modal.step-review .dialog-top{padding:6px var(--pad)}
+ #modal.step-review .dialog-body{padding-block:12px}
+ .route-steps{display:grid;grid-template-columns:minmax(0,.88fr) minmax(0,1.12fr);gap:18px}
+ .trace-key{margin-top:0}
+ .trace-summary{padding:10px 12px}
+ .trace-summary>div{padding-bottom:6px;margin-bottom:6px;font-size:13px;gap:4px}
+ .trace-summary>div b{font-size:16px}
+ .trace-summary p{font-size:14px}
+ .route-steps li button{gap:5px;padding:8px 0;min-height:60px}
+ .route-steps li b,.route-steps li strong{font-size:14px}
+ .route-steps li small{font-size:12px}
+ .route-steps .hint{margin:8px 0}
+ .turn-sign{height:32px;width:32px;border-radius:10px}
+}

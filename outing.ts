@@ -1,3 +1,4 @@
+import { mapAndSteps, gapInfo } from "./step-view.ts";
 import type { Point } from "./explore.ts";
 import type { Route } from "./foot.ts";
 import type { Planner } from "./route-view.ts";
@@ -107,8 +108,8 @@ export function carResult(p: Planner) {
     <div><small>道路距離</small><b>${meters(r.length)}</b></div>
     <div><small>平均速度</small><b>${p.kph ?? 30} km/h</b></div></div>
     ${a > 100 || b > 100 ? '<p class="warn">計算地点が指定位置から100m以上離れています。地図でご確認ください。</p>' : ""}
-    <button class="light full" data-act="journey">${icon("map", 17)}全経路を地図で見る</button>
+    ${mapAndSteps}
     <button class="route-drive" data-act="drive" data-key="route">${icon("car", 19)}この道を３Ｄドライブ<small>試験版</small>${icon("right", 16)}</button>
-    <p class="hint">道路までの未計算区間　出発側 ${meters(a)} ／ 到着側 ${meters(b)}</p>
+    ${gapInfo(a,b)}
     <p class="hint">下見用の概算です。渋滞・信号待ち・通行規制の一部は反映されません。実際の運転案内には使えません。</p>`;
 }

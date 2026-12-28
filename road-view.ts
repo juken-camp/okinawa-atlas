@@ -14,7 +14,7 @@ const tabs = ["checks", "paths", "names"] as const;
 export function reviewButton(which: number, text = "通り名・歩道・照明を確認") {
   return `<button class="review-button" data-act="review" data-id="${which}">${icon("sign", 18)}<span>${text}</span>${icon("right", 15)}</button>`;
 }
-export function reviewList(c: RoadChoice, mapFailed: boolean) {
+export function reviewList(c: RoadChoice, mapFailed: boolean, everyday = false) {
   const { review: r, tab } = c;
   const covered = r.totals
     .map((distance, i) => ({ i, distance }))
@@ -62,7 +62,7 @@ export function reviewList(c: RoadChoice, mapFailed: boolean) {
       .join("") || `<p class="review-empty">${zero}</p>`
   }</div>
   <p class="hint">同じ区間に複数の目印がある場合があります。歩行者用の道にも段差や車両の通行がある場合があります。</p>
-  <button class="light full" data-act="close">通学ルートに戻る</button>
+  <button class="light full" data-act="close">${everyday ? "ルート検索" : "通学ルート"}に戻る</button>
  </section>`;
 }
 export function reviewMap(c: RoadChoice) {

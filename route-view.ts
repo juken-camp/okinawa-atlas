@@ -1,3 +1,4 @@
+import {mapAndSteps,gapInfo} from "./step-view.ts"
 import {carResult,carTime,outingPage,switchRoutes,type OutingFields} from "./outing.ts"
 import {addressCaption} from "./address-search.ts"
 import {reviewButton} from "./road-view.ts"
@@ -115,10 +116,9 @@ export function travelResult(p:Planner){
  <button class="light" ${p.daily?'data-act="adjustPoint" data-key="from"':'data-act="pick"'}>${icon("pick",17)}出発位置を調整する</button>${mode==="bus"?busGuide(p.school):""}</div>`
  const showMap=`<button class="light full" data-act="journey">${icon("map",17)}全経路を地図で見る</button>`
  const settings=`<p class="hint">道路上の概算です。信号待ち・施設内の移動は含みません。地図の「発」「着」は道路上の計算地点です。階段には未登録の箇所があります。</p>`
- const gapInfo=(a:number,b:number)=>`<p class="hint">道路までの未計算区間　出発側 ${meters(a)} ／ 到着側 ${meters(b)}</p>`
  if(mode==="walk"&&walk){
    const {summary:s}=profile(walk)
-   return `<div class="walk-top"><div><small>徒歩の目安</small><b>${walkEstimate(walk.length,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${showMap}${walk.length>=1?reviewButton(0,p.daily?"歩く道の詳細を見る":undefined)+driveLink:""}${planClock(p)}${chart(walk)}
+   return `<div class="walk-top"><div><small>徒歩の目安</small><b>${walkEstimate(walk.length,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${walk.length>=1?mapAndSteps:showMap}${walk.length>=1?reviewButton(0,p.daily?"歩く道の詳細を見る":undefined)+driveLink:""}${planClock(p)}${chart(walk)}
    ${landmarks(walk)}${gapInfo(...s.gaps)}${settings}`
  }
  const walkPart=(leg:Route)=>leg.length<.5?"":`<div>${icon("walk",17)}徒歩 ${time(leg,pace)}　${meters(leg.length)}</div>`

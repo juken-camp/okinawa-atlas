@@ -1,3 +1,5 @@
+import {routeSteps,nameSteps,stepSlice,type StepChoice} from "./route-steps.ts"
+import {stepList,stepMap,labelStepRows} from "./step-view.ts"
 import {inspectRoad,roadSlice,type RoadChoice,type RoadReview} from "./road-review.ts"
 import {reviewMap,reviewList,validReviewTab} from "./road-view.ts"
 import type {Route} from "./foot.ts"
@@ -67,7 +69,8 @@ let placeResults:Point[]=[],near:Point[]=[]
 let world:ReturnType<typeof import("./map.ts")["createMap"]>|undefined
 let starting=false,gradeIndex=0
 let reach:ReachDisplay|undefined
-let inspection:RoadChoice|undefined
+type SectionChoice=RoadChoice|StepChoice
+let inspection:SectionChoice|undefined
 const reviews=new WeakMap<Route,RoadReview>()
 // Adjusted school-side points live only in this tab. Never write them to
 // history, storage, the network or a shared comparison link.
@@ -324,7 +327,7 @@ function cards(){
  const box=el("mapCard")
  box.innerHTML=""
  const c=schoolCard,p=pointCard
- if(inspection&&journey?.section)box.innerHTML=reviewMap(inspection)
+ if(inspection&&journey?.section)box.innerHTML=inspection.tab==="steps"?stepMap(inspection):reviewMap(inspection)
  else if(reach)box.innerHTML=reachPanel(reach,catalog[selected])
  else if(c)box.innerHTML=`<button data-act="school" data-id="${c.index}" class="mini-main"><span class="thumb">${thumb(c,true)}</span><span><b>${safe(c.name)}</b><small>${c.city} ・ 学科と入試を見る</small></span></button><button class="light" data-act="cardRoute">${icon("route",18)}通学</button><button class="icon-button" data-act="closeMap" aria-label="閉じる">${icon("close")}</button>`
  if(c&&campus)box.innerHTML+=`<button data-act="campusEntry" class="site-select">${icon("pin",16)}通学ルートの学校側を指定する ${icon("right",15)}</button>`
@@ -631,7 +634,7 @@ function originDialog(context:typeof onOrigin="plan"){
    el("places").innerHTML=placeNames(ps)||'<div class="blank"><p>町名や短い施設名でお試しください。</p><button class="light" data-act="pick">地図で指定する</button></div>'
  })
 }
-let beforePick:{page:Page;selected:number;target?:Point;journey?:DisplayRoute;schoolCard?:School;pointCard?:Point;mapOnly:boolean;region:number;campus:boolean;reach?:ReachDisplay;inspection?:RoadChoice}|undefined
+let beforePick:{page:Page;selected:number;target?:Point;journey?:DisplayRoute;schoolCard?:School;pointCard?:Point;mapOnly:boolean;region:number;campus:boolean;reach?:ReachDisplay;inspection?:SectionChoice}|undefined
 let drivePin:{end:0|1;at?:Point;done:(p?:Point)=>void;leave:()=>void}|undefined
 let driveLoading=false
 async function drive(fromResult=false){
@@ -890,12 +893,13 @@ function clearSpan(){
  inspection=undefined
 }
 function closeSpan(){
+ const steps=inspection?.tab==="steps"
  const plan=itinerary()
  const i=inspection&&plan.mode!=="walk"&&inspection.review.leg===plan.trips[plan.tripIndex]?.legs[2]?2:0
  clearSpan()
  mapOnly=false
  cards();draw("journey")
- side.querySelector<HTMLElement>(`[data-act=review][data-id="${i}"]`)?.focus({preventScroll:true})
+ side.querySelector<HTMLElement>(steps?"[data-act=routeSteps]":`[data-act=review][data-id="${i}"]`)?.focus({preventScroll:true})
 }
 function streetLegend(){
  const canvas=el("world").querySelector("canvas")
@@ -904,15 +908,38 @@ function streetLegend(){
  const live=streetState==="ready"
  show("道路と建物の凡例",streetKey(live?{total:Number(lots),height:Number(tagHeight),levels:Number(tagLevels),gsi:Number(gsi)||0}:undefined,!live))
 }
+function showSteps(){
+ const plan=itinerary()
+ const leg=plan.motor?plan.car:plan.mode==="walk"?plan.walk:undefined
+ if(!journey||!leg)return
+ const steps=routeSteps(leg)
+ if(!steps.length){toast("道順を分けられる区間がありません");return}
+ if(journey.section)closeSpan()
+ const choice:StepChoice={tab:"steps",at:0,motor:!!plan.motor,
+   review:{leg,steps},from:journey.from.name,to:journey.to.name}
+ inspection=choice
+ showReview()
+ // Keep the geometry available even with an interrupted dictionary fetch.
+ void nameSteps(choice).then(()=>{
+   if(inspection?.tab!=="steps"||inspection.review!==choice.review)return
+   if(modal.open && modal.dataset.kind==="step-review")labelStepRows(modal,choice)
+   if(journey?.section){
+     const text=el("mapCard").querySelector<HTMLElement>(".step-card small")
+     const step=choice.review.steps[inspection.at]
+     if(text&&(step.road||step.area))text.textContent=step.road||step.area
+   }
+ })
+}
 function showReview(back=false){
  if(!inspection)return
  const {tab,at}=inspection
- show(isOuting()?"歩く道の下見":"通学路の下見",reviewList(inspection,mapFailed),"road-review")
+ if(inspection.tab==="steps")show("道順の下見",stepList(inspection,mapFailed),"step-review")
+ else show(isOuting()?"歩く道の下見":"通学路の下見",reviewList(inspection,mapFailed,isOuting()),"road-review")
  if(back){
    const row=modal.querySelector<HTMLElement>(`[data-act=reviewSpan][data-id="${at}"]`)
    row?.scrollIntoView({block:"nearest"})
    row?.focus({preventScroll:true})
- }else{
+ }else if(tab!=="steps"){
    const button=modal.querySelector<HTMLElement>(`[data-act=reviewTab][data-key="${tab}"]`)
    button?.focus({preventScroll:true})
  }
@@ -924,7 +951,7 @@ async function examineRoad(i:number){
  const r=plan.mode==="walk"?plan.walk:plan.trips[plan.tripIndex]?.legs[i]
  if(!r?.refs?.length||r.length<1)return
  const title=plan.mode==="walk"?(plan.daily?"目的地まで歩く道":"学校から歩く道"):i===2?"降りてから歩く道":"乗るまでに歩く道"
- const context=plan.mode==="walk"&&!plan.reverse?"学校まで歩く道":title
+ const context=plan.mode==="walk"&&!plan.daily&&!plan.reverse?"学校まで歩く道":title
  let review=reviews.get(r)
  if(!review){
    show(isOuting()?"歩く道の下見":"通学路の下見",'<div class="busy" role="status">道路の記録を確認しています…</div>',"road-loading")
@@ -947,7 +974,7 @@ function highlightSpan(i:number){
  const focused=document.activeElement as HTMLElement|null
  const prev=focused?.dataset.act==="stepSpan"?Number(focused.dataset.id):0
  const choice={...inspection,at:i}
- const section=roadSlice(choice)
+ const section=choice.tab==="steps"?stepSlice(choice):roadSlice(choice)
  if(!section)return
  inspection=choice
  close()
@@ -1374,9 +1401,10 @@ const action=(a:string,b:HTMLElement)=>{
  case "mode":plan.mode=key as Travel;startPlan(plan.school);break
  case "retry":void compute();break
  case "travelHelp":show(isOuting()?"ルートの見方":"通学ルートの見方",travelHelp());break
+ case "routeSteps":showSteps();break
  case "review":void examineRoad(i);break
  case "reviewTab":
-   if(inspection&&validReviewTab(key)){
+   if(inspection&&inspection.tab!=="steps"&&validReviewTab(key)){
      inspection.tab=key;inspection.at=0;showReview()
    }
    break

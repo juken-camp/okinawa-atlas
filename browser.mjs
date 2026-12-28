@@ -81,6 +81,65 @@ async function nearby(p,q){
  await p.locator("#places button").first().click()
  await ready(p)
 }
+async function driveSteps(p,mobile,urls) {
+ await p.goto(base+"#route")
+ await p.waitForSelector(".outings")
+ const point=async(k,q,name)=>{
+   await p.locator(".every-end."+k+" button").first().click()
+   await p.fill("#placeQuery",q)
+   await p.locator("#places .place-row").filter({hasText:name}).first().click()
+ }
+ await point("from","那覇市泉崎1-1-1","住居表示")
+ await point("to","首里城","首里城")
+ await ready(p)
+ assert.equal(urls.filter(u=>u.endsWith("guide-roads.bin")||u.endsWith("guide-towns.bin")).length,0)
+ for(const mode of ["walk","car"]){
+    if(mode==="car"){
+      await p.click('[data-act=transport][data-key="car"]')
+      await ready(p)
+    }
+    await snap(p,"steps-"+mode+"-entry")
+    await act(p,"routeSteps","#travelResult")
+    await p.waitForSelector(".step-review[open] .route-steps")
+    await p.waitForFunction(()=>Array.from(document.querySelectorAll("[data-step-name]")).some(n=>/那覇市|国道|通り/.test(n.textContent)))
+    const title=p.locator("#dialogTitle")
+    assert.equal(await title.textContent(),"道順の下見")
+    assert.equal(await title.evaluate(b=>getComputedStyle(b).outlineStyle),"none")
+    const list=await read(p,".route-steps")
+    assert.match(list,/首里城/)
+    assert.match(list,/泉崎/)
+    assert.doesNotMatch(list,/学校まで|通学ルート/)
+    if(mode==="car")assert.match(list,/運転案内には使えません/)
+    assert.ok(await p.locator(".route-steps li").count()>3)
+    if(p.viewportSize().height<=480&&p.viewportSize().width>=535){
+      const b=await p.locator(".route-steps li button").nth(1).boundingBox()
+      assert.ok(b.y+b.height<=p.viewportSize().height,"landscape opens on directions")
+    }
+    await snap(p,"steps-"+mode)
+    await p.locator(".route-steps li button").nth(1).click()
+    await p.waitForSelector(".step-card")
+    await waitMap(p)
+    assert.match(await read(p,".step-card"),/2 \/ /)
+    await p.locator('.step-card [data-act=stepSpan][data-id="1"]').click()
+    assert.match(await read(p,".step-card"),/3 \/ /)
+    await snap(p,"steps-"+mode+"-map")
+    await act(p,"reviewBack","#mapCard")
+    await p.waitForSelector(".step-review[open]")
+    assert.equal(await p.evaluate(()=>document.activeElement.dataset.id),"2")
+    await p.locator(".route-steps li button").last().click()
+    assert.ok(await p.locator('.step-card [data-act=stepSpan][data-id="1"]').isDisabled())
+    await act(p,"endSpan","#mapCard")
+    assert.ok(await p.isVisible(".outings"))
+    assert.equal(await p.evaluate(()=>document.activeElement.dataset.act),"routeSteps")
+    if(mode==="walk"){
+      await act(p,"review","#travelResult")
+      await p.waitForSelector(".road-review[open]")
+      assert.doesNotMatch(await read(p,".review"),/通学ルートに戻る|学校まで/)
+      await p.keyboard.press("Escape")
+    }
+ }
+ assert.ok(!urls.some(u=>/\/drive\.html|\/street\/|\/launcher-|泉崎|首里城/.test(decodeURI(u))))
+}
 async function drivePlaces(p,mobile,urls) {
  await p.goto(base)
  await waitMap(p)
@@ -591,6 +650,20 @@ async function degrade(p,mobile){
  await nearby(p,"県庁前駅")
  assert.match(await read(p,".walk-top"),/48分/)
  await snap(p,"without-webgl")
+ // A plain text itinerary is still useful on older phones with WebGL disabled
+ // or when the optional locality files cannot be fetched.
+ await p.route("**/guide-*.bin",r=>r.abort())
+ await act(p,"routeSteps","#travelResult")
+ await p.waitForSelector(".step-review[open]")
+ assert.match(await read(p,".trace-summary"),/首里高校/)
+ assert.match(await read(p,".route-steps"),/出発側の計算地点/)
+ assert.equal(await p.locator(".route-steps li button:enabled").count(),0)
+ await snap(p,"steps-without-webgl")
+ await p.keyboard.press("Escape")
+ await p.unroute("**/guide-*.bin")
+ await act(p,"routeSteps","#travelResult")
+ await p.waitForFunction(()=>Array.from(document.querySelectorAll("[data-step-name]")).some(n=>/那覇市/.test(n.textContent)))
+ await p.keyboard.press("Escape")
 }
 async function guide(p,mobile){
  for(const [key,pat,name] of [["shuri-f",/第3号.*第4号.*第12号/,"shuri"],["chubuno-sk",/3\.6.*ランク/,"chubuno"],["miyasou-sh",/集団面接/,"miyasou"],["nago-f",/過年度卒業者のみ/,"nago"]]){
@@ -1493,6 +1566,7 @@ try{
    await run("review",w,review)
    await run("streets",w,streetMap)
    await run("drivePlaces",w,drivePlaces)
+   await run("driveSteps",w,driveSteps)
    await run("driveMenu",w,driveMenu)
    await run("driveRecovery",w,driveRecovery)
    for(const kind of ["pilot","car","walk","itoman","school"]){
