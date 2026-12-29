@@ -1,4 +1,4 @@
-道路の追加データ public/roads/v2、public/roads/w1、public/roads/s1、public/roads/b2、public/roads/t1
+道路の追加データ public/roads/v2、public/roads/w1、public/roads/s1、public/roads/b2、public/roads/t1、public/roads/a1
 
 © OpenStreetMap contributors   https://www.openstreetmap.org/copyright
 Open Data Commons Open Database License (ODbL) 1.0
@@ -10,7 +10,9 @@ extracted from OpenStreetMap via Geofabrik's Kyūshū extracts of
 https://download.geofabrik.de/asia/japan/kyushu.html
 The transformed databases and conversion code are in this repository.
 See docs/roads/SOURCES.md, scripts/roads/pack.py, scripts/roads/paths.mjs
-scripts/roads/sidewalks.py, scripts/roads/bridges.py and scripts/roads/bores.py.
+scripts/roads/sidewalks.py, scripts/roads/bridges.py, scripts/roads/bores.py and
+scripts/roads/walk-votes.mjs. a1 is a rendering preference for walking along
+a street. It does not specify a crossing permission or a safe walking route.
 
 t1 は地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成。
 出典　国土地理院　https://maps.gsi.go.jp/development/demtile.html

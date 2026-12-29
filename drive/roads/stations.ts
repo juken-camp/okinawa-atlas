@@ -221,7 +221,12 @@ export function describe(
   );
   data.dividers = dividerSections(samples);
   const passes = supports(samples, geo, height);
-  if (data.walk) walkingPositions(samples);
+  if (data.walk)
+    walkingPositions(
+      samples,
+      data.walkSides,
+      data.walkPlanStatus === "fallback",
+    );
   if (passes.length) pinch(samples, passes, geo);
   // A vehicle may need the extra asphalt at an acute corner. A walker
   // should follow the continuous verge, not fan out into the mouth of
@@ -232,6 +237,9 @@ export function describe(
   }
   if (data.walk) passageWalk(samples, step);
   smooth(samples, "offset", data.walk ? 2 : 4);
+  // After smoothing, restore the tunnel panel clearance before easing.
+  // Applying the cap after the speed limiter put a step at each end.
+  if (data.walk) passageWalk(samples, step);
   limitPosition(
     samples,
     data as Placement,
@@ -242,7 +250,6 @@ export function describe(
       ? () => avoidSupports(samples, passes, geo, at, length)
       : undefined,
   );
-  if (data.walk) passageWalk(samples, step);
   const limits = wallLimits(samples, walls);
   data.openMargins = openMargins(
     samples,

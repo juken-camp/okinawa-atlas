@@ -29,7 +29,7 @@ const valid = (v: number, a: number, b: number) =>
   Number.isSafeInteger(v) && v >= a && v <= b;
 
 export async function optionalPage(
-  type: "v2" | "w1" | "s1" | "b2" | "t1",
+  type: "v2" | "w1" | "s1" | "b2" | "t1" | "a1",
   id: string,
   life: AbortSignal,
 ) {

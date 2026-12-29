@@ -987,3 +987,55 @@ COURSES=coast-walk-rev STATION=10067 node scripts/roads/transects.mjs "$COAST" "
 COURSES=deck-bend-via-walk STATION=217 FETCH_GSI=1 node scripts/roads/reference.mjs "$BEND"
 COURSES=deck-bend-via-walk FIRST=215 LAST=224 DETAIL=1 node scripts/roads/nearest-edge.mjs "$BEND" "$BEFORE" "$AFTER"
 ```
+
+## 32　視界の更新で歩道を渡ってしまう
+
+国頭村の海岸で、手前まで海沿いを歩いていたのに次の1枚で山側の白線上に移った。路面の高さと幅の変化はゼロ。付近だけで片側の歩道の長さを集計していたため、65 mごとに見える範囲が変わると、同じ場所に対する判断が逆転した。シークで同じ距離に移動するだけでは再現できない。
+
+![国頭村の海岸で視界の更新をまたぐ連続4フレーム](walking-line.jpg)
+
+上は31、下は32。393×852、晴れ、北行・南行のうち `coast-walk-rev`、徒歩4.8 km/hの5倍、200 ms刻み43フレームの #038–041。最初の2組は位置・角度とも一致。#039 → #040（10,106.45 → 10,107.79 m）で上段の横位置が左6.13 mから右4.39 mに変わり、視点の3次元移動量10.61 m。下段は43枚を通して横位置変化が最大0.01 m（0.01 m単位記録）。視点の差を隠すための位置固定はしていない。地理院の全国最新写真（z18、10,108 m）では海側に連続する明るい帯があり、山側には影と出入口がある。写真単独では通行区分は断定できない。
+
+### 対策と別地点
+
+[walk-plan.ts](../../drive/roads/walk-plan.ts) が徒歩行程に必要な[方向資料](SOURCES.md#経路全体での歩道の選択)を最初に一度だけ取得。左右の資料に反する距離を、別線1・左右の属性2・断面既知の橋3,000の重みで集計して、左右2状態の最小コストを後ろからたどる。接線が約3 mで約57°以上変わる曲がりは別街路として分ける。通りの途中の変更は経路に乗る記録済みの横断標示でのみ許し、約10 mの移動に必要な進行距離45 mを加算。歩行専用線は従来通り中心を通す。
+
+- 変更の負担をゼロとする試行では首里方面で7回切り替わり、116 m分では国頭の片側歩道との一致が4,322/4,678に留まった。45 mにすると首里で3回、国頭は4,493/4,678。国頭の5回はいずれも記録済みの標示付近（2,025、2,617、3,805、10,280、11,512 m）。歩道の有無、塗装や規制をこの計算で追加しない。
+- 名護で残った2箇所の段差は別の原因。[stations.ts](../../drive/roads/stations.ts) でトンネルの壁までの制限を平滑化の後、横移動速度を制限する前に掛ける。約1.5 mごとの最大変化0.644 → 0.336 m。710 m付近のブラウザ11枚では0.54 → 0.30 m。
+- 230 m超の徒歩だけ。追加転送は名護2区画12,857 B、首里方面2区画65,973 B、国頭の海岸6区画6,928 B（gzip本体）。区画が一部しか届かない、形式が壊れている、または1.8秒を超過した場合、長い街路では左を既定とし、短い街路と断面既知の橋は局所の判定に戻す。国頭で遮断、首里で4.1秒遅延の双方で初回から最後の6枚まで `fallback`。再生中に遅着した情報を混ぜない。
+
+![カメラを旧版と完全に同じ位置に置いた歩行経路の違い](walking-plan.jpg)
+
+固定比較は名護710.02 m、国頭10,080.23 m。初回の目線と真上、4組ともカメラ座標差0、回転差0。前者では入口直前で折れる青線が滑らかになり、後者では案内線が道路の向こう側に移る。旧位置にカメラを固定した診断画像なので、後者で本来の再生視点は青線側にある。
+
+![実際の歩行位置から見た名護と首里方面の変化](walking-shift.jpg)
+
+通常再生で同じ時点を比較。名護707.41・710.07 mの位置差0.357・0.073 m、首里方面1,725.35・1,745.35 mの位置差12.689・12.846 m。いずれも回転差0。名護市街27枚・首里方面22枚は旧版の連続撮影でも一瞬の飛びは出なかった。窓の前後を直接比較すると再現する。
+
+| 対象 | 検査した更新と標本の数 | 同じ標本で左右反転 | 最大横変位 |
+|---|---:|---:|---:|
+| 調整用15区間 | 441回、6,947点 | 128 → 0 | 13.705 → 0 m |
+| 追加の海岸往復 | 412回、6,578点 | 256 → 0 | 11.314 → 0 m |
+
+`rolling.mjs` は66 m間隔で更新し、中心の前後12 mにある同じ標本を更新直前・直後で比較。左右の積が −0.04 m² 未満を反転とした。0.10 m超の変位の件数もこの表と同じ。15区間に同一路線の首里と境界を含む。名護64点、首里・境界各32点。両版とも道幅、路肩幅、高さの変化は0。
+
+別に徒歩10行程の25,472標本を走査。一方だけに歩道線を照合できた10,056標本中、歩く側が一致9,191 → 9,627、さらに車道外へ16 cm以上出るもの9,147 → 9,410。左右の移動25 → 17回、近傍に横断標示・曲がり・細い道のいずれもないもの21 → 0回。0.5 m間隔の身体と設備の接触76,372点で両版0。歩道の比較には決定にも使った同系統の地図を含むため、独立した正解率ではない。
+
+**副作用**　車道端より0.6 m以上内側に来る標本が155 → 422。横断の前後に直進しながら横へ寄るためで、横断歩道の真上だけを通るわけではない。案内・進行率とカメラの整合を保ったまま直角に近い横断にするには[本体側の時間配分](INTEGRATION.md#徒歩で通りを横断する時間配分)が必要。
+
+```sh
+node --test tests/roads/{rolling,walk-plan}.test.mjs
+node scripts/roads/rolling.mjs
+COURSES=coast-walk,coast-walk-rev node scripts/roads/rolling.mjs
+export COURSES=nago,shuri,kume-school,yaeyama,coast-walk-rev,coast-walk,bridge-kouri-walk,bridge-kouri-walk-rev,deck-bend-via-walk,deck-bend-via-walk-rev
+node scripts/roads/walking-side.mjs
+TRACE=1 node scripts/roads/route-space.mjs
+unset COURSES
+COURSES=coast-walk-rev STATION=10045 START_M=10055 FRAMES=43 QUICK=1 SPACE=1 node scripts/roads/capture.mjs
+COURSES=nago STATION=710 START_M=702 FRAMES=11 SIDE=1 SPACE=1 node scripts/roads/capture.mjs
+COURSES=coast-walk-rev STATION=10080 START_M=10070 FRAMES=13 SIDE=1 SPACE=1 node scripts/roads/capture.mjs
+COURSES=nago STATION=603 START_M=638 FRAMES=27 QUICK=1 SPACE=1 node scripts/roads/capture.mjs
+COURSES=shuri STATION=1672 START_M=1724 FRAMES=22 QUICK=1 SPACE=1 node scripts/roads/capture.mjs
+```
+
+固定比較は両版で同じ環境変数を与え、後の撮影に `PIN_VIEW="$BEFORE"` を付ける。遮断は `NO_WALK_PLAN=1`、遅延は `SLOW_WALK_PLAN=4100`。

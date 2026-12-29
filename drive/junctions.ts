@@ -8,6 +8,7 @@ import { roadSurvey } from "./road-areas.ts";
 import { paintShader } from "./roads/paint.ts";
 import { buildBranches } from "./roads/branches.ts";
 import { network } from "./roads/network.ts";
+import { walkPlan } from "./roads/walk-plan.ts";
 import { roadPages } from "./roads/pages.ts";
 import { describe } from "./roads/stations.ts";
 import { streetImage } from "./drive-assets";
@@ -29,6 +30,7 @@ export function junctions(
       redraw();
     }
   };
+  const plan = walkPlan(refresh);
   const pages = roadPages(refresh, observe),
     survey = roadSurvey(refresh);
   let dirty = true,
@@ -128,6 +130,7 @@ export function junctions(
     controls = new Map<number, number>();
   function update(at: Path, length: number, t: number, geo: T.BufferGeometry) {
     if (disposed || !(length > 0)) return false;
+    plan.update(geo, length);
     lining.show();
     const p = at(t),
       center = key(p.x, p.z),
@@ -194,6 +197,7 @@ export function junctions(
       geometry = undefined;
       utilities = undefined;
       path = undefined;
+      plan.dispose();
       pages.dispose();
       details.dispose();
       lining.dispose();

@@ -37,7 +37,11 @@ export function carPosition(s: Station) {
 // Select a consistent verge through a street, including untagged fragments.
 // Never jump back and forth across the road on a change in tag coverage.
 // Explicit separate paths run down their own centre, in either direction.
-export function walkingPositions(samples: Station[]) {
+export function walkingPositions(
+  samples: Station[],
+  planned?: Int8Array,
+  missing = false,
+) {
   let i = 0;
   while (i < samples.length) {
     const a = samples[i];
@@ -65,9 +69,11 @@ export function walkingPositions(samples: Station[]) {
     }
     // Commit to the recorded path on the bridge through this heading.
     // Don't introduce a crossing just because more of the approach loaded.
-    const side = (onSpan || vote) < 0 ? -1 : 1;
+    const fallback = (onSpan || vote) < 0 ? -1 : 1;
+    const local = missing && (onSpan || samples[j - 1].m - a.m <= 180);
     for (; i < j; i++) {
       const s = samples[i],
+        side = local ? fallback : planned?.[s.index] || fallback,
         lip = side > 0 ? s.vergeL : s.vergeR;
       const centre = side > 0 ? s.walkL : s.walkR;
       const half = s.width * 0.5;

@@ -92,6 +92,8 @@ export function installProbe(seed) {
         boreFit: g.userData.boreFit?.[i] ?? 0,
         areasInMask: Number(c.dataset.roadAreas || 0),
         survey: g.userData.surveyCount ?? 0,
+        walkPlan: g.userData.walkPlanStatus ?? "local",
+        walkPages: g.userData.walkPages ?? 0,
         source: g.userData.source?.[i] ?? 0,
         ...(pin && { actual: current[0].toArray() }),
         ...(state.stroll && {

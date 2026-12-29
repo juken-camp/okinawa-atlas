@@ -129,6 +129,7 @@ async function capture(course) {
       (noSurvey && u.pathname.includes("/tran/")) ||
       (env.NO_TUNNELS === "1" && u.pathname.includes("/roads/t1/")) ||
       (env.NO_SPANS === "1" && u.pathname.includes("/roads/b2/")) ||
+      (env.NO_WALK_PLAN === "1" && u.pathname.includes("/roads/a1/")) ||
       (env.NO_SIDES === "1" && u.pathname.includes("/roads/s1/")) ||
       (noExtra && u.pathname.includes("/roads/"))
     ) {
@@ -147,6 +148,8 @@ async function capture(course) {
         body: gzipSync(JSON.stringify(payload)),
       });
     }
+    if (+env.SLOW_WALK_PLAN > 0 && u.pathname.includes("/roads/a1/"))
+      await new Promise((resolve) => setTimeout(resolve, +env.SLOW_WALK_PLAN));
     if (+env.SLOW_SPAN > 0 && u.pathname.includes("/roads/b2/")) {
       await new Promise((resolve) => setTimeout(resolve, +env.SLOW_SPAN));
     }
