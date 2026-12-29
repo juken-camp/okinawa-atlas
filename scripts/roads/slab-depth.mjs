@@ -9,7 +9,15 @@ import { inspectCourse } from "./geometry.mjs";
 import { selected } from "./courses.mjs";
 const scale = 2 ** 24 - 1;
 
-function raster(mesh, camera, width, height, bias, units) {
+export function raster(
+  mesh,
+  camera,
+  width,
+  height,
+  bias,
+  units,
+  front = false,
+) {
   const count = width * height;
   const actual = new Uint32Array(count).fill(scale);
   const biased = actual.slice();
@@ -29,7 +37,8 @@ function raster(mesh, camera, width, height, bias, units) {
     xyz[3 * i + 1] = (1 - v.y) * height * 0.5 - 0.5;
     xyz[3 * i + 2] = (v.z + 1) * 0.5 * scale;
   }
-  for (let k = 0; k < index.count; k += 3) {
+  const countIndices = Math.min(index.count, mesh.geometry.drawRange.count);
+  for (let k = 0; k < countIndices; k += 3) {
     const a = 3 * index.getX(k),
       b = 3 * index.getX(k + 1),
       c = 3 * index.getX(k + 2);
@@ -57,7 +66,7 @@ function raster(mesh, camera, width, height, bias, units) {
       ey = xyz[c + 1] - y,
       ez = xyz[c + 2] - z;
     const det = dx * ey - ex * dy;
-    if (Math.abs(det) < 1e-8) continue;
+    if (Math.abs(det) < 1e-8 || (front && det >= 0)) continue;
     const slope =
       Math.max(Math.abs(dz * ey - ez * dy), Math.abs(ez * dx - dz * ex)) /
       Math.abs(det);

@@ -1,4 +1,5 @@
 import { overpasses } from "./roads/overpasses.ts";
+import { roadRelief } from "./roads/land-depth.ts";
 import { focusTerrain } from "./roads/visibility.ts";
 import { buildingWalls } from "./roads/facades.ts";
 import { fitGrades } from "./roads/grades.ts";
@@ -132,10 +133,12 @@ export function junctions(
   scene.add(surface);
   const details = roadDetails(scene, height, redraw);
   const lining = tunnels(scene, redraw);
+  const relief = roadRelief(scene);
   const mouths = new Set<number>(),
     controls = new Map<number, number>();
   function update(at: Path, length: number, t: number, geo: T.BufferGeometry) {
     if (disposed || !(length > 0)) return false;
+    relief.use(geo.userData.deck);
     plan.update(geo, length);
     ground.update(geo, length);
     lining.show();
@@ -238,6 +241,7 @@ export function junctions(
       pages.dispose();
       details.dispose();
       lining.dispose();
+      relief.dispose();
       surface.removeFromParent();
       surface.geometry.dispose();
       surface.material.dispose();

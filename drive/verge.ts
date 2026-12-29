@@ -1,4 +1,5 @@
 import * as T from "three";
+import { registerRelief } from "./roads/land-depth.ts";
 import { streetPatch, terrainNormals } from "./roads/grid.ts";
 import { shoreTrim, coastalBank, coastChanged } from "./roads/foreshore.ts";
 import { terrainOrder } from "./roads/visibility.ts";
@@ -269,6 +270,7 @@ export function streetGrid(
   terrainNormals(g);
   retain(g, deck, points, trim, distance);
   terrainOrder(g, xs, zs, left, top, cx, cz, deck, at(t));
+  registerRelief(deck, g, left, top);
   return g;
 }
 
