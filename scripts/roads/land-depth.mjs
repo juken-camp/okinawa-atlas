@@ -50,6 +50,8 @@ export function landDepth(
   let count = 0,
     passes = 0,
     triangles = 0,
+    submitted = 0,
+    checked = 0,
     terrain = 0;
   try {
     for (let x = 128 * Math.floor((cx - 10) / 128); x <= cx + 10; x += 128)
@@ -68,7 +70,13 @@ export function landDepth(
         tile.geometry.dispose();
         tile.geometry = geo;
         const args = [null, scene, cam, geo, tile.material, null];
+        // Match the ordering of the renderer. Waiting until raster()
+        // would leave a newly positioned tile at the world origin for
+        // its onBeforeRender frustum tests.
+        tile.updateMatrixWorld(true);
         tile.onBeforeRender(...args);
+        const indices = Math.min(geo.drawRange.count, geo.index.count);
+        submitted += indices / 3;
         const depth = add(plot, tile);
         if (tile.material.depthWrite) {
           passes++;
@@ -78,6 +86,14 @@ export function landDepth(
         tile.onAfterRender(...args);
         if (tile.material.depthWrite) throw Error("depth state leaked");
         terrain += geo.index.count / 3;
+        if (indices !== geo.index.count) {
+          const complete = raster(tile, cam, w, h, 0, 0, true).biased;
+          for (let i = 0; i < complete.length; i++) {
+            if (depth[i] !== complete[i])
+              throw Error("lost terrain depth at pixel " + i);
+          }
+          checked += complete.length;
+        }
       }
     const side = scene.children.find((o) => o.geometry?.attributes.carriage);
     const m = side.material;
@@ -232,6 +248,8 @@ export function landDepth(
       triangles,
       passes,
       terrain,
+      submitted,
+      checked,
       example,
     };
   } finally {

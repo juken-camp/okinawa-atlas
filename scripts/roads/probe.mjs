@@ -28,6 +28,7 @@ export function installProbe(seed) {
   const events = (window.__THREE_DEVTOOLS__ = new EventTarget());
   events.addEventListener("observe", ({ detail: renderer }) => {
     if (!renderer.isWebGLRenderer) return;
+    window.roadCosts?.(renderer, state);
     const original = renderer.render.bind(renderer);
     const gl = renderer.getContext(),
       pixel = new Uint8Array(4);
@@ -234,6 +235,10 @@ export function installProbe(seed) {
         return { samples, features, scene: { ...c.dataset } };
       };
       if (state.steps) {
+        if (state.budget) {
+          row.budget = state.budget;
+          state.budget = null;
+        }
         state.rows.push(row);
         if (state.record)
           state.images.push(c.toDataURL("image/jpeg", 0.94).split(",")[1]);

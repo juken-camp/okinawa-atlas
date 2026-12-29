@@ -1,4 +1,5 @@
 import { Mesh, PlaneGeometry, type Material, type Scene } from "three";
+import { groundWindow } from "./ground-window.ts";
 
 type Deck = (t: number) => number;
 type Owner = { scene: Scene; bindings: Set<() => void> };
@@ -34,6 +35,7 @@ export function registerRelief(
   attached.get(tile)?.();
   const before = tile.onBeforeRender,
     after = tile.onAfterRender;
+  const crop = groundWindow(g);
   let restore: Material | undefined;
   const start: Mesh["onBeforeRender"] = (...args) => {
     before.apply(tile, args);
@@ -49,8 +51,11 @@ export function registerRelief(
       return;
     restore = material;
     material.depthWrite = true;
+    if (!("wireframe" in material && material.wireframe))
+      crop?.draw(camera, tile.matrixWorld);
   };
   function finish() {
+    crop?.restore();
     if (restore) restore.depthWrite = false;
     restore = undefined;
   }

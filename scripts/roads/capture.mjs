@@ -8,6 +8,7 @@ import { facadeTest } from "./facade-test.mjs";
 import { installRays } from "./pixels.mjs";
 import { installRoots } from "./roots.mjs";
 import { installSpace } from "./space.mjs";
+import { installCosts } from "./costs.mjs";
 import { installProbe } from "./probe.mjs";
 
 const env = process.env;
@@ -128,6 +129,7 @@ async function capture(course) {
     }
   });
   await p.addInitScript(installProbe, seed);
+  if (env.COSTS) await p.addInitScript(installCosts);
   if (env.SPACE) await p.addInitScript(installSpace);
   if (env.ROOTS) await p.addInitScript(installRoots);
   if (env.RAYS) await p.addInitScript(installRays);
@@ -501,7 +503,14 @@ async function capture(course) {
         },
         { frames, record: env.PERF !== "1", stroll },
       );
-      await f.waitForFunction(() => !roadProbe.steps);
+      await f.waitForFunction(
+        () => !roadProbe.steps || parent.signals.ended || parent.signals.error,
+      );
+      assert.equal(
+        await f.evaluate(() => roadProbe.steps),
+        0,
+        "journey ended during recording; check START_M and FRAMES",
+      );
       if (env.CLEAR_MOTION === "1")
         assert.ok(
           await f.evaluate(() =>

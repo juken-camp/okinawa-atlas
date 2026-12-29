@@ -24,6 +24,7 @@ const data = views.map((view) => {
     return {
       file: back ? id + "/reverse" : view,
       m: r.metres,
+      ...(process.env.BUDGET && { triangles: r.triangles, calls: r.calls }),
       fov: r.fov,
       camera: r.camera,
       above: r.camera[1] - r.deck,
@@ -82,6 +83,16 @@ try {
           await img.decode();
           label.textContent =
             file.replace("/frame-", " #") + " · " + m.toFixed(1) + "m";
+          if (pair[i].triangles != null) {
+            const detail = document.createElement("div");
+            detail.textContent =
+              pair[i].triangles.toLocaleString("en-US") +
+              " triangles · " +
+              pair[i].calls +
+              " calls";
+            detail.style.color = "#a5e4dc";
+            label.append(detail);
+          }
           panel.append(img, label);
           row.append(panel);
         }

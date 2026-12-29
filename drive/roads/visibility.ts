@@ -1,7 +1,19 @@
-import type { PlaneGeometry } from "three";
+import type { BufferAttribute, PlaneGeometry } from "three";
 type Focus = { x: number; z: number };
 type Deck = (t: number) => number;
 const active = new WeakMap<Deck, Set<(eye: Focus) => void>>();
+
+// CPU order and GPU upload ranges are independent. A crop may
+// leave a full re-upload pending for another camera, even when
+// only the suffix of the original index has actually moved.
+const reordered = new WeakMap<
+  BufferAttribute,
+  { start: number; version: number }
+>();
+export function orderStart(index: BufferAttribute) {
+  const last = reordered.get(index);
+  return last?.version === index.version ? last.start : 0;
+}
 
 // A terrain tile shares the transparent street material. It does not write
 // depth while driving. Along any eye ray both grid coordinates move
@@ -74,6 +86,8 @@ export function terrainOrder(
   // and then a corner. The four corners never have to be uploaded again.
   const fixed = fill(x.far, z.far, 0);
   if (fixed === index.count) return;
+  const change = { start: fixed, version: -1 };
+  reordered.set(index, change);
   function order({ x: u, z: v }: Focus) {
     const dx = x.move(u - left),
       dz = z.move(v - top);
@@ -81,9 +95,12 @@ export function terrainOrder(
     const i = fill(x.near, z.far, fixed);
     const j = fill(x.far, z.near, i);
     fill(x.near, z.near, j);
-    index.clearUpdateRanges();
-    index.addUpdateRange(fixed, index.count - fixed);
+    if (index.updateRanges[0]?.start !== 0) {
+      index.clearUpdateRanges();
+      index.addUpdateRange(fixed, index.count - fixed);
+    }
     index.needsUpdate = true;
+    change.version = index.version;
   }
   order(first);
   if (!deck) return;
