@@ -1,4 +1,6 @@
 import * as T from "three";
+import { earthworkFor } from "./roads/earthwork-field.ts";
+import { refineCoast } from "./roads/shore-patch.ts";
 import { registerRelief } from "./roads/land-depth.ts";
 import { streetPatch, terrainNormals } from "./roads/grid.ts";
 import { shoreTrim, coastalBank, coastChanged } from "./roads/foreshore.ts";
@@ -52,8 +54,9 @@ function outside(
   left: number,
   top: number,
   active: Float32Array,
+  raised?: Float32Array,
 ) {
-  const shore = shoreTrim(deck, xs, zs, left, top);
+  const shore = shoreTrim(deck, xs, zs, left, top, raised);
   const changed: number[] = [];
   const v = g.getAttribute("position");
   return (reset: boolean) => {
@@ -141,6 +144,7 @@ function retain(
   points: Float32Array,
   trim: (reset: boolean) => void,
   previous: Float32Array,
+  patch: ReturnType<typeof refineCoast>,
 ) {
   const v = g.getAttribute("position");
   const refresh = () => {
@@ -160,6 +164,7 @@ function retain(
     let i = 0;
     while (i < previous.length && previous[i] === raw[3 * i + 1]) i++;
     if (i === previous.length) return;
+    patch?.update(g, false);
     v.needsUpdate = true;
     terrainNormals(g);
     g.boundingBox = null;
@@ -207,7 +212,10 @@ export function streetGrid(
   };
   const xs = axis(left, cx),
     zs = axis(top, cz);
-  const g = streetPatch(xs.length, zs.length);
+  const field = earthworkFor(height);
+  const patch = field && refineCoast(xs, zs, left, top, field.rise);
+  const base = field?.base ?? height;
+  const g = streetPatch(xs.length, zs.length, patch?.vertices, patch?.extra);
   const v = g.getAttribute("position"),
     uv = g.getAttribute("uv");
   for (let j = 0; j < zs.length; j++)
@@ -215,15 +223,16 @@ export function streetGrid(
       const x = xs[i],
         z = zs[j],
         k = j * xs.length + i;
-      v.setXYZ(k, x, height(left + x, top + z), z);
+      v.setXYZ(k, x, base(left + x, top + z) + (patch?.deltas[k] ?? 0), z);
       uv.setXY(k, x / 128, 1 - z / 128);
     }
   const { at, t, length, deck } = route;
   // Select the closest point first. Repeatedly taking a lower height from
   // *every* sample in a 16 m radius used to dig a trench uphill. Project
   // onto a segment so the crossfall does not change in two-metre steps.
-  const distance = new Float32Array(v.count).fill(Infinity);
-  const level = new Float32Array(v.count),
+  const count = xs.length * zs.length;
+  const distance = new Float32Array(count).fill(Infinity);
+  const level = new Float32Array(count),
     fraction = level.slice();
   const start = Math.max(0, 2 * Math.floor((length * t - 480) / 2));
   const end = Math.min(length, 2 * Math.ceil((length * t + 630) / 2));
@@ -259,17 +268,21 @@ export function streetGrid(
     y = h;
   }
   const samples: number[] = [];
-  for (let i = 0; i < v.count; i++) {
+  for (let i = 0; i < count; i++) {
     if (!Number.isFinite(distance[i])) continue;
     samples.push(i, v.getY(i), distance[i], fraction[i]);
-    v.setY(i, cut(v.getY(i), level[i], distance[i]));
+    v.setY(
+      i,
+      cut(v.getY(i), patch ? deck(fraction[i]) : level[i], distance[i]),
+    );
   }
   const points = Float32Array.from(samples);
-  const trim = outside(g, deck, xs, zs, left, top, points);
+  const trim = outside(g, deck, xs, zs, left, top, points, patch?.deltas);
   trim(false);
+  patch?.update(g, true);
+  terrainOrder(g, xs, zs, left, top, cx, cz, deck, at(t), patch?.blocks);
   terrainNormals(g);
-  retain(g, deck, points, trim, distance);
-  terrainOrder(g, xs, zs, left, top, cx, cz, deck, at(t));
+  retain(g, deck, points, trim, distance, patch);
   registerRelief(deck, g, left, top);
   return g;
 }

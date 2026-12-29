@@ -42,6 +42,7 @@ export function terrainOrder(
   cz: number,
   deck: Deck,
   first: Focus,
+  splits?: ReadonlyMap<number, readonly number[]>,
 ) {
   const x = splitAxis(xs, cx - left),
     z = splitAxis(zs, cz - top);
@@ -53,6 +54,11 @@ export function terrainOrder(
       const n = rows[j] * width;
       for (let i = 0; i < cols.length; i++) {
         const a = n + cols[i];
+        const patch = splits?.get(a);
+        if (patch) {
+          for (let s = 0; s < patch.length; s++) data[k++] = patch[s];
+          continue;
+        }
         // Preserve the original diagonal, orientation and vertex IDs.
         data[k++] = a;
         data[k++] = a + width;

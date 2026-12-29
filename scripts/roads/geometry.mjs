@@ -3,6 +3,10 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { MathUtils } from "three";
+import { gunzipSync } from "node:zlib";
+import { withEarthwork } from "../../drive/roads/earthwork-field.ts";
+import { decodeEarthwork } from "../../drive/roads/earthwork.ts";
+import earthIndex from "../../drive/roads/earthwork-index.json" with { type: "json" };
 import { pathToFileURL } from "node:url";
 import { houseModel } from "./house-model.mjs";
 import { runModel, winding } from "./model.mjs";
@@ -39,12 +43,36 @@ export function terrain(area) {
   return sample;
 }
 
+// Read the optional host adapter's pages offline for a controlled
+// comparison. Tests of the default road build use the original field.
+const enhanced = new Map();
+export function fittedTerrain(area) {
+  if (!enhanced.has(area)) {
+    const base = terrain(area);
+    const fields = Object.entries(earthIndex)
+      .filter(([, s]) => s.area === area)
+      .map(([id]) => {
+        const sample = decodeEarthwork(
+          id,
+          JSON.parse(
+            gunzipSync(readFileSync("public/roads/f1/" + id + ".bin")),
+          ),
+        );
+        if (!sample) throw Error("invalid earthwork: " + id);
+        return sample;
+      });
+    enhanced.set(area, withEarthwork(base, fields));
+  }
+  return enhanced.get(area);
+}
+
 export function inspectCourse(c, inspect, extra = {}) {
   const { route } = plan(c),
     { length } = route;
   const { at, size } = pathAt(route),
     t = station(c, route).seek / 10000;
-  const height = terrain(c.area);
+  const height =
+    process.env.EARTHWORK === "1" ? fittedTerrain(c.area) : terrain(c.area);
   return runModel({
     withRibbon: true,
     at,

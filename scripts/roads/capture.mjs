@@ -130,6 +130,7 @@ async function capture(course) {
       (noSurvey && u.pathname.includes("/tran/")) ||
       (env.NO_TUNNELS === "1" && u.pathname.includes("/roads/t1/")) ||
       (env.NO_SPANS === "1" && u.pathname.includes("/roads/b2/")) ||
+      (env.NO_EARTHWORK === "1" && u.pathname.includes("/roads/f1/")) ||
       (env.NO_GROUND === "1" && u.pathname.includes("/roads/h1/")) ||
       (env.NO_WALK_PLAN === "1" && u.pathname.includes("/roads/a1/")) ||
       (env.NO_SIDES === "1" && u.pathname.includes("/roads/s1/")) ||
@@ -149,6 +150,9 @@ async function capture(course) {
         contentType: "application/octet-stream",
         body: gzipSync(JSON.stringify(payload)),
       });
+    }
+    if (+env.SLOW_EARTHWORK > 0 && u.pathname.includes("/roads/f1/")) {
+      await new Promise((resolve) => setTimeout(resolve, +env.SLOW_EARTHWORK));
     }
     if (+env.SLOW_GROUND > 0 && u.pathname.includes("/roads/h1/"))
       await new Promise((resolve) => setTimeout(resolve, +env.SLOW_GROUND));

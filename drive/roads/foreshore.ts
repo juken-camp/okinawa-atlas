@@ -42,7 +42,7 @@ function insert<T>(map: CellMap<T>, id: number, part: T) {
 
 // All coordinates are in scene units. Keep the source direction: in
 // projected tile coordinates north is -Z and water has a positive cross.
-function shoreEdges(
+export function shoreEdges(
   rows: Map<string, { coast: number[]; reefs?: Map<number, number> }>,
 ) {
   const edges: CellMap<Edge> = new Map();
@@ -411,6 +411,7 @@ export function shoreTrim(
   zs: number[],
   left: number,
   top: number,
+  raised?: Float32Array,
 ) {
   let built: Coast | undefined;
   const points: (Cut & { index: number })[] = [];
@@ -455,6 +456,9 @@ export function shoreTrim(
             const x = left + xs[i];
             const index = j * xs.length + i;
             if (positions.getY(index) <= 0) continue;
+            // The shared field already tapers to water. Cutting these
+            // points again would put the land below its roadside props.
+            if (raised && raised[index] > 0.025 / 69) continue;
             const wet = amount(x, z, 69 * positions.getY(index));
             if (wet > 0) water.push(x, z, index, wet);
             if (!list || wet >= 1) continue;

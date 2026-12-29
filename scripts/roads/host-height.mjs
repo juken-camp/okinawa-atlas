@@ -1,0 +1,55 @@
+// Preview the proposed shared-height call, including the exact pilot and
+// lifetime checks. No application file or permanent Vite setting is edited.
+import { build } from "vite";
+import { resolve } from "node:path";
+import { existsSync } from "node:fs";
+
+const outDir = process.argv[2];
+if (!outDir || existsSync(outDir))
+  throw new Error("Choose a new output folder");
+const scene = resolve("drive/scene.ts");
+const sampler = "function height(x: number, z: number)";
+const before = "const terrain = await makeIsland(ride.area, scene, samples);";
+let installed = 0;
+await build({
+  base: "./",
+  build: {
+    outDir,
+    copyPublicDir: !process.env.QA_LINKED_PUBLIC,
+    emptyOutDir: false,
+  },
+  plugins: [
+    {
+      name: "road-lab-height",
+      enforce: "pre",
+      transform(code, id) {
+        if (id !== scene) return;
+        if ([before, sampler].some((s) => code.split(s).length !== 2))
+          this.error("Changed street-scene entry");
+        installed++;
+        return {
+          map: null,
+          code:
+            'import { streetEarthwork } from "./roads/earthwork.ts";\n' +
+            code
+              .replace(sampler, "function rawHeight(x: number, z: number)")
+              .replace(
+                before,
+                before +
+                  `
+            if (ended) return;
+            const height = ride.pilot ? rawHeight : await streetEarthwork(
+              rawHeight, ride.area, ride.route.path.map(({lon,lat})=>project(lon,lat))
+            );
+            console.info("road-lab height",height===rawHeight?"fallback":"active");
+            `,
+              ),
+        };
+      },
+      buildEnd(error) {
+        if (!error && installed !== 1)
+          this.error("street-scene entry not matched");
+      },
+    },
+  ],
+});

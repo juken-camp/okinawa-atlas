@@ -1,4 +1,4 @@
-道路の追加データ public/roads/v2、public/roads/w1、public/roads/s1、public/roads/b2、public/roads/t1、public/roads/a1、public/roads/h1
+道路の追加データ public/roads/v2、public/roads/w1、public/roads/s1、public/roads/b2、public/roads/t1、public/roads/a1、public/roads/h1、public/roads/f1
 
 © OpenStreetMap contributors   https://www.openstreetmap.org/copyright
 Open Data Commons Open Database License (ODbL) 1.0
@@ -18,7 +18,8 @@ coast segments. Low offshore rock elevations use GSI DEM10B.
 See scripts/roads/ground.mjs, scripts/roads/strand.mjs and scripts/roads/reefs.py.
 
 b2 の海中道路の盛土は国土地理院の DEM5A から推定した地形です（2026-12-29、scripts/roads/formation.py）。
-b2、t1、h1 は地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成。
+f1 は同じ盛土周囲の地形への加算量（2026-12-29、scripts/roads/earthwork.mjs）。DEM5A、島の地形、b2 と h1 を使用。
+b2、t1、h1、f1 は地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成。
 出典　国土地理院　https://maps.gsi.go.jp/development/demtile.html
 https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html
 t1 は坑口の外側から推定した高さ、h1 は徒歩網の周辺の地形の傾向と一部の岩礁の標高上限です。

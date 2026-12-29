@@ -112,3 +112,28 @@ b.surface.material.depthWrite = (!tour && !imagery) || !!activeGrid
 ```
 
 同一材質を別の地形が共用する場合は専用化が必要。描画時に遠方の透明度が低い地表まで遮蔽する可能性があるので、国頭右、坑内、上空、遠方の海岸線、真上に切り替えた後と終了後を比較。現在の道路側は対象の識別に失敗したら従来のまま。基点・本体の担当ファイルは未変更。
+
+## 海中道路での共通標高の試作
+
+[反復48](ITERATIONS.md#48海中道路の歩道と駐車場) は道路の外にある駐車場の地面・車・樹木を一緒に持ち上げる実験。基点の `scene.ts` は島の高さをローカル変数に保持し、道路側からそれを渡し直せない。道路の頂点だけを高くすると駐車車両が地面に埋まる。通常ビルドではこの試作は無効で、f1 の通信も発生しない。静的配信ファイルとアダプターを用意し、本体からの呼び出しだけを提案する。
+
+`drive/scene.ts` の従来の島サンプラー `function height(x: number, z: number)` を `rawHeight` と呼び、次の順序で現行の `height` を用意する。既存の `project` を使用。地形読込後、遠景、街路、ツアー等を作る前。全てに**同じ関数インスタンス**を渡す。別関数で包むと街路の細分割が受け取れない。
+
+```ts
+import { streetEarthwork } from "./roads/earthwork.ts"
+// run(ride) 内の既存の makeIsland の直後
+if (ended) return
+const height = ride.pilot ? rawHeight : await streetEarthwork(
+  rawHeight, ride.area, ride.route.path.map(({ lon, lat }) => project(lon, lat))
+)
+if (ended) return
+```
+
+経路線分の外接矩形と補正範囲に余白を加えた矩形が重なるときだけ試行。島が違う、範囲外、650 ms以内にそろわない、版・ハッシュが違う、圧縮解除ができない場合はその訪問中ずっと元の関数を使用。空撮用の島、学校地図、経路検索、経路の所要時間は変更しない。`f1` の違いを再現する方法は次の通り。Vite のメモリ内だけで上記呼び出しと成否ログを差し込む。出力は未使用の場所を指定し、通常ビルドや本番には使わない。
+
+```sh
+node scripts/roads/host-height.mjs /tmp/road-host-trial
+npm run preview -- --host 127.0.0.1 --port 4402 --strictPort --outDir /tmp/road-host-trial
+```
+
+採否は本体の地面・建物の接地、遠景、車の描画と一緒に判断する。更新される背景・地盤との二重補正に注意。駐車場側へ見回し・逆走方向・徒歩横断・橋の両端・真上・シーク後・通信失敗時に地面と物体の関係を確認する。採用後に戻す場合は上記呼び出しと import を外し、既存の関数名に戻す。地形の再生成や検索データの変更は不要。
