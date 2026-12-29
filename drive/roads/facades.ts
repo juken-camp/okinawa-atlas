@@ -17,7 +17,11 @@ type Limits = {
   right: Float32Array;
   left: Float32Array;
 };
-const eligible = (s: Station) =>
+type Section = Pick<
+  Station,
+  "x" | "z" | "nx" | "nz" | "m" | "link" | "span" | "bits" | "width"
+>;
+const eligible = (s: Section) =>
   !!s.link &&
   s.link.kind <= 9 &&
   !s.span &&
@@ -30,8 +34,10 @@ const eligible = (s: Station) =>
 // pages. Only the few segments within one cross section of the ribbon
 // need a line test. A wall has no road identity or traffic semantics.
 export function wallLimits(
-  samples: Station[],
+  samples: Section[],
   walls: number[][],
+  stride = samples[1]?.m - samples[0]?.m || 1.5,
+  radius = 8.5,
 ): Limits | undefined {
   if (!walls.length) return;
   const right = new Float32Array(samples.length).fill(Infinity),
@@ -47,8 +53,8 @@ export function wallLimits(
     set.push(i);
   }
   if (!cells.size) return;
-  const slab = (samples[1]?.m - samples[0]?.m || 1.5) / 69;
-  const reach = Math.hypot(8.5 / 69, slab);
+  const slab = stride / 69;
+  const reach = Math.hypot(radius / 69, slab);
   for (const lines of walls)
     for (let k = 0; k + 3 < lines.length; k += 4) {
       const x = lines[k],

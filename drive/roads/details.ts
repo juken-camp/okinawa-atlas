@@ -1,3 +1,4 @@
+import { branchWalks, type MarginInput } from "./branch-walks.ts";
 import { shoreFill } from "./shore-fill.ts";
 import { retainLots } from "./retaining.ts";
 import { guardFaces } from "./guards.ts";
@@ -378,6 +379,7 @@ export function roadDetails(
       cuts: number[][] = [],
       near: Iterable<Segment> = [],
       branches?: T.BufferGeometry,
+      margins?: MarginInput,
     ) {
       const batch = new Details(x, z);
       const y = (s: Station) => 69 * geo.attributes.position.getY(2 * s.index);
@@ -417,6 +419,10 @@ export function roadDetails(
       geo.userData.pathBeds = pathBeds(batch, near, height, shore, branches);
       geo.userData.underfill = underfill(batch, branches, height, cuts, shore);
       geo.userData.accessGround = accessGround(batch, branches, height, shore);
+      geo.userData.branchWalks =
+        branches && margins
+          ? branchWalks(batch, branches, samples, margins, lots, height, shore)
+          : undefined;
       const begin = batch.position.length / 3;
       geo.userData.retaining = retainLots(
         batch,

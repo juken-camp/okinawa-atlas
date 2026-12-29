@@ -21,7 +21,7 @@ import { concrete } from "./roads/concrete.ts";
 import { soilTextures } from "./materials";
 import { paintShader } from "./roads/paint.ts";
 import { buildBranches } from "./roads/branches.ts";
-import { network } from "./roads/network.ts";
+import { network, type Link } from "./roads/network.ts";
 import { protectShore } from "./roads/foreshore.ts";
 import { groundPlan } from "./roads/ground.ts";
 import { walkPlan } from "./roads/walk-plan.ts";
@@ -244,6 +244,7 @@ export function junctions(
     lining.update(geo, at, length, station);
     levels?.shade();
     const cuts: number[][] = [];
+    const margins = sides.length ? new Map<Link, number[]>() : undefined;
     const mesh = buildBranches(
       near,
       graph,
@@ -253,6 +254,7 @@ export function junctions(
       levels,
       cuts,
       walls,
+      margins,
     );
     details.update(
       samples,
@@ -267,6 +269,7 @@ export function junctions(
       cuts,
       near,
       mesh,
+      margins ? { graph, areas, sides, margins } : undefined,
     );
     surface.geometry.dispose();
     mesh.userData.asphaltOrigin = geo.userData.asphaltOrigin;

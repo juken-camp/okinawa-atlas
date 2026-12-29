@@ -29,7 +29,11 @@ export const walkFinish = `
  float pathAO=1.;
  bool pathBed=kerbUV.y>15.5;
  if(pathBed) {
-    vec2 pathUV=vec2(kerbUV.y-17.,kerbUV.x)/1.8;
+    // Slab band 16 carries the mapped bank path. Wider offsets mark
+    // side walks: 24 ordinary, 32 concrete, 40 tagged asphalt.
+    float band=floor((kerbUV.y+.1)*.125)*8.;
+    float inset=kerbUV.y-band;
+    vec2 pathUV=vec2(inset-1.,kerbUV.x)/1.8;
     vec3 poresARM=texture2D(pores,pathUV).rgb;
     vec3 slab=texture2D(slabs,pathUV).xyz*2.-1.;
     vec2 sx=dFdx(pathUV),sy=dFdy(pathUV);
@@ -42,5 +46,21 @@ export const walkFinish = `
     pathAO=poresARM.r;
     diffuseColor.rgb=texture2D(stone,pathUV).rgb*vec3(1.12,1.18,1.21)*(1.-.308*wet);
     roughnessFactor=mix(poresARM.g,.52,wet);
+    if(band>23.5){
+       float dark=1.-smoothstep(.0,.25,inset);
+       float fine=1.-smoothstep(.005,.022,max(px.x,px.y));
+       float aggregate=(granular(floor(kerbUV*98.))-.5)*fine;
+       if(band>39.5){
+          float grain=poresARM.g-.55;
+          diffuseColor.rgb=vec3(.105,.102,.097)*(.94+.26*grain+.43*aggregate)*(1.-.32*wet);
+          roughnessFactor=mix(.86+.14*aggregate,.54,wet);
+          pathBump*=.15;
+       }else if(band>31.5){
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.35,.343,.324)*(1.-.27*wet),.59)*(1.+.19*aggregate);
+          pathBump*=.45;
+       }
+       diffuseColor.rgb*=1.-.23*dark;
+       pathAO*=1.-.29*dark;
+    }
  }
 `;

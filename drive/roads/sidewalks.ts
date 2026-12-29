@@ -27,12 +27,32 @@ export function sideSegments(rows: number[][], left: number, top: number) {
   }
   return out;
 }
-type Trace = { distance: number; code: number; back: number; ahead: number };
+type Trace = {
+  distance: number;
+  code: number;
+  back: number;
+  ahead: number;
+  line: SideSegment;
+  angled: boolean;
+};
 type Hit = Trace | null | undefined;
 type Edges = { l?: Hit; r?: Hit };
 const key = (x: number, z: number) => Math.floor(x) * 65536 + Math.floor(z);
 
-function cuts(s: Station, lines?: SideSegment[]): Edges {
+type Section = Pick<
+  Station,
+  | "x"
+  | "z"
+  | "nx"
+  | "nz"
+  | "link"
+  | "span"
+  | "bits"
+  | "width"
+  | "sideL"
+  | "sideR"
+>;
+function cuts(s: Section, lines?: SideSegment[], flares = false): Edges {
   const out: Edges = {};
   if (
     !lines ||
@@ -54,7 +74,9 @@ function cuts(s: Station, lines?: SideSegment[]): Edges {
     )
       continue;
     const along = e.v * s.nx - e.u * s.nz;
-    if (along * along < 0.91 * (e.u * e.u + e.v * e.v)) continue;
+    const norm = e.u * e.u + e.v * e.v;
+    const angled = along * along < 0.91 * norm;
+    if (!norm || (angled && (!flares || along * along < 0.76 * norm))) continue;
     const x = e.x - s.x,
       z = e.z - s.z;
     const t = (x * s.nz - z * s.nx) / along;
@@ -69,7 +91,12 @@ function cuts(s: Station, lines?: SideSegment[]): Edges {
     // Do not extend across a service lane, a plaza or a wide buffer.
     // A parallel piece may just leave the ribbon. Keep it as continuity
     // evidence only. No walk target or paving can be set outside the band.
-    if (distance > 9.2 || d < 0.28 || (distance <= 8.04 && d > 5.1)) continue;
+    if (
+      distance > 9.2 ||
+      d < 0.28 ||
+      (flares ? d > 5.58 : distance <= 8.04 && d > 5.1)
+    )
+      continue;
     const old = out[side];
     if (old === null || (old && Math.abs(old.distance - distance) > 0.42)) {
       out[side] = null;
@@ -79,6 +106,8 @@ function cuts(s: Station, lines?: SideSegment[]): Edges {
       out[side] = {
         distance,
         code: e.code,
+        line: e,
+        angled,
         back: Math.abs(along) * 69 * (along < 0 ? 1 - t : t),
         ahead: Math.abs(along) * 69 * (along < 0 ? t : 1 - t),
       };
@@ -122,13 +151,15 @@ function supported(
   return distance <= 8.04 ? { ...value, distance } : value;
 }
 
-export function fitSides(
-  samples: Station[],
-  edges: SideSegment[],
-  origin: Uint8Array,
-  sources: Uint8Array,
-  graph: Graph,
-) {
+// The filtered list is immutable for one road update. Use the same
+// section query for the driven street and its side roads.
+const cached = new WeakMap<
+  SideSegment[],
+  (s: Section, flares?: boolean) => Edges
+>();
+export function sideSections(edges: SideSegment[]) {
+  const saved = cached.get(edges);
+  if (saved) return saved;
   const map = new Map<number, SideSegment[]>();
   const padding = 9.25 / 69;
   for (const e of edges) {
@@ -142,9 +173,22 @@ export function fitSides(
         v.push(e);
       }
   }
+  const read = (s: Section, flares?: boolean) =>
+    cuts(s, map.get(key(s.x, s.z)), flares);
+  cached.set(edges, read);
+  return read;
+}
+export function fitSides(
+  samples: Station[],
+  edges: SideSegment[],
+  origin: Uint8Array,
+  sources: Uint8Array,
+  graph: Graph,
+) {
   const ambiguous = new Uint8Array(samples.length),
     clipped = ambiguous.slice();
-  const all = samples.map((s) => cuts(s, map.get(key(s.x, s.z))));
+  const read = sideSections(edges);
+  const all = samples.map((s) => read(s));
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i];
     if (s.span) continue;

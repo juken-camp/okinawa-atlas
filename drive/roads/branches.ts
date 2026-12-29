@@ -253,6 +253,7 @@ export function buildBranches(
   levels?: Levels,
   terrain: number[][] = [],
   walls: number[][] = [],
+  margins?: Map<Link, number[]>,
 ) {
   terrain.push([], [], [], levels?.cuts ?? []);
   const state: number[] = [],
@@ -500,6 +501,15 @@ export function buildBranches(
       const endOfSpan = (node: Node) =>
         node.links.length === 2 &&
         node.links.some((q) => q !== e && !!(q.bits & BRIDGE));
+      if (
+        margins &&
+        !driven.has(e) &&
+        !e.detail?.foot &&
+        e.kind >= 5 &&
+        e.kind <= 9 &&
+        metres > 1.5
+      )
+        margins.set(e, [a0, vertices.length / 3]);
       groundRanges.push(
         first,
         idx.length,
