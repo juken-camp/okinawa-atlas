@@ -1,3 +1,4 @@
+import { stationSearch } from "./station-search.ts";
 import { paintStart } from "./paint-phase.ts";
 import * as T from "three";
 import { branchMargins } from "./facades.ts";
@@ -57,23 +58,10 @@ function surface(
 ) {
   const bankSide = geo.userData.formations ? entries(graph) : undefined;
   const beyond = continuation(samples, geo, height, terrain);
-  const grid = new Map<number, number[]>();
+  const closest = stationSearch(samples);
+  const hit = { index: -1, mix: 0, dist: 0 };
   const pos = geo.attributes.position;
   const swept = roadbed(geo, samples);
-  for (let i = 0; i < samples.length - 1; i++) {
-    const a = samples[i],
-      b = samples[i + 1];
-    const x0 = Math.floor(Math.min(a.x, b.x) * 2 - 0.68),
-      x1 = Math.floor(Math.max(a.x, b.x) * 2 + 0.68);
-    const z0 = Math.floor(Math.min(a.z, b.z) * 2 - 0.68),
-      z1 = Math.floor(Math.max(a.z, b.z) * 2 + 0.68);
-    for (let x = x0; x <= x1; x++)
-      for (let z = z0; z <= z1; z++) {
-        const id = x * 65536 + z;
-        if (!grid.has(id)) grid.set(id, []);
-        grid.get(id)!.push(i);
-      }
-  }
   return (x: number, z: number, e: Link) => {
     if (e.fill) {
       const { bank, start, end } = e.fill;
@@ -114,30 +102,8 @@ function surface(
       : next !== undefined && !atMouth(e.a) && !atMouth(e.b)
         ? FIXED
         : FREE;
-    const group = grid.get(Math.floor(x * 2) * 65536 + Math.floor(z * 2));
-    if (!group) return { y: next ?? ground, gap: 2, pin: far };
-    let index = -1,
-      mix = 0,
-      dist = 0.34 ** 2;
-    for (const i of group) {
-      const a = samples[i],
-        b = samples[i + 1];
-      const dx = b.x - a.x,
-        dz = b.z - a.z;
-      const u = x - a.x,
-        v = z - a.z;
-      const f = Math.max(
-        0,
-        Math.min(1, (u * dx + v * dz) / (dx * dx + dz * dz || 1)),
-      );
-      const d = (u - f * dx) ** 2 + (v - f * dz) ** 2;
-      if (d < dist) {
-        dist = d;
-        index = i;
-        mix = f;
-      }
-    }
-    if (index < 0) return { y: next ?? ground, gap: 2, pin: far };
+    if (!closest(x, z, hit)) return { y: next ?? ground, gap: 2, pin: far };
+    const { index, mix, dist } = hit;
     const a = samples[index],
       b = samples[index + 1];
     const s = mix < 0.5 ? a : b;
