@@ -1748,3 +1748,33 @@ export FOCUS_EAST=-21.4 FOCUS_SOUTH=15.5 ORBIT_DEG=328 FLANK=16 HEIGHT_M=13 AIM=
 BASE=http://127.0.0.1:4414/ SHOTS=/tmp/wall node scripts/roads/capture.mjs
 BASE=http://127.0.0.1:4416/ PIN_VIEW=/tmp/wall SHOTS=/tmp/fields node scripts/roads/capture.mjs
 ```
+
+## 54　進入路を渡る独立歩道
+
+**再現と仮説**　地理院写真の海中道路駐車場（南側の歩道850 mから北へ約23 m）には進入路を挟む左右の歩行帯がある。基点の徒歩網では、本線を横断する歩行路に加え、進入路を渡る横断2辺が中心点316878を共有する。本線への直接の横断辺だけを縦断の手掛かりにしたため、西側184 mが低い地形に残る。逆方向も同様。写真の解像度では舗装端の高さは読めない。
+
+**変更**　[bank-paths.mjs](../../scripts/roads/bank-paths.mjs)、[formation.py](../../scripts/roads/formation.py)、[formations.ts](../../drive/roads/formations.ts) で、横断を挟んで同じ車道の同じ側を続く2本の歩道に限り縦断を伝えた。生成条件は [出典](SOURCES.md#盛土の進入路を横断する独立歩道)。この段階では横断の両端の土が露出する。[infill.ts](../../drive/roads/infill.ts) と [details.ts](../../drive/roads/details.ts) で側道の実際のメッシュから横断中心、方向、車道端を再照合。歩道面をその端へ下げながら伸ばし、最後の45 cmを車道に潜らせる。進入路や横断表示そのものを新設しない。
+
+| 項目 | 53 | 7辺追加のみ | 54 |
+| --- | ---: | ---: | ---: |
+| 約178 mの歩行経路の最低標高 m | 0.454 | 3.340 | 3.340 |
+| 縦断最大勾配 % | 5.625 | 0.348 | 0.348 |
+| 対岸から見た舗装の途切れ / 1,134点 | 587 | 89 | 0 |
+| 隣り合う25 cmでの最大段差 cm | 20.63 | 20.28 | 3.31 |
+
+- [access-walk.mjs](../../scripts/roads/access-walk.mjs) で歩行経路を有効にし、中央→終点→起点→中央の順で再訪。全標本が往復差5 mm以内、再訪差2 mm以内。次に反対側の別経路から同じ位置に鉛直線を下ろし、中心と左右65 cm、25 cm刻み、観測点から52 m以内で調査。最上面が側道または歩道の舗装より1 cm超高い場合を露出とした。歩道が車道を1 cm超覆う点も0。表の数値は往路・復路それぞれで同じ。重複計上しない。
+- 既存の8経路では車道と歩道の間も含めた205,918点で落ち込み0。進入路の脇25,704点でも40 cm超0。専用バイナリの追加116 B。固定15区間と未調整区間には加えない。
+- Chromium 393×852、seed 20261228、晴れ。下の歩行3場面と従来の南側650、850 mで静止35組と移動35組。水平位置・路面からの目の高さ・画角・向き・経路距離は一致。絶対高さは路面と共に最大3.088 m変化。移動35枚の呼び出し計598→524、三角形計6,882,293→6,677,306。歩行者や樹木も含むため道路だけの軽量化とは数えない。西側では裏側の低い地盤との間に長い壁が残り、植栽も減った。次は共通地形を使う場合も調べる。別の南側650 mには歩道の舗装の色・向きの切り替わりが残る。
+
+![上53、下54。進入路を歩く84 m、斜め上、移動中](access-walk.jpg)
+![上53、下54。西側21 mでの歩道の連続と残る側壁](access-lead.jpg)
+
+```sh
+node scripts/roads/access-walk.mjs
+node --test tests/roads/{access-walk,spans}.test.mjs
+export COURSES=bank-entrance-walk STATION=84 START_M=79 FRAMES=7 SIDE=1 BOTH_SIDES=1 SPACE=1
+export FLANK=13 HEIGHT_M=8 AIM=0 ORBIT_DEG=83.7
+BASE=http://127.0.0.1:4416/ SHOTS=/tmp/front node scripts/roads/capture.mjs
+BASE=http://127.0.0.1:4417/ SHOTS=/tmp/ramps PIN_VIEW=/tmp/front PIN_DECK=1 node scripts/roads/capture.mjs
+# 同じ手順で往路21/16 m・78度、復路 bank-entrance-walk-rev 78/74 m・255度
+```

@@ -88,13 +88,63 @@ for (let i = 0; i < g.n; i++) {
     paths[a.id].push([i, j]);
   }
 }
+// A marked crossing of a driveway can also continue a walking line.
+// Require the actual centre shared with a ground road directly joining
+// the surveyed bank. Only the two paths on the same side can propagate.
+function forks(rows, k) {
+  const ends = new Set(rows.flat()),
+    pairs = new Map();
+  for (const i of ends) {
+    for (let edge = g.offsets[i]; edge < g.offsets[i + 1]; edge++) {
+      const j = g.edges[edge],
+        flags = g.attributes[edge];
+      if (
+        !(flags & footpath) ||
+        !(flags & crossing) ||
+        flags & (steps | structure) ||
+        (notes([edge])[0].flags & 15) !== 3
+      )
+        continue;
+      const a = locate(i),
+        p = locate(j);
+      if (p.id !== k || p.side !== a.side || p.d < 2.2 || p.d > 8.5) continue;
+      if (!pairs.has(j)) pairs.set(j, []);
+      pairs.get(j).push(i);
+    }
+  }
+  const linked = [];
+  for (const [j, list] of pairs) {
+    if (list.length !== 2 || ends.has(j)) continue;
+    let touches = false;
+    for (let e = g.offsets[j]; e < g.offsets[j + 1]; e++) {
+      if (g.attributes[e] & (footpath | steps | structure | crossing)) continue;
+      const n = locate(g.edges[e]);
+      if (n.id === k && n.d < 0.8 && Math.abs(n.m - locate(j).m) < 3)
+        touches = true;
+    }
+    if (!touches) continue;
+    const [i, l] = list.sort((a, b) => locate(a).m - locate(b).m);
+    const accept = (a, b) => {
+      const A = locate(a),
+        B = locate(b),
+        d = Math.hypot(A.p[0] - B.p[0], A.p[1] - B.p[1]) * units;
+      return (
+        d >= 2 && d <= 10 && B.m - A.m >= 0.91 * d && B.m - A.m <= 1.08 * d
+      );
+    };
+    if (accept(i, j) && accept(j, l)) linked.push([i, j, l]);
+  }
+  return linked;
+}
 const out = paths.map((rows, k) => {
+  const joins = forks(rows, k);
+  const edges = [...rows, ...joins.map(([a, , b]) => [a, b])];
   const live = roots[k];
   const used = [];
   let changed;
   do {
     changed = false;
-    for (const [i, j] of rows) {
+    for (const [i, j] of edges) {
       if (live.has(i) === live.has(j)) continue;
       live.add(i);
       live.add(j);
@@ -108,6 +158,9 @@ const out = paths.map((rows, k) => {
         b = knot(j);
       used.push(a[2] < b[2] ? [...a, ...b] : [...b, ...a]);
     }
-  return used.sort((a, b) => a[2] - b[2]);
+  return {
+    segments: used.sort((a, b) => a[2] - b[2]),
+    entries: joins.filter(([a]) => live.has(a)).map((line) => line.map(knot)),
+  };
 });
 console.log(JSON.stringify(out));

@@ -114,14 +114,32 @@ test("盛土は橋の陸側で連続した元の2車道にだけ対応する", a
   assert.equal(fills.length, 6);
   assert.equal(fills.flatMap((b) => b.rows).length, 136);
   const paths = fills.flatMap((b) => b.paths ?? []);
-  assert.equal(paths.length, 5);
+  const entries = fills.flatMap((b) => b.entries ?? []);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].length, 3);
+  const through = paths.filter((line) => line.at(-1)[2] !== entries[0][0][2]);
+  assert.equal(through.length, 5);
   assert.equal(
-    paths.reduce((n, line) => n + line.length - 1, 0),
+    through.reduce((n, line) => n + line.length - 1, 0),
     62,
   );
+  assert.equal(paths.length, 6);
+  assert.equal(
+    paths.reduce((n, line) => n + line.length - 1, 0),
+    69,
+  );
   const walks = (p) => east(p).banks.find((b) => b.paths).paths;
+  const linked = (p) =>
+    p[3].flatMap((r) => r.banks ?? []).find((b) => b.entries);
   for (const mutate of [
     (p) => delete west(p).banks,
+    (p) => linked(p).entries[0].reverse(),
+    (p) => linked(p).entries.push(linked(p).entries[0]),
+    (p) => (linked(p).entries[0][1][0] += 15),
+    (p) => (linked(p).entries[0][1][2] = 0),
+    (p) => linked(p).entries[0][2][1]++,
+    (p) => linked(p).entries[0].pop(),
+    (p) => delete linked(p).paths,
     (p) => walks(p).push(null),
     (p) => walks(p)[0].reverse(),
     (p) => (walks(p)[0][0][0] += 0.01),

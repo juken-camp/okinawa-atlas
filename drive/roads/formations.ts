@@ -7,6 +7,8 @@ export type Formation = {
   rows: number[];
   // Independent walk-network lines. Third coordinate is chainage on line.
   paths?: Knot[][];
+  // Two marked crossing edges over an access road, in path order.
+  entries?: [Knot, Knot, Knot][];
   end: 0 | 1;
   to?: number;
 };
@@ -36,11 +38,38 @@ export const formationCandidate = (row: number[]) =>
 // marked crossing are validated at build time on the source walk graph.
 function validPaths(bank: Formation) {
   const { line, paths } = bank;
-  if (paths === undefined) return true;
+  if (paths === undefined) return bank.entries === undefined;
   if (!Array.isArray(paths) || !paths.length || paths.length > 16) return false;
   const units = 69 / 128;
   let last = -Infinity;
-  for (const path of paths) {
+  const joins = bank.entries;
+  let sections = paths;
+  if (joins !== undefined) {
+    if (!Array.isArray(joins) || !joins.length || joins.length >= paths.length)
+      return false;
+    const same = (a: Knot, b: Knot) => equal(a, b) && a[2] === b[2];
+    let matched = 0;
+    sections = [];
+    for (const [i, path] of paths.entries()) {
+      if (!triples(path)) return false;
+      const join = joins[matched];
+      if (join !== undefined) {
+        if (!triples(join) || join.length !== 3) return false;
+        if (same(tip(path, true), join[0])) {
+          const after = paths[i + 1];
+          if (!triples(after) || !same(after[0], join[2])) return false;
+          if (join[1][2] - join[0][2] > 10.8 || join[2][2] - join[1][2] > 10.8)
+            return false;
+          sections.push(path, join);
+          matched++;
+          continue;
+        }
+      }
+      sections.push(path);
+    }
+    if (matched !== joins.length) return false;
+  }
+  for (const path of sections) {
     if (!triples(path) || path[0][2] < last) return false;
     let side = 0;
     for (const [j, [x, z, m]] of path.entries()) {

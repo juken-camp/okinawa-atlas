@@ -1,3 +1,4 @@
+import type { BufferGeometry } from "three";
 import type { Details } from "./details.ts";
 import { otherBank, type Formation } from "./formations.ts";
 import { BRIDGE, UNPAVED } from "../street-profile.ts";
@@ -163,11 +164,81 @@ export function pavedMedians(graph: Graph, drawn: Set<Link>) {
 // formation qualify. They need a bed even when that path is off the
 // current route. Keep the fill below the road, driveways and markings.
 type Height = (x: number, z: number) => number;
+// Stop at the painted road edge. A shared walk node alone is not
+// proof that the crossing and the driving mesh still match on this
+// version of the lane page. Check both position and orientation.
+function walkRamp(
+  batch: Details,
+  mesh: BufferGeometry,
+  start: number,
+  m: number,
+  mid: [number, number, number],
+  point: { x: number; z: number; nx: number; nz: number },
+) {
+  const { crossPaint: mark, position: v, carriage } = mesh.attributes;
+  if (!mark || !carriage) return;
+  const x = mid[0] / 128,
+    z = mid[1] / 128;
+  const ax = point.x,
+    az = point.z,
+    length = Math.hypot(ax - x, az - z);
+  const dx = (ax - x) / length,
+    dz = (az - z) / length;
+  let nearest = 0.58,
+    lip = -1;
+  for (let i = 0; i < mark.count; i++) {
+    if (
+      Math.abs(mark.getX(i) - x) * 69 > 0.52 ||
+      Math.abs(mark.getY(i) - z) * 69 > 0.52
+    )
+      continue;
+    if (Math.abs(carriage.getX(i)) + 0.03 < carriage.getZ(i)) continue;
+    const u = mark.getZ(i),
+      w = mark.getW(i);
+    const radius = Math.hypot(u, w);
+    if (radius < 1 || Math.abs(u * dx + w * dz) > 0.19 * radius) continue;
+    const sign = dx * w - dz * u > 0 ? 1 : -1;
+    const d = Math.hypot(
+      (v.getX(i) - mark.getX(i)) * 69 - w * sign,
+      (v.getZ(i) - mark.getY(i)) * 69 + u * sign,
+    );
+    if (d < nearest) {
+      nearest = d;
+      lip = i;
+    }
+  }
+  if (lip === -1) return;
+  const run = ((ax - v.getX(lip)) * dx + (az - v.getZ(lip)) * dz) * 69;
+  if (run < 0.15 || run > 7) return;
+  const y = batch.position[3 * (start + 3) + 1],
+    h = v.getY(lip) * 69;
+  if (Math.abs(y - h) > 0.17 * run || Math.abs(y - h) > 0.36) return;
+  // Last 45 cm tuck below the painted lane. Retain the original
+  // measured path direction and slab phase up to that edge.
+  const s = {
+    ...point,
+    x: ax - (dx * (run + 0.45)) / 69,
+    z: az - (dz * (run + 0.45)) / 69,
+  };
+  const top = Math.min(y, h - 0.034);
+  const end = batch.row(s, top, [
+    [-1, -0.19, 0x827d6b],
+    [-1, -0.017, 0xb8b3a5],
+    [-0.955, 0, 0xc8c3b6],
+    [1, 0, 0xc8c3b6],
+    [1, -0.19, 0x8d8576],
+  ]);
+  batch.walks.push(end, m + Math.sign(mid[2] - m) * (run + 0.45), 2);
+  batch.strip(start, end, 5);
+  batch.cap(end, 5);
+}
+
 function pathBed(
   batch: Details,
   bank: Formation,
   height: Height,
   water?: Height,
+  branches?: BufferGeometry,
 ) {
   if (!bank.paths) return 0;
   const length = bank.line[bank.line.length - 1][2];
@@ -241,6 +312,16 @@ function pathBed(
         ]);
         batch.banks.push(first);
         batch.walks.push(first + 8, chain, 2);
+        if (
+          bank.entries &&
+          branches &&
+          ((j === 1 && i === 0) || (j === line.length - 1 && i === count))
+        ) {
+          const join = bank.entries.find(
+            ([a, , b]) => a[2] === chain || b[2] === chain,
+          );
+          if (join) walkRamp(batch, branches, first + 8, chain, join[1], s);
+        }
         if (previous >= 0) {
           if (!joined) {
             batch.cap(previous, 8);
@@ -263,6 +344,7 @@ export function pathBeds(
   near: Iterable<Segment>,
   height: Height,
   water?: Height,
+  branches?: BufferGeometry,
 ) {
   const seen = new Set<Formation>();
   let count = 0;
@@ -270,7 +352,7 @@ export function pathBeds(
     const bank = e[8]?.bank;
     if (!bank?.paths || seen.has(bank)) continue;
     seen.add(bank);
-    count += pathBed(batch, bank, height, water);
+    count += pathBed(batch, bank, height, water, branches);
   }
   return count;
 }

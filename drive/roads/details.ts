@@ -390,6 +390,7 @@ export function roadDetails(
         near,
         height,
         shoreDistance(geo.userData.deck),
+        branches,
       );
       geo.userData.underfill = underfill(batch, branches, height, cuts);
       geo.userData.accessGround = accessGround(

@@ -162,7 +162,8 @@ def register(pages, cache=None, out=SOURCE):
             stdout=subprocess.PIPE, text=True, check=True)
 
         all_paths = json.loads(result.stdout)
-        for bank, paths in zip(banks, all_paths, strict=True):
+        for bank, walking in zip(banks, all_paths, strict=True):
+            paths = walking['segments']
             lines = []
             for x, z, m, X, Z, M in paths:
                 # Convert 1/256 scene units to the packet's 1/128 scale.
@@ -172,6 +173,11 @@ def register(pages, cache=None, out=SOURCE):
                 lines[-1].append(b)
             if lines:
                 bank["paths"] = lines
+                if walking["entries"]:
+                    bank["entries"] = [
+                        [[x/2, z/2, m] for x, z, m in entry]
+                        for entry in walking["entries"]
+                    ]
                 print("paths", len(paths), sum(r[-1][2] - r[0][2] for r in lines))
     if cache:
         with out.open("x") as f:

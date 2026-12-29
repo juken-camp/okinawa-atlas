@@ -103,3 +103,27 @@ export function landingRoutes() {
       to: c.from,
     }));
 }
+
+// Sidewalk pins west and east of the marked driveway crossing.
+// Exercise the same walking graph from both directions.
+export function accessRoutes() {
+  const a = {
+    name: "海中道路・駐車場側歩道西",
+    lon: 127.946276,
+    lat: 26.339962,
+  };
+  const b = {
+    name: "海中道路・駐車場側歩道東",
+    lon: 127.948015,
+    lat: 26.340292,
+  };
+  return [false, true].map((reverse) => ({
+    id: "bank-entrance-walk" + (reverse ? "-rev" : ""),
+    area: 0,
+    region: "うるま",
+    mode: "walk",
+    from: reverse ? b : a,
+    to: reverse ? a : b,
+    metres: reverse ? 80 : 85,
+  }));
+}
