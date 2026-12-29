@@ -34,7 +34,7 @@ async function snap(p,name){
  const w=p.viewportSize().width
  const dimensions=await p.evaluate(()=>{
    const app=document.getElementById("app")
-   const targets=["html","body","#app","#workspace","#side","#appbar","#driveDialog","#rideScreen","#navigation","#school-list",".planner",".scroll",".dialog-body","#directoryBody",".course-directory","#mapCard","#filters",".school-body"]
+   const targets=["html","body","#app","#workspace","#side","#appbar","#driveDialog","#rideScreen","#navigation","#school-list",".planner",".scroll",".dialog-body","#directoryBody","#rideReview",".review-switch",".ride-gaps",".course-directory","#mapCard","#filters",".school-body"]
    return {width:innerWidth,height:innerHeight,top:app.getBoundingClientRect().top,
      overflow:targets.flatMap(sel=>Array.from(document.querySelectorAll(sel)).filter(n=>n.clientWidth&&n.scrollWidth>n.clientWidth+2).map(n=>[sel,n.scrollWidth,n.clientWidth]))}
  })
@@ -67,7 +67,13 @@ async function run(key,width,fn,opts={}){
    await fn(p,width<=840,urls)
    assert.deepEqual(errors,[])
    assert.ok(external.every(u=>u.startsWith("https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/")||u.startsWith("https://www.googletagmanager.com/gtag/js")))
-   if(!key.startsWith("drive"))assert.ok(!urls.some(rideResource),"3D drive resources fetched before opt-in")
+   if(!key.startsWith("drive")){
+     const net=[...new Set(urls.filter(rideResource).map(u=>new URL(u).pathname))]
+     // This trip switches from walking to a car. Only the routing graph,
+     // never the 3D player or scenery, belongs in this flow.
+     if(key==="outingEnds")assert.deepEqual(net,[new URL("car-0.bin",base).pathname])
+     else assert.deepEqual(net,[],"3D drive resources fetched before opt-in: "+net.join(", "))
+   }
    console.log("PASS",key,width,urls.length,"requests",external.length,"external blocked")
  }catch(e){
    console.error("FAIL",key,width,p.url(),errors,await p.locator("body").innerText().then(t=>t.slice(0,160)).catch(()=>""))
@@ -1684,6 +1690,159 @@ async function headingFocus(p,id){
  await p.keyboard.press("Tab")
  assert.ok(await p.evaluate(()=>document.activeElement.matches("button:focus-visible")&&getComputedStyle(document.activeElement).outlineStyle==="solid"))
 }
+async function outingEnds(p,mobile,urls){
+ await p.goto(base+"#route")
+ for(const [end,q] of [["from","26.422610,127.735328"],["to","26.422889,127.735312"]]){
+   await p.locator(".every-end."+end+" button").first().click()
+   await p.fill("#placeQuery",q)
+   await p.locator("#places .place-row").filter({hasText:"座標"}).click()
+ }
+ await ready(p)
+ await p.waitForSelector('.ride-gaps.caution')
+ assert.match(await read(p,".walk-top"),/9 m/)
+ assert.match(await read(p,".ride-gaps"),/11 m/)
+ assert.match(await read(p,".ride-gaps"),/40 m/)
+ const shown=await p.locator(".walk-top").evaluate(n=>{
+   const box=n.getBoundingClientRect(),scroll=n.closest(".scroll").getBoundingClientRect()
+   return box.bottom<=scroll.bottom+1 && box.top>=scroll.top-1
+ })
+ assert.ok(shown,"estimate should be visible after search")
+ await snap(p,"check-trip")
+ const status=await read(p,"#travelResult")
+ await act(p,"checkEnds")
+ await waitMap(p)
+ assert.equal(await p.isVisible("#side"),false)
+ await p.locator('#rideReview [data-id="0"]').click()
+ await waitMap(p)
+ await snap(p,"check-trip-start")
+ await act(p,"cancelPick","#rideReview")
+ assert.equal(await read(p,"#travelResult"),status)
+ assert.ok(await p.evaluate(()=>document.activeElement?.dataset.act==="checkEnds"))
+ assert.ok(!urls.some(rideResource))
+ await p.click('[data-act=transport][data-key="car"]')
+ await ready(p)
+ await act(p,"checkEnds")
+ await waitMap(p)
+ assert.equal(await p.isVisible("#side"),false)
+ assert.match(await read(p,".review-head"),/車/)
+ await p.locator('#rideReview [data-id="1"]').click()
+ await waitMap(p)
+ await snap(p,"check-trip-end")
+ await act(p,"reviewPin")
+ await p.waitForSelector("#pickDone:enabled")
+ const initial=await read(p,"#pickName")
+ await snap(p,"check-trip-pin")
+ await act(p,"matchRoad")
+ await p.waitForSelector("#pickDone:enabled")
+ await waitMap(p)
+ assert.notEqual(await read(p,"#pickName"),initial)
+ assert.match(await read(p,"#pickDone"),/目的地/)
+ await p.click("#pickDone:enabled")
+ await ready(p)
+ assert.equal(await p.locator("#rideReview").count(),0)
+ assert.match(await read(p,".every-end.to"),/ピン/)
+ assert.match(await read(p,".every-end.from"),/26\.42261/)
+ assert.ok(!/40 m/.test(await read(p,".ride-gaps")))
+ assert.match(await read(p,".walk-top"),/車/)
+ await snap(p,"check-trip-fix")
+ assert.equal(await p.evaluate(()=>location.search+location.hash),"#route")
+ assert.ok(!urls.some(u=>/26\.4226|127\.735/.test(u)))
+ assert.ok(!await p.evaluate(()=>Object.values(localStorage).some(s=>/26\.42261|127\.735/.test(s))))
+ await act(p,"checkEnds")
+ await p.waitForSelector("#rideReview")
+ await p.evaluate(()=>{location.hash=""})
+ await p.waitForSelector("#rideReview",{state:"detached"})
+ assert.equal(await p.locator("#app.checking-route").count(),0)
+}
+async function driveReview(p,mobile,urls){
+ await p.goto(base+"#drive")
+ await ride(p,"custom").click()
+ const pair=async(a,b)=>{
+   for(const [i,t] of [a,b].entries()){
+     await ride(p,"point").nth(i).click()
+     await p.fill("#rideSearch",t)
+     await p.locator("#rideMatches .place-row").filter({hasText:"座標"}).first().click()
+   }
+   await rideComputed(p)
+ }
+ await pair("26.349979,127.745692","26.348643,127.745349")
+ const before=await read(p,"#rideSummary")
+ assert.match(before,/3\.07 km/)
+ assert.match(before,/83 m/)
+ assert.match(before,/148 m/)
+ await snap(p,"check-ride")
+ const inspect=async part=>{
+   if(part==="all")await ride(p,"review").click()
+   else await p.locator('#rideReview [data-id="'+part+'"]').click()
+   await p.waitForSelector('#rideReview[data-part="'+part+'"]')
+   await waitMap(p)
+   assert.equal(await p.locator("#pickBox:visible,#pickPin:visible,#driveDialog:visible").count(),0)
+   assert.equal(await p.locator("#footpath").count(),1)
+   assert.equal(await p.locator("#rideFrame").count(),0)
+   assert.equal(await read(p,".review-switch [aria-pressed=true]"),await read(p,'#rideReview [data-id="'+part+'"]'))
+   await snap(p,"check-"+part)
+   const positions=await p.evaluate(()=>{
+     const r=document.querySelector("#rideReview").getBoundingClientRect()
+     return [...document.querySelectorAll("#lines .requested-point circle:last-child")].map(n=>{
+       const m=n.getBoundingClientRect()
+       return [n.parentElement.dataset.end,m.x,m.y,m.bottom,r.y]
+     })
+   })
+   if(part!=="all"){
+     const pt=positions.find(([i])=>Number(i)===part)
+     assert.ok(pt&&pt[1]>0&&pt[2]>0&&pt[3]<pt[4],JSON.stringify(positions))
+   }
+ }
+ await inspect("all")
+ await inspect(0)
+ await inspect(1)
+ await act(p,"reviewPin")
+ await p.waitForSelector("#pickDone:enabled")
+ assert.match(await read(p,"#pickDone"),/目的地/)
+ await snap(p,"check-pin")
+ const originalPin=await read(p,"#pickName")
+ await act(p,"matchRoad")
+ await p.waitForSelector("#pickDone:enabled")
+ assert.notEqual(await read(p,"#pickName"),originalPin)
+ await act(p,"cancelPick")
+ await p.waitForSelector("#rideReview[data-part='1']")
+ await waitMap(p)
+ await p.keyboard.press("Escape")
+ await rideComputed(p)
+ assert.equal(await read(p,"#rideSummary"),before)
+ assert.ok(await ride(p,"review").evaluate(b=>document.activeElement===b))
+ await ride(p,"walk").click()
+ await p.waitForSelector("#rideSummary .ride-relocate")
+ assert.ok(await ride(p,"start").isDisabled())
+ await snap(p,"check-no-road")
+ await ride(p,"adjust").nth(1).click()
+ await p.waitForSelector("#pickDone:enabled")
+ assert.match(await read(p,"#pickDone"),/目的地/)
+ await act(p,"cancelPick")
+ await ride(p,"car").click()
+ await rideComputed(p)
+ await pair("26.422610,127.735328","26.422889,127.735312")
+ assert.match(await read(p,".ride-gaps.caution"),/指定点と道路/)
+ await snap(p,"check-short")
+ await ride(p,"review").click()
+ await p.locator('#rideReview [data-id="1"]').click()
+ await waitMap(p)
+ await act(p,"reviewPin")
+ await p.waitForSelector("#pickDone:enabled")
+ await act(p,"matchRoad")
+ await p.waitForSelector("#pickDone:enabled")
+ await p.click("#pickDone")
+ await p.waitForSelector("#driveDialog[open]")
+ assert.match(await ride(p,"point").nth(0).innerText(),/26\.42261/)
+ assert.ok(!/26\.42289/.test(await ride(p,"point").nth(1).innerText()))
+ await rideComputed(p)
+ assert.ok(!/40 m/.test(await read(p,"#rideSummary")))
+ assert.equal(await p.locator("#rideReview").count(),0)
+ assert.equal(await p.evaluate(()=>location.search+location.hash),"#drive")
+ assert.ok(!urls.some(u=>/26\.349979|26\.42261|127\.745692|127\.735328/.test(u)))
+ assert.ok(!await p.evaluate(()=>Object.values(localStorage).some(s=>/26\.349979|26\.42261|127\.745692|127\.735328/.test(s))))
+ await ride(p,"close").click()
+}
 async function driveMenu(p,mobile,urls){
  await p.goto(base)
  await waitMap(p)
@@ -2092,6 +2251,8 @@ try{
    await run("driveNearby",w,driveNearby)
    await run("driveNearbyOffline",w,driveNearbyOffline)
    await run("drivePress",w,drivePress)
+   await run("outingEnds",w,outingEnds)
+   await run("driveReview",w,driveReview)
    await run("driveMenu",w,driveMenu)
    await run("driveRecovery",w,driveRecovery)
    for(const kind of ["pilot","car","walk","itoman","school"]){

@@ -1,0 +1,79 @@
+import { test } from "node:test";
+import { gapNotice, dailyCheck } from "../route-check.ts";
+import assert from "node:assert/strict";
+import {
+  accessCheck,
+  reviewBounds,
+  reviewFrame,
+  routePair,
+} from "../route-access.ts";
+
+test("経路の両端のずれ。短い道では25m未満でもずれの割合で注意する", () => {
+  const state = (length, a, b) => accessCheck({ length, gaps: [a, b] });
+  assert.equal(state(3070, 83, 148).farther, 1);
+  assert.equal(state(3070, 83, 148).important, true);
+  assert.equal(state(9, 11, 40).dominant, true);
+  assert.equal(state(24, 8, 5).important, true);
+  assert.equal(state(24, 8, 5).farther, 0);
+  assert.equal(state(2000, 7, 15).important, false);
+  assert.equal(state(2000, 7, 15).visible, true);
+  assert.equal(state(1, 0.8, 1.1).visible, false);
+  assert.equal(state(25, 0, 0).dominant, false);
+});
+test("地図の表示範囲だけを変え、徒歩と車で得た線に未計算区間を足さない", () => {
+  const p = (i) => ({ lon: 127 + i / 1000, lat: 26 });
+  const [from, a, b, c, d, to] = Array.from({ length: 6 }, (_, i) => p(i));
+  const legs = Object.freeze([
+    { path: Object.freeze([a, b]), gaps: [94, 1] },
+    { path: Object.freeze([c, d]), gaps: [1, 99] },
+  ]);
+  const display = { from, to, legs };
+  assert.deepEqual(reviewBounds(display, "all"), [from, a, b, c, d, to]);
+  assert.deepEqual(reviewBounds(display, 0), [from, a]);
+  assert.deepEqual(reviewBounds(display, 1), [to, d]);
+  assert.deepEqual(routePair(display, 0), {
+    wanted: from,
+    reached: a,
+    gap: 94,
+  });
+  assert.deepEqual(routePair(display, 1), { wanted: to, reached: d, gap: 99 });
+  assert.deepEqual(
+    legs.map((x) => x.path),
+    [
+      [a, b],
+      [c, d],
+    ],
+  );
+});
+test("地図の端、地図ボタン、確認パネルで経路の両端を隠さない", () => {
+  for (const [w, h, free] of [
+    [320, 444, 291],
+    [393, 701, 535],
+    [844, 275, 190],
+    [956, 792, 616],
+  ]) {
+    for (const [x, z] of [
+      [0, 0],
+      [0.07, 12],
+      [23, 1],
+      [120, 120],
+      [5, 0.05],
+    ]) {
+      const { center, extent } = reviewFrame(w, h, free, x, z);
+      assert.ok((center - z / (2 * extent)) * h > 22);
+      assert.ok((center + z / (2 * extent)) * h < free - 18);
+      assert.ok(w / 2 - (h * x) / (2 * extent) > 68);
+      assert.ok(Number.isFinite(extent) && extent >= 3.1);
+    }
+  }
+});
+
+test("施設から道路の区間。道路距離や所要時間には含めず、日常検索のときだけ変更を案内", () => {
+  const a = { length: 9, gaps: [11, 40] },
+    b = { length: 200, gaps: [1, 0] };
+  assert.match(dailyCheck(a), /指定点と道路が離れています/);
+  assert.match(dailyCheck(a), /地図で位置を確認/);
+  assert.equal(gapNotice(b), "");
+  assert.ok(!gapNotice(a).includes("data-act="));
+  assert.ok(!gapNotice(a).includes("km"));
+});

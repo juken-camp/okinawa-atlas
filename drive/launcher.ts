@@ -9,6 +9,7 @@ import { attachPlaces } from "../place-library.ts";
 import { icon, options } from "../ui.ts";
 import { meters, separation } from "../commute.ts";
 import { safe } from "../catalog.ts";
+import { gapNotice, routeCheck, type RouteCheck } from "../route-check.ts";
 import { areas, samples } from "./samples.ts";
 import pilot from "./kokusai-route.json";
 import type { Route } from "../foot.ts";
@@ -16,6 +17,14 @@ import { busJourney } from "../bus-journey.ts";
 import type { Mode, Ride } from "./state.ts";
 
 type End = 0 | 1;
+function checkSummary(route: Route, mode: Mode, canView: boolean) {
+  const map = canView
+    ? `<button data-ride="review">${icon("map", 17)}地図で確認</button>`
+    : "";
+  const note=gapNotice(route);
+  return `<div class="ride-route-distance"><strong>${mode === "car" ? "車" : "徒歩"}　約${meters(route.length)}</strong>${map}</div>${note}`;
+}
+
 export type Launch = {
   from?: Point;
   to?: Point;
@@ -25,7 +34,11 @@ export type Launch = {
   car?: Route;
   pace: number;
   noSteps: boolean;
-  pin?: (end: End, at: Point | undefined, done: (p?: Point) => void) => void;
+  pin?: (
+    end: End, at: Point | undefined,
+    done: (p?: Point, end?: End) => void,
+    review?: RouteCheck,
+  ) => void;
 };
 const label = { car: "車", walk: "徒歩" };
 const title = ["出発地", "目的地"];
@@ -306,24 +319,15 @@ export function launch(input: Launch) {
         route = result.route;
       }
       if (token !== task) return;
-      if (!route || route.length < 1) {
-        summary.textContent =
-          "移動できる道が見つかりません。道路に近い場所を選ぶか、移動手段を変更してください。";
+      if (!route || route.length < 1 || route.path.length < 2) {
+        summary.innerHTML =
+          `<strong>移動できる道が見つかりません。</strong>
+           <span>道路に近い場所を選ぶか、移動手段を変更してください。</span>
+           ${input.pin ? `<div class="ride-relocate">${title.map((t,i) => `<button data-ride="adjust" data-i="${i}">${icon("pin", 16)}${t}を調整</button>`).join("")}</div>` : ""}`;
         return;
       }
-      const [startGap, endGap] = route.gaps;
-      const distance = route.length;
-      const gap = [
-        startGap >= 5 ? "出発地側に約" + meters(startGap) : "",
-        endGap >= 5 ? "目的地側に約" + meters(endGap) : "",
-      ].filter(Boolean);
-      const notes = [
-        gap.length ? gap.join("、") + "の区間が含まれません。" : "",
-        input.noSteps && mode !== "car"
-          ? "階段の回避を適用（記録のある範囲）"
-          : "",
-      ].filter(Boolean);
-      summary.innerHTML = `<strong>${label[mode]}　約${meters(distance)}</strong>${notes.map((a) => `<span>${a}</span>`).join("")}`;
+      summary.innerHTML = checkSummary(route, mode, !!input.pin) +
+        (input.noSteps && mode === "walk" ? "<span>階段の回避を適用（記録のある範囲）</span>" : "");
       prepared = {
         area,
         mode,
@@ -579,9 +583,28 @@ export function launch(input: Launch) {
       case "retry":
         render();
         break;
+      case "review": {
+        const [from, to] = ends;
+        if (!input.pin || !prepared || !custom || !from || !to || finished) return;
+        // Suspend this dialog rather than rebuilding it. Keep scroll, bus
+        // choice, the exact computed route and the already selected mode.
+        const review = routeCheck(from, to, prepared.route, mode);
+        dialog.close();
+        input.pin(0, from, (p, n) => {
+          if (finished) return;
+          if (p && n !== undefined) {
+            select(n, p);
+          } else {
+            dialog.showModal();
+            b.focus({ preventScroll: true });
+          }
+        }, review);
+        break;
+      }
+      case "adjust":
       case "pin": {
-        if (!input.pin || choosing === undefined) return;
-        const n = choosing;
+        const n = act === "adjust" && (i === 0 || i === 1) ? i : choosing;
+        if (!input.pin || n === undefined) return;
         cancelTask();
         dialog.close();
         input.pin(n, ends[n] ?? ends[n ? 0 : 1], (p) => {

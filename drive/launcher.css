@@ -462,3 +462,43 @@
   max-width: 100%;
   font-size: 16px;
 }
+
+/* Show the route on the same map before loading the 3D player. */
+.ride-route-distance,
+.ride-relocate {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ride-route-distance {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.ride-route-distance button,
+.ride-relocate button {
+  background: #fff;
+  color: var(--deep);
+  padding: 7px 11px;
+  min-height: 42px;
+  gap: 5px;
+  font-size: 13px;
+  border: 1px solid #c4e3e2;
+  border-radius: 12px;
+}
+.ride-relocate {
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+.ride-relocate button {
+  flex: auto;
+}
+@media (max-width: 374px) {
+  #rideSummary {
+    padding: 10px;
+  }
+  .ride-route-distance button,
+  .ride-relocate button {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+}

@@ -1,6 +1,7 @@
 import { motorTime as carTime } from "./nearby.ts";
 export {carTime};
 import { mapAndSteps, gapInfo } from "./step-view.ts";
+import { dailyCheck } from "./route-check.ts";
 import type { Point } from "./explore.ts";
 import type { Route } from "./foot.ts";
 import type { Planner } from "./route-view.ts";
@@ -108,13 +109,13 @@ export function carResult(p: Planner) {
     return `<div class="blank">${icon("sign", 30)}
   <h3>車でつながる経路が見つかりません</h3>
   <p>施設の出入口に近い車道へピンを移すか、徒歩でお試しください。</p></div>`;
-  const [a, b] = r.gaps;
+  const [a, b] = r.gaps, notice=dailyCheck(r);
   return `<div class="walk-top"><div><small>車の目安</small><b>${carTime(r.length, p.kph ?? 30)}</b></div>
     <div><small>道路距離</small><b>${meters(r.length)}</b></div>
     <div><small>平均速度</small><b>${p.kph ?? 30} km/h</b></div></div>
-    ${a > 100 || b > 100 ? '<p class="warn">計算地点が指定位置から100m以上離れています。地図でご確認ください。</p>' : ""}
+    ${notice}
     ${mapAndSteps}
     <button class="route-drive" data-act="drive" data-key="route">${icon("car", 19)}この道を３Ｄドライブ<small>試験版</small>${icon("right", 16)}</button>
-    ${gapInfo(a,b)}
+    ${notice?"":gapInfo(a,b)}
     <p class="hint">下見用の概算です。渋滞・信号待ち・通行規制の一部は反映されません。実際の運転案内には使えません。</p>`;
 }

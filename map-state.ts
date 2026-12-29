@@ -1,10 +1,11 @@
+import type {RoutePart} from "./route-access.ts"
 import type {RoadSlice} from "./road-review.ts"
 import type {ReachDisplay} from "./reach.ts"
 import type {Coord,Route} from "./foot.ts"
 import type {Point} from "./explore.ts"
 import type {Match} from "./catalog.ts"
 
-export type DisplayRoute={section?:RoadSlice;legs:Route[], colors?:string[], focus?:Coord, from:Point, to:Point}
+export type DisplayRoute={preview?:RoutePart;section?:RoadSlice;legs:Route[], colors?:string[], focus?:Coord, from:Point, to:Point}
 export type MapState={
    region:number
    selected:number

@@ -1,3 +1,4 @@
+import { reviewBounds, reviewFrame, routePair } from "./route-access.ts";
 import {siteOf,entries,outline} from "./sites.ts"
 import { aerial, nahaTerrain, inNahaCore } from "./twin";
 import { labelOrder } from "./regions.ts";
@@ -309,8 +310,18 @@ export function createMap(view: MapState, events: Events) {
       ),
     });
   }
+  let reviewCenter = 0.5;
   function frameRoute() {
     const journey = view.journey;
+    if (journey?.preview !== undefined && !view.picking) {
+      const box = new T.Box3();
+      for(const p of reviewBounds(journey, journey.preview)) box.expandByPoint(project(p.lon,p.lat));
+      const size = box.getSize(new T.Vector3()), mid = box.getCenter(new T.Vector3());
+      const { center, extent } = reviewFrame(W,H,el("rideReview")?.offsetTop,size.x,size.z);
+      reviewCenter = center;
+      animate({x:mid.x,z:mid.z,extent,pitch:Math.PI/2,yaw:0});
+      return;
+    }
     if (journey)
       fit(
         [journey.from, ...journey.legs.flatMap((l) => l.path), journey.to],
@@ -374,6 +385,14 @@ export function createMap(view: MapState, events: Events) {
     if (action === "focus" && view.journey?.focus) {
       const { x, z } = project(view.journey.focus.lon, view.journey.focus.lat);
       animate({ ...state, x, z, extent: Math.min(14, state.extent),pitch:0.94 });
+      return;
+    }
+    if (action === "pick" && view.journey?.preview !== undefined && target) {
+      const part = view.journey.preview;
+      const gap = part === "all" ? 0 : routePair(view.journey, part).gap;
+      // Keep the road and the tip of the edit pin in view together.
+      const extent = Math.max(3.6, 2.9 * (gap + 30) / 67 * Math.max(H / Math.max(120, W-90), 1.5));
+      animate({ ...preset(-1), extent });
       return;
     }
     if (action === "pick" && !target && selected < 0) {
@@ -523,9 +542,10 @@ export function createMap(view: MapState, events: Events) {
 
     const reading = selected >= 0;
     // Reserve the right-hand controls when fitting an entire route.
-    const off = mobile() && (view.reach || view.journey) ? -22 : 0;
-    const centerY = view.journey?.section ? sectionCenter : view.reach ? (H<350?.38:Math.max(.35,.5-75/H)) :
-      view.journey && mobile() && el("mapGrade") ? (H<400?.47:.39) : view.picking || view.journey || reading
+    const checking = view.journey?.preview !== undefined;
+    const off = view.picking ? 0 : mobile() && (view.reach || view.journey) ? -22 : 0;
+    const centerY = view.picking ? 0.5 : checking ? reviewCenter : view.journey?.section ? sectionCenter : view.reach ? (H<350?.38:Math.max(.35,.5-75/H)) :
+      view.journey && mobile() && el("mapGrade") ? (H<400?.47:.39) : view.journey || reading
         ? 0.5
         : mobile() && H > W
           ? 0.52
@@ -893,8 +913,30 @@ export function createMap(view: MapState, events: Events) {
         }
       }
       lines += "</g>";
-      if(trip.legs.length===1||trip.legs[0].length>.5)circles(trip.legs[0].path[0], "発", "#00586a", 12);
-      if(trip.legs.length===1||trip.legs.at(-1)!.length>.5)circles(trip.legs.at(-1)!.path.at(-1)!, "着", "#ce3e52", 12);
+      const start = trip.legs[0].path[0], end = trip.legs.at(-1)!.path.at(-1)!;
+      const ink = ["#00586a","#c33250"];
+      const isClose = (a:Coord, b:Coord, r:number) => {
+        const s=pathPoint(a),t=pathPoint(b);
+        return Math.hypot(s.x-t.x,s.y-t.y)<r;
+      };
+      const crowded = checking && isClose(start,end,26);
+      if(crowded && trip.preview === "all"){
+        circles(start,"発着","#173d5c",16);
+      } else {
+        if((!crowded||trip.preview===0)&&(trip.legs.length===1||trip.legs[0].length>.5))circles(start, "発", ink[0], 12);
+        if((!crowded||trip.preview===1)&&(trip.legs.length===1||trip.legs.at(-1)!.length>.5))circles(end, "着", ink[1], 12);
+      }
+      // Hollow circles are the requested positions. Never imply that the
+      // gap to the route is traversable. Distinguish this from a path edge.
+      if(checking && !view.picking) for(const side of [0,1] as const) {
+        if(trip.preview!=="all" && trip.preview!==side)continue;
+        const { wanted, reached, gap } = routePair(trip,side);
+        const { x, y, visible }=pathPoint(wanted);
+        if(!visible||gap<5||isClose(wanted,reached,trip.preview==="all"?25:18))continue;
+        const r=isClose(wanted,reached,24)?4:8;
+        endpoints.push(`<g class="requested-point" data-end="${side}"><circle cx="${x}" cy="${y}" r="${r}" fill="white" stroke="white" stroke-width="7"/><circle cx="${x}" cy="${y}" r="${r}" fill="white" stroke="${ink[side]}" stroke-width="3.5"/></g>`);
+        rects.push([x-12,y-12,x+12,y+12]);
+      }
       if(trip.section){
         const points=trip.section.path.map(pathPoint)
         let path="",connected=false
@@ -1087,15 +1129,13 @@ export function createMap(view: MapState, events: Events) {
   }
   el("reset").onclick = () =>
     move(
-      view.journey?.section?"section":view.journey
+      view.picking?"pick":view.journey?.section?"section":view.journey
         ? "journey"
         : view.reach ? "reach" : view.campus ? "campus" : selected >= 0
           ? "school"
           : target
             ? "target"
-            : view.picking
-              ? "pick"
-              : "region",
+            : "region",
     );
   el("tilt").onclick = () => {
     manual = true;
@@ -1241,6 +1281,7 @@ export function createMap(view: MapState, events: Events) {
       }
       return;
     }
+    if(view.journey?.preview!==undefined)return;
     if(view.reach){
       if(!motion&&layer&&view.reach.area){
         const hit=layer.pick(px,py,W,H,cam,e.pointerType==="touch"?15:10)
