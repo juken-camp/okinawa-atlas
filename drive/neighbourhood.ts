@@ -32,6 +32,13 @@ import { preparing, streetImage } from "./drive-assets";
 import { loadPlaces, points } from "../explore.ts";
 import { packed } from "../locality.ts";
 import { night } from "./light";
+import { amenityRows } from "../amenity-data.ts";
+import { furnish } from "./furniture";
+import {
+  fixtureIndex,
+  nearbyFixtures,
+  fittedFixtures,
+} from "./furniture-sites.ts";
 import { props } from "./props";
 import { Batch } from "./palm";
 import { pedestrians, loadActors } from "./pedestrians";
@@ -110,6 +117,21 @@ export function neighbourhood(
     herbs = plants;
     refresh();
   });
+  // Not a dependency of the first frame. The same fixed OSM catalogue
+  // serves the ordinary search without loading the 3D renderer.
+  let furnishings: ReturnType<typeof fixtureIndex> = [];
+  let legacySeats = false;
+  void amenityRows()
+    .then((records) => {
+      if (!alive) return;
+      furnishings = fixtureIndex(records);
+      refresh();
+    })
+    .catch(() => {
+      if (!alive) return;
+      legacySeats = true;
+      refresh();
+    });
   const trees = props(plants, "tree", refresh),
     lamps = props(plants, "street/road-lamp", refresh);
   // Use the second already packed island tree only when the nearby
@@ -638,13 +660,16 @@ export function neighbourhood(
         trim,
         lamps,
         obstacles,
+        legacySeats,
       );
+      const compact = innerWidth < 800;
+      const candidates = nearbyFixtures(furnishings, ox, oz, compact);
       const offsets = g.getAttribute("offsetM");
       const avenue = treeLines(localRows, ox, oz, innerWidth < 800 ? 120 : 146);
       const hedge = hedgeSites(localRows, ox, oz, innerWidth < 800 ? 76 : 96);
       const room = [];
       const { parkArea } = parcels;
-      if (avenue.length || hedge.length || parkArea) {
+      if (avenue.length || hedge.length || parkArea || candidates.length) {
         // Project a continuous camera corridor onto the local ground. The
         // direction, lateral offsets and final short step match the player.
         const endM = Math.min(length, station + 201);
@@ -682,13 +707,22 @@ export function neighbourhood(
         const lateral = q.dz * (x - q.x) - q.dx * (z - q.z);
         return foot.y + walkLift(g, q.m, lateral);
       }
-      function protectedSite(x: number, z: number, mapped = false) {
+      function protectedSite(
+        x: number,
+        z: number,
+        mapped = false,
+        cabinet = false,
+      ) {
         if (parcels.water(x, z)) return true;
         const u = (x + ox) / unit,
           v = (z + oz) / unit;
         const near = g.userData.nearLane;
         if (near?.(u, v, mapped ? 0.74 : 1.2)) return true;
-        return reserved.contains(x, z, mapped && !!near?.(u, v, 7.5));
+        if (cabinet) {
+          const q = nearest(x, z);
+          if (q.w >= 5 && q.d < q.w / 2 + 1.12) return true;
+        }
+        return reserved.contains(x, z, mapped && !!near?.(u, v, 7.5), cabinet);
       }
       const wild = wildPlants(
         ox,
@@ -768,6 +802,23 @@ export function neighbourhood(
           g.userData.nearLane,
           obstacles,
         ),
+      );
+      const furniture = fittedFixtures(candidates, {
+        compact,
+        surface,
+        ground,
+        clear,
+        blocked,
+        underground: (x, z) => !!nearest(x, z).under,
+        reserved: (x, z) => protectedSite(x, z, true, true),
+        occupy: (x, z) => {
+          obstacles.push(x, z);
+        },
+      });
+      Object.assign(
+        canvas.dataset,
+        furnish(furniture, fixed, trim, low.bases, redraw),
+        { furnitureCandidates: candidates.length },
       );
       // Outside all measured footprints and mapped property uses. Check
       // *after* trees, utilities and plot walls so those always take precedence.
@@ -976,7 +1027,9 @@ export function neighbourhood(
       Object.assign(canvas.dataset, {
         streetHomes: String(homes),
         streetShops: String(fronts),
-        streetObjects: String(fixtures + wild.points + wild.row + low.hedges),
+        streetObjects: String(
+          fixtures + wild.points + wild.row + low.hedges + furniture.length,
+        ),
       });
     }
     const skySites = String(indirect.sites);
@@ -1170,6 +1223,7 @@ function landscape(
   trim: Batch,
   lamps: ReturnType<typeof props>,
   obstacles: number[],
+  legacySeats: boolean,
 ) {
   let used = 0;
   for (const [k, X, Z, A, B] of rows) {
@@ -1195,7 +1249,7 @@ function landscape(
         )
       )
         used++;
-      if (k === "bench" && used < 80) {
+      if (legacySeats && k === "bench" && used < 80) {
         const block = (
           u: number,
           v: number,

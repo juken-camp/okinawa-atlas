@@ -118,14 +118,21 @@ export function protectedLand() {
         cell.push(shape);
       }
   }
-  function contains(x: number, z: number, mappedPlanting = false) {
+  function contains(
+    x: number,
+    z: number,
+    mapped = false,
+    exactOutline = false,
+  ) {
     const cell = grid.get(bin(x) * 32 + bin(z));
     if (!cell) return false;
-    for (const { rings, padding, rightOfWay } of cell) {
+    for (const { rings, padding: buffer, rightOfWay } of cell) {
       // A PLATEAU road envelope can include pavement and planted medians.
-      // This exception is only for mapped trees outside the traffic lanes.
-      // Buildings, parking and other footprints still win, even on overlaps.
-      if (rightOfWay && mappedPlanting) continue;
+      // Only for mapped trees/equipment outside traffic lanes. A tree
+      // needs the full canopy buffer. A surveyed cabinet checks the actual
+      // outline at <= 25 cm intervals and keeps a separate facade standoff.
+      if (rightOfWay && mapped) continue;
+      const padding = mapped && exactOutline ? Math.min(buffer, 0.62) : buffer;
       let inside = false;
       for (const ring of rings) {
         for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {

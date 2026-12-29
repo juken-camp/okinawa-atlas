@@ -144,14 +144,27 @@ function halos() {
   return { points, submit, flush, dispose };
 }
 
-type Lamp = { at: T.Vector3; distance: number; tint: T.Color };
+// Local positions in the same group as the display panels. Weak ownership
+// lets neighbourhood retiling dispose all the emitters with the mesh.
+type Panel = { at: T.Vector3; axis: T.Vector3 };
+const displays = new WeakMap<T.Object3D, Panel[]>();
+export function registerDisplays(mesh: T.Object3D, panels: Panel[]) {
+  if (panels.length) displays.set(mesh, panels);
+}
+type Lamp = {
+  at: T.Vector3;
+  distance: number;
+  tint: T.Color;
+  axis: T.Vector3;
+  display: boolean;
+};
 const M = 69;
 const warm = new T.Color(0xffd392),
   white = new T.Color(0xe9f4ff),
   red = new T.Color(0xff3523);
 export function nightLights(scene: T.Scene) {
   const halosLayer = halos();
-  // Two downward fixtures at most, with finite beams in world space.
+  // Reuse two light slots even when street lamps and displays coexist.
   // Their irradiance is evaluated by the existing PBR material of each
   // receiving surface. No projection onto UI, terrain map or sky.
   const fixtures = Array.from(
@@ -171,7 +184,34 @@ export function nightLights(scene: T.Scene) {
     if (!layers.visible) return { lamps: 0, halos: 0 };
     const intensity = strength * (1 - T.MathUtils.smoothstep(high, 0.26, 0.8));
     let count = 0;
+    const slot = () =>
+      (sources[count++] ??= {
+        at: new T.Vector3(),
+        distance: 0,
+        tint: new T.Color(),
+        axis: new T.Vector3(),
+        display: false,
+      });
     scene.traverseVisible((obj) => {
+      const panels = displays.get(obj);
+      if (panels) {
+        obj.updateWorldMatrix(true, false);
+        for (const { at, axis } of panels) {
+          p.copy(at).applyMatrix4(obj.matrixWorld);
+          // The source covers only a small patch in front of the glass.
+          // Prefer street lamps beyond ~14m. Fade by the same metric used
+          // for the handover to avoid changing the shader on each turn.
+          const d = p.distanceTo(cam.position) * M * 3.15 + 3;
+          if (d >= 55) continue;
+          const lamp = slot();
+          lamp.distance = d;
+          lamp.display = true;
+          lamp.axis.copy(axis).transformDirection(obj.matrixWorld);
+          lamp.at.copy(p);
+          lamp.tint.setHex(0xc9e7ff);
+        }
+        return;
+      }
       const light = lenses.get(obj);
       if (!light) return;
       const inst = obj as T.InstancedMesh;
@@ -185,11 +225,9 @@ export function nightLights(scene: T.Scene) {
         const distance = p.distanceTo(cam.position) * M;
         if (distance > 109) continue;
         if (kind === "street") {
-          const bulb = (sources[count++] ??= {
-            at: new T.Vector3(),
-            distance: 0,
-            tint: new T.Color(),
-          });
+          const bulb = slot();
+          bulb.display = false;
+          bulb.axis.set(0, -1, 0);
           bulb.at.copy(p);
           bulb.distance = distance;
           // LED and older warmer fittings, deterministic at the fixture.
@@ -234,13 +272,21 @@ export function nightLights(scene: T.Scene) {
             sources[fixtures.length]?.distance ?? Infinity,
           ) * intensity
         : 0;
-      spot.intensity = 0.035 * factor;
+      spot.intensity = 0;
       if (!factor) continue;
       on++;
+      const screen = source.display;
+      // The r180 distance denominator bottoms out at .01 (6.9 m
+      // in this scene). A cabinet is inside that radius for its whole
+      // throw. Calibrate the finite-range pool in this scale.
+      spot.intensity = (screen ? 0.0132 : 0.035) * factor;
+      spot.distance = (screen ? 3.9 : 22) / M;
+      spot.angle = screen ? 0.948 : 1.13;
       spot.position.copy(source.at);
-      spot.position.y -= 0.05 / M;
-      spot.target.position.copy(spot.position);
-      spot.target.position.y -= 10 / M;
+      if (!screen) spot.position.y -= 0.05 / M;
+      spot.target.position
+        .copy(spot.position)
+        .addScaledVector(source.axis, 2 / M);
       spot.color.copy(source.tint);
     }
     return { lamps: on, halos: halosLayer.flush() };

@@ -9,6 +9,8 @@ export type AmenityRow = [
   features: number,
   near: string,
   facing: number,
+  inferredFacing?: number,
+  appearance?: number,
 ];
 
 // The same packed OSM points serve search and the street renderer. They

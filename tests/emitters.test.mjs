@@ -7,6 +7,7 @@ import { modelParts } from "../drive/model-parts.ts";
 import {
   lensPosition,
   registerLens,
+  registerDisplays,
   poolWeight,
   nightLights,
 } from "../drive/emitters.ts";
@@ -102,4 +103,50 @@ test("灯具が離れると減光し、入れ替わりや遠景で不連続に�
     assert.ok(q >= 0 && q <= previous && previous - q <= 0.003);
     previous = q;
   }
+});
+
+test("自販機の発光は向きと配置を追い、昼・遠景・読込解除時に漏れず街灯と2灯を共用", () => {
+  const scene = new T.Scene(),
+    cam = new T.Camera(),
+    tile = new T.Group(),
+    panel = new T.Group();
+  tile.position.set(24 / 69, 0, -18 / 69);
+  tile.scale.setScalar(1 / 69);
+  tile.rotation.y = Math.PI / 2;
+  tile.add(panel);
+  scene.add(tile);
+  const at = new T.Vector3(1, 1.3, 0),
+    axis = new T.Vector3(0, -0.58, 0.84);
+  registerDisplays(panel, [{ at, axis }]);
+  const pool = nightLights(scene);
+  pool.start();
+  const lamps = [];
+  scene.traverse((o) => {
+    if (o.isSpotLight) lamps.push(o);
+  });
+  assert.equal(lamps.length, 2);
+  cam.position.set(28 / 69, 1.6 / 69, -19 / 69);
+  assert.deepEqual(pool.update(cam, 1, 0), { lamps: 1, halos: 0 });
+  const beam = lamps.find((l) => l.intensity > 0);
+  assert.ok(
+    beam.distance * 69 < 4 && beam.intensity < 0.017 && beam.intensity > 0.009,
+  );
+  assert.ok(
+    beam.position.distanceTo(new T.Vector3(24 / 69, 1.3 / 69, -19 / 69)) < 1e-8,
+  );
+  assert.ok(
+    beam.target.position.x > beam.position.x &&
+      beam.target.position.y < beam.position.y,
+  );
+  cam.position.x += 19 / 69;
+  assert.equal(pool.update(cam, 1, 0).lamps, 0);
+  assert.ok(lamps.every((s) => s.intensity === 0));
+  cam.position.x -= 19 / 69;
+  assert.equal(pool.update(cam, 0, 0).lamps, 0);
+  assert.equal(pool.update(cam, 1, 1).lamps, 0);
+  assert.equal(pool.update(cam, 1, 0).lamps, 1);
+  panel.removeFromParent();
+  assert.equal(pool.update(cam, 1, 0).lamps, 0);
+  pool.dispose();
+  assert.deepEqual(scene.children, [tile]);
 });

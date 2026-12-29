@@ -132,6 +132,7 @@ try {
     let paused = env.SURVEY === "hold";
     const held = [];
     let cloudRequests = 0, rainChosen = false;
+    let fixtureRequests = 0;
     let surveyRequests = 0,
       fieldRequests = 0;
     await p.route("**/*", (r) => {
@@ -174,6 +175,10 @@ try {
       if (env.TILES === "off" && url.pathname.includes("/map/")) {
         failedTiles++;
         return r.abort();
+      }
+      if (url.pathname.endsWith("/amenities.bin")) {
+        ++fixtureRequests;
+        if (env.FIXTURES === "off") return r.abort();
       }
       if (url.pathname.includes("/settlements/")) {
         surveyRequests++;
@@ -311,6 +316,13 @@ try {
                 .regionalBuildings > 0,
           );
         const name = id + "-" + pos + "-" + weather;
+        if (env.FIXTURES === "required")
+          await f.waitForFunction(
+            () => {
+              const d = document.querySelector("#world canvas").dataset;
+              return +d.drinkCabinets + +d.parkSeats + +d.mailBoxes > 0;
+            }, undefined, { timeout: 15000 },
+          );
         if (env.SKY === "required")
           await f.waitForFunction(
             () => +document.querySelector("#world canvas").dataset.skySites > 0,
@@ -567,6 +579,13 @@ try {
             +data.stats.bladeGroups > 0,
             "3D grass models were used near observer",
           );
+        }
+        if (env.FIXTURES === "off" || env.FIXTURES === "required") {
+          const s = data.stats;
+          assert.ok(fixtureRequests > 0);
+          assert.equal(+s.drinkCabinets + +s.parkSeats + +s.mailBoxes > 0,
+            env.FIXTURES === "required");
+          if (env.FIXTURES === "off") assert.equal(+s.furnitureCandidates, 0);
         }
         if (env.SURVEY === "off") {
           assert.ok(surveyRequests > 0);

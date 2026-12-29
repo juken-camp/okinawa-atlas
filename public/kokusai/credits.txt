@@ -180,3 +180,11 @@ Poly Haven、CC0　https://polyhaven.com/a/kloofendal_overcast_puresky
 https://polyhaven.com/license
 明るさと色を調整し、下半球の反射光を補い、Three.js で事前計算したものです。
 沖縄の空の実測や現在の天気を示すものではありません。
+
+【街の設備】
+自販機・郵便ポスト・ベンチの登録位置と一部の向き・属性は © OpenStreetMap contributors。
+https://www.openstreetmap.org/copyright　加工内容とデータ https://okinawa-map.jp/amenities.txt
+通路から推定した向き、機器・商品の外観、明かりや材質は演出です。設置や稼働を保証しません。
+ベンチの木材は Kirill Sannikov 作 Painted Wooden Bench の色と法線の素材をBlenderで再加工。
+Poly Haven、CC0　https://polyhaven.com/a/painted_wooden_bench
+https://polyhaven.com/license

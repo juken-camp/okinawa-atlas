@@ -336,3 +336,23 @@ TRIPS='{"s":["26.6032674, 128.0230192","26.6039203, 128.0223681"]}' RATE=1 SHOTS
 ```sh
 TRIPS='{"a":["26.213216,127.680094","26.212483,127.682338"],"f":["26.096531,127.723703","26.094674,127.722509"]}' SPRAYS=required PROBE=1 node scripts/scene-gallery.mjs aw:3700 fw:2800
 ```
+
+## 街の設備
+
+実景比較には [国頭村の売店](https://commons.wikimedia.org/wiki/File:Ibu_Store_at_Ada%2C_Kunigami_202409.jpg)、[那覇市安里の自販機](https://commons.wikimedia.org/wiki/File:JP_%E6%97%A5%E6%9C%AC_Japan_%E6%B2%96%E7%B9%A9_OKINAWA_Naha_Route_330_n_Asato_2-Chome_outdoor_drink_beverage_vending_machine_morning_0850am_February_2026_N13P.jpg)、[津堅島の通り](https://commons.wikimedia.org/wiki/File:Street_in_Tsuken_Island_202311.jpg)、[首里のポスト](https://commons.wikimedia.org/wiki/File:Japan_Post_Postbox_%28Shuri%2C_Okinawa%29.jpg) を使用した。写真の転載はしていない。実景では自販機の正面と通気口のある側板、足元の細い台、ベンチの背の隙間が別々に見える。斜めからも厚みがあり、夕方から夜に発光するのは陳列部に限られ、機器の本体色や文字が白く飛ばないことを確認する。通行帯、壁、歩行者、カメラとの干渉や脚の浮きがあれば不採用とする。
+
+- 2026-12-17版のOSM点を[設備検索](places.md)と共用する。自販機612、郵便ポスト162、ベンチ484件の一部に方角がある（5、13、7件）。方角がない場合は同じ島の0.65〜18mの徒歩道・道路から推定し、異なる列に格納する。推定できた件数は554、141、450件。取付形のポスト4件は独立した台を生成しない。表示候補は559、150、457件。方向不明や空きのない機器も検索には残す。
+- 列7はベンチの背の有無（下位2ビットに有1・無2）、材質（次の3ビットに木・コンクリート・石・金属・樹脂の順に1〜5）、席数（上位、1〜8）、各0なら未登録。背なし128件、背あり44件、材質85件、席数55件。ポストは壁等への取付1。自販機は赤・白・青・黄・灰1〜5。登録がない寸法・色・形と架空の陳列物は補完。発光は営業情報と無関係。
+- 中心と四隅の高低差はベンチ11.1cm、他8.4cmまで。外周は25cm以下の間隔で敷地や車線を確認し、幅広の通路やカメラ周りを空ける。斜めに重なる配置は双方の矩形の4軸で選別。座標は移動させない。近距離のみ扉、庇、通気口、木目等を使い、画面幅800px未満は88m・14基、通常118m・24基が上限。設備情報の読込失敗時は従来のベンチに戻す。
+- 材料は Kirill Sannikov の [Painted Wooden Bench](https://polyhaven.com/a/painted_wooden_bench)（CC0）の1k glTF テクスチャの色と法線を利用。形状は沖縄の屋外ベンチ用に構成。Blender 4.3のCyclesでオリジナルの陳列、投函口、木材、通気口を一枚に焼く。3D機器本体は移動視点で照明、雨天の粗さと反射を変える。原本ハッシュはスクリプトで検査。
+- 夜は機器の陳列面から正面斜め下へ小さく照らす。既存の街灯と計2灯までを共用し、カメラから離れると街灯優先に戻す。建物等の遮蔽を実測した照明ではない。車体・ベンチと同じく、光や演出は運転の判断に使えない。
+
+```sh
+blender -b --factory-startup -t 2 --python-exit-code 1 -P scripts/refreshments.py -- BENCH_TEXTURES public/street/refreshments.webp
+node --test tests/furniture.test.mjs
+TRIPS='{"a":["26.201378,127.701023","26.200840,127.700756"],"j":["24.721436,125.465281","24.721858,125.464816"],"g":["26.212524,127.671405","26.212391,127.672045"]}'
+TRIPS="$TRIPS" FIXTURES=required PAN=-7 WEATHER=sun,night node scripts/scene-gallery.mjs aw:4095 jw:5740 gw:4640
+TRIPS="$TRIPS" FIXTURES=off node scripts/scene-gallery.mjs aw:4095
+```
+
+各記録の `furnitureCandidates` は近距離の候補。`drinkCabinets`、`mailBoxes`、`parkSeats` は各3Dモデルの採用数、`knownHeadings` はそのうち登録方位を使った数。カメラの画角外や建物の背後を含むので、実際の写りは出力画像で検査する。

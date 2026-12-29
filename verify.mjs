@@ -1159,3 +1159,4 @@ import "./tests/tree-lines.test.mjs";
 import "./tests/shrub-sites.test.mjs";
 import "./tests/street-shadow.test.mjs";
 import "./tests/amenities.test.mjs";
+import "./tests/furniture.test.mjs";

@@ -1,5 +1,5 @@
 """Build two independent local catalogues. Run in the root with Python 3,
-pyosmium and Shapely 2.x. See docs/places.md for offline regeneration.
+pyosmium, Shapely 2.x and Node 24. See docs/places.md for offline regeneration.
 Only a build with --download accesses the municipal data catalogue.
 """
 
@@ -130,6 +130,24 @@ def facing(tag):
     return -1
 
 
+def details(kind, tags):
+    """Only affirmative tags. A zero field describes missing information."""
+    if kind == "bench":
+        back = {"yes": 1, "no": 2}.get(tags.get("backrest"), 0)
+        substance = {"wood": 1, "concrete": 2, "stone": 3, "metal": 4,
+                     "plastic": 5}.get(tags.get("material"), 0)
+        seats = tags.get("seats", "")
+        n = int(seats) if re.fullmatch(r"[1-8]", seats) else 0
+        return back | substance << 2 | n << 5
+    if kind == "post_box":
+        return int(tags.get("post_box:type") in ("lamp", "aperture", "wall"))
+    if kind == "vending_machine":
+        # A brand name is neither a licence to use its logo nor a colour.
+        return {"red": 1, "white": 2, "#ffffff": 2, "blue": 3,
+                "yellow": 4, "gray": 5, "grey": 5}.get(tags.get("colour"), 0)
+    return 0
+
+
 def amenities(file, borders):
     """Geofabrik snapshot © OpenStreetMap contributors, ODbL 1.0."""
     grid = defaultdict(list)
@@ -176,8 +194,11 @@ def amenities(file, borders):
             flag = int(tags.get("wheelchair") in ("yes", "designated"))
             flag += 2 * int(tags.get("changing_table") == "yes")
         seen.add((lon, lat))
-        yield [SPOTS[k], lon, lat, flag, reference(lon, lat, grid),
+        row = [SPOTS[k], lon, lat, flag, reference(lon, lat, grid),
                facing(tags.get("direction"))]
+        if k in {"vending_machine", "post_box", "bench"}:
+            row.extend([-1, details(k, tags)])
+        yield row
 
 
 if __name__ == "__main__":
@@ -189,7 +210,10 @@ if __name__ == "__main__":
     args = parser.parse_args()
     areas = districts()
     municipal = list(toilets(args.csv_folder, areas, args.download))
-    nodes = list(amenities(args.pbf, areas))
+    rows = list(amenities(args.pbf, areas))
+    nodes = json.loads(subprocess.check_output(
+        ["node", "scripts/fixture-aspect.mjs"],
+        input=json.dumps(rows).encode("utf-8")))
     print(Counter(p[0] for p in nodes))
     args.dest.mkdir(parents=True, exist_ok=True)
     write(args.dest, "municipal-restrooms", municipal)
