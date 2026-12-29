@@ -377,7 +377,7 @@ export function roadDetails(
       raised.visible = steel.faces.length > 0;
       geo.userData.shoreBanks = shoreFill(batch, geo, samples, station, y);
       geo.userData.medianBed = medianBed(batch, near);
-      geo.userData.underfill = underfill(batch, branches, height);
+      geo.userData.underfill = underfill(batch, branches, height, cuts);
       const begin = batch.position.length / 3;
       geo.userData.retaining = retainLots(
         batch,

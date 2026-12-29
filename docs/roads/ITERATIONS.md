@@ -1670,3 +1670,36 @@ export COURSES=shore-uruma-walk STATION=705 START_M=700 FRAMES=8 SPACE=1 SIDE=1 
 BASE=http://127.0.0.1:4273/ SHOTS=/tmp/lower node scripts/roads/capture.mjs
 BASE=http://127.0.0.1:4407/ PIN_VIEW=/tmp/lower PIN_DECK=1 SHOTS=/tmp/joined node scripts/roads/capture.mjs
 ```
+
+## 51　分岐の中央から端までの段差
+
+**観察**　50の処理では横道の中心だけが揃い、外側の角や短いリンクを挟んだ次の継ぎ目で別の舗装がせり上がる。地理院の航空写真で本部・国頭・国道58号・中部西岸・首里の分岐の向きと、久米島東岸・国頭・首里の小橋の位置を確認。写真から段差の量は決められない。以下は路面間の幾何の整合性で、現地の標高精度とは分けた。
+
+**再現と対策**　`arm-overlap` は同一ノードの同一層で開く3本以上の舗装について、中心から最大8.4 m内の32 cm格子で実際の三角形どうしの差を取る。調整用15経路＋国頭復路＋沿岸13経路。85 mごとに近傍85 mを読むため同一地点の再観測を含む。追加テストは50で8件失敗。側道の接続だけを処理し、経路、橋桁、独立層は固定した。
+
+- `branches.ts` で側道の端から幅に応じて最大2区間の面を取り、`branch-grades.ts` が重み付き最小二乗平面を求める。固定点の重み64、自由点1。平面12%、周囲への接続18%を目安に反復し、経路の先を仮に延ばした高さだけを分岐の16 m以内で緩める。共通頂点の数値ハッシュは衝突時に元の3成分を照合する。
+- 最初の試作で海中道路の切土脇に27 cmの隙間が出た。`underfill` が切土の外周に重なる地表側の三角形も調べ、地上に接する橋詰の端点にだけ32 cmの閾値を使う。空中の橋の下は塞がない。
+- 2本の折れ点が隣接する時は高さも共有。橋側に揃えるのは同一の橋詰で自由端との高低差が1 m以内の時。最初は宜名真の終点から22 m先で勾配27.45%になった。短い連鎖も含めると今度は国頭の経路端が4 cm動いた。中間断面を持たない最初のリンク（7.2 m以内）までに限定して双方を回避。宜名真の端部80点の最大13.79%、周辺側道78面の最大18.02%。
+
+|読んだ接続口|観測数 前→後|最大段差のP95 m 前→後|最大 m 前→後|15 cm超の口 前→後|
+|---|---:|---:|---:|---:|
+|自由|1,083→1,085|0.0793→0.0048|0.8993→0.0523|23→0|
+|経路等が固定|986→984|0.0200→0.0134|0.7728→0.1241|20→0|
+|構造物あり|163→163|0.0395→0.0789|0.1378→0.1378|0→0|
+
+全464,177点のうち15 cm超は3,056→0。国頭5,783 m付近の横道では122点中93→0、最大0.718→0 m。構造物群で悪化したのはうるまの歩道850、935、1,020 m、最大8.46 cm。ここは路肩も含めて次に再測定する。別の中央断面検査（759窓、12,274節点）も20 cm超が19→0、最大0.637→0.097 m。505窓の側道29,980面で21%超0、104コース203,430点の側道貫通0。6沿岸経路の側面3,756点で開口・被覆0。試験348件通過。
+
+**実像**　上が直前、下が51。Chromium、393×852、seed 20261228、晴れ。10地点、静止70組と走行55組でカメラ位置・回転・画角・距離の差0。側面の確認には同じカメラを分岐先の上空に置く診断も併用。走行55組の描画回数合計1,704で同じ、三角形合計10,973,504→10,973,828。首里の右横静止1枚は1コール差があり、負荷の判定に含めない。
+
+[本部、右から合流する角の浮き](fork-bed.jpg) ／ [国頭、切土内の取り付け](fork-cut.jpg) ／ [国頭の小橋と本線](fork-span.jpg)。切土の比較元は49で、50は海中道路専用のデータ変更。宜名真の建物基礎が深く露出する点、北部と久米島の水面の斑点は本体の建物・水際も関わり残存。
+
+**費用**　同じ最終入力の配列コピー後に、高さ計算だけ50と51で交互に実行。29経路143窓、各1回予熱＋7回の中央値、Node 24のプロセスのユーザーCPU時間。窓ごとの中央値0.588→1.174 ms、P95 8.306→7.459 ms。頂点数中央値2,700。端末のフレーム時間には換算しない。
+
+```sh
+node --test tests/roads/arm-overlap.test.mjs
+COURSES=chatan,itoman,nago,naha,shuri,route58,tunnel,boundary,kouri,kume,kume-school,miyako,kurima,ishigaki,yaeyama,coast-walk-rev,shore-kume-e-car,shore-kume-ne-walk,shore-miyako-s-car,shore-miyako-e-walk,shore-ishigaki-w-car,shore-ishigaki-nw-walk,shore-itoman-car,shore-tomigusuku-walk,shore-central-car,shore-uruma-walk,shore-north-car,shore-motobu-walk,shore-tokashiki-car node scripts/roads/arm-overlap.mjs > /tmp/forks.jsonl
+export COURSES=shore-motobu-walk STATION=170 START_M=163 FRAMES=5 SIDE=1 BOTH_SIDES=1 SPACE=1
+export FOCUS_EAST=-66.2826 FOCUS_SOUTH=52.9262 ORBIT_DEG=129 FLANK=13 HEIGHT_M=27 AIM=8.5
+BASE=http://127.0.0.1:4273/ SHOTS=/tmp/lip node scripts/roads/capture.mjs
+BASE=http://127.0.0.1:4413/ PIN_VIEW=/tmp/lip SHOTS=/tmp/seat node scripts/roads/capture.mjs
+```

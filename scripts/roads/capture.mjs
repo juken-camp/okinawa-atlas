@@ -340,13 +340,19 @@ async function capture(course) {
         const { centre, deck, euler } = views.clear;
         const r = Number(env.FLANK),
           h = Number(env.AIM || 0);
-        const yaw = euler[1] + (Math.sign(r) * Math.PI) / 2;
+        // Optional orbit around the independently inspected node. These
+        // offsets are shared with reference.mjs and affect this view only.
+        const east = Number(env.FOCUS_EAST || 0);
+        const south = Number(env.FOCUS_SOUTH || 0);
+        const yaw = env.ORBIT_DEG
+          ? (Number(env.ORBIT_DEG) * Math.PI) / 180
+          : euler[1] + (Math.sign(r) * Math.PI) / 2;
         if (!pin)
           await f.evaluate((pose) => (roadProbe.pin = pose), {
             camera: [
-              centre[0] + (Math.sin(yaw) * Math.abs(r)) / 69,
+              centre[0] + (east + Math.sin(yaw) * Math.abs(r)) / 69,
               deck + Number(env.HEIGHT_M || 2) / 69,
-              centre[2] + (Math.cos(yaw) * Math.abs(r)) / 69,
+              centre[2] + (south + Math.cos(yaw) * Math.abs(r)) / 69,
             ],
             euler: [
               Math.atan2(h - Number(env.HEIGHT_M || 2), Math.abs(r)),

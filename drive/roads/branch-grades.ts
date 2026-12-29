@@ -33,6 +33,87 @@ type Face = {
   vz: number;
   det: number;
 };
+type Sample = { i: number; x: number; z: number; weight: number };
+type Plane = {
+  points: Sample[];
+  mass: number;
+  xx: number;
+  zz: number;
+  xz: number;
+  det: number;
+};
+
+// Weighted least squares over the complete terminal cells, including
+// any adaptive triangulation. The XZ covariance is constant for all
+// slope passes. Use the same rounded horizontal positions as WebGL.
+function fitMouths(
+  zones: number[][],
+  p: number[],
+  map: Int32Array,
+  state: number[],
+  distance: Uint8Array,
+  y: Float64Array,
+) {
+  const planes: Plane[] = [];
+  for (const group of zones) {
+    const vertices = [...new Set(group.map((i) => map[i]))];
+    if (
+      vertices.some((i) => state[i] === STRUCTURE) ||
+      !vertices.some((i) => distance[i] === 0)
+    )
+      continue;
+    // Through-road samples have high leverage but never move. A pinned
+    // ribbon can have a real vertical curve, so averaging only its level
+    // (ignoring its direction) creates a step on the outer shoulder.
+    const points = vertices.map((i) => ({
+      i,
+      x: Math.fround(p[3 * i]),
+      z: Math.fround(p[3 * i + 2]),
+      weight: state[i] === FREE ? 1 : 64,
+    }));
+    let x = 0,
+      z = 0,
+      mass = 0;
+    for (const r of points) {
+      x += r.x * r.weight;
+      z += r.z * r.weight;
+      mass += r.weight;
+    }
+    let xx = 0,
+      zz = 0,
+      xz = 0;
+    for (const r of points) {
+      r.x -= x / mass;
+      r.z -= z / mass;
+      xx += r.x * r.x * r.weight;
+      zz += r.z * r.z * r.weight;
+      xz += r.x * r.z * r.weight;
+    }
+    const det = xx * zz - xz * xz;
+    if (det > 1e-14) planes.push({ points, mass, xx, zz, xz, det });
+  }
+  return () => {
+    for (const { points, mass, xx, zz, xz, det } of planes) {
+      let xy = 0,
+        zy = 0,
+        h = 0;
+      for (const r of points) {
+        const level = y[r.i] * r.weight;
+        h += level;
+        xy += r.x * level;
+        zy += r.z * level;
+      }
+      const dx = (zz * xy - xz * zy) / det,
+        dz = (xx * zy - xz * xy) / det;
+      // Reserve some of the 18% grade budget for turning off the plane.
+      const scale = Math.min(1, 0.12 / Math.hypot(dx, dz));
+      for (const r of points)
+        if (state[r.i] === FREE)
+          y[r.i] = h / mass + scale * (dx * r.x + dz * r.z);
+    }
+  };
+}
+
 export function easeBranches(
   p: number[],
   ids: number[],
@@ -40,6 +121,7 @@ export function easeBranches(
   pairs: number[],
   height: (x: number, z: number) => number,
   mouths: Iterable<number[]> = [],
+  cells?: Map<number, [number, number]>,
 ) {
   const seeds: number[] = [];
   // Don't build the constraint graph in flat neighbourhoods.
@@ -58,11 +140,40 @@ export function easeBranches(
   // with the same recorded node, all free to follow the cut. Widths and
   // bearings can differ, so compare the centres, not individual corners.
   const joints: number[][] = [];
+  const zones: number[][] = [];
   // Each extended tip can be up to 0.38 m beyond the node. Two
   // opposite 18% grades already separate those tips by 13.7 cm.
   // Give that geometry some room before cutting the whole junction.
   const allowance = limit / 69;
   for (const group of mouths) {
+    // Only whole ground-level junctions with a free arm. Ignore
+    // separate levels, even when the XZ centre happens to coincide.
+    if (
+      cells &&
+      group.length >= 3 &&
+      group.some((k) => state[k] === FREE || state[k + 1] === FREE) &&
+      !group.some((k) => state[k] === STRUCTURE || state[k + 1] === STRUCTURE)
+    ) {
+      let low = Infinity,
+        high = -Infinity;
+      const vertices = new Set<number>();
+      for (const k of group) {
+        const cell = cells.get(k);
+        if (!cell) continue;
+        for (let i = cell[0]; i < cell[1]; i++) {
+          const j = ids[i];
+          vertices.add(j);
+          low = Math.min(low, p[j * 3 + 1]);
+          high = Math.max(high, p[j * 3 + 1]);
+        }
+      }
+      const rows = [...vertices];
+      if (!rows.some((k) => state[k] === STRUCTURE)) {
+        zones.push(rows);
+        if (high - low > 0.135 / 69)
+          for (const k of group) seeds.push(k, k + 1);
+      }
+    }
     if (
       group.length < 2 ||
       group.some((k) => state[k] !== FREE || state[k + 1] !== FREE)
@@ -79,28 +190,55 @@ export function easeBranches(
     if (max - min > allowance) for (const k of group) seeds.push(k, k + 1);
   }
   if (seeds.length) {
+    // A short link may bring the neighbouring bend into the terminal
+    // cell. Include both ends of that unmitred seam in the same fit.
+    const tails = new Map<number, number[]>();
+    for (const ends of joints)
+      if (ends.length === 2) for (const k of ends) tails.set(k, ends);
+    for (const zone of zones) {
+      const seen = new Set(zone);
+      for (const j of seen) {
+        const ends = tails.get(j);
+        if (!ends) continue;
+        for (const k of ends) seen.add(k).add(k + 1);
+      }
+      zone.splice(0, zone.length, ...seen);
+    }
+
     const y = new Float64Array(state.length),
       map = new Int32Array(state.length);
-    const shared = new Map<string, number>();
-    // Mitres and midpoint vertices on neighbouring strips can be duplicates.
-    // Keep two roads on different levels independent.
+    // Merge equal mitres and adaptive samples only at the same elevation.
+    // A numeric hash avoids allocating thousands of coordinate strings on
+    // each tile change. The key is only a probe. Check all three rounded
+    // coordinates so distant islands and overlapping levels never alias.
+    let size = 16;
+    while (size < state.length * 2) size *= 2;
+    const shared = new Int32Array(size);
     for (let i = 0; i < state.length; i++) {
       const j = 3 * i;
-      const key =
-        Math.round(p[j] * 1e6) +
-        ":" +
-        Math.round(p[j + 2] * 1e6) +
-        ":" +
-        Math.round(p[j + 1] * 1e6);
-      const other = shared.get(key);
+      const x = Math.round(p[j] * 1e6),
+        h = Math.round(p[j + 1] * 1e6),
+        z = Math.round(p[j + 2] * 1e6);
+      let slot =
+        (Math.imul(x, 73856093) ^
+          Math.imul(z, 19349663) ^
+          Math.imul(h, 83492791)) &
+        (size - 1);
       y[i] = p[j + 1];
-      if (other === undefined) {
-        shared.set(key, i);
-        map[i] = i;
-      } else {
-        state[other] = Math.max(state[other], state[i]);
-        map[i] = other;
+      while (shared[slot]) {
+        const m = (shared[slot] - 1) * 3;
+        if (
+          Math.round(p[m] * 1e6) === x &&
+          Math.round(p[m + 1] * 1e6) === h &&
+          Math.round(p[m + 2] * 1e6) === z
+        )
+          break;
+        slot = (slot + 1) & (size - 1);
       }
+      if (!shared[slot]) shared[slot] = i + 1;
+      const other = shared[slot] - 1;
+      state[other] = Math.max(state[other], state[i]);
+      map[i] = other;
     }
     const low = new Float64Array(state.length).fill(Infinity);
     for (const i of seeds) if (state[map[i]] < FIXED) low[map[i]] = y[map[i]];
@@ -210,6 +348,8 @@ export function easeBranches(
       if (Math.min(distance[f.a], distance[f.b], distance[f.c]) < 12)
         affected.push(f);
     let changed = false;
+    const match = fitMouths(zones, p, map, state, distance, y);
+    match();
     function sweep(f: Face) {
       const { a, b, c, n, ux, uz, vx, vz, det } = f;
       const dh = y[b] - y[a],
@@ -261,6 +401,7 @@ export function easeBranches(
           y[b] += d;
         }
       }
+      match();
       if (!changed) break;
     }
     for (let i = 0; i < state.length; i++)

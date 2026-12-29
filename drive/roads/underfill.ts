@@ -3,6 +3,34 @@ import type { Details } from "./details.ts";
 
 type Height = (x: number, z: number) => number;
 
+// A side road can be flat at the original ground level but sit above
+// the trimmed hill of a neighbouring approach. Mark only those parts
+// of the 306 m detail window crossed by an actual cut.
+function footprint(paths: number[][], ox: number, oz: number) {
+  const side = 48,
+    mask = new Uint8Array(side * side);
+  const cell = (x: number, c: number) => Math.floor((x - c) * 8) + side / 2;
+  for (const line of paths)
+    for (let i = 4; i < line.length; i += 4) {
+      if (!line[i + 3]) continue;
+      const half = (line[i + 3] * 0.5 + 8) / 69;
+      const x = cell(Math.min(line[i], line[i - 4]) - half, ox),
+        z = cell(Math.min(line[i + 1], line[i - 3]) - half, oz);
+      const X = Math.min(
+          side - 1,
+          cell(Math.max(line[i], line[i - 4]) + half, ox),
+        ),
+        Z = Math.min(
+          side - 1,
+          cell(Math.max(line[i + 1], line[i - 3]) + half, oz),
+        );
+      if (x > X || z > Z || X < 0 || Z < 0) continue;
+      for (let j = Math.max(0, z); j <= Z; j++)
+        mask.fill(1, j * side + Math.max(0, x), j * side + X + 1);
+    }
+  return (x: number, z: number) => mask[cell(z, oz) * side + cell(x, ox)] === 1;
+}
+
 // The foreground ribbon has a continuous foundation of its own. The
 // other carriageway and graded driveways have just a triangle surface.
 // Carry their exact final tessellation (including relaxed crossfall)
@@ -11,6 +39,7 @@ export function underfill(
   batch: Details,
   mesh: BufferGeometry | undefined,
   height: Height,
+  cuts: number[][] = [],
 ) {
   const spans = (mesh?.userData.fillRanges ?? []) as number[];
   const faces = mesh?.userData.groundFaces as number[] | undefined;
@@ -52,7 +81,11 @@ export function underfill(
       const a = ids.getX(k),
         b = ids.getX(k + 1),
         c = ids.getX(k + 2);
-      if (Math.max(drop(a), drop(b), drop(c)) < 0.095) continue;
+      const hi = Math.max(drop(a), drop(b), drop(c)),
+        lo = Math.min(drop(a), drop(b), drop(c));
+      // A driveway follows the bank at one end and can run through a
+      // cut at the other. An original ground above it is not support.
+      if (hi < 0.095 && (lo > 0.04 || hi < -0.32)) continue;
       batch.faces.push(top(a), top(b), top(c));
       edge(a, b);
       edge(b, c);
@@ -79,6 +112,8 @@ export function underfill(
   // Only the near part of the detail batch needs the extra triangles.
   const cx = batch.ox + 0.5,
     cz = batch.oz + 0.5;
+  const pins = mesh.userData.approachPins as Set<number> | undefined;
+  let nearCut: ReturnType<typeof footprint> | undefined;
   for (const face of faces) {
     const approach = face < 0,
       k = approach ? ~face : face;
@@ -90,8 +125,16 @@ export function underfill(
     const lo = Math.min(drop(a), drop(b), drop(c));
     const hi = Math.max(drop(a), drop(b), drop(c));
     // A shared bridge-end pin is eligible only when the original land
-    // actually reaches that end. Never close a separate elevated level.
-    if (hi > 4.5 || (approach && (hi > 0.32 || lo < -2.5))) continue;
+    // actually reaches that end. A high free vertex on land must not
+    // disqualify a seated pin. Never close a separate elevated level.
+    if (
+      hi > 4.5 ||
+      (approach &&
+        (lo < -2.5 ||
+          (hi > 0.32 &&
+            (!pins || [a, b, c].some((i) => pins.has(i) && drop(i) > 0.32)))))
+    )
+      continue;
     // Plain asphalt follows the terrain at 6.55 cm. Skip unmodified,
     // level sheets where the cut cannot expose a significant rim.
     if (
@@ -99,7 +142,11 @@ export function underfill(
       hi < 0.09 &&
       Math.max(pos.getY(a), pos.getY(b), pos.getY(c)) -
         Math.min(pos.getY(a), pos.getY(b), pos.getY(c)) <
-        0.00095
+        0.00095 &&
+      !(nearCut ??= footprint(cuts, cx, cz))(
+        (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3,
+        (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3,
+      )
     )
       continue;
     batch.faces.push(top(a), top(b), top(c));

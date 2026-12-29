@@ -88,7 +88,24 @@ function surface(
       e.structure ||
       !!(e.bits & BRIDGE) ||
       !!e.detail?.layer;
-    const far = guard ? STRUCTURE : next !== undefined ? FIXED : FREE;
+    // An inferred continuation beyond the projection window can flex
+    // locally at a real fork. Keep the live deck and structures fixed.
+    const close = (p: Node) =>
+      p.links.length >= 3 && (p.x - x) ** 2 + (p.z - z) ** 2 < (16 / 69) ** 2;
+    // Resolve both sides of a short mitre inside the same radius. Pinning
+    // just one side can lever the far end of a driveway above the road.
+    // Stop at the first link long enough to have an intermediate section.
+    const atMouth = (p: Node) =>
+      close(p) ||
+      (p.links.length === 2 &&
+        p.links.some(
+          (q) => q !== e && q.metres <= 7.2 && close(q.a === p ? q.b : q.a),
+        ));
+    const far = guard
+      ? STRUCTURE
+      : next !== undefined && !atMouth(e.a) && !atMouth(e.b)
+        ? FIXED
+        : FREE;
     const group = grid.get(Math.floor(x * 2) * 65536 + Math.floor(z * 2));
     if (!group) return { y: next ?? ground, gap: 2, pin: far };
     let index = -1,
@@ -277,8 +294,59 @@ export function buildBranches(
     ? ([] as { e: Link; first: number; last: number; a: number; b: number }[])
     : undefined;
   const mouths = new Map<Node, number[]>();
-  function mouth(p: Node, k: number, extend: number) {
-    if (!extend || p.links.length < 2) return;
+  const cells = new Map<number, [number, number]>();
+  const mitres = new Map<Node, number>();
+  function mouth(
+    p: Node,
+    k: number,
+    extend: number,
+    first: number,
+    last: number,
+  ) {
+    if (p.links.length < 2) return;
+    if (!extend) {
+      // Two fragments of the same at-grade bend share a mitre. Their
+      // projections may choose different sides of the search boundary.
+      // A two-arm bridge landing may also seat its ground end here.
+      // Never move the through road, the span, or a separate layer.
+      const other = mitres.get(p);
+      if (other === undefined) {
+        mitres.set(p, k);
+        return;
+      }
+      const near = (a: number, b: number) =>
+        (vertices[3 * a] - vertices[3 * b]) ** 2 +
+        (vertices[3 * a + 2] - vertices[3 * b + 2]) ** 2;
+      const reverse = near(k, other) > near(k, other + 1);
+      for (let i = 0; i < 2; i++) {
+        const a = k + i,
+          b = other + (reverse ? 1 - i : i);
+        if (
+          near(a, b) > 1e-10 ||
+          Math.min(state[a], state[b]) !== FREE ||
+          (Math.max(state[a], state[b]) === STRUCTURE &&
+            !p.links.some((q) => q.bits & BRIDGE))
+        )
+          continue;
+        const loose = state[a] < state[b] ? a : b,
+          fixed = loose === a ? b : a;
+        if (
+          Math.abs(vertices[3 * loose + 1] - vertices[3 * fixed + 1]) >
+          1 / 69
+        )
+          continue;
+        // Two free ends can have different interpolated starting heights.
+        if (state[loose] === state[fixed]) {
+          const y = (vertices[3 * loose + 1] + vertices[3 * fixed + 1]) / 2;
+          vertices[3 * fixed + 1] = vertices[3 * loose + 1] = y;
+          continue;
+        }
+        vertices[3 * loose + 1] = vertices[3 * fixed + 1];
+        state[loose] = state[fixed];
+      }
+      return;
+    }
+    if (p.links.length >= 3) cells.set(k, [first, last]);
     const group = mouths.get(p);
     if (group) group.push(k);
     else mouths.set(p, [k]);
@@ -303,7 +371,20 @@ export function buildBranches(
     const flow = one ? (e.detail?.reverse ? -8 : 8) : (e.detail?.forward ?? 0);
     const detail = refine(e);
     const count = Math.ceil(metres / 7.2);
-    let previous = -1;
+    let previous = -1,
+      leadEnd = first,
+      tailStart = first;
+    // A wide mouth may overlap the second cell of a short road.
+    // Retain triangle ranges, not another copy of the strip vertices.
+    const spacing = (metres + start.extend + end.extend) / count;
+    const cover = (node: Node) =>
+      count > 1 &&
+      node.links.length >= 3 &&
+      node.links.some((q) => (widths?.get(q) ?? q.width) * 0.5 + 0.65 > spacing)
+        ? 2
+        : 1;
+    const leadCount = cover(a),
+      tailCount = cover(b);
     if (detail) refined++;
     for (let i = 0; i <= count; i++) {
       const f = i / count;
@@ -354,6 +435,7 @@ export function buildBranches(
         else crosses.push(0, 0, 0, 0);
       }
       if (i) {
+        if (i === count - tailCount + 1) tailStart = idx.length;
         if (state[k] !== STRUCTURE) pairs.push(previous, k);
         if (detail) {
           const old = idx.length;
@@ -368,11 +450,15 @@ export function buildBranches(
           extraTriangles += (idx.length - old) / 3 - 2;
         } else idx.push(previous, previous + 1, k, k, previous + 1, k + 1);
       }
+      if (i === leadCount) leadEnd = idx.length;
       previous = k;
     }
-    if (!(bits & BRIDGE) && !e.detail?.layer && !e.structure) {
-      mouth(a, a0, start.extend);
-      mouth(b, previous, end.extend);
+    if (bits & BRIDGE) {
+      if (!start.extend) mouth(a, a0, 0, first, leadEnd);
+      if (!end.extend) mouth(b, previous, 0, tailStart, idx.length);
+    } else if (!e.detail?.layer && !e.structure) {
+      mouth(a, a0, start.extend, first, leadEnd);
+      mouth(b, previous, end.extend, tailStart, idx.length);
     }
     if (e.fill || carry.has(e)) fillRanges.push(first, idx.length);
     else if (!(bits & BRIDGE) && !e.detail?.layer && !e.structure) {
@@ -438,6 +524,8 @@ export function buildBranches(
     positions: vertices.slice(),
     state: state.slice(),
     pairs,
+    mouths: [...mouths.values()],
+    cells,
     terrain: terrain.slice(),
   };
   const cuts = easeBranches(
@@ -447,6 +535,7 @@ export function buildBranches(
     pairs,
     height,
     mouths.values(),
+    cells,
   );
   if (cuts.length) terrain.push(cuts);
   setApproaches(geo.userData.deck, terrain);
@@ -459,6 +548,7 @@ export function buildBranches(
   // Solve grades and propagate paired constraints before checking which
   // exposed edges can have a foundation. Pass only triangle starts.
   const groundFaces: number[] = [];
+  const approachPins = new Set<number>();
   for (let j = 0; j < groundRanges.length; j += 4) {
     for (let k = groundRanges[j]; k < groundRanges[j + 1]; k += 3) {
       const a = state[idx[k]],
@@ -478,11 +568,15 @@ export function buildBranches(
       )
         continue;
       if (Math.max(a, b, c) < STRUCTURE) groundFaces.push(k);
-      else if (groundRanges[j + 2] && Math.min(a, b, c) < STRUCTURE)
+      else if (groundRanges[j + 2] && Math.min(a, b, c) < STRUCTURE) {
+        for (let t = k; t < k + 3; t++)
+          if (state[idx[t]] === STRUCTURE) approachPins.add(idx[t]);
         groundFaces.push(~k);
+      }
     }
   }
   if (groundFaces.length) g.userData.groundFaces = groundFaces;
+  if (approachPins.size) g.userData.approachPins = approachPins;
   if (fillRanges.length) g.userData.fillRanges = fillRanges;
   g.userData.earthcuts = cuts.length / 8;
   g.userData.refined = refined;
