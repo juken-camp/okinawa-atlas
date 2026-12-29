@@ -1,8 +1,14 @@
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+import { Network } from "../foot.ts";
+import { carResult } from "../outing.ts";
+import { travelResult, miniRoute } from "../route-view.ts";
 import { test } from "node:test";
-import { gapNotice, dailyCheck } from "../route-check.ts";
+import { gapNotice, dailyCheck, sharedAccessView } from "../route-check.ts";
 import assert from "node:assert/strict";
 import {
   accessCheck,
+  sameAccess,
   reviewBounds,
   reviewFrame,
   routePair,
@@ -76,4 +82,89 @@ test("施設から道路の区間。道路距離や所要時間には含めず�
   assert.equal(gapNotice(b), "");
   assert.ok(!gapNotice(a).includes("data-act="));
   assert.ok(!gapNotice(a).includes("km"));
+});
+
+test("石垣・宮古の別地点が同じ道路上の点になるときは、徒歩・車の0 m・再生を提示しない", () => {
+  const point = ([lat, lon]) => ({ lat, lon });
+  for (const [island, origin, destination, target, gaps] of [
+    [
+      3,
+      [24.363444, 124.153737],
+      [24.363238, 124.153361],
+      [24.363326, 124.15427],
+      [29, 54],
+    ],
+    [
+      2,
+      [24.798077, 125.258163],
+      [24.798335, 125.258008],
+      [24.798442, 125.258857],
+      [50, 46],
+    ],
+  ])
+    for (const mode of ["walk", "car"]) {
+      const graph = new Network(
+        Uint8Array.from(
+          gunzipSync(readFileSync("public/" + mode + "-" + island + ".bin")),
+        ).buffer,
+        mode,
+      );
+      const [from, to, adjusted] = [origin, destination, target].map(point);
+      const route = graph.route(from, to);
+      assert.deepEqual(route.path[0], route.path.at(-1));
+      assert.deepEqual(route.gaps.map(Math.round), gaps);
+      assert.ok(sameAccess(route));
+      const spec = {
+        daily: true,
+        motor: mode === "car",
+        mode: "walk",
+        trips: [],
+        pace: 80,
+        walk: route,
+        car: route,
+      };
+      const html = travelResult(spec);
+      assert.match(miniRoute(spec), /入口の位置を確認/);
+      assert.match(html, /駐車場内の通路/);
+      assert.match(html, /道路上の計算地点が同じ/);
+      assert.match(html, /直線/);
+      assert.match(html, /data-act="checkEnds"/);
+      assert.match(html, /adjustPoint" data-key="to"/);
+      for (const gap of gaps) assert.ok(html.includes(gap + " m"));
+      assert.doesNotMatch(
+        html,
+        /約0分|>0 m<|walk-top|route-drive|地図で見る|歩く道の詳細|高低差|所要時間の目安/,
+      );
+      const trial = sharedAccessView(route, "drive");
+      assert.match(trial, /data-ride="review"/);
+      assert.match(trial, /data-ride="adjust" data-i="0"/);
+      assert.match(trial, /data-ride="adjust" data-i="1"/);
+      assert.doesNotMatch(trial, /data-act=/);
+      assert.doesNotMatch(sharedAccessView(route, "noMap"), /<button/);
+      const usable = graph.route(from, adjusted);
+      assert.ok(!sameAccess(usable) && usable.length > 34);
+      if (spec.motor)
+        assert.match(
+          carResult({ ...spec, car: usable }),
+          /この道を３Ｄドライブ/,
+        );
+    }
+});
+test("学校側の入口を通学の向きに合わせる。既存の短い経路とバスの乗り降りは維持する", () => {
+  const a = { lat: 26.1, lon: 127.1 };
+  const route = { path: [a, a], gaps: [0.2, 17], length: 0.5 };
+  assert.ok(sameAccess(route));
+  assert.ok(!sameAccess({ ...route, length: 1 }));
+  assert.ok(!sameAccess({ ...route, path: [] }));
+  const words = sharedAccessView(route, "commute", true);
+  assert.ok(
+    words.indexOf('data-act="entry"') < words.indexOf('data-act="pick"'),
+  );
+  assert.match(words, /経路が1 m未満/);
+  assert.match(words, /1 m未満/);
+  assert.doesNotMatch(words, /adjustPoint|checkEnds|data-ride/);
+  const normal = sharedAccessView(route, "commute");
+  assert.ok(
+    normal.indexOf('data-act="entry"') > normal.indexOf('data-act="pick"'),
+  );
 });

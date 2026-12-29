@@ -42,7 +42,7 @@ import type {Coord} from "./foot.ts"
 import type {Launch} from "./drive/launcher.ts"
 import {routeCheck,type RouteCheck} from "./route-check.ts"
 import "./route-check.css"
-import {routePair,type RoutePart,type RouteEnd} from "./route-access.ts"
+import {routePair,sameAccess,type RoutePart,type RouteEnd} from "./route-access.ts"
 
 const base=new URL("./",document.baseURI)
 if(!document.querySelector("base")){
@@ -614,7 +614,8 @@ async function batchWalk(){
  if(batch!==current)return
  batchStatus=res.error?"道路データを取得できませんでした":""
  res.summaries?.forEach((s,i)=>{
-   if(!s)return
+   // A shared access point is not a zero-minute walk in the school list.
+   if(!s||s.length<1)return
    walks.set(schools[i].index,{...s,adjusted:entryPins.has(schools[i].index)})
    times.set(schools[i].index,walkingTime(s.length,plan.pace))
  })
@@ -728,7 +729,8 @@ async function drive(fromResult=false){
 function checkTripEnds(button:HTMLElement){
  const {origin,destination,motor,car,walk}=outing
  const route=motor?car:walk
- if(mapFailed||!isOuting()||!origin||!destination||!route||picking)return
+ if(mapFailed){toast("地図を表示できないため、施設や住所から選んでください");return}
+ if(!isOuting()||!origin||!destination||!route||picking)return
  // Unlike the 3D trial, explicitly confirming a pin here changes the
  // place-to-place route. Never write a school endpoint or a saved place.
  const review=routeCheck(origin,destination,route,motor?"car":"walk",true)
@@ -772,7 +774,8 @@ function adjustReviewPin(){
  picked=undefined
  const help=el("pickBox").querySelector("p")!
  help.textContent="入口近くの道路にピンを合わせてください"
- if(routePair(review.display,part).gap>=5){
+ if(sameAccess(review.display.legs[0]))help.textContent="別の入口に近い道路にピンを合わせてください"
+ else if(routePair(review.display,part).gap>=5){
    help.innerHTML=`<button class="match-road" data-act="matchRoad">${icon("focus",16)}道路上の計算地点にピンを移す</button>`
  }
  el("pickDone").textContent=part?"ここを目的地にする":"ここを出発地にする"
@@ -967,8 +970,8 @@ function applyRoute(){
  journey=undefined;target=undefined;pointCard=undefined
  const pts=routePoints()
  if(!pts)return
- if(plan.motor&&plan.car)journey={...pts,legs:[plan.car]}
- else if(plan.mode==="walk"&&plan.walk){
+ if(plan.motor&&plan.car&&!sameAccess(plan.car))journey={...pts,legs:[plan.car]}
+ else if(!plan.motor&&plan.mode==="walk"&&plan.walk&&!sameAccess(plan.walk)){
    const {colorsForMap,pathForMap}=profile(plan.walk)
    journey={...pts,legs:[{...plan.walk,path:pathForMap}],colors:colorsForMap}
  }else if(plan.trips[plan.tripIndex])journey={...pts,legs:plan.trips[plan.tripIndex].legs}

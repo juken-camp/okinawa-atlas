@@ -9,7 +9,8 @@ import { attachPlaces } from "../place-library.ts";
 import { icon, options } from "../ui.ts";
 import { meters, separation } from "../commute.ts";
 import { safe } from "../catalog.ts";
-import { gapNotice, routeCheck, type RouteCheck } from "../route-check.ts";
+import { sameAccess } from "../route-access.ts";
+import { gapNotice, routeCheck, sharedAccessView, type RouteCheck } from "../route-check.ts";
 import { areas, samples } from "./samples.ts";
 import pilot from "./kokusai-route.json";
 import type { Route } from "../foot.ts";
@@ -69,6 +70,7 @@ export function launch(input: Launch) {
   const ends: [Point | undefined, Point | undefined] = [input.from, input.to];
   let custom = !!(input.from || input.to);
   let prepared: Ride | undefined;
+  let reviewOnly: Route | undefined;
   let choosing: End | undefined;
   let choices: Point[] = [];
   let task = 0,
@@ -275,6 +277,7 @@ export function launch(input: Launch) {
   async function resolve() {
     const token = ++task;
     prepared = undefined;
+    reviewOnly = undefined;
     if (!custom) {
       prepared = preview;
       arm(true);
@@ -319,6 +322,12 @@ export function launch(input: Launch) {
         route = result.route;
       }
       if (token !== task) return;
+      if (route && sameAccess(route)) {
+        // Available for inspection, never for 3D playback.
+        reviewOnly=route;
+        summary.innerHTML=sharedAccessView(route,input.pin ? "drive" : "noMap");
+        return;
+      }
       if (!route || route.length < 1 || route.path.length < 2) {
         summary.innerHTML =
           `<strong>移動できる道が見つかりません。</strong>
@@ -585,10 +594,11 @@ export function launch(input: Launch) {
         break;
       case "review": {
         const [from, to] = ends;
-        if (!input.pin || !prepared || !custom || !from || !to || finished) return;
+        const leg=prepared?.route ?? reviewOnly;
+        if (!input.pin || !leg || !custom || !from || !to || finished) return;
         // Suspend this dialog rather than rebuilding it. Keep scroll, bus
         // choice, the exact computed route and the already selected mode.
-        const review = routeCheck(from, to, prepared.route, mode);
+        const review = routeCheck(from, to, leg, mode);
         dialog.close();
         input.pin(0, from, (p, n) => {
           if (finished) return;

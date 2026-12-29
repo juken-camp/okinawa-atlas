@@ -1,7 +1,8 @@
 import { motorTime as carTime } from "./nearby.ts";
 export {carTime};
 import { mapAndSteps, gapInfo } from "./step-view.ts";
-import { dailyCheck } from "./route-check.ts";
+import {sameAccess} from "./route-access.ts";
+import { dailyCheck, sharedAccessView } from "./route-check.ts";
 import type { Point } from "./explore.ts";
 import type { Route } from "./foot.ts";
 import type { Planner } from "./route-view.ts";
@@ -105,6 +106,7 @@ export function outingPage(
 
 export function carResult(p: Planner) {
   const r = p.car;
+  if (r && sameAccess(r)) return sharedAccessView(r,"outing");
   if (!r || r.length < 1 || r.path.length < 2)
     return `<div class="blank">${icon("sign", 30)}
   <h3>車でつながる経路が見つかりません</h3>

@@ -4,6 +4,12 @@ export type RouteEnd = 0 | 1;
 export type RoutePart = RouteEnd | "all";
 export type Endpoints = { from: Coord; to: Coord; legs: Route[] };
 
+// A single-point snap may legitimately be used to board a bus. It does
+// not describe a separate walk/drive between the two requested endpoints.
+export function sameAccess(route: Pick<Route, "length" | "path">) {
+  return route.length >= 0 && route.length < 1 && route.path.length > 0;
+}
+
 // A gap is the straight-line separation between a requested point and the
 // snapped road point. It does NOT add a walkable leg, extra time or cost.
 export function accessCheck({

@@ -1,4 +1,4 @@
-import { reviewBounds, reviewFrame, routePair } from "./route-access.ts";
+import { reviewBounds, reviewFrame, routePair, sameAccess } from "./route-access.ts";
 import {siteOf,entries,outline} from "./sites.ts"
 import { aerial, nahaTerrain, inNahaCore } from "./twin";
 import { labelOrder } from "./regions.ts";
@@ -870,7 +870,9 @@ export function createMap(view: MapState, events: Events) {
       };
       lines +=
         '<g id="footpath" fill="none" stroke-linejoin="round" stroke-linecap="round">';
+      const shared = checking && trip.legs.length===1 && sameAccess(trip.legs[0]);
       for (const [j, leg] of trip.legs.entries()) {
+        if(shared)continue;
         if (leg.path.length < 2) continue;
         const path = leg.path.map(pathPoint);
         let d = "",
@@ -920,7 +922,9 @@ export function createMap(view: MapState, events: Events) {
         return Math.hypot(s.x-t.x,s.y-t.y)<r;
       };
       const crowded = checking && isClose(start,end,26);
-      if(crowded && trip.preview === "all"){
+      if(shared){
+        circles(start,"道","#173d5c",12);
+      }else if(crowded && trip.preview === "all"){
         circles(start,"発着","#173d5c",16);
       } else {
         if((!crowded||trip.preview===0)&&(trip.legs.length===1||trip.legs[0].length>.5))circles(start, "発", ink[0], 12);
@@ -932,6 +936,13 @@ export function createMap(view: MapState, events: Events) {
         if(trip.preview!=="all" && trip.preview!==side)continue;
         const { wanted, reached, gap } = routePair(trip,side);
         const { x, y, visible }=pathPoint(wanted);
+        if(shared){
+          if(!visible||isClose(wanted,reached,25))continue;
+          if(trip.preview==="all" && isClose(trip.from,trip.to,26)){
+            if(!side)circles(wanted,"両点","#006e79",16);
+          }else circles(wanted,side?"着":"発",ink[side],12);
+          continue;
+        }
         if(!visible||gap<5||isClose(wanted,reached,trip.preview==="all"?25:18))continue;
         const r=isClose(wanted,reached,24)?4:8;
         endpoints.push(`<g class="requested-point" data-end="${side}"><circle cx="${x}" cy="${y}" r="${r}" fill="white" stroke="white" stroke-width="7"/><circle cx="${x}" cy="${y}" r="${r}" fill="white" stroke="${ink[side]}" stroke-width="3.5"/></g>`);

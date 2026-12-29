@@ -3,11 +3,51 @@ import { meters } from "./commute.ts";
 import type { Point } from "./explore.ts";
 import type { Route } from "./foot.ts";
 import type { DisplayRoute } from "./map-state.ts";
-import { accessCheck, type RoutePart } from "./route-access.ts";
+import { accessCheck, sameAccess, type RoutePart } from "./route-access.ts";
 import { icon } from "./ui.ts";
 
 const title = ["出発地", "目的地"];
 const gapLabel = (m: number) => (m > 0 && m < 1 ? "1 m未満" : meters(m));
+
+// Omitted segments are not part of the transport graph. Do not add their
+// length, draw a direct leg or offer to play a zero-distance journey.
+export function sharedAccessView(
+  route: Route,
+  source: "outing" | "commute" | "drive" | "noMap",
+  reverse = false,
+) {
+  const drive = source === "drive";
+  const commute = source === "commute";
+  const canEdit = source !== "noMap";
+  const road =
+    route.length < 0.01
+      ? "道路上の計算地点が同じです"
+      : "道路上の経路が1 m未満です";
+  const actions = title
+    .map((name, i) => {
+      const campus = i === (reverse ? 0 : 1);
+      const attr = drive
+        ? `data-ride="adjust" data-i="${i}"`
+        : commute
+          ? `data-act="${campus ? "entry" : "pick"}"`
+          : `data-act="adjustPoint" data-key="${i ? "to" : "from"}"`;
+      const gap = route.gaps[i];
+      const point = commute && campus ? "学校の入口" : name;
+      const value = gap < 0.05 ? "道路上" : gapLabel(gap);
+      const content = `<span>${name}</span><b>${value}</b>`;
+      return canEdit
+        ? `<button ${attr} aria-label="${point}を地図で調整　${gap < 0.05 ? value : "道路まで約" + value}">${content}${icon("pick", 16)}</button>`
+        : `<div>${content}</div>`;
+    })
+    .join("");
+  return `<section class="shared-access">
+    <strong>${icon("pin", 18)}${road}</strong>
+    <p>所要時間を計算できません。駐車場内の通路などは経路の対象外です。${canEdit ? "入口近くの道路にピンを移してください。" : "別の入口や近くの施設を選んでください。"}</p>
+    <small>指定した場所から道路までのずれ（直線）</small>
+    <div class="access-pins${drive ? " ride-relocate" : ""}">${actions}</div>
+    ${!canEdit || commute ? "" : `<button class="access-review" ${drive ? 'data-ride="review"' : 'data-act="checkEnds"'}>${icon("map", 17)}２地点を地図で確認${icon("right", 15)}</button>`}
+  </section>`;
+}
 
 export function gapNotice(route: Route, daily = false) {
   const { visible, important, dominant } = accessCheck(route);
@@ -57,19 +97,25 @@ export function routeCheck(
     ".review-switch button",
   );
   const { important, farther } = accessCheck(route);
+  const shared = sameAccess(route);
   function show(part: RoutePart) {
     display.preview = part;
     panel.hidden = false;
     panel.dataset.part = String(part);
     const all = part === "all";
     change.hidden = all;
-    if (all) {
+    if (all && shared) {
+      status.innerHTML = `<b>${mode === "car" ? "車" : "徒歩"}の経路を計算できません</b><small>発・着は指定点、道は道路上の計算地点</small>`;
+    } else if (all) {
       status.innerHTML = `<b>${mode === "car" ? "車" : "徒歩"}の経路　約${meters(route.length)}</b><small>${important ? title[farther] + "から道路まで " + meters(route.gaps[farther]) : "出発地・目的地を押すと拡大"}</small>`;
     } else {
       const point = part ? to : from;
       const gap = route.gaps[part];
       change.setAttribute("aria-label", title[part] + "の位置を調整");
-      status.innerHTML = `<b>${safe(point.name)}</b><small>${gap >= 5 ? '<i class="review-ring"></i>指定点から道路まで ' + meters(gap) : "道路までのずれ " + gapLabel(gap)}</small>`;
+      if (shared)
+        status.innerHTML = `<b>${title[part]}　${safe(point.name)}</b><small>${gap < 0.05 ? "道路上の計算地点です" : "道路までのずれ " + gapLabel(gap) + "（直線）"}</small>`;
+      else
+        status.innerHTML = `<b>${safe(point.name)}</b><small>${gap >= 5 ? '<i class="review-ring"></i>指定点から道路まで ' + meters(gap) : "道路までのずれ " + gapLabel(gap)}</small>`;
     }
     buttons.forEach((b) => {
       const active = b.dataset.id === String(part);

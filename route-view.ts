@@ -1,4 +1,5 @@
-import {dailyCheck} from "./route-check.ts"
+import {sameAccess} from "./route-access.ts"
+import {dailyCheck,sharedAccessView} from "./route-check.ts"
 import {mapAndSteps,gapInfo} from "./step-view.ts"
 import {carResult,carTime,outingPage,switchRoutes,type OutingFields} from "./outing.ts"
 import {addressCaption} from "./address-search.ts"
@@ -118,6 +119,7 @@ export function travelResult(p:Planner){
  const showMap=`<button class="light full" data-act="journey">${icon("map",17)}全経路を地図で見る</button>`
  const settings=`<p class="hint">道路上の概算です。信号待ち・施設内の移動は含みません。地図の「発」「着」は道路上の計算地点です。階段には未登録の箇所があります。</p>`
  if(mode==="walk"&&walk){
+   if(sameAccess(walk))return sharedAccessView(walk,p.daily?"outing":"commute",p.reverse)
    const {summary:s}=profile(walk),notice=p.daily?dailyCheck(walk):""
    return `<div class="walk-top"><div><small>徒歩の目安</small><b>${walkEstimate(walk.length,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${notice}${walk.length>=1?mapAndSteps:showMap}${walk.length>=1?reviewButton(0,p.daily?"歩く道の詳細を見る":undefined)+driveLink:""}${planClock(p)}${chart(walk)}
    ${landmarks(walk)}${notice?"":gapInfo(...s.gaps)}${settings}`
@@ -145,8 +147,8 @@ export function travelResult(p:Planner){
 export function miniRoute(p:Planner){
  const t=p.trips[p.tripIndex],s=p.school
  let text=""
- if(p.motor&&p.car)text="車 "+carTime(p.car.length,p.kph??30)+" · "+meters(p.car.length)
- if(p.mode==="walk"&&p.walk)text="徒歩 "+time(p.walk,p.pace)+" · "+meters(p.walk.length)
+ if(p.motor&&p.car)text=sameAccess(p.car)?"入口の位置を確認":"車 "+carTime(p.car.length,p.kph??30)+" · "+meters(p.car.length)
+ if(!p.motor&&p.mode==="walk"&&p.walk)text=sameAccess(p.walk)?"入口の位置を確認":"徒歩 "+time(p.walk,p.pace)+" · "+meters(p.walk.length)
  if(p.mode!=="walk"&&t)text=t.board+" → "+t.exit
  return `<button data-act="commute" class="mini-main">${icon(p.motor?"car":p.mode,20)}<span><b>${safe(text)}</b><small>${safe(s?.name||p.destination?.name||"")}　経路の詳細</small></span>${icon("right",17)}</button><button data-act="closeMap" class="icon-button" aria-label="経路を閉じる">${icon("close")}</button>${p.walk&&p.mode==="walk"?chart(p.walk,true):""}`
 }
