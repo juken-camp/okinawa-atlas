@@ -322,6 +322,20 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 .schedule li.today{background:#edf9f6;border-radius:0 14px 14px 0;border-left-color:#009381}
 .schedule li.today:before{background:var(--teal)}
 .schedule li time,.schedule li small{font-size:13px;font-weight:700;color:var(--deep)}
+.lesson-center{margin-top:14px;padding:14px;background:#eff8f7;border-radius:15px}
+.lesson-center b{font-size:15px;color:var(--navy);line-height:1.6}
+.lesson-center p{font-size:13px;margin:5px 0 12px}
+.lesson-center small{display:block;margin-top:6px;color:#475e71}
+.lesson-center .light{background:white;border:1px solid #b4dcd8}
+.schedule li .between{align-items:flex-start;gap:7px}
+.schedule li .between small{white-space:nowrap}
+.schedule li time span{display:inline-block}
+.schedule .exam-hours{display:flex;align-items:baseline;gap:6px;color:#08635f;font-size:13px;font-weight:700;margin:5px 0;line-height:1.6}
+.schedule .exam-hours svg{align-self:flex-start;margin-top:3px;flex:none}
+.schedule li .exam-rule{margin:4px 0 0;padding:0;background:none;border:0}
+.schedule li .exam-rule summary,.schedule li .text-link{font-size:13px;color:var(--deep);padding:8px 0;line-height:1.55}
+.schedule li .exam-rule p{margin:4px 0}
+.schedule li button[data-act=download]{display:flex;align-items:center;gap:5px;min-height:40px;padding:8px 0}
 .schedule li b{display:block;font-size:16px;margin:3px 0}
 .schedule li p{color:#486578;font-size:13px}
 .schedule li button{font-size:12px;color:var(--deep);margin-top:5px;padding:6px 0}
@@ -1240,6 +1254,12 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 .search-line .filter-button{padding-inline:10px}
 .search-line .search{min-width:0;padding-inline:9px;gap:5px}
 .search-line .search input[type=search]{font-size:14px}
+.outing-head,.outing-head .inline{gap:4px}
+.outing-head .light{padding-inline:8px;min-height:40px}
+@media(max-width:374px){
+ .outing-head .light svg{display:none}
+ .outing-head .quiet{padding-inline:4px}
+}
 .purpose{display:flex;align-items:stretch;margin:-7px 0 15px;border-bottom:1px solid var(--line)}
 .purpose button{flex:1;min-height:44px;border-bottom:3px solid transparent;color:#557082;font-size:14px}
 .purpose button[aria-pressed=true]{color:var(--deep);border-color:var(--teal)}

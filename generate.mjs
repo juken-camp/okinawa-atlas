@@ -1,12 +1,13 @@
 import {accessHtml} from "./access-view.ts"
 import stopAccess from "./school-access.json" with {type:"json"}
-import {admissionDetails,admissionUrl} from "./admission.ts"
+import {admissionDetails,admissionUrl,privateGuide} from "./admission.ts"
 import {mkdirSync,readFileSync,writeFileSync} from "node:fs"
 import {catalog,safe,numberLabel} from "./catalog.ts"
 import {sources} from "./sources.ts"
 
 const host=(process.env.SITE_URL||"https://okinawa-map.jp/").replace(/\/?$/,"/")
 import {pageInfo,brand,schoolPath,sorted,description} from "./seo.ts"
+const learningAddress=c=>`<p><a href="${safe(c.url)}">${safe(c.name)}</a>　${safe(c.address)} ${safe(c.floor)}</p>`
 const schoolUrl=s=>host+schoolPath(s)
 function metadata(s){
  const {title,desc,url,json}=pageInfo(host,s)
@@ -21,8 +22,9 @@ function staticHtml(s){
  if(s)return `<main id="fallback">${home}<h1>${safe(s.name)}</h1><p>${s.isPrivate?"私立":"県立"}　〒${s.contact.postal} ${safe(s.address)}</p>
  ${s.guide?`<p>${safe(s.guide)}</p>`:""}
  <p><a href="tel:${s.contact.phone}">${s.contact.phone}</a>　<a href="${safe(s.contact.url)}">学校・県の案内</a></p><h2>学科・課程</h2>
- ${s.courses.map(c=>`<section><h3>${safe(c.dept)}</h3><p>${c.track}　${s.isPrivate?safe(s.private.note):"2027年度 募集定員 "+numberLabel(c.v[3],3)+(c.other?"（転編入を含む）":"　"+(c.zone?c.zone+"学区":"県全域")+"　調査書と学力検査の比重 "+safe(c.ratio))}</p>
+ ${s.courses.map(c=>`<section><h3>${safe(c.dept)}</h3><p>${c.track}　${s.isPrivate?safe(privateGuide(s,c).note):"2027年度 募集定員 "+numberLabel(c.v[3],3)+(c.other?"（転編入を含む）":"　"+(c.zone?c.zone+"学区":"県全域")+"　調査書と学力検査の比重 "+safe(c.ratio))}</p>
  ${c.other?`<a href="${safe(admissionUrl(s,c))}">公式案内</a>`:`${admissionDetails(c)}<p>2026年度の参考　偏差値 ${numberLabel(c.v[0],0)}　内申点 ${numberLabel(c.v[1],1)}　一般志願倍率 ${numberLabel(c.v[2],2)}</p>`}</section>`).join("")}
+ ${s.private?.correspondence?.center?learningAddress(s.private.correspondence.center):""}
  ${s.isPrivate?"":`<p>偏差値・内申点はJUKEN CAMPの目安です。— はデータなし。併設中からの進学者等を含む定員があります。<a href="${sources.entries}">沖縄県の募集要項</a></p>`}
  ${accessHtml(s,stopAccess[s.short]??[])}
  <a href="./">沖縄の高校一覧</a><p>Designed by JUKEN CAMP</p></main>`
@@ -48,14 +50,19 @@ ${metadata()}
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <link rel="stylesheet" href="./style.css">
 <script>
- if(location.hostname==="okinawa-map.jp" && !navigator.globalPrivacyControl && navigator.doNotTrack!=="1"){
+ if(!location.hash.startsWith("#route/") && location.hostname==="okinawa-map.jp" && !navigator.globalPrivacyControl && navigator.doNotTrack!=="1"){
    window.dataLayer=window.dataLayer||[];
    window.gtag=function(){dataLayer.push(arguments)};
    gtag("js",new Date());
    gtag("config","G-FQL9J1QTR8",{page_location:location.origin+location.pathname,allow_google_signals:false,allow_ad_personalization_signals:false});
-   const ga=document.createElement("script");
-   ga.async=true;ga.src="https://www.googletagmanager.com/gtag/js?id=G-FQL9J1QTR8";
-   document.head.append(ga);
+   // Register the app's private link handlers first, including for a link
+   // pasted into the same tab after the initial page view.
+   document.addEventListener("DOMContentLoaded",()=>{
+     if(location.hash.startsWith("#route/"))return;
+     const ga=document.createElement("script");
+     ga.async=true;ga.src="https://www.googletagmanager.com/gtag/js?id=G-FQL9J1QTR8";
+     document.head.append(ga);
+   },{once:true});
  }
 </script></head><body>
 <script>document.documentElement.className="starting";setTimeout(function(){document.documentElement.classList.remove("starting")},5200)</script>

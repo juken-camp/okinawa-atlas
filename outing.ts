@@ -89,7 +89,11 @@ export function outingPage(
   const { origin, destination, motor } = p;
   const ready = !!(origin && destination);
   const mode = motor ? "car" : p.mode;
-  return `<div class="section-head"><button class="quiet" data-act="back">${icon("left", 18)}戻る</button><h2>ルート検索</h2><button class="icon-button" data-act="travelHelp" aria-label="経路の計算方法">${icon("help")}</button></div>
+  return `<div class="section-head outing-head"><button class="quiet" data-act="back">${icon("left", 18)}戻る</button><h2>ルート検索</h2>
+    <div class="inline">
+      <button class="light" data-act="meeting" aria-label="待ち合わせ場所を共有" aria-haspopup="dialog">${icon("share", 16)}待ち合わせ</button>
+      <button class="icon-button" data-act="travelHelp" aria-label="経路の計算方法">${icon("help")}</button>
+    </div></div>
   <div class="scroll planner outings">
     ${switchRoutes(true)}
     <div class="every-pair">

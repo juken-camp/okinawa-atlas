@@ -47,7 +47,7 @@ import * as T from "three";
 import { preparing, streetImage } from "./drive-assets";
 import { loadPlaces, points } from "../explore.ts";
 import { packed } from "../locality.ts";
-import { night, wet } from "./light";
+import { wet } from "./light";
 import { amenityRows } from "../amenity-data.ts";
 import { furnish } from "./furniture";
 import {
@@ -59,8 +59,9 @@ import { props } from "./props";
 import { Batch } from "./palm";
 import { motion } from "./window-motion.ts";
 import { pedestrians, loadActors } from "./pedestrians";
-import { arcade } from "./streetfront";
-import { lanternPaper } from "./lanterns";
+import { shopfronts } from "./shopfront";
+import { storeAt, entranceOn, doorwayStrip } from "./store-survey.ts";
+import { fitFront, displayLamps } from "./storefront-plan.ts";
 import { produce } from "./produce";
 import pages from "./wayside.json";
 import {
@@ -74,8 +75,9 @@ type Ground = (x: number, z: number) => number;
 const unit = 69;
 // Reuse the same GPU buffers across legs and mode switches.
 let stops: ReturnType<typeof mappedStops> | undefined;
-let shops: { x: number; z: number; kind: string }[] | undefined;
-let paper: T.Texture | undefined;
+// Keep public institutions free of decorative domestic entrances. Shop
+// categories come only from the independently validated building survey.
+let institutions: { x: number; z: number }[] | undefined;
 const cache = new Map<string, Promise<Row[]>>();
 function streetPage(key: string) {
   if (!cache.has(key)) {
@@ -185,7 +187,7 @@ export function neighbourhood(
   const people = Array.from({ length: 4 }, (_, i) =>
     streetImage("kokusai/walker" + i + ".webp", "transparent", redraw),
   );
-  const atlas = streetImage("kokusai/shops.webp", "#927a60", redraw);
+  const doors = streetImage("entrances.webp", "#acafa9", redraw);
   preparing(
     loadActors()
       .then((data) => {
@@ -210,19 +212,8 @@ export function neighbourhood(
     loadPlaces()
       .then(() => {
         stops ??= mappedStops(points);
-        shops ??= points
-          .filter((p) =>
-            [
-              "商店",
-              "飲食店",
-              "カフェ",
-              "パン屋",
-              "スーパー",
-              "学校",
-              "病院",
-              "公共施設",
-            ].includes(p.kind),
-          )
+        institutions ??= points
+          .filter((p) => ["学校", "病院", "公共施設"].includes(p.kind))
           .map((p) => ({
             x: (((180 + p.lon) / 360) * 2048 - 1752) * 256 * unit,
             z:
@@ -231,7 +222,6 @@ export function neighbourhood(
                 868) *
               256 *
               unit,
-            kind: p.kind,
           }));
         refresh();
       })
@@ -441,16 +431,17 @@ export function neighbourhood(
       };
       const frontGround = (x: number, z: number, q = nearest(x, z)) =>
         q.under ? ground(x, z) : (land(x, z) ?? roadGrade(ground(x, z), q));
-      const nearby = (shops ?? []).filter(
+      const nearby = (institutions ?? []).filter(
         (p) => Math.abs(p.x - ox) < 170 && Math.abs(p.z - oz) < 170,
       );
-      const used = new Set();
+      let displaySources = 0;
+      const fitted = { exact: 0, overlap: 0, point: 0, parapet: 0, mapped:0 };
       const entries: Entrance[] = [];
       const porches: EntryLight[] = [];
       const entrances: Porch[] = [], roomShells: RoomShell[] = [];
       const beds: T.Vector2[][] = [];
       const shelves: Parameters<typeof yard.shelf>[0][] = [];
-      let retail: ReturnType<typeof arcade> | undefined;
+      let retail: ReturnType<typeof shopfronts> | undefined;
       const limit = innerWidth < 800 ? 78 : 103;
       const blocks = [...local, ...more];
       const buildings = blocks.flatMap((m) =>
@@ -494,6 +485,7 @@ export function neighbourhood(
         const rise = roofPlan(b)?.rise ?? 0;
         const seed = buildingSeed(b);
         const face = appearance(b, seed);
+        const store = !use && !face.industrial ? storeAt(b) : undefined;
         const mirror = {
           ring, sign, seed, style: face, height: use?.height ?? height,
           rise, floor, kind: use?.kind,
@@ -533,26 +525,31 @@ export function neighbourhood(
         for (let i = 0; i < ring.length; i++) {
           const a = ring[i],
             c = ring[(i + 1) % ring.length],
-            width = a.distanceTo(c);
-          if (width > longest) {
-            longest = width;
+            metres = a.distanceTo(c);
+          if (metres > longest) {
+            longest = metres;
             longestEdge = i;
           }
           walls.push(a.x, a.y, c.x, c.y);
           if(use)continue;
+          if (store && !entranceOn(store, i, face.edge)) continue;
+          const anchored = store?.anchor !== undefined;
+          const strip = store && anchored ? doorwayStrip(store,ring,sign) : undefined;
+          if (anchored && !strip) continue;
+          const width = strip?.width ?? metres;
           if (width < 3.2 || width > 65) continue;
-          const x = (a.x + c.x) * 0.5,
-            z = (a.y + c.y) * 0.5;
+          const x = strip?.x ?? (a.x + c.x) * 0.5,
+            z = strip?.z ?? (a.y + c.y) * 0.5;
           if (x * x + z * z > limit * limit) continue;
           const q = nearest(x, z);
           if (q.under || q.d > 34 || q.d < q.w * 0.5 + 1.3) continue;
-          const nx = (sign * (c.y - a.y)) / width,
-            nz = (sign * (a.x - c.x)) / width;
+          const nx = strip?.nx ?? (sign * (c.y - a.y)) / width,
+            nz = strip?.nz ?? (sign * (a.x - c.x)) / width;
           const toward = ((q.x - x) * nx + (q.z - z) * nz) / q.d;
           if (toward < 0.55) continue;
           const score = width * 0.12 + toward * 10 - q.d;
           if (score <= best) continue;
-          const w = Math.min(width - 0.12, 13);
+          const w = Math.min(width - 0.12, store ? 15.4 : 13);
           const clear = Math.min(
             ...[-0.5, 0, 0.5].map((f) => {
               const k = nearest(x + nz * w * f, z - nx * w * f);
@@ -581,54 +578,40 @@ export function neighbourhood(
           y + v,
           z - S * u + C * k,
         ];
-        const hash = Math.abs(Math.imul(b[1], 733) ^ Math.imul(b[2], 371));
         const envelope = height - rise;
         const base = roof - height - y;
         const top = base + envelope;
-        const poi = nearby
-          .map((p) => ({
-            p,
-            d: (p.x - ox - center.x) ** 2 + (p.z - oz - center.y) ** 2,
-          }))
-          .filter(({ d }) => d < Math.min(15, w * 0.5 + 5) ** 2)
-          .sort((a, b) => a.d - b.d)[0]?.p;
-        const slope = Math.abs(
-          frontGround(x + C * w * 0.5, z - S * w * 0.5) -
-            frontGround(x - C * w * 0.5, z + S * w * 0.5),
+        const civic = nearby.some((p) =>
+          (p.x - ox - center.x) ** 2 + (p.z - oz - center.y) ** 2 <
+          Math.min(15, w * 0.5 + 5) ** 2,
         );
-        if (
-          poi &&
-          !used.has(poi) &&
-          !["学校", "病院", "公共施設"].includes(poi.kind) &&
-          top >= 3.02 &&
-          slope < 0.78 &&
-          fronts < 18
-        ) {
-          used.add(poi);
-          startMarket();
-          retail ??= arcade(
-            atlas,
-            fixed,
-            trim,
-            night,
-            (...args) => fruit?.arrange(...args),
-            boundary,
-            (s, x) => frontGround(x, -s) - 0.13,
-            (paper ??= lanternPaper()),
-          );
-          const types =
-            poi.kind === "飲食店"
-              ? [1, 3, 6]
-              : poi.kind === "商店" || poi.kind === "スーパー"
-                ? [2, 0, 7]
-                : [4, 5];
-          retail.fit(pos, angle, w, types[hash % types.length], clear);
-          trim.box(...pos(0, 3.09, 0.28), w, 0.15, 0.64, 0x55473d, angle);
+        const level = (u: number) => frontGround(x + C * u, z - S * u);
+        const plan = store && fronts < 18 && fitFront(
+          store, seed, w, clear, top, level, (f) => {
+            if (f.kind === "fruit") startMarket();
+            retail ??= shopfronts(
+              doors, fixed, trim,
+              (...args) => fruit?.arrange(...args),
+              boundary, frontGround, redraw,
+            );
+            return retail.fit(pos, angle, f);
+          },
+        );
+        if (plan && store) {
           fronts++;
+          fitted[store.match]++;
+          if (plan.parapet) fitted.parapet++;
+          if (store.anchor !== undefined) fitted.mapped++;
+          for (const light of displayLamps(plan, x, y, z, angle)) {
+            porches.push(light);
+            entrances.push({ ...light, x: light.x + ox, z: light.z + oz });
+            displaySources++;
+          }
         } else if (homes < 66 && top > 2.9) {
+          const slope = Math.abs(level(w * .5) - level(-w * .5));
           homes++;
           if (
-            !poi &&
+            !store && !civic &&
             !face.schoolArea &&
             !face.industrial &&
             slope < 0.6 &&
@@ -690,7 +673,10 @@ export function neighbourhood(
       indirect.update(ox, ground(0, 0), oz, sites, entrances, roomShells);
       canvas.dataset.doorSites = String(entrances.length);
       registerPorches(fixed, entrances);
-      retail?.finish();
+      canvas.dataset.mappedDoors = String(fitted.mapped);
+      canvas.dataset.storeLights = String(displaySources);
+      canvas.dataset.storeSigns = retail?.finish() ?? "";
+      canvas.dataset.storeEvidence = [fitted.exact, fitted.overlap, fitted.point, fitted.parapet].join("/");
       const lots = blocks.flatMap((m) => (m.userData.lots || []) as number[][]);
       if (lots.length && !requestedParking) {
         requestedParking = true;

@@ -104,8 +104,9 @@ export function instanceView() {
         mesh.userData.terrainView(cameraVolume);
         return;
       }
-      if (mesh.userData.buildingView && mesh.layers.test(camera.layers)) {
-        mesh.userData.buildingView(
+      const select = mesh.userData.buildingView ?? mesh.userData.canopyView;
+      if (select && mesh.layers.test(camera.layers)) {
+        select(
           cameraVolume,
           source.castShadow && mesh.castShadow ? lightVolume : undefined,
           camera.matrixWorld.elements[12],

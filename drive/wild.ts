@@ -1,4 +1,5 @@
 import type { LotPlant } from "./parking-layout.ts";
+import { woodland, type Crown } from "./canopy-shape.ts";
 import { leafResponse } from "./canopy-light.ts";
 import { avenueHeight, type StreetTree } from "./tree-lines.ts";
 import { crownBase } from "./enclosure.ts";
@@ -22,47 +23,30 @@ import { excludedSpace } from "./green-spaces.ts";
 // This layer represents *habitat*, not an inventory of individual trees.
 // Decisions are anchored to the map grid so a camera turn, seek or reversal
 // does not randomise the plants. The road centre and mapped parcels win.
-type Point = [number, number, number];
 type Line = (
   x: number,
   z: number,
 ) => { d: number; w: number; y: number; under?: number };
 
-function leafMaterial(texture: string, refresh: () => void, cutoff: number) {
+function leafMaterial(refresh: () => void) {
   const m = new T.MeshLambertMaterial({
-    map: streetImage("street/" + texture + ".webp", "transparent", refresh),
+    map: streetImage("street/foliage.webp", "transparent", refresh),
     side: T.DoubleSide,
-    alphaTest: cutoff,
+    alphaTest: 0.36,
     alphaToCoverage: true,
     vertexColors: true,
   });
-  m.customProgramCacheKey = () => "grove-" + texture;
+  m.customProgramCacheKey = () => "grove-foliage";
   m.onBeforeCompile = (s) => {
     leafResponse(s);
-    if (texture === "grove")
-      s.fragmentShader = s.fragmentShader.replace(
-        "#include <color_fragment>",
-        `
-        // Horizontal crowns are for the aerial view. Fade away when
-        // edge-on so that the canopy never forms a horizontal stripe.
-        float eyeUp=dot(normalize(vViewPosition),viewMatrix[1].xyz);
-        float overhead=1.-step(.5,vMapUv.y);
-        diffuseColor.a*=mix(1.-.91*smoothstep(.68,.98,eyeUp),smoothstep(.29,.63,eyeUp),overhead);
-        float chlorophyll=smoothstep(.001,.056,diffuseColor.g-max(diffuseColor.r,diffuseColor.b));
-        float age=mix(.42,.98,max(overhead,smoothstep(.54,.93,vMapUv.y)));
-        vec3 tint=mix(vec3(.67,.61,.54),mix(vec3(.68,.89,.66),vColor.rgb,.62),chlorophyll);
-        diffuseColor.rgb*=tint*age;
+    s.fragmentShader = s.fragmentShader.replace(
+      "#include <color_fragment>",
+      `
+      #include <color_fragment>
+      float basal=smoothstep(.026,.42,vMapUv.y);
+      diffuseColor.rgb*=mix(.44,1.32,basal);
       `,
-      );
-    else
-      s.fragmentShader = s.fragmentShader.replace(
-        "#include <color_fragment>",
-        `
-        #include <color_fragment>
-        float basal=smoothstep(.026,.42,vMapUv.y);
-        diffuseColor.rgb*=mix(.44,1.32,basal);
-        `,
-      );
+    );
     s.fragmentShader = s.fragmentShader.replace(
       "#include <normal_fragment_begin>",
       `
@@ -101,7 +85,7 @@ export function wildPlants(
   land?: LandLevel,
   planting: LotPlant[] = [],
 ) {
-  const woods = new Batch(),
+  const woods: Crown[] = [],
     grass = new Batch();
   const mobile = innerWidth < 800;
   const blades = new Meadow(herbs, mobile ? 2080 : 3980);
@@ -121,57 +105,7 @@ export function wildPlants(
     height: number,
     seed: number,
   ) => {
-    const id = seed % 3;
-    // Distinct crown proportions and the height of the roots in the atlas.
-    const base = [0.036, 0.12, 0.09][id];
-    const w = height / (1 - 2 * base),
-      bottom = y - base * w - 0.14;
-    const r = w * (0.45 + (seed % 11) * 0.011);
-    const u = id / 3 + 0.002,
-      end = (id + 1) / 3 - 0.002;
-    const tint = [0x92c787, 0x79a367, 0x9ed898, 0x859d6b, 0x90aa6a, 0xb6c899][
-      (seed >>> 12) % 6
-    ];
-    const twist = seed % 997;
-    for (let i = 0; i < 3; i++) {
-      const a = twist + (Math.PI * i) / 3;
-      const dx = Math.sin(a) * r,
-        dz = Math.cos(a) * r;
-      const flip = (seed >> i) & 1;
-      woods.quad(
-        [x - dx, bottom, z - dz],
-        [x + dx, bottom, z + dz],
-        [x + dx, bottom + w, z + dz],
-        [x - dx, bottom + w, z - dz],
-        tint,
-        flip ? u : end,
-        0.502,
-        flip ? end : u,
-        0.998,
-      );
-    }
-    // Upper foliage is also visible from the aerial view. Keep
-    // the exposed rock at the base of species 3 out of the crown.
-    const h = y + height * 0.7;
-    const a = Math.cos(twist) * r,
-      b = Math.sin(twist) * r;
-    const point = (p: number, q: number): Point => [
-      x + a * p - b * q,
-      h + p * r * 0.12,
-      z + b * p + a * q,
-    ];
-    const first = id === 2 ? 0 : id;
-    woods.quad(
-      point(-1, -1),
-      point(-1, 1),
-      point(1, 1),
-      point(1, -1),
-      tint,
-      first / 3 + 0.003,
-      0.003,
-      (first + 1) / 3 - 0.003,
-      0.497,
-    );
+    woods.push({ x, z, y, height, seed });
   };
   function clump(
     x: number,
@@ -492,9 +426,16 @@ export function wildPlants(
       gardens++;
     }
   }
-  if (woods.p.length) woods.mesh(leafMaterial("grove", refresh, 0.29), fixed);
+  if (woods.length)
+    fixed.add(
+      woodland(
+        woods,
+        mobile,
+        streetImage("street/grove.webp", "transparent", refresh),
+      ),
+    );
   if (grass.p.length) {
-    const mesh = grass.mesh(leafMaterial("foliage", refresh, 0.36), fixed)!;
+    const mesh = grass.mesh(leafMaterial(refresh), fixed)!;
     fieldWind(mesh, sway, true);
   }
   blades.mesh(fixed);

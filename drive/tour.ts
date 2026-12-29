@@ -1,4 +1,5 @@
 import { enclosureAt } from "./enclosure";
+import { streetWalls } from "./skyline";
 import { ambience } from "./ambience";
 import { bearings, cameraPath, steadyCamera, smoothReturn } from "./journey-camera";
 import { roadGeometry } from "./roads/ribbon.ts";
@@ -284,11 +285,15 @@ export function tour(
   let warming = false,
     deadline = 0,
     wake = 0;
-  function readyForPaint(canvas: HTMLCanvasElement) {
+  function readyForPaint(canvas: HTMLCanvasElement, repaintQueued: boolean) {
+    updateSound();
     const mapReady = !!city || canvas.dataset.mapReady === "true";
+    // The final ground tile starts the matching habitat and aerial loads.
+    // Once these are ready the refreshed street furniture can invalidate
+    // the same frame again. Coalesce both steps within the original deadline.
+    const settled = mapReady && !assetsPending() && !repaintQueued;
     if (!warming) {
-      // Never delay a moving camera, a look around, or the first paint.
-      const waiting = !mapReady && !playing && !drag && !roam.active &&
+      const waiting = !settled && !playing && !drag && !roam.active &&
         !recenter.active && lift === Number(high);
       const ms = preview.wait(performance.now(), waiting, previewMs);
       if (!ms) return true;
@@ -298,7 +303,7 @@ export function tour(
       }, Math.ceil(ms));
       return false;
     }
-    if (mapReady && !assetsPending()) return true;
+    if (settled) return true;
     // Only start the network fallback once the first camera update has
     // selected and requested the visible map tiles. Slow synchronous GPU
     // setup must not spend this window before there is anything to await.
@@ -696,6 +701,7 @@ export function tour(
     schedule();
   };
   function seekTo(target: number) {
+    audio.mute();
     cancelSwitch();
     street.reset();
     stabilize.reset();
@@ -739,6 +745,17 @@ export function tour(
     if (active && !mini.open && e.key === "Escape")
       roam.active ? roam.leave() : stop();
   });
+  // drawStreets updates the neighbourhood *after* frame() positions the
+  // camera. Read both the shoreline and the wall pairs after that rebuild.
+  function updateSound() {
+    const sound = audio.scene;
+    if (!sound) return;
+    if (sound.moving) {
+      sound.shore = decor?.shore(sound.camera.x, sound.camera.z);
+      sound.walls = city ? undefined : streetWalls();
+    }
+    audio.update();
+  }
   function frame(now: number, w: number, h: number, canvas: HTMLCanvasElement) {
     if (!currentRoute) return cam;
     const l = currentRoute;
@@ -972,22 +989,21 @@ export function tour(
     const remaining = l.length * (1 - fraction);
     const done = progress >= 1;
     if (done) playing = false;
-    if (audio.enabled) {
-      const listener = { x: cam.position.x * 69, z: cam.position.z * 69 };
-      audio.update({
-        camera: listener,
-        yaw: cam.rotation.y,
-        seconds: streetTime,
-        metres: roam.active ? roam.metres : fraction * l.length,
-        moving: !warming && (playing || (roam.active && roam.velocity > 0.05)),
-        speed: roam.active ? roam.velocity : Number(car ? carSpeed : walkSpeed),
-        walk: !car || roam.active,
-        lift: blend,
-        wet: Boolean(wet.value),
-        shelter,
-        shore: decor?.shore(listener.x, listener.z),
-        traffic: roadData.passing,
-      });
+    const sound = audio.scene;
+    if (sound) {
+      sound.moving = !warming && (playing || (roam.active && roam.velocity > 0.05));
+      sound.camera.x = cam.position.x * 69;
+      sound.camera.y = cam.position.y * 69;
+      sound.camera.z = cam.position.z * 69;
+      sound.yaw = cam.rotation.y;
+      sound.seconds = streetTime;
+      sound.metres = roam.active ? roam.metres : fraction * l.length;
+      sound.speed = roam.active ? roam.velocity : Number(car ? carSpeed : walkSpeed);
+      sound.walk = !car || roam.active;
+      sound.lift = blend;
+      sound.wet = Boolean(wet.value);
+      sound.shelter = shelter;
+      sound.traffic = roadData.passing;
     }
     const follow = done && !!continueOnFoot;
     const next = follow ? "徒歩区間へ" : car ? "徒歩へ" : "車へ";

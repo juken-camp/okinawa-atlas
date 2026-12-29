@@ -29,19 +29,28 @@ export function elevation(
   const { family, entrance, industrial, edge } = style;
   const front = edge === face;
   const apartment = family >= 2;
-  const stories = Math.max(1, Math.round(height / (industrial ? 5.5 : 3.35)));
+  // On independent low-rise retail buildings an inferred height can
+  // include a deep roof screen. Keep the envelope, omit invented flats.
+  const stories = style.parapet
+    ? 1
+    : Math.max(1, Math.round(height / (industrial ? 5.5 : 3.35)));
   // Break up long, repeated frontages with less glazing on short returns,
   // and avoid blindly wrapping shop windows around all sides of a building.
   const side = (Math.imul(face + 1, 181) ^ (seed >>> 10)) >>> 0;
   const back =
     !front && edge >= 0 && (width < 4.15 || (width < 7.65 && side % 7 === 1));
-  const role =
-    industrial || width < 2.7 || back ? 5 : front && width >= 4 ? entrance : 0;
+  const role = style.parapet
+    ? 6
+    : industrial || width < 2.7 || back
+      ? 5
+      : front && width >= 4
+        ? entrance
+        : 0;
   const kind = (seed >>> 16) % 10;
   // 0 plaster/masonry, 1 residential gallery, 2 ribbon windows (RC),
   // 3 curtain wall, 4 recessed sliding windows, 5 service, 6 louvres.
   const layout =
-    role === 5
+    role >= 5
       ? 5
       : apartment
         ? kind < 5

@@ -48,6 +48,18 @@ export function bakeSkyline(
   return grid.stats();
 }
 
+// Borrow the same CPU records as the windows. The grid can be repacked
+// in place on a seek, and its vertical reference can change on a hill.
+const soundField = {
+  origin: center.value,
+  get faces() {
+    return grid!.faces();
+  },
+};
+export function streetWalls() {
+  return grid ? soundField : undefined;
+}
+
 export function reflections(
   s: T.WebGLProgramParametersWithUniforms,
   refresh: () => void,

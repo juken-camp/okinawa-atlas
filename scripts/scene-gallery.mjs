@@ -57,7 +57,7 @@ try {
       window.addEventListener("message", hold);
     });
     if (env.STROLL || env.PROBE) await p.addInitScript(recordEye);
-    if (env.SKY === "required" || env.MIRRORS === "required" || env.ACTORS)
+    if (env.SKY === "required" || env.MIRRORS === "required" || env.ACTORS || env.STORES)
       await p.addInitScript(() => {
         // Verify the occlusion field actually reaches a linked material.
         const gl = window.WebGL2RenderingContext?.prototype;
@@ -71,6 +71,8 @@ try {
           mirrorPrograms: 0,
           mirrorUpdates: 0,
           mirrorCells: 0,
+          storePrograms: 0,
+          storeImages: 0,
           actorPrograms: 0,
           actorPoses: 0,
           actorCount: 0,
@@ -97,6 +99,10 @@ try {
         };
         gl.texSubImage2D = function(...args) {
           const image=args.at(-1);
+          if (args[0] === this.TEXTURE_2D && args[1] === 0 &&
+              image?.width === 1024 && image?.height === 768 &&
+              image?.currentSrc?.endsWith("/street/shop-stock.webp") &&
+              this.canvas.closest?.("#world")) uploaded.storeImages++;
           if(args[0] === this.TEXTURE_2D && args[1] === 0 &&
              image?.width === 384 && image?.height === 1296 &&
              this.canvas.closest?.("#world")) uploaded.actorImages++;
@@ -138,6 +144,8 @@ try {
         };
         gl.getUniformLocation = function (program, name) {
           const loc = find.call(this, program, name);
+          if (name === "stockDisplay" && loc && this.canvas.closest?.("#world") &&
+              this.getAttribLocation(program, "stockRoom")>=0) uploaded.storePrograms++;
           if (loc && name === "motionCount") actorCounts.add(loc);
           if (loc && name === "motionViews[0]") {
             actorPoses.add(loc);
@@ -228,7 +236,7 @@ try {
     let holdColour = env.TONE === "hold", colourRequests = 0, coarseRequests = 0;
     const delayedColour = [];
     let cloudRequests = 0, rainChosen = false;
-    let lots=0, fleet=0, sheets=0;
+    let lots=0, fleet=0, sheets=0, stock=0;
     let cabinRequests = 0, holdCabins = env.CABINS === "hold";
     const lateCabins = [];
     let fixtureRequests = 0;
@@ -240,6 +248,10 @@ try {
       if (layer) {
         heights[layer]++;
         if (env.TERRAIN_TRIAL.split(",").includes(layer)) return r.abort();
+      }
+      if (url.pathname.endsWith("/street/shop-stock.webp")){
+        stock++;
+        if (env.STORES === "off") return r.abort();
       }
       if (url.pathname.endsWith("/surfaces.webp")) {
         sheets++;
@@ -576,6 +588,27 @@ try {
           stats: { ...document.querySelector("#world canvas").dataset },
         }));
         const sample = { name, engine: engine.name(), width, height, ...data };
+        if (env.STORES) {
+          const { storeSigns, storeEvidence } = data.stats;
+          const [exact, overlap, point, parapet] = storeEvidence.split("/").map(Number);
+          const signs = storeSigns.split(/[,| ]+/).filter(Boolean)
+            .reduce((n,k)=>n+Number(k.match(/\d+$/)?.[0]),0);
+          assert.equal(signs,exact+overlap+point, name+" duplicate frontage");
+          assert.ok(parapet<=exact && signs<=18);
+          if (env.MAPPED) assert.ok(+data.stats.mappedDoors>0, name+" no matched entrance");
+          if(data.stats.storeLights!==undefined) {
+            assert.ok(+data.stats.storeLights<=3*signs);
+            assert.ok(+data.stats.mappedDoors<=signs);
+          }
+          if(env.STORES!=="observe") {
+            assert.ok(signs>0 && data.sky.storePrograms>0, name+" shop shader");
+            if(env.STORES!=="signs"){
+              assert.equal(stock,1);
+              assert.equal(data.sky.storeImages>0, env.STORES!=="off", name+" shelf texture");
+            }
+          }
+          console.log("Stores",name,storeSigns,storeEvidence,stock,data.sky.storePrograms,data.sky.storeImages);
+        }
         if (env.ACTORS) {
           const n=+data.stats.reflectedActors;
           assert.ok(Number.isInteger(n) && n>=0 && n<=6,name+" actor budget");

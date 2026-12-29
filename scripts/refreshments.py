@@ -11,157 +11,16 @@ Painted Wooden Bench, Poly Haven CC0. Use the 1K glTF texture folder.
 from pathlib import Path
 from hashlib import sha256
 from math import radians, tau, sin, cos
-from random import Random
-import os
 import sys
 
 import bpy
 
-ops = bpy.ops
-ops.wm.read_factory_settings(use_empty=True)
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from retail_kit import (
+    black, box, button, colors, finish_batches, label, led, mat, ops, rng, scene, silver, steel, tin, white
+)
+
 root, target = (Path(p).resolve() for p in sys.argv[sys.argv.index("--") + 1:])
-scene = bpy.context.scene
-scene.render.engine = "CYCLES"
-scene.cycles.samples = int(os.getenv("SAMPLES", "34"))
-scene.cycles.use_denoising = False
-scene.cycles.max_bounces = 2
-scene.cycles.seed = 3
-scene.view_settings.view_transform = "Standard"
-scene.render.resolution_x, scene.render.resolution_y = 2048, 1024
-scene.render.resolution_percentage = 75
-scene.render.image_settings.file_format = "WEBP"
-scene.render.image_settings.color_mode = "RGB"
-scene.render.image_settings.quality = 81
-scene.world = bpy.data.worlds.new("Shop canopy")
-scene.world.use_nodes = True
-bg = scene.world.node_tree.nodes["Background"]
-bg.inputs["Color"].default_value = (.91, .95, 1, 1)
-bg.inputs["Strength"].default_value = 1.08
-
-ops.object.light_add(type="AREA", location=(1.35, -2.4, 2.9))
-lamp = bpy.context.object
-lamp.data.shape = "RECTANGLE"
-lamp.data.size, lamp.data.size_y = 3.4, 1.35
-lamp.data.energy = 43
-lamp.rotation_euler = (radians(53), -.08, .08)
-ops.object.camera_add(location=(2, -5, 1), rotation=(radians(90), 0, 0))
-scene.camera = bpy.context.object
-scene.camera.data.type = 'ORTHO'
-scene.camera.data.ortho_scale = 4
-fonts = [bpy.data.fonts.load(s) for s in (
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc")]
-rng = Random(434)
-materials = {}
-batches = {}
-
-
-def linear(color):
-    def srgb(c):
-        f = c / 255
-        return f / 12.92 if f < .04045 else ((f + .055) / 1.055) ** 2.4
-    return tuple(srgb((color >> i) & 255) for i in (16, 8, 0)) + (1,)
-
-
-def mat(col, gloss=.36, metal=0., lamp=0.):
-    if not isinstance(col, int):
-        return col
-    key = (col, gloss, metal, lamp)
-    if key in materials:
-        return materials[key]
-    m = bpy.data.materials.new("%06X" % col)
-    m.use_nodes = True
-    inputs = m.node_tree.nodes["Principled BSDF"].inputs
-    inputs["Base Color"].default_value = linear(col)
-    inputs["Metallic"].default_value = metal
-    inputs["Roughness"].default_value = gloss
-    inputs["Emission Color"].default_value = linear(col)
-    inputs["Emission Strength"].default_value = lamp
-    materials[key] = m
-    return m
-
-
-def face(color, points):
-    verts, polys = batches.setdefault(mat(color), ([], []))
-    polys.append(list(range(len(verts), len(verts) + len(points))))
-    verts.extend(points)
-
-
-# Front normal -Y. 'out' increases towards the observer.
-def box(x, z, width, ht, out, color, depth=.006):
-    x0, x1, z0, z1 = x-width*.5, x+width*.5, z-ht*.5, z+ht*.5
-    a = [(x0, -out, z0), (x1, -out, z0), (x1, -out, z1), (x0, -out, z1)]
-    b = [(u, v+depth, w) for u,v,w in a]
-    face(color, a)
-    for i in range(4):
-        face(color, (a[i], a[i-1], b[i-1], b[i]))
-
-
-def label(x, z, out, body, size, ink, jp=False):
-    c = bpy.data.curves.new("Printed label", "FONT")
-    c.align_x = c.align_y = "CENTER"
-    c.size = size * (1.72 if jp else 1)
-    c.resolution_u = 2
-    c.font = fonts[int(jp)]
-    c.body = body
-    c.materials.append(mat(ink))
-    ob = bpy.data.objects.new("Print", c)
-    scene.collection.objects.link(ob)
-    ob.rotation_euler.x = radians(90)
-    ob.location = (x, -out, z)
-
-
-def button(x, z, radii, out, color, steps=20):
-    rx, rz = radii
-    face(color, [(x+rx*cos(tau*i/steps), -out, z+rz*sin(tau*i/steps))
-                 for i in range(steps)])
-
-
-def lathe(x, rings):
-    top = None
-    for z, r, col in rings:
-        rim = [(x+r*cos(tau*i/20), -.049+r*sin(tau*i/20), z)
-               for i in range(20)]
-        if top:
-            for i in range(20):
-                face(col, (top[i-1], top[i], rim[i], rim[i-1]))
-        top = rim
-    face(silver, top)
-
-
-silver = mat(0xa3adb4, .25, .58)
-steel = mat(0x556365, .28, .54)
-white = 0xf8f7e9
-black = 0x15212c
-led = mat(0xd0f9ff, .38, 0, 1.1)
-colors = [0xdc3a32,0xab0e23,0x412318,0xf99b18,0x163b8b,0xa8d6ec,
-          0x008045,0xd8b847,0x4084bc,0x008888,0x61812d,0xf5e790]
-names = ["SEA","UP","ICE","SUN","BLUE","水","茶","涼","AIR","TEA","葉","LIME"]
-
-
-def tin(x, z, pet, index):
-    ink = mat(colors[index], .22, .12 if pet else .35)
-    paper = mat(0xf8fde9 if index in [0,1,2,4,6,8,9,10] else 0x173b54)
-    r = rng.uniform(.029, .035)
-    size = rng.uniform(.177, .2) if pet else rng.uniform(.115, .162)
-    glass = mat([0xbce4e5,0xc2c3b8,0xb0d2e8,0x976128][index%4], .18, .21)
-    lid = mat(rng.choice([0xeeeeed,0x2166ae,0xfad351,0xe85622]), .34)
-    body = glass if pet else silver
-    top = size*.66
-    rings = [(0, r*.8, silver),(.006, r*.95, body),(.021, r, body),
-             (.025, r, paper),(.034, r*.995, ink),(.038, r, ink),
-             (.041, r, paper),(top, r, ink)]
-    if pet:
-        rings.extend([(top+.008, r, paper),(size-.043,r,glass),
-                      (size-.024, .014, glass),(size-.019,.014,glass),
-                      (size-.017,.016,lid),(size,.016,lid)])
-    else:
-        rings.extend([(size-.012,r,ink),(size-.006, r*.86, ink),
-                      (size-.005,r*.9,silver),(size,r*.9,silver)])
-    lathe(x, [(z+v,r,c) for v,r,c in rings])
-    label(x,z+.56*top+.016,.05+r,names[index],.025 if index in [5,6,7,10] else .0165,paper,
-          index in [5,6,7,10])
-    button(x,z+.046,(.005,.005),.051+r,paper,8)
 
 
 def store(j):
@@ -256,13 +115,7 @@ for m in range(33):
 box(x,.73,1,.55,.009,0xaaa99f)
 box(x,.974,.992,.029,.019,black)
 
-for i,(material,(verts,polys)) in enumerate(batches.items()):
-    mesh=bpy.data.meshes.new("Cabinet trim %d"%i)
-    mesh.from_pydata(verts,[],polys)
-    mesh.materials.append(material)
-    mesh.update()
-    obj=bpy.data.objects.new("Display",mesh)
-    scene.collection.objects.link(obj)
+finish_batches()
 
 # Reuse the existing wood material on a lit plank, with pores and wear.
 wood=mat(0x52231d)

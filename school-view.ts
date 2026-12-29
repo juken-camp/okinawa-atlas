@@ -1,7 +1,7 @@
 import {siteOf} from "./sites.ts"
 import {compareTravel,type CompareMode,type TravelTable} from "./compare-travel.ts"
 import {assistance} from "./aid.ts"
-import {admissionDetails,admissionUrl} from "./admission.ts"
+import {admissionDetails,admissionUrl,privateGuide} from "./admission.ts"
 import {safe,catalog,frameText,numberLabel,maxAdmission,type Course,type School,type Filter} from "./catalog.ts"
 import {sources} from "./sources.ts"
 import {badge,bookUrl,dateCard,external,heart,icon,labelFor,model,options,pathFor,thumb} from "./ui.ts"
@@ -24,12 +24,21 @@ export function capacityNote(c:Course){
 function course(s:School,c:Course,f:Filter,checked:boolean,match:boolean){
  const stat=(label:string,n:number|null,k:number)=>`<div><dt>${label}</dt><dd>${numberLabel(n,k)}</dd></div>`
  const note=capacityNote(c)
+ const guide=privateGuide(s,c)
+ const center=c.track==="通信制"?s.private?.correspondence?.center:undefined
  const add=exceptions(s.short)
  const target=`<button data-act="toggleCourse" data-key="${c.id}" class="add ${checked?"in":""}" aria-pressed="${checked}" aria-label="${safe(labelFor(c))}を比較${checked?"から外す":"に追加"}">${icon(checked?"check":"plus",16)}比較${checked?"中":""}</button>`
  return `<section class="course ${match?"matching":""}" data-course="${c.id}">
  <div class="between"><div>${match?'<b class="fit">検索条件に一致</b>':""}${!c.other?`<small>${c.track}</small>`:""}<h4>${safe(c.dept)}</h4></div>${target}</div>
- ${s.isPrivate?`<p>${safe(s.private!.note)}</p>${c.track==="通信制"?'<p class="hint">本校の所在地を表示しています。実際の登校先・日数はコースや学習拠点によって異なります。</p>':""}
- ${external(s.private!.url,s.private!.label)}`:`
+ ${guide?`<p>${safe(guide.note)}</p>${c.track==="通信制"&&!s.private?.correspondence?'<p class="hint">本校の所在地を表示しています。実際の登校先・日数はコースや学習拠点によって異なります。</p>':""}
+ ${external(guide.url,guide.label)}
+ ${center?`<div class="lesson-center">
+    <b>${safe(center.name)}</b>
+    <p>${safe(center.address)}<br>${safe(center.floor)}</p>
+    <button class="light full" data-act="learningCenter" data-id="${s.index}">${icon("route",17)}センターへの行き方</button>
+    <small>建物の代表点までの経路です。</small>
+    ${external(center.url,"学習センターの案内")}
+  </div>`:""}`:`
  <p class="zone-line">${icon("area",16)}${zone(c,s,f)}${c.zone?'<button data-act="zone">学区を確認</button>':""}</p>
  ${c.zone&&add?`<p class="hint">追加区域　${safe(add)}</p>`:""}
  <h5>2027年度の募集</h5>
@@ -56,7 +65,7 @@ export function detailPage(s:School,f:Filter,saved:boolean,compared:string[],mat
  <div class="between"><div>${badge(s)} <span class="subtle">${s.city}　${s.courses.length}学科・課程</span></div>${heart(s,saved,true)}</div>
  <h2 tabindex="-1">${safe(s.name)}</h2>
  <p class="address">${icon("pin",16)}<span>〒${contact.postal} ${safe(s.address)}</span><button class="icon-button" data-act="copyAddress" aria-label="住所をコピー">${icon("copy",16)}</button></p>
- <div class="inline contact"><a href="tel:${contact.phone}">${icon("phone",16)}${contact.phone}</a>${external(contact.url,contact.url.includes("pref.okinawa")?"県の一覧":s.isPrivate?s.private!.label:"学校サイト")}${!s.isPrivate&&s.courses.every(c=>admissionUrl(s,c)===admissionUrl(s,s.courses[0]))?external(admissionUrl(s,s.courses[0]),"入試情報"):""}</div>
+ <div class="inline contact"><a href="tel:${contact.phone}">${icon("phone",16)}${contact.phone}</a>${external(contact.url,contact.url.includes("pref.okinawa")?"県の一覧":s.isPrivate?s.private!.label:"学校サイト")}${s.private?.correspondence?external(s.private.correspondence.url,s.private.correspondence.label):""}${!s.isPrivate&&s.courses.every(c=>admissionUrl(s,c)===admissionUrl(s,s.courses[0]))?external(admissionUrl(s,s.courses[0]),"入試情報"):""}</div>
  ${s.isPrivate&&contact.exam?external(contact.exam,"高校の入試案内","light full"):""}
  ${!s.admission?'<p class="warn">高校からの一般募集はありません。</p>':""}
  <button data-act="routeSchool" class="primary full">${icon("route")}${origin&&time!=null?"徒歩 約"+time+"分・通学路を見る":"この高校への通学ルート"} ${icon("right",17)}</button>

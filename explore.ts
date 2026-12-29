@@ -59,6 +59,11 @@ export const landmarkPoints: Point[] = landmarks.map(([name, x, y, type]) => ({
   lat: Number(y),
   kind: types[type],
 }));
+// Keep the provenance of map records when search adds a shoreline hint.
+// A saved alias, pasted address or moved pin must never become a landmark
+// just because its coordinates or display text happen to match one.
+const landmarkSources = new WeakMap(landmarkPoints.map(p => [p,p]));
+export const sourceLandmark = (p:Point) => landmarkSources.get(p);
 export const points: Point[] = [
   ...landmarkPoints,
   ...places.map(([name, lon, lat]) => ({ name, lon, lat, kind: "地名" })),
@@ -185,6 +190,48 @@ const aliases: Record<string,string> = {
   "イオンモール沖縄ライカム":"イオンライカム AEON Mall Rycom",
   "石垣港離島ターミナル":"石垣港 Ishigaki Ferry Terminal",
 };
+// The rail stops are available before the optional OSM name dictionary.
+// Use exact name variants only, so an east exit, park-and-ride lot or bus
+// stop sharing the station's name keeps its own identity.
+const stations: Record<string,string[]> = {
+  "那覇空港駅":["なはくうこう","Naha Airport","Naha Kuko"],
+  "赤嶺駅":["あかみね","Akamine"],
+  "小禄駅":["おろく","Oroku"],
+  "奥武山公園駅":["おうのやまこうえん","Onoyama Park","Onoyama Koen"],
+  "壺川駅":["つぼがわ","Tsubogawa"],
+  "旭橋駅":["あさひばし","Asahibashi"],
+  "県庁前駅":["けんちょうまえ","Kencho-mae"],
+  "美栄橋駅":["みえばし","Miebashi"],
+  "牧志駅":["まきし","Makishi"],
+  "安里駅":["あさと","Asato"],
+  "おもろまち駅":["おもろまち","Omoromachi"],
+  "古島駅":["ふるじま","Furujima"],
+  "市立病院前駅":["しりつびょういんまえ","Shiritsu-byoin-mae"],
+  "儀保駅":["ぎぼ","Gibo"],
+  "首里駅":["しゅり","Shuri"],
+  "石嶺駅":["いしみね","Ishimine"],
+  "経塚駅":["きょうづか","Kyozuka"],
+  "浦添前田駅":["うらそえまえだ","Urasoe-Maeda"],
+  "てだこ浦西駅":["てだこうらにし","Tedako-Uranishi"],
+};
+const stationKey = (s:string) => normalize(s.normalize("NFKD").replace(/\u0304/g,"")).replace(/[.\s‐‑–-]/g,"");
+const stationNames = new Map<string,string>();
+const stationSigns = new Map([["prefecturaloffice","県庁前駅"],["nahacityhospital","市立病院前駅"]]);
+const stationVenues = new Map(landmarkPoints.filter(p=>p.kind==="空港"||p.kind==="公園").map(p=>[p.name+"駅",p]));
+for(const [name,forms] of Object.entries(stations)){
+  aliases[name]=forms.join(" ")
+  for(const text of [name.slice(0,-1),...forms])stationNames.set(stationKey(text),name)
+}
+export function stationQuery(query:string){
+  const key=stationKey(query)
+  const bare=key.replace(/^(?:ゆいれーる|yuirail)/,"").replace(/(?:駅|えき|station|sta)$/,"")
+  // Require a station marker for translated office and hospital signs.
+  // Onoyama Park and Naha Airport also exist as distinct destinations.
+  const explicit=bare!==key
+  const name=stationNames.get(bare) ?? (explicit?stationSigns.get(bare):undefined)
+  return name ? {name,explicit,venue:explicit?undefined:stationVenues.get(name)} : undefined
+}
+export const landmarkAliases = (p:Point) => aliases[p.name] ?? "";
 const categories: Record<string,string> = {
   "宿泊":"ホテル 旅館 hotel hostel", "観光":"観光地 名所 sightseeing attraction", "ビーチ":"海水浴場 beach",
   "岬":"cape", "灯台":"lighthouse", "桟橋":"pier",
@@ -244,10 +291,13 @@ for (const [key, other] of Object.entries(categories)) {
   kindWords.set(key, words)
 }
 byKind.set("bus stop","バス停")
+byKind.set("yui rail","駅")
+byKind.set("yuirail","駅")
 byKind.set("car rental","レンタカー")
 byKind.set("post office","郵便局")
 byKind.set("観光","観光")
 byKind.set("convenience store","コンビニ")
+export const stationCategory = (query:string) => byKind.get(simple(query.trim()))==="駅";
 const endings = [...byKind.keys()].filter(q => q.length >= 2 && /[ぁ-んァ-ヶ一-龠]/.test(q)).sort((a,b)=>b.length-a.length)
 
 const basicCount = points.length
@@ -255,8 +305,13 @@ function nameBuilder() {
   const index: PlaceName[] = [], seen = new Map<string,PlaceName[]>()
   const areas=new Map<string,{key:string,terms:string}>()
   function add(p:Point,extra="",primary=false,shore=false){
-    const name=simple(p.name), identity=name.replaceAll(" ",""), group=seen.get(identity) ?? []
-    const same=group.find(r=>p.kind!=="バス停" && r.p.kind!=="バス停" && distance(r.p,p)<(r.primary?100:35))
+    const name=simple(p.name), identity=name.replaceAll(" ","")
+    // OSM labels the same 19 stations without 駅, 2–11 m from the
+    // timetable stops. Match station to station only. Keep the rail point.
+    const station=p.kind==="駅"
+    const key=station ? "駅\0"+identity.replace(/駅$/,"") : identity
+    const group=seen.get(key) ?? []
+    const same=group.find(r=>p.kind!=="バス停" && r.p.kind!=="バス停" && distance(r.p,p)<(station?20:r.primary?100:35))
     const aliasesText=extra||aliases[p.name]?simple([aliases[p.name]||"",extra].join(" ")):""
     const words=kindWords.get(p.kind)??simple(p.kind)
     const terms=aliasesText+" "+words
@@ -270,7 +325,9 @@ function nameBuilder() {
         same.shoreKind=p.kind
         if(!same.primary && distance(same.p,p)<35) {
           const hint=p.vicinity && !same.city ? p.vicinity : undefined
+          const source=sourceLandmark(same.p)
           same.p={...same.p,amenity:p.amenity,vicinity:hint}
+          if(source)landmarkSources.set(same.p,source)
           if(hint){
             same.city=hint
             same.area+= " "+simple(hint)
@@ -289,7 +346,7 @@ function nameBuilder() {
       areas.set(zone,area)
     }
     const r={p,name,city,words:[name,identity,area.key+name,area.terms,terms].join(" "),area:area.terms,aliases:aliasesText,primary}
-    group.push(r);seen.set(identity,group);index.push(r)
+    group.push(r);seen.set(key,group);index.push(r)
   }
   const known=(p:Point,i:number)=>add(p,"",i<landmarks.length&&Number(landmarks[i][4])>=9)
   return {index,add,known}
@@ -383,11 +440,24 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
  const joined=q && words.length===1 && !byKind.has(q) && endings.find(w=>q.length>w.length && q.endsWith(w))
  const zone=joined ? addressKey(q.slice(0,-joined.length)) : ""
  const queryKind=byKind.get(q)
+ const station=stationQuery(q)
  const region=regionalCategory(q,byKind)
  const nearKind=region?.kind??queryKind??byKind.get(joined||tail)
  for(const item of searchable??basicNames()){
    const {p,name,primary}=item
    if(!q && p.ref) continue
+   if(queryKind==="駅"){
+     if(p.kind==="駅")result.push({p,rank:0,d:distance(origin,p)})
+     continue
+   }
+   if(station?.venue===p){
+     result.push({p,rank:-.1,d:distance(origin,p)})
+     continue
+   }
+   if(station && (!region || station.explicit) && p.kind==="駅" && p.name===station.name){
+     result.push({p,rank:station.explicit?-.05:0,d:distance(origin,p)})
+     continue
+   }
    if(region && item.city){
      if(item.city!==region.city)continue
      if(p.kind!==region.kind && item.shoreKind!==region.kind && !(region.kind==="観光" && (p.kind==="展望台"||p.kind==="史跡")))continue
@@ -403,7 +473,10 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
    let rank=0
    if(q){
      if(queryKind)rank=p.kind===nearKind || item.shoreKind===nearKind ? 0 : 1
-     else if(name===q || name.replaceAll(" ","")===compact || (primary && q.length>=3 && item.aliases.includes(q)))rank=primary?-.1:0
+     // A bike hire stand or a bus stop may have the exact name of a
+     // shopping centre or station. Rank the mapped landmark first. Keep
+     // category searches ordered by distance and leave the alternatives.
+     else if(name===q || name.replaceAll(" ","")===compact || (primary && q.length>=3 && item.aliases.includes(q)))rank=primary?-.1:sourceLandmark(p)&&p.kind!=="道路"?-.05:0
      else if(nearKind) rank=p.kind===nearKind || item.shoreKind===nearKind ? .05 : 1
      else if(name===term) rank=.15
      else if(primary && (name.includes(term)||item.aliases.includes(term)))rank=.3

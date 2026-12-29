@@ -2,7 +2,7 @@ import {Map as MapIcon,School,Heart,Search,MapPin,Route,SlidersHorizontal,Naviga
 import {safe, type School as HighSchool, marks, catalog, type Course} from "./catalog.ts"
 import {navigation,regions} from "./regions.ts"
 import {sources} from "./sources.ts"
-import {dateJP,nextEvent,relativeDay} from "./calendar.ts"
+import {dateJP,scheduleAt} from "./calendar.ts"
 const icons={map:MapIcon,school:School,heart:Heart,search:Search,pin:MapPin,route:Route,filter:SlidersHorizontal,navigation:Navigation,sort:ArrowUpDown,compare:Columns2,calendar:CalendarDays,book:BookOpen,info:Info,cap:GraduationCap,sun:Sun,reset:RotateCcw,layers:Layers,area:MapPinned,graph:ChartColumn,trend:ChartNoAxesCombined,gps:LocateFixed,plus:Plus,minus:Minus,options:ChevronsUpDown,down:ChevronDown,right:ChevronRight,left:ChevronLeft,external:ExternalLink,arrow:ArrowRight,back:ArrowLeft,close:X,check:Check,done:CheckCheck,share:Share2,print:Printer,copy:Copy,phone:Phone,globe:Globe,rail:TrainFront,bus:Bus,walk:Footprints,hill:Mountain,uphill:TrendingUp,downhill:TrendingDown,time:Clock,home:House,document:FileText,download:Download,clipboard:ClipboardList,bookmark:Bookmark,list:LayoutList,spark:Sparkles,funnel:Filter,help:CircleHelp,alert:CircleAlert,swap:ArrowLeftRight,edit:Pencil,focus:Focus,delete:Trash2,note:SquarePen,refresh:RefreshCcw,visit:ArrowUpRight,people:Users,sortList:ListFilter,eye:Eye,mail:Mail,pick:MapPinCheck,calendarAdd:CalendarPlus,link:LinkIcon,compass:Compass,notes:NotebookPen,save:Save,camera:Camera,sign:Signpost,star:Star,flag:Flag,box:Square,checkBox:SquareCheck,hide:PanelLeftClose,show:PanelLeftOpen,coins:Coins,calculator:Calculator,sunCloud:CloudSun,car:CarFront,play:Play,parking:SquareParking}
 export type Glyph=keyof typeof icons
 export const icon=(name:Glyph,size=20)=>`<svg class="icon i-${name}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[name].map(([tag,attrs])=>"<"+tag+" "+Object.entries(attrs).map(([k,v])=>k+'="'+v+'"').join(" ")+"/>").join("")}</svg>`
@@ -29,8 +29,9 @@ const tabs:[string,Glyph,string,string][]=[
  ["map","map","地図で探す","地図"],["list","list","高校一覧","一覧"],["commute","route","ルート検索","ルート"],["saved","heart","保存した高校","保存"],["compare","compare","比較する","比較"]
 ]
 export function dateCard(){
- const n=nextEvent()
- return n?`<button data-act="dates" class="deadline">${icon("calendar",19)}<span><small>県立入試・${dateJP(n.start)}</small><b>${n.title}</b></span><strong>${relativeDay(n)}</strong>${icon("right",16)}</button>`:""
+ const {next:n,today,label}=scheduleAt()
+ const active=n&&today>n.start
+ return n?`<button data-act="dates" class="deadline">${icon("calendar",19)}<span><small>県立入試・${dateJP(active?n.end:n.start)}${active?"まで":""}</small><b>${n.title}</b></span><strong>${label(n)}</strong>${icon("right",16)}</button>`:""
 }
 export function shell(){
  return `<a class="skip" href="#side">高校情報へ</a><header id="appbar">

@@ -1,10 +1,20 @@
+import {
+  acousticScreen,
+  echoMetres,
+  speedOfSound,
+  streetReturns,
+  type SoundPoint,
+  type SoundWalls,
+} from "./street-acoustics.ts";
+
 // Local diegetic sound effects. Nothing is fetched or recorded. Construct
 // the graph only in response to a click and never time-stretch the output
 // at high playback multipliers. Positions in the sound field are metres.
-type XZ = { x: number; z: number };
-type Car = XZ & { speed: number; id: number };
+type Location = { x: number; y?: number; z: number };
+type Car = Location & { speed: number; id: number };
 type Scene = {
-  camera: XZ;
+  camera: SoundPoint;
+  walls?: SoundWalls;
   yaw: number;
   seconds: number;
   metres: number;
@@ -14,45 +24,71 @@ type Scene = {
   wet: boolean;
   shelter?: number;
   lift: number;
-  shore?: XZ;
+  shore?: Location;
   traffic?: Car[];
 };
 
 const limit = (v: number, min = -1, max = 1) => Math.max(min, Math.min(max, v));
 
+const position = () => ({ m: 0, pan: 0, facing: 1 });
+const vehicle = () => ({
+  ...position(), x: 0, y: undefined as number | undefined, z: 0, id: 0, speed: 0,
+});
+
 // Three's default forward is -Z. Return a gradual equal-power pan and a
 // small residual attenuation from behind, independent of route bearing.
-export function spatial(source: XZ, listener: XZ, yaw: number) {
+export function spatial(
+  source: Location,
+  listener: Location,
+  yaw: number,
+  out = position(),
+  height = source.y,
+) {
   const dx = source.x - listener.x,
     dz = source.z - listener.z;
-  const m = Math.hypot(dx, dz),
+  const dy = height === undefined || listener.y === undefined ? 0 : height - listener.y;
+  const m = Math.hypot(dx, dy, dz),
     distance = Math.max(1.5, m);
   const right = dx * Math.cos(yaw) - dz * Math.sin(yaw);
   const front = -dx * Math.sin(yaw) - dz * Math.cos(yaw);
-  return {
-    m,
-    pan: (0.86 * right) / distance,
-    facing: 0.84 + (0.16 * front) / distance,
-  };
+  out.m = m;
+  out.pan = (0.86 * right) / distance;
+  out.facing = 0.84 + (0.16 * front) / distance;
+  return out;
 }
 
 export function nearestPassing(
   traffic: Car[] | undefined,
-  camera: XZ,
+  camera: Location,
   yaw: number,
+  out = vehicle(),
 ) {
-  let nearest;
-  for (const c of traffic ?? []) {
-    const p = spatial(c, camera, yaw);
-    if (p.m > 42 || (nearest && p.m >= nearest.m)) continue;
-    nearest = { ...p, id: c.id, speed: c.speed };
+  if (!traffic?.length) return;
+  let nearest, sourceY, best = 42 * 42;
+  for (const c of traffic) {
+    // The rendered pose is at the road deck. Use the acoustic centre
+    // of the passing car for range, direction and wall intersections.
+    const y = c.y === undefined ? undefined : c.y + 0.52;
+    const dy = y === undefined || camera.y === undefined ? 0 : y - camera.y;
+    const range = (c.x - camera.x) ** 2 + dy ** 2 + (c.z - camera.z) ** 2;
+    if (range > best || (nearest && range === best)) continue;
+    nearest = c;
+    sourceY = y;
+    best = range;
   }
-  return nearest;
+  if (!nearest) return;
+  spatial(nearest, camera, yaw, out, sourceY);
+  out.id = nearest.id;
+  out.speed = nearest.speed;
+  out.x = nearest.x;
+  out.y = sourceY;
+  out.z = nearest.z;
+  return out;
 }
 
 // Four small firing pulses per two revolutions, with intake/exhaust
 // transients and a decaying body resonance. Buffer is seamless at 1800 RPM.
-function motor(c: AudioContext) {
+function motor(c: BaseAudioContext) {
   const rate = 24000,
     loop = c.createBuffer(1, rate / 15, rate);
   const values = loop.getChannelData(0);
@@ -74,7 +110,7 @@ function motor(c: AudioContext) {
   return loop;
 }
 
-function build(c: AudioContext) {
+export function streetMixer(c: BaseAudioContext) {
   const out = c.createGain();
   out.gain.value = 0;
   const guard = c.createDynamicsCompressor();
@@ -121,6 +157,7 @@ function build(c: AudioContext) {
     }
     if (reflection) ease(reflection.gain, mix * 0.18, 0.075);
   }
+  const beds: AudioParam[] = [];
   function bed(
     data: AudioBuffer,
     type: BiquadFilterType,
@@ -142,6 +179,7 @@ function build(c: AudioContext) {
     f.connect(stereo);
     stereo.connect(gain);
     gain.connect(bus);
+    beds.push(gain.gain);
     s.start(0, Math.random() * data.duration);
     return (vol: number, pan = 0, hz = frequency, rate = 1) => {
       ease(stereo.pan, limit(pan));
@@ -151,7 +189,53 @@ function build(c: AudioContext) {
     };
   }
   const chassis = bed(loop, "lowpass", 460, 0.47, foreground);
-  const wheels = bed(noise, "lowpass", 740, 0.66, foreground);
+  // The local send contains only the contact sounds below the listener.
+  // Keep the engine, passing vehicles, rain and surf off this send.
+  const local = c.createGain();
+  local.connect(foreground);
+  const field = streetReturns();
+  const car = vehicle(), coast = position();
+  function firstReflections() {
+    const bounce = c.createBiquadFilter();
+    bounce.type = "lowpass";
+    bounce.channelCount = 1;
+    bounce.channelCountMode = "explicit";
+    bounce.frequency.value = field.cutoff;
+    bounce.Q.value = 0.24;
+    local.connect(bounce);
+    const taps = echoMetres.map((distance) => {
+      const delay = c.createDelay(0.08);
+      delay.delayTime.value = distance * 2 / speedOfSound;
+      const pan = c.createStereoPanner();
+      const gain = c.createGain();
+      gain.gain.value = 0;
+      bounce.connect(delay).connect(pan).connect(gain).connect(out);
+      return { pan: pan.pan, gain: gain.gain, level: 0, side: 0 };
+    });
+    return { taps, frequency: bounce.frequency, cutoff: field.cutoff };
+  }
+  let returns: ReturnType<typeof firstReflections> | undefined;
+  function reflect(mix: number) {
+    if (!returns && mix) returns = firstReflections();
+    if (!returns) return;
+    if (mix && Math.abs(returns.cutoff - field.cutoff) > 5) {
+      returns.cutoff = field.cutoff;
+      ease(returns.frequency, field.cutoff);
+    }
+    for (let i = 0; i < returns.taps.length; i++) {
+      const tap = returns.taps[i], { level, pan } = field.taps[i];
+      const amount = level * mix;
+      if (amount && Math.abs(tap.side - pan) > 0.001) {
+        tap.side = pan;
+        ease(tap.pan, pan, 0.045);
+      }
+      if (tap.level !== amount) {
+        tap.level = amount;
+        ease(tap.gain, amount, 0.032);
+      }
+    }
+  }
+  const wheels = bed(noise, "lowpass", 740, 0.66, local);
   const gust = bed(noise, "bandpass", 350, 0.36);
   const waves = bed(noise, "bandpass", 710, 0.33);
   const rainL = bed(noise, "highpass", 1280, 0.51),
@@ -161,7 +245,7 @@ function build(c: AudioContext) {
   // Reuse three alternating heel/toe buffers and one panner. Never queue
   // missed footsteps after a seek, a delayed frame or a ×60 preview.
   const shoe = c.createStereoPanner();
-  shoe.connect(foreground);
+  shoe.connect(local);
   const soles = [0, 1, 2].map((n) => {
     const b = c.createBuffer(1, 5664, 24000),
       d = b.getChannelData(0);
@@ -180,6 +264,7 @@ function build(c: AudioContext) {
     }
     return b;
   });
+  let activeStep: AudioBufferSourceNode | undefined;
   let lastFoot = -1,
     lastAt = -1,
     id: number | undefined,
@@ -187,16 +272,30 @@ function build(c: AudioContext) {
     lastT = 0;
   return (state?: Scene) => {
     if (!state?.moving) {
+      // The context survives a pause and a mode change. Silence its
+      // sends too, so the previous vehicle or shoe cannot resume later.
       ease(out.gain, 0, 0.019);
+      for (const gain of beds) ease(gain, 0, 0.019);
+      activeStep?.stop(c.currentTime + 0.065);
+      activeStep = undefined;
+      reflect(0);
+      walls(0);
       lastFoot = -1;
       id = undefined;
       return;
     }
     const { camera, yaw, speed, seconds, walk, wet, metres, lift } = state;
     const cabin = walk ? 1 : 0.48;
-    const roof = limit(state.shelter ?? 0, 0, 1) * (1 - lift);
+    const cover = limit(state.shelter ?? 0, 0, 1);
+    const roof = cover * (1 - lift);
     const outside = cabin * (1 - roof * 0.94);
     walls(roof);
+    const exterior = (1 - cover) * (1 - lift);
+    // On the way up to the aerial view the listener leaves the shoes
+    // and tyres behind, even if there are higher floors nearby.
+    const localMix = (1 - cover) * Math.max(0, 1 - 5 * lift);
+    const audible = localMix > 0 && field.update(state.walls, camera, yaw, walk);
+    reflect(audible ? localMix : 0);
     ease(out.gain, 0.38 * (1 - 0.81 * lift), 0.055);
     const swing =
       Math.sin(c.currentTime * 0.84) + 0.35 * Math.sin(c.currentTime * 2.18);
@@ -205,12 +304,17 @@ function build(c: AudioContext) {
       Math.sin(c.currentTime * 0.23) * 0.22,
       305 + 50 * swing,
     );
-    const ocean = state.shore && spatial(state.shore, camera, yaw);
+    // Model a short stretch of breakers just above mean sea level.
+    const surfHeight = 0.35;
+    const ocean = state.shore && spatial(state.shore, camera, yaw, coast, surfHeight);
     const nearness = ocean ? limit(1 - ocean.m / 94, 0, 1) : 0;
+    const coastShade = state.shore && nearness && exterior
+      ? acousticScreen(state.walls, camera, state.shore, surfHeight, 9) * exterior
+      : 0;
     waves(
-      outside * nearness * (0.12 + 0.06 * swing),
-      ocean?.pan ?? 0,
-      583 + 116 * swing,
+      outside * nearness * (0.12 + 0.06 * swing) * (1 - 0.69 * coastShade),
+      (ocean?.pan ?? 0) * (1 - 0.52 * coastShade),
+      (583 + 116 * swing) * (1 - 0.44 * coastShade),
     );
     const rain = wet ? outside * (0.042 + 0.003 * swing) : 0;
     rainL(rain, -0.64);
@@ -226,20 +330,29 @@ function build(c: AudioContext) {
       0.04,
       320 + speed * (wet ? 32 : 14),
     );
-    const near = nearestPassing(state.traffic, camera, yaw);
+    const near = nearestPassing(state.traffic, camera, yaw, car);
     const approach =
-      near && near.id === id && seconds > lastT
+      near && !lift && near.id === id && seconds > lastT
         ? limit((lastRange - near.m) / (seconds - lastT), -38, 38)
         : 0;
     const amount = near
       ? Math.pow(1 - near.m / 42, 2) * near.facing * cabin
       : 0;
-    const doppler = 1 + approach / 343;
-    passing(amount * (wet ? 0.26 : 0.209), near?.pan, 1360 * doppler);
+    const doppler = 1 + approach / speedOfSound;
+    const shade = near && exterior
+      ? acousticScreen(state.walls, camera, near, near.y ?? camera.y - 0.88, 1.72) * exterior
+      : 0;
+    // Tyre hiss loses more energy than the lower engine frequencies.
+    const pan = (near?.pan ?? 0) * (1 - 0.37 * shade);
+    passing(
+      amount * (wet ? 0.26 : 0.209) * (1 - 0.83 * shade),
+      pan,
+      1360 * doppler * (1 - 0.65 * shade),
+    );
     passingEngine(
-      amount * 0.306,
-      near?.pan,
-      574 * doppler,
+      amount * 0.306 * (1 - 0.55 * shade),
+      pan,
+      574 * doppler * (1 - 0.41 * shade),
       (doppler * (near?.speed ?? 7)) / 7.5,
     );
     lastRange = near?.m ?? 0;
@@ -259,7 +372,11 @@ function build(c: AudioContext) {
       ease(shoe.pan, foot % 2 ? 0.21 : -0.21);
       s.connect(shoe);
       s.start();
-      s.onended = () => s.disconnect();
+      activeStep = s;
+      s.onended = () => {
+        s.disconnect();
+        if (activeStep === s) activeStep = undefined;
+      };
       lastAt = c.currentTime;
     }
     lastFoot = walk ? foot : -1;
@@ -267,8 +384,9 @@ function build(c: AudioContext) {
 }
 
 export function ambience(button: HTMLButtonElement, schedule: () => void) {
+  let scene: Scene | undefined;
   let context: AudioContext | undefined,
-    mix: ReturnType<typeof build> | undefined;
+    mix: ReturnType<typeof streetMixer> | undefined;
   let wake = 0,
     paused = true;
   const status = (text: string) => {
@@ -277,7 +395,7 @@ export function ambience(button: HTMLButtonElement, schedule: () => void) {
   function close() {
     clearTimeout(wake);
     const old = context;
-    mix = context = undefined;
+    scene = mix = context = undefined;
     if (old && old.state !== "closed") void old.close().catch(() => {});
     paused = true;
     button.setAttribute("aria-pressed", "false");
@@ -311,7 +429,12 @@ export function ambience(button: HTMLButtonElement, schedule: () => void) {
     try {
       const c = (context = new AudioContext({ latencyHint: "interactive" }));
       resume(c);
-      mix = build(c);
+      mix = streetMixer(c);
+      scene = {
+        camera: { x: 0, y: 0, z: 0 },
+        yaw: 0, seconds: 0, metres: 0, moving: false,
+        speed: 0, walk: false, wet: false, lift: 0,
+      };
       paused = false;
       status("音あり");
       button.setAttribute("aria-pressed", "true");
@@ -326,12 +449,12 @@ export function ambience(button: HTMLButtonElement, schedule: () => void) {
     if (document.hidden) mute();
   });
   return {
-    get enabled() {
-      return !!context;
+    get scene() {
+      return scene;
     },
-    update(state: Scene) {
-      if (!context || !mix) return;
-      if (!state.moving || document.hidden) {
+    update() {
+      if (!context || !mix || !scene) return;
+      if (!scene.moving || document.hidden) {
         mute();
         return;
       }
@@ -340,7 +463,7 @@ export function ambience(button: HTMLButtonElement, schedule: () => void) {
         paused = false;
         resume(context);
       }
-      mix(state);
+      mix(scene);
     },
     mute,
     close,

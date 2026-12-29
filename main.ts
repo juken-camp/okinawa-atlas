@@ -146,6 +146,7 @@ modal.addEventListener("close",()=>{
     if(location.hash.startsWith("#compare/"))writePath(page==="school"?catalog[selected]:undefined)
  }
  if(modal.dataset.kind==="filter-dialog"){editing=undefined;modal.replaceChildren()}
+ if(modal.dataset.kind==="meeting-dialog")modal.replaceChildren()
  updateCount=undefined
  modal.dataset.kind="";controls()
 })
@@ -194,11 +195,12 @@ function failMap(){
  mapFailed=true
  app.classList.add("map-error")
  if(mapPick)finishMapPick()
- el("loading").textContent="3D地図の起動に失敗しました。高校一覧・比較・通学の検索をご利用ください。"
+ el("loading").textContent="3D地図を表示できません。高校一覧・比較・ルート検索は利用できます。"
  el("loading").hidden=false
  if(reach||mapOnly){reach=undefined;clearSpan();mapOnly=false;cards();adjustPage()}
  if(page==="map"||picking){page="list";mapOnly=picking=false;paint("keep")}
- toast("この環境では地図を表示できません。高校一覧と通学検索を利用できます。")
+ // A background WebGL failure must not cover the shared-place choices.
+ if(modal.dataset.kind!=="meeting-dialog")toast("地図を表示できません。高校一覧とルート検索は利用できます。")
 }
 function draw(action:Action="keep"){
  adjustPage()
@@ -974,6 +976,38 @@ function parkingChoice(){
     startOuting(via)
  })
 }
+async function meetingDialog(fragment?:string){
+ if(!isOuting())return
+ const present=(title:string,body:string)=>{
+   show(title,body,"meeting-dialog")
+   return modal.querySelector<HTMLElement>(".dialog-body")!
+ }
+ const loading=present("待ち合わせ",'<p role="status">待ち合わせ場所を確認中…</p>')
+ const ui=await import("./meeting-view.ts").catch(()=>undefined)
+ if(!loading.isConnected||!modal.open||!isOuting())return
+ if(!ui){
+   const body=present("待ち合わせ",'<p>読み込めませんでした。通信環境をご確認ください。</p><button type="button" class="light full">再試行</button>')
+   body.querySelector("button")!.onclick=()=>void meetingDialog(fragment)
+   return
+ }
+ if(fragment){
+   ui.receiveMeeting(present,fragment,({to,route},ownOrigin)=>{
+     // Never fill a shared search with the recipient's last position.
+     outing.origin=ownOrigin?undefined:route?.from
+     outing.destination=to
+     outing.clock=createClock()
+     if(route){
+       outing.motor=route.mode==="car"
+       outing.mode=route.mode==="car"?"walk":route.mode
+     }
+     startOuting()
+     if(ownOrigin)choosePoint("from")
+     else side.querySelector<HTMLElement>(route?".places-modes [aria-pressed=true]":".every-end.to button")?.focus({preventScroll:true})
+   })
+ }else ui.offerMeeting(present,ui.meetingOffer(outing),!!outing.via,to=>{
+   onOrigin="to";setOrigin(to)
+ })
+}
 function startOuting(via?:Point){
  outing.via=via
  close()
@@ -1467,6 +1501,15 @@ const action=(a:string,b:HTMLElement)=>{
  case "compareRail":void checkTransit("rail");break
  case "compareBus":void checkTransit("bus");break
  case "origin":originDialog(modal.open&&modal.dataset.kind==="compare"?"compare":modal.open&&modal.dataset.kind==="filter-dialog"?"filter":page==="commute"?"plan":"list");break
+ case "learningCenter":{
+   const center=s?.private?.correspondence?.center
+   if(!center)break
+   const {name,lon,lat}=center
+   if(outing.origin?.lon===lon&&outing.origin.lat===lat) outing.origin=undefined
+   onOrigin="to"
+   setOrigin({name,lon,lat,kind:"学習センター"})
+   break
+ }
  case "routeSchool":case "cardRoute":startPlan(schoolCard??catalog[selected]);break
  case "near":if(near[i]){
     plan.school=catalog[selected];plan.mode="walk";plan.reverse=false;onOrigin="plan";setOrigin(near[i],true)
@@ -1478,6 +1521,7 @@ const action=(a:string,b:HTMLElement)=>{
  case "destinations":destinations();break
  case "destination":startPlan(s);break
  case "outing":if(!isOuting())startOuting();break
+ case "meeting":void meetingDialog();break
  case "schoolTrip":if(isOuting())startPlan(plan.school);break
  case "fromPlace":if(pointCard){
     if(outing.destination===pointCard)outing.destination=undefined
@@ -1748,7 +1792,13 @@ window.addEventListener("keydown",e=>{
 })
 small.addEventListener("change",()=>{folded=false;mapOnly=!!reach||(!!parkMap||!!journey?.section)&&small.matches;adjustPage();if(isSearchPage())listBody();cards();draw()})
 window.addEventListener("afterprint",()=>el("printArea").replaceChildren())
+// Keep the native method before analytics can observe history calls.
+const scrubMeeting=history.replaceState.bind(history)
 function resolveLocation(traversal=false){
+ // Strip the fragment before painting, even when the shared ID is invalid.
+ // Only the ordinary #route navigation state survives a reload or back.
+ const meeting=location.hash.startsWith("#route/")?location.hash:undefined
+ if(meeting)scrubMeeting({school:"",view:"map"},"",url("./#route"))
  // Let clearMap dispose the temporary map, its panel and suspended picker.
  const match=location.pathname.match(/\/school\/([^/]+)\/?$/)
  const s=match?bySlug(match[1]):undefined
@@ -1759,14 +1809,25 @@ function resolveLocation(traversal=false){
  syncMetadata(s)
  paint(s?"school":"region")
  if(traversal&&!s&&listTarget())listTarget().scrollTop=prevScroll
- if(location.hash==="#route"&&!s){startOuting();return}
+ if(location.hash==="#route"&&!s){
+   startOuting(meeting?outing.via:undefined)
+   if(meeting)void meetingDialog(meeting)
+   return
+ }
  if(location.hash==="#drive"){void drive();return}
  if(location.hash.startsWith("#compare/")){
     const ids=filterCompare(location.hash.slice(9).split(","))
     if(ids.length){shared=ids;compare()}
  }
 }
-window.addEventListener("popstate",()=>resolveLocation(true))
+window.addEventListener("popstate",event=>{
+ if(location.hash.startsWith("#route/"))event.stopImmediatePropagation()
+ resolveLocation(true)
+},true)
+window.addEventListener("hashchange",event=>{
+ // The browser keeps the incoming fragment in newURL after replaceState.
+ if(event.newURL.includes("#route/")||event.oldURL.includes("#route/"))event.stopImmediatePropagation()
+},true)
 resolveLocation()
 document.documentElement.classList.remove("starting")
 el("fallback").remove()

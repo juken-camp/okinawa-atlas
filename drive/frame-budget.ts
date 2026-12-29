@@ -93,3 +93,36 @@ export function seekPreview() {
     },
   };
 }
+
+// A completed draw may still sit in the compositor for several seconds on
+// a CPU renderer. Poll the fence without a readback. On accelerated devices
+// keep the fast path free of syncs until motion has exceeded its budget.
+export function frameQueue(
+  gl: WebGL2RenderingContext | undefined,
+  software: boolean,
+) {
+  let since = 0;
+  let fence: WebGLSync | null = null;
+  const release = () => {
+    if (fence) gl?.deleteSync(fence);
+    fence = null;
+  };
+  return {
+    available(now: number) {
+      if (!gl || !fence) return true;
+      if (
+        gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED &&
+        now - since < (software ? 22500 : 900)
+      ) return false;
+      // WAIT_FAILED or a lost fence must not block the player indefinitely.
+      release();
+      return true;
+    },
+    submitted(now: number, constrainedMotion: boolean) {
+      if (!gl || (!software && !constrainedMotion)) return;
+      since = now;
+      fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    },
+    release,
+  };
+}

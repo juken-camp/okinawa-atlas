@@ -5,15 +5,13 @@ import { serviceDetail } from "./service-detail.ts";
 import { serviceID, workShell } from "./work-shell.ts"
 import { readLand, type LandLevel } from "./land-contact";
 import { terrainView } from "./terrain-view";
-import { reflectedSky, skyOffset, skyUv } from "./sun";
+import { reflectedSky, skyUv } from "./sun";
+import { reflectedStreet, shareGlazing } from "./reflected-street";
 import { buildingView, shellRange, type Shell } from "./building-view";
 import { patchSamples, cropColour, shoreWeights, littoral, shoreFinish, lagoonResponse } from "./island-surface";
 import { shoreRange } from "./coast";
 import { plotUniforms, plotUV } from "./plot-layer";
-import { reflections } from "./skyline";
 import { receiveBlockLight } from "./block-light.ts";
-import {glassTrees} from "./window-grove";
-import {movingGlass} from "./window-motion";
 import { packed } from "../locality.ts";
 import { windowBays } from "./facade-shader";
 import { gallery, galleryShader } from "./gallery";
@@ -26,7 +24,7 @@ import { appearance, district } from "./frontage";
 import { groundContact, parkingDetail } from "./daylight";
 import { streetGrid } from "./verge";
 import { bounds, overlaps, supplement } from "./infill";
-import { landColour, streetPhoto, updateStreetPhoto, coverAt, colourAt } from "./relief";
+import { landColour, groundSources, streetPhoto, updateStreetPhoto, coverAt, colourAt } from "./relief";
 import { streetImage, preparing } from "./drive-assets";
 import { light as natural, night, wet, evening } from "./light";
 import { interiorLighting, roomShading } from "./room-light";
@@ -465,9 +463,7 @@ function city(
     g.computeVertexNormals();
     g.setAttribute("elevationUV", new T.Float32BufferAttribute(uv, 3));
     mat.onBeforeCompile = (shader) => {
-      reflections(shader, () => {});
-      glassTrees(shader);
-      movingGlass(shader);
+      shareGlazing(shader);
       receiveBlockLight(shader, true);
       shader.uniforms.tint = natural;
       shader.uniforms.night = night;
@@ -477,8 +473,6 @@ function city(
       shader.uniforms.mineral = { value: mineral };
       shader.uniforms.concrete = { value: concrete };
       shader.uniforms.atlas = { value: facadeMap };
-      shader.uniforms.glazing = reflectedSky;
-      shader.uniforms.skyOffset = skyOffset;
       shader.uniforms.rainGloss = wet;
       Object.assign(shader.uniforms, streetPhoto);
       shader.vertexShader =
@@ -551,7 +545,19 @@ function city(
           vec3 entrance=entrySample.rgb;
           wall=mix(wall,entrance,hasEntry);
           // Paint on a service return, with joints and lower mineral staining.
-          if(role>4.5) {
+          if(role>5.5) {
+            // Painted cladding on the unglazed face of a shop. Resolve
+            // recessed joints only if the projected strip is wide enough.
+            vec2 grid=facade.xy*vec2(6.,5.);
+            vec2 seam=abs(fract(grid+.5)-.5);
+            vec2 scale=max(fwidth(grid),vec2(.003));
+            vec2 channel=(1.-smoothstep(vec2(.007),vec2(.013)+scale,seam))*
+                      (1.-smoothstep(vec2(.021),vec2(.13),scale));
+            wall=mix(vec3(.86,.842,.743),vec3(.739,.795,.793),seed);
+            wall*=clamp(.926+aging.r*.5,.88,1.14)*(.99-.18*max(channel.x,channel.y));
+            float flute=grid.x*11.;
+            wall*=1.-.047*cos(flute*6.2831853)*(1.-smoothstep(.16,.44,fwidth(flute)));
+          }else if(role>4.5) {
             vec2 joint=abs(fract(facade.xy*vec2(5.,2.)+.5)-.5);
             float line=smoothstep(.0,.018,min(joint.x,joint.y));
             wall=vec3(.44,.46,.45)*(.76+.24*line)*(.78+aging.r);
@@ -598,6 +604,12 @@ function city(
           float coping=1.-smoothstep(.014,.046,abs(fract(facade.y*2.+.5)-.5));
           cement*=mix(vec3(.81,.83,.86),vec3(1.06,1.01,.93),column);
           cement*=1.-(.10+.24*seed)*coping;
+          if(role>5.5){
+            // Pale folded and painted panels rather than bare concrete.
+            cement=mix(cement,wall,.68);
+            grime=mix(1.,grime,.36);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),.72);
+          }
           diffuseColor.rgb*=cement*grime*ao*(.83+.17*minerals.r);
           // Transmission is packed separately from colour. Ochre curtains,
           // dark glass and clear sky all occupy the same physical openings.
@@ -683,20 +695,7 @@ function city(
           float fresnel=mix(normalF,.81,pow(grazing,5.));
           diffuseColor.rgb*=1.-pane*fresnel*(1.-night);
           if(pane>.035){
-            vec3 street=mix(vec3(.091,.103,.105),vec3(.235,.248,.23),smoothstep(-.35,-.03,ray.y));
-            vec3 outdoor=mix(street,reflection,smoothstep(-.037,.106,ray.y));
-            float range=length(eyePos);
-            if(range<1.12){
-              float stopAt;
-              vec3 skylineImage=traceBuildings(-eyePos,ray,outdoor,stopAt);
-              if(range<.5 && motionCount>0)
-                skylineImage=crossingImage(eyePos,ray,stopAt,skylineImage);
-              if(range<.78 && treeCount>0.){
-                vec3 trees=reflectedPlants(eyePos,ray,stopAt,skylineImage);
-                skylineImage=mix(trees,skylineImage,smoothstep(.54,.78,range));
-              }
-              outdoor=mix(outdoor,skylineImage,1.-smoothstep(.77,1.12,range));
-            }
+            ${reflectedStreet}
             // Environment highlights should stay visible in shade, instead
             // of multiplying the reflection by the direct light a second time.
             totalEmissiveRadiance+=outdoor*mix(vec3(.79,.97,.98),vec3(1.,.93,.835),seed)*pane
@@ -762,6 +761,7 @@ function block(
   height: Height,
   redraw: () => void,
   distant: boolean,
+  sources?: ReturnType<typeof groundSources>,
 ) {
   const g = new T.PlaneGeometry(128, 128, 64, 64)
     .rotateX(-Math.PI / 2)
@@ -777,7 +777,7 @@ function block(
     depthWrite: size !== tourSize,
     transparent: true,
   });
-  const land = size === tourSize ? landColour(left, top, redraw) : undefined;
+  const land = size === tourSize ? landColour(left, top, redraw, sources) : undefined;
   const soil = land && soilTextures(redraw);
   if (land)
     material.onBeforeCompile = (shader) => {
@@ -1243,6 +1243,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
       }
     }
   }
+  const loadingGround = new Map<string, ReturnType<typeof groundSources>>();
   let lastTour = "";
   let beaches: Promise<Record<string, number[][]>> | undefined;
   const draw = (
@@ -1313,6 +1314,11 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
     clearTimeout(timer);
     const ticket = ++task;
     const needed = new Set(near.map((t) => t.key));
+    for (const [key, job] of loadingGround)
+      if (!needed.has(key) || failed.has(key)) {
+        job.cancel();
+        loadingGround.delete(key);
+      }
     for (const [k, b] of loaded)
       if (!needed.has(k)) {
         b.dispose();
@@ -1368,6 +1374,12 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
       // Fetch in parallel with the shore layer. mapFeatures deduplicates
       // these with the route inset and the worker below.
       for (const tile of updates.slice(0,5)) void mapFeatures(tile.key);
+      // While turning, a new view can keep the previous edge tiles.
+      // Hold at most two speculative district images (4 MiB decoded each).
+      for (const { key, left, top } of updates.slice(0,2)) {
+        if (loadingGround.size < 2 && !loadingGround.has(key))
+          loadingGround.set(key, groundSources(left,top));
+      }
     }
     timer = window.setTimeout(
       async () => {
@@ -1387,7 +1399,12 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
           if (task !== ticket) return;
           for (const { key, left, top } of batch) {
             const features = source.get(key);
-            if (!features) continue;
+            const early = loadingGround.get(key);
+            loadingGround.delete(key);
+            if (!features) {
+              early?.cancel();
+              continue;
+            }
             loaded.get(key)?.dispose();
             const sand = shores?.[key];
             const view = sand
@@ -1399,7 +1416,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
                   },
                 }
               : features;
-            const b = block(view, left, top, size, height, redraw, distant);
+            const b = block(view, left, top, size, height, redraw, distant, early);
             if (b.buildings) b.buildings.visible = !flat && !tour;
             loaded.set(key, b);
             scene.add(b.surface);

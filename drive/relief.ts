@@ -10,13 +10,24 @@ import {
 } from "./cover";
 import ortho from "../ortho.json";
 import colour from "./ground-colour.json";
+import { requestGround } from "./ground-source";
 import { preparing } from "./drive-assets";
 
 const available = new Set(ortho);
 const zones: Record<string, number> = colour;
 // Local GSI tiles only. A city cell spans four z14 tiles per axis.
 // Use the alpha channel for coverage. No guessed imagery across missing tiles.
-export function landColour(x: number, z: number, refresh: () => void) {
+export function groundSources(x: number, z: number) {
+  const key = coverKey(x / 128, z / 128);
+  return requestGround(key, Boolean(zones[key]));
+}
+
+export function landColour(
+  x: number,
+  z: number,
+  refresh: () => void,
+  sources = groundSources(x, z),
+) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1024;
   const ctx = canvas.getContext("2d")!;
@@ -26,36 +37,31 @@ export function landColour(x: number, z: number, refresh: () => void) {
   let alive = true;
   const surface = { value: null as T.DataTexture | null };
   const mask: Field = {};
+  const { cancel } = sources;
   masks.set(maskKey, mask);
-  const key = coverKey(x / 128, z / 128);
   preparing(
-    (async () => {
-      const file = await fetch("./land/" + key + ".bin");
-      if (!file.ok || !file.body || !alive) return;
-      const raw = new Uint8Array(
-        await new Response(
-          file.body.pipeThrough(new DecompressionStream("gzip")),
-        ).arrayBuffer(),
-      );
-      if (!alive) return;
-      const layer = new T.DataTexture(
-        coverPixels(raw),
-        coverSize,
-        coverSize,
-        T.RGBAFormat,
-        T.UnsignedShort4444Type,
-      );
-      layer.generateMipmaps = true;
-      layer.magFilter = T.LinearFilter;
-      layer.minFilter = T.LinearMipmapLinearFilter;
-      layer.needsUpdate = true;
-      surface.value = layer;
-      mask.world = raw;
-      landRevision++;
-      refresh();
-    })().catch(() => {
-      /* Continue with OSM and local GSI imagery. */
-    }),
+    sources.cover
+      .then((raw) => {
+        if (!alive || !raw) return;
+        const layer = new T.DataTexture(
+          coverPixels(raw),
+          coverSize,
+          coverSize,
+          T.RGBAFormat,
+          T.UnsignedShort4444Type,
+        );
+        layer.generateMipmaps = true;
+        layer.magFilter = T.LinearFilter;
+        layer.minFilter = T.LinearMipmapLinearFilter;
+        layer.needsUpdate = true;
+        surface.value = layer;
+        mask.world = raw;
+        landRevision++;
+        refresh();
+      })
+      .catch(() => {
+        /* Continue with OSM and local GSI imagery. */
+      }),
   );
   // A single local WebP for the district replaces up to 16 individual
   // z14 requests. WorldCover and fine z17 stay independent.
@@ -68,22 +74,18 @@ export function landColour(x: number, z: number, refresh: () => void) {
     refresh();
   };
   const photos = async () => {
-    if (zones[key]) {
-      const atlas = new Image();
-      atlas.src = "./ground-colour/" + key + ".webp";
+    const atlas = await sources.photo;
+    if (!alive) return;
+    if (atlas) {
       try {
-        await atlas.decode();
-        if (!alive) return;
-        if (atlas.naturalWidth === 1024 && atlas.naturalHeight === 1024) {
-          ctx.drawImage(atlas, 0, 0);
-          fill("region");
-          return;
-        }
+        ctx.drawImage(atlas, 0, 0);
+        fill("region");
+        return;
       } catch {
-        /* An offline or incomplete install can still have map tiles. */
+        // A mobile browser can evict a decoded bitmap under pressure.
       }
     }
-    if (!alive) return;
+    // Offline or incomplete installs can still have individual z14 tiles.
     const work: Promise<void>[] = [];
     for (let i = 0; i < 4; i++)
       for (let j = 0; j < 4; j++) {
@@ -111,6 +113,7 @@ export function landColour(x: number, z: number, refresh: () => void) {
       if (masks.get(maskKey) === mask) masks.delete(maskKey);
       surface.value?.dispose();
       alive = false;
+      cancel();
       tex.dispose();
     },
   };

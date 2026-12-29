@@ -3,7 +3,7 @@ import "./stage.css";
 import { cabinView, cabinReady } from "./cabin.ts";
 import { streetHorizon } from "./middle-distance.ts";
 import { landscape } from "./distant-terrain.ts";
-import { frameBudget } from "./frame-budget.ts";
+import { frameBudget, frameQueue } from "./frame-budget.ts";
 import { shadowBudget, shadowResolution } from "./shadow-budget.ts";
 import * as T from "three";
 import { readSky } from "./environment.ts";
@@ -31,13 +31,13 @@ async function run(ride: Ride) {
   const renderer = new T.WebGLRenderer({ canvas, context: gl });
   // Software-only WebGL and phones have much less headroom than a desktop GPU.
   // Limit the framebuffer *before* the first draw as well as during playback.
-  const queue = "fenceSync" in gl ? gl : undefined;
   const info = gl.getExtension("WEBGL_debug_renderer_info");
   const software =
     info &&
     /swiftshader|llvmpipe|software raster/i.test(
       String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)),
     );
+  const queue = frameQueue("fenceSync" in gl ? gl : undefined, !!software);
   const compact = matchMedia("(pointer:coarse)").matches;
   const budget = frameBudget(Boolean(software), compact);
   const shadows = shadowBudget(compact || matchMedia("(max-width:850px)").matches);
@@ -54,6 +54,7 @@ async function run(ride: Ride) {
   function stop(signal: Signal) {
     if (ended) return;
     ended = true;
+    queue.release();
     cancelAnimationFrame(pending);
     inform(signal);
   }
@@ -62,6 +63,7 @@ async function run(ride: Ride) {
     "pagehide",
     () => {
       ended = true;
+      queue.release();
       cancelAnimationFrame(pending);
       renderer.dispose();
       renderer.forceContextLoss();
@@ -110,14 +112,16 @@ async function run(ride: Ride) {
     backdrop,
     goal,
     ride.walkPace,
-    software ? 640 : 96,
+    // Only a paused seek with outstanding data can spend this window.
+    // CPU rasterisers take longer to stream geometry than to process
+    // input. One complete frame commonly costs more than this entire
+    // allowance. Play, look around and GPU-backed devices stay responsive.
+    software ? 2800 : 96,
     ride.carKph,
     ride.parkingAhead ? () => stop("parked") : undefined,
   );
   let w = 0,
-    h = 0,
-    submittedAt = 0,
-    submitted: WebGLSync | null = null;
+    h = 0;
   function schedule() {
     if (playing && !ended && !pending && !awaitingStart)
       pending = requestAnimationFrame(render);
@@ -137,14 +141,9 @@ async function run(ride: Ride) {
       // A slow compositor can leave multiple complete city scenes queued.
       // Do not block the main thread or wait on a readback. Keep only the
       // newest position and let the browser handle input in between.
-      if (submitted && queue) {
-        const status = queue.clientWaitSync(submitted, 0, 0);
-        if (status === queue.TIMEOUT_EXPIRED && now - submittedAt < 900) {
-          schedule();
-          return;
-        }
-        queue.deleteSync(submitted);
-        submitted = null;
+      if (!queue.available(performance.now())) {
+        schedule();
+        return;
       }
       const ratio = budget.ratio(now, W, H, devicePixelRatio, moving);
       // Update the light-space grid before the camera snaps it to texels.
@@ -155,7 +154,7 @@ async function run(ride: Ride) {
       distant?.(eye, canvas);
       if (!player.city) drawStreets(eye, 0.01, false, false, canvas, true);
       fringe?.(eye, canvas, drawStreets.skyline, sun);
-      if (!player.readyForPaint(canvas)) return;
+      if (!player.readyForPaint(canvas, !!pending)) return;
       // Resizing clears WebGL even before render. Keep the old buffer
       // intact until we are actually ready to replace it.
       if (w !== W || h !== H || ratio !== renderer.getPixelRatio()) {
@@ -176,10 +175,7 @@ async function run(ride: Ride) {
       } finally {
         clip.restore();
       }
-      if (queue && moving && painted && (software || budget.level >= 1)) {
-        submittedAt = now;
-        submitted = queue.fenceSync(queue.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      }
+      queue.submitted(performance.now(), moving && painted && budget.level >= 1);
       const lampWidth = String(streetKey(scene)?.shadow.map?.width ?? 0);
       if (canvas.dataset.spotShadow !== lampWidth) canvas.dataset.spotShadow = lampWidth;
       const shadowWidth=String(sun.castShadow ? sun.shadow.map?.width || 0 : 0);

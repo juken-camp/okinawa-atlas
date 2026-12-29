@@ -1136,6 +1136,10 @@ import "./tests/elevations.test.mjs"
 import "./tests/motion.test.mjs"
 
 import "./tests/performance.test.mjs";
+import "./tests/ground-source.test.mjs";
+import "./tests/vegetation.test.mjs";
+import "./tests/admission-calendar.test.mjs";
+import "./tests/meeting.test.mjs";
 import "./tests/distant-terrain.test.mjs";
 import "./tests/settlements.test.mjs";
 import "./tests/roof-finish.test.mjs";
@@ -1180,6 +1184,9 @@ import "./tests/sightline.test.mjs";
 import "./tests/park-fleet.test.mjs";
 import "./tests/parking-visit.test.mjs";
 import "./tests/reflection-grid.test.mjs";
+import "./tests/acoustics.test.mjs";
 import "./tests/window-motion.test.mjs";
 import "./tests/wardrobe.test.mjs";
 import "./tests/porch-light.test.mjs";
+
+import "./tests/store-survey.test.mjs";

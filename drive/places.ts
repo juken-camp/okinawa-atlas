@@ -8,6 +8,17 @@ function addressKey(q: string) {
 }
 const addresses = catalog.map((s) => addressKey(s.address));
 
+// An additional learning centre is a facility, not another high school.
+// Keep the main campus identity separate from its host building.
+const learningCentres = catalog.flatMap((s) => {
+  const center = s.private?.correspondence?.center;
+  if (!center) return [];
+  const {name,lon,lat,kana} = center;
+  const point:Point = {name,lon,lat,kind:"学習センター"};
+  const aliases = [name, kana, s.name+"通信制"].map(normal);
+  return [{point, aliases}];
+});
+
 // Give the school's maintained coordinates priority over similarly named
 // POIs. Preserve adjacent bus stops, e.g. "首里高校前".
 export function includeCampuses(
@@ -22,6 +33,12 @@ export function includeCampuses(
       .replace(/^私立/, "");
   const needle = clean(q);
   if (!needle) return places;
+  if (needle.length >= 4) {
+    const hits = learningCentres
+      .filter(({aliases}) => aliases.some(a=>a.includes(needle)))
+      .map(({point}) => point);
+    if(hits.length) places=[...hits,...places.filter(p=>!hits.includes(p))];
+  }
   const address = addressKey(q);
   const matches = catalog
     .flatMap((s) => {

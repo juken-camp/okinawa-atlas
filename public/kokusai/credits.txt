@@ -237,3 +237,14 @@ Rusty Painted Metal　Amal Kumar　https://polyhaven.com/a/rusty_painted_metal
 Blue Plaster Weathered　Amal Kumar　https://polyhaven.com/a/blue_plaster_weathered
 Corrugated Iron　Jenelle van Heerden, Dimitrios Savva　https://polyhaven.com/a/corrugated_iron
 外壁材、タンクの屋根の丸みや手すり、シャッター、高窓などは推定に基づく表現です。
+
+店先と陳列
+店舗の業種・外形と一部の入口位置は © OpenStreetMap contributors（ODbL 1.0）。
+https://www.openstreetmap.org/copyright
+PLATEAU・国土地理院・OSMの建物に空間照合。業種と建物の対応には推定を含みます。
+開口部・看板・陳列・照明はイメージです。現地の店名や営業状況を保証するものではありません。
+street/shop-stock.webp は Blender で作成。Poly Haven（CC0 1.0）の以下の素材を加工。
+https://polyhaven.com/license
+Croissant　Dario Barresi、Greg Zaal　https://polyhaven.com/a/croissant
+Hamburger Buns　Alexander Shulha　https://polyhaven.com/a/hamburger_buns
+リンゴ、ライム、ライチ　Oliver Harries　上記 food_apple_01、food_lime_01、food_lychee_01。

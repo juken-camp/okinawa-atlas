@@ -5,8 +5,15 @@ import {sources} from "./sources.ts"
 type Guide={url:string,checked:string,source:string,points:string[],note?:string}
 export const selection:Readonly<Record<string,Guide>>=guide
 
+// An administrator may use distinct application pages for two tracks at
+// the same school. Keep the official source tied to the selected course.
+export function privateGuide(s:School,c:Course){
+ const info=s.private
+ return c.track==="通信制" && info?.correspondence ? info.correspondence : info
+}
 export function admissionUrl(s:School,c:Course){
- return s.isPrivate ? s.contact.exam||s.contact.url : c.other ? sources.remote : selection[c.id].url
+ if(s.isPrivate)return privateGuide(s,c)?.url??s.contact.exam??s.contact.url
+ return c.other ? sources.remote : selection[c.id].url
 }
 
 // This HTML is shared by the server-rendered school pages and in-app details.

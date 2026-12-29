@@ -1,3 +1,4 @@
+import { attachStores, storeAt } from "./store-survey.ts";
 import { attachStructures } from "./structure-use.ts";
 import { districtFinishes } from "./roof-finish.ts";
 import { readSettlement } from "./settlements.ts";
@@ -16,6 +17,7 @@ export function markSurvey(key: string, rows: number[][]) {
   if (rows.length < count) return;
   for (let i = 0; i < count; i++) plateau.add(rows[i]);
   attachStructures(key, rows, count);
+  attachStores(key, 0, rows);
 }
 const schoolArea = new WeakSet<number[]>();
 const regional = new WeakMap<number[], number>();
@@ -24,11 +26,13 @@ const regional = new WeakMap<number[], number>();
 export function attachSurvey(data: ArrayBuffer, key: string) {
   const n = surveyIndex[key as keyof typeof surveyIndex];
   if (!n) throw new Error("未収録の建物区画です");
-  return readSettlement(data, key, n, (shape, edge, code) => {
+  const verified = readSettlement(data, key, n, (shape, edge, code) => {
     localGsi.add(shape);
     regional.set(shape, code);
     facings.set(shape, 8 * (edge + 1));
   });
+  attachStores(key, 2, verified);
+  return verified;
 }
 async function extraSurvey(key: string) {
   if (!Object.hasOwn(surveyIndex, key)) return [];
@@ -103,7 +107,10 @@ export async function district(
   markSurvey(key, base);
   const rows = combine(base, data);
   finish.add(0, base);
-  if (rows !== base) finish.add(1, data[1]);
+  if (rows !== base) {
+    attachStores(key, 1, data[1]);
+    finish.add(1, data[1]);
+  }
   ready = true;
   return {
     rows: rows.concat(early),
@@ -117,7 +124,8 @@ export function appearance(b: number[], variant: number) {
   const edge = (code >> 3) - 1;
   // Use 1–4 denotes a mapped building/POI. 5–7 denotes only the land use.
   // Neutral, small buildings default to residential, never a random shop.
-  const store = use === 1 || (use === 6 && variant % 5 < 2);
+  const retail = storeAt(b);
+  const store = !!retail || use === 1 || (use === 6 && variant % 5 < 2);
   const industrial = use === 4 || use === 7;
   const home =
     use === 2 ||
@@ -133,17 +141,20 @@ export function appearance(b: number[], variant: number) {
     : industrial
       ? 0
       : (variant >>> 5) % 2;
-  const entrance = store
-    ? variant % 2
-      ? 1
-      : 3
-    : home
-      ? 2
-      : industrial
-        ? 0
-        : 4;
+  const entrance = retail
+    ? 0
+    : store
+      ? variant % 2
+        ? 1
+        : 3
+      : home
+        ? 2
+        : industrial
+          ? 0
+          : 4;
   return {
-    edge,
+    edge: retail && retail.door >= 0 ? retail.door : edge,
+    parapet: !!retail?.parapet && !plateau.has(b) && !localGsi.has(b),
     family,
     entrance,
     industrial,

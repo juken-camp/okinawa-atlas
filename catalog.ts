@@ -50,7 +50,9 @@ export const catalog=schools.map((s,index)=>{
  for(const track of s.private?s.private.track.split("・"):enroll[s.name]?["通信制"]:[]){
     const remote=track.includes("通信");
     const dept="普通科（"+track+"）";
-    courses.push({id:contact.slug+(remote?"-correspondence":"-private"),dept,track:remote?"通信制":track,subject:"普通科",zone:isPrivate?"private":"",v:[null,null,null,enroll[s.name]??null,null],general25:null,special:null,frame:"",ratio:"",fields:["普通科"],lookup:base+normal(dept+(isPrivate?"":"県全域")),other:true});
+    const center=remote?s.private?.correspondence?.center:undefined;
+    const branch=center?[center.name,center.kana,center.address,center.building].join(" "):"";
+    courses.push({id:contact.slug+(remote?"-correspondence":"-private"),dept,track:remote?"通信制":track,subject:"普通科",zone:isPrivate?"private":"",v:[null,null,null,enroll[s.name]??null,null],general25:null,special:null,frame:"",ratio:"",fields:["普通科"],lookup:base+normal(dept+branch+(isPrivate?"":"県全域")),other:true});
  }
  const photo=photoIndex.get(s.name);
  const guide=guides[s.name as keyof typeof guides]||"";

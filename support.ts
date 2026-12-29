@@ -1,23 +1,35 @@
 import {accessCredit} from "./access-view.ts"
 import {assistance} from "./aid.ts"
-import {dateJP,milestones,nextEvent,relativeDay,todayJST} from "./calendar.ts"
+import {dateJP,milestones,scheduleAt} from "./calendar.ts"
 import {icon,external} from "./ui.ts"
 import {academicNote,datesNote} from "./school-view.ts"
-import {sources,dataDate} from "./sources.ts"
+import {sources,dataDate,railChecked} from "./sources.ts"
 import {zoneCaution} from "./zones.ts"
 import {travelHelp} from "./route-view.ts"
 
 const s=sources
-export function dates(){
- const e=nextEvent(),today=todayJST()
- const row=(m:typeof milestones[number])=>`<li class="${m===e?"today":""}"><div class="between"><time datetime="${m.start}">${dateJP(m.start)}${m.end!==m.start?"〜"+dateJP(m.end):""}</time><small>${relativeDay(m,today)}</small></div><b>${m.title}</b><p>${m.note}</p><button data-act="download" data-id="${milestones.indexOf(m)}" aria-label="${m.title}をカレンダーに追加">${icon("calendarAdd",17)}予定を保存</button></li>`
+export function dates(now=Date.now()){
+ const {next,past,label}=scheduleAt(now)
+ const row=(m:typeof milestones[number])=>{
+   const change=m.group==="出願";
+   const source=m.reference??(s.admissions+"#page="+(change?4:12));
+   return `<li class="${m===next?"today":""}">
+     <div class="between"><time datetime="${m.start}"><span>${dateJP(m.start)}</span>${m.end!==m.start?"〜<wbr><span>"+dateJP(m.end)+"</span>":""}</time><small>${label(m)}</small></div>
+     <b>${m.title}</b>
+     ${m.hours?`<span class="exam-hours">${icon("time",15)}<span>${m.hours}</span></span>`:""}
+     <p>${m.note}</p>
+     ${m.conditions?`<details class="exam-rule"><summary>${change?"志願変更ができる条件":"追検査の申し出方法"}</summary><p>${m.conditions}</p>${external(source,"実施要項の該当箇所（PDF）")}</details>`:""}
+     ${m.reference?external(source,"県外・海外からの出願手続き（PDF）"):""}
+     <button data-act="download" data-id="${milestones.indexOf(m)}" aria-label="${m.title}をカレンダーに追加">${icon("calendarAdd",17)}予定を保存</button>
+   </li>`
+ }
  return `<p class="eyebrow">2027年度（令和9年度）県立全日制・定時制</p>
- <p>中学校ごとの校内締切が先に来ることがあります。担任の先生に確認してください。私立と通信制は別日程です。</p>
+ <p>時刻は日本時間です。中学校の締切が先に来ることがあるので、担任の先生に確認しましょう。私立・通信制は別日程です。</p>
  <div class="row-actions"><button class="primary" data-act="download">${icon("download",17)}全日程を保存</button>${external(s.schedule,"県の原典（PDF）","light")}</div>
- <p class="hint">カレンダー形式（.ics）のファイルです。時刻や対象者は原典をご確認ください。</p>
- ${milestones.some(m=>m.end<today)?`<details><summary>終了した日程</summary><ol class="schedule">${milestones.filter(m=>m.end<today).map(row).join("")}</ol></details>`:""}
- <ol class="schedule">${milestones.filter(m=>m.end>=today).map(row).join("")}</ol>
- <div class="links">${external(s.entries,"県の入試実施要項・訂正情報")}${external(s.remote,"通信制の実施要項（PDF）")}${external(s.exams+"#schedule","入試日程と受験準備")}</div>`
+ <p class="hint">終日の予定（.ics）として保存されます。時刻や手続きは予定の説明欄に記載しています。</p>
+ ${milestones.some(past)?`<details><summary>終了した日程</summary><ol class="schedule">${milestones.filter(past).map(row).join("")}</ol></details>`:""}
+ <ol class="schedule">${milestones.filter(m=>!past(m)).map(row).join("")}</ol>
+ <div class="links">${external(s.admissions,"全日制・定時制の実施要項（PDF）")}${external(s.entries,"県の入試実施要項・訂正情報")}${external(s.remote,"通信制の実施要項（PDF）")}${external(s.exams+"#schedule","入試日程と受験準備")}</div>`
 }
 export function metricHelp(){
  return `<p>${datesNote}</p><h3>学校と学科の数字の違い</h3>
@@ -38,6 +50,7 @@ export function help(){
  <li>広域では校名を地域ごとに日替わりで表示。拡大すると校舎や目印が増えます。ミニチュアは位置を示す記号です。</li>
  <li>学校詳細の「徒歩圏を見る」で、学校に向かって5〜20分で歩ける道路を色分けします。分速のボタンで速度や階段回避を変更できます。色の付いた道を押して、そこからの通学ルートを確認できます。道路と学校の代表点の間や信号待ちは含みません。</li>
  <li>「住所・施設」から目的地を選び、出発地を設定すると、徒歩・車・バス・ゆいレールを切り替えて確認できます。高校は選ばずに使えます。地図上の駅・施設からも「行き方」を開けます。</li>
+ <li>「場所から場所」の「待ち合わせ」では、駅や空港、公園などの掲載施設をリンクや二次元コードで送れます。相手は自分の出発地から経路を調べられます。自宅、現在地、入力した住所はリンクに入りません。</li>
  <li>施設名が分からないときは「地図で指定」を押すか、検索欄に緯度と経度を貼り付けます。例えば「26.21438, 127.67933」で県庁前駅付近を指定できます。乗り場や入口は地図でもご確認ください。</li>
  <li>通学では「ルート」から「高校への通学」を選び、学校と出発地を設定します。徒歩時間は出発地を選ぶと利用できます。</li></ul>
  <details><summary>３Ｄドライブ（試験版）の使い方</summary>
@@ -47,12 +60,12 @@ export function help(){
  <ul><li>「場所を選ぶ」から住所や施設を２つ指定すると、車か徒歩でその道をたどれます。通学ルートの徒歩経路からも「３Ｄ体験」を開けます。</li>
  <li>ドラッグで見回せます。周辺の地図を見るには、左上のミニ地図を押します。</li>
  <li>直通バスは「場所を選ぶ」の「直通バスの乗り降りを確認」か、通学ルートの「バス」で乗降場所と途中の停留所を確認できます。</li></ul>
- <p>地図をもとにしたシミュレーションです。建物の外観や店舗、人、信号、交通は演出を含みます。駐車場の区画には推定を含み、車の台数は空き状況を示すものではありません。停留所名は地図データに基づき、標識の形と位置は目安です。<strong>運転案内には使えません。運転中の操作・閲覧はおやめください。</strong>実際の通学時間や安全性、バスの運行は現地や交通機関にご確認ください。</p>
+ <p>地図をもとにしたシミュレーションです。建物の形や高さには推定を含みます。店舗の位置や種類は地図を参考にし、外観、店内、人、信号、車の動きはイメージで描いています。駐車場の区画には推定を含み、車の台数は空き状況を示すものではありません。停留所名は地図データに基づき、標識の形と位置は目安です。<strong>運転案内には使えません。運転中の操作・閲覧はおやめください。</strong>実際の通学時間や安全性、バスの運行は現地や交通機関にご確認ください。</p>
  <p>経路は端末内で計算します。「建物補完」を許可すると、周辺の地図の区画番号が国土地理院に送信されます。通信量や発熱にご注意ください。</p>
  <div class="links"><a href="./kokusai/credits.txt" target="_blank" rel="noopener noreferrer">３Ｄ素材・地図データの出典</a></div></details>
  <details><summary>道路と建物の凡例</summary>${streetKey()}</details>
  <details><summary>入試の年度・数値・学区</summary>${metricHelp()}</details>
- <details><summary>徒歩・バス・ゆいレールの出典</summary>${travelHelp()}<p>道路・バスおよびモノレールの線形はOpenStreetMap。モノレールの標準時間・普通運賃・通学定期は沖縄都市モノレールの19駅公式表によります（${dataDate}確認）。</p>${external("https://www.yui-rail.co.jp/","ゆいレール")}　${external("https://www.busnavi-okinawa.com/top","バスなび沖縄")}</details>
+ <details><summary>徒歩・バス・ゆいレールの出典</summary>${travelHelp()}<p>道路・バスおよびモノレールの線形はOpenStreetMap。モノレールの標準時間・普通運賃・通学定期は沖縄都市モノレールの19駅公式表によります（${railChecked}確認）。</p>${external("https://www.yui-rail.co.jp/","ゆいレール")}　${external("https://www.busnavi-okinawa.com/top","バスなび沖縄")}</details>
  ${assistance(false)}${assistance(true)}
  <details><summary>駐車場の探し方・料金・出典</summary>
  <p>「ルート」で出発地と目的地を選び、「車」から「駐車場と徒歩時間を比較」を開きます。駐車場を選ぶと、車道と徒歩区間を１枚の地図で確認できます。各区間を３Ｄで下見することもできます。</p>

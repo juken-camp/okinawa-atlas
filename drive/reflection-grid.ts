@@ -19,6 +19,7 @@ const end = tableWidth * tableRows;
 export type MirrorWall = RoomShell & { kind?: number };
 export function wallGrid() {
   const data = new Float32Array(end * 4);
+  let faces: Float32Array | undefined;
   const pitch = frontageGrid + 2;
   const gap = new Uint8Array(pitch * pitch);
   // Conservative limits of the indexed wall faces, relative to the
@@ -217,6 +218,13 @@ export function wallGrid() {
     high,
     add,
     reset,
+    // Only the live face pairs. Neither the cell lists nor stale records
+    // after a reset belong to the current neighbourhood. No data copy.
+    faces() {
+      if (faces?.length !== (front - start) * 4)
+        faces = data.subarray(start * 4, front * 4);
+      return faces;
+    },
     stats() {
       return { walls: (front - start) / 2, overflow, dropped };
     },

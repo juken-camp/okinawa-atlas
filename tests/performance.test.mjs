@@ -4,7 +4,7 @@ import * as T from "three";
 import { instanceView } from "../drive/instance-view.ts";
 import { indexLevel } from "../drive/index-level.ts";
 import { buildingView, shellRange } from "../drive/building-view.ts";
-import { frameBudget, seekPreview } from "../drive/frame-budget.ts";
+import { frameBudget, frameQueue, seekPreview } from "../drive/frame-budget.ts";
 
 test("端末別の上限、待ち時間、静止時の精細さ、動き出しと回復を分ける", () => {
   const budget = frameBudget(false, true);
@@ -362,4 +362,58 @@ test("街灯の照射範囲ではカメラ外の物体も影を作り、目線�
   assert.equal(batch.instanceMatrix.array, before);
   assert.equal(batch.count, 3);
   assert.equal(batch.castShadow, true);
+});
+
+test("一時停止後も処理中のフレームを積み増さない。描画待ちは読み戻さず解除できる", () => {
+  const issued = [], deleted = [];
+  let status = 1;
+  const gl = {
+    TIMEOUT_EXPIRED: 1,
+    SYNC_GPU_COMMANDS_COMPLETE: 2,
+    fenceSync(condition, flags) {
+      assert.deepEqual([condition, flags], [2, 0]);
+      const fence = {};
+      issued.push(fence);
+      return fence;
+    },
+    clientWaitSync(fence, flags, timeout) {
+      assert.equal(fence, issued.at(-1));
+      assert.deepEqual([flags, timeout], [0, 0]);
+      return status;
+    },
+    deleteSync(fence) { deleted.push(fence); },
+  };
+  const cpu = frameQueue(gl, true);
+  assert.ok(cpu.available(0));
+  cpu.submitted(10, false);
+  assert.equal(cpu.available(5000), false);
+  assert.equal(deleted.length, 0);
+  status = 0;
+  assert.equal(cpu.available(5001), true);
+  assert.equal(deleted[0], issued[0]);
+  status = 1;
+  cpu.submitted(6000, false);
+  assert.equal(cpu.available(6001), false);
+  assert.equal(cpu.available(30000), true);
+  cpu.submitted(30001, false);
+  cpu.release();
+  cpu.release();
+  assert.deepEqual(deleted, issued);
+  assert.equal(deleted.length, 3);
+
+  const gpu = frameQueue(gl, false);
+  gpu.submitted(0, false);
+  assert.equal(issued.length, 3);
+  gpu.submitted(100, true);
+  assert.equal(gpu.available(900), false);
+  assert.equal(gpu.available(1000), true);
+  status = -1;
+  gpu.submitted(1010, true);
+  assert.equal(gpu.available(1011), true);
+  assert.deepEqual(deleted, issued);
+
+  const fallback = frameQueue(undefined, true);
+  fallback.submitted(1, true);
+  assert.ok(fallback.available(2));
+  fallback.release();
 });

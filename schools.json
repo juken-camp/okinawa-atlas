@@ -2583,9 +2583,24 @@
     "private": {
       "track": "全日制・狭域通信制",
       "phone": "0980-45-9022",
-      "url": "https://www.oshiro.ed.jp/enagicsports-hs/admission/10284/",
+      "url": "https://www.oshiro.ed.jp/enagicsports-hs/admission/10376/",
       "label": "全日制の募集要項",
-      "note": "全日制と通信制で募集窓口が異なります。希望する課程を選んでください。"
+      "note": "2027年度の全日制はアスリートコースの募集要項を確認してください。フロンティアコースの募集は見送りです。",
+      "correspondence": {
+        "url": "https://www.oshiro.ed.jp/hs/",
+        "label": "通信制の入学案内",
+        "note": "地図上の学校は名護本校です。通信制の登校先はコースごとに学校へ確認してください。",
+        "center": {
+          "name": "エナジック 那覇学習センター",
+          "url": "https://www.oshiro.ed.jp/hs/naha/",
+          "kana": "なはがくしゅうせんたー",
+          "address": "沖縄県島尻郡南風原町字宮平460-1",
+          "building": "エナジックスポーツワールド・サザンヒル",
+          "floor": "サザンヒル1階",
+          "lon": 127.72882,
+          "lat": 26.20772
+        }
+      }
     }
   },
   {

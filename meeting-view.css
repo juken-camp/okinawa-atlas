@@ -1,0 +1,88 @@
+@media (min-width:841px) {
+  #modal.meeting-dialog { width: 460px }
+}
+.meeting-dialog .dialog-top h2 { overflow-wrap: anywhere }
+.meeting-dialog .dialog-body:has(.meet-filters) { scroll-padding-block-start: 115px }
+.meet-filters {
+  display: grid;
+  grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr);
+  gap: 8px;
+  position: sticky;
+  top: -19px;
+  z-index: 1;
+  padding-block: 5px;
+  background: white;
+}
+.meet-filters .search { grid-column: 1 / -1 }
+.meet-filters select { padding-inline: 8px 20px }
+#meetList button {
+  display: flex;
+  width: 100%;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  justify-content: space-between;
+  padding: 10px 4px;
+  overflow-wrap: anywhere;
+}
+#meetList button:hover { background: var(--soft) }
+#meetList small, .meet-choice small {
+  display: block;
+  font-weight: 500;
+  margin-top: 2px;
+}
+.meet-card {
+  position: relative;
+  border-radius: 14px;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+  padding: 14px 16px;
+}
+.meet-venue { position: relative; padding-left: 22px }
+.meet-venue::before {
+  content: "";
+  box-sizing: border-box;
+  position: absolute;
+  left: 0;
+  top: 5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--coral);
+}
+.meet-venue:not(:last-child)::before { background: white; border: 3px solid #1470c9 }
+.meet-venue small, .meet-venue strong { display: block }
+.meet-venue strong { margin-top: 2px; font-size: 18px }
+.meet-mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--deep);
+  margin: 7px 0 7px 5px;
+  border-left: 2px dotted #92b8c0;
+  padding: 3px 0 3px 14px;
+  font-weight: 700;
+}
+.meet-choice {
+  font-size: 14px;
+  gap: 10px;
+  margin-block-start: 8px;
+  padding-block: 8px;
+  overflow-wrap: anywhere;
+}
+.meet-scope { color: var(--deep); font-size: 13px }
+.meet-actions { display: flex; gap: 8px }
+.meet-actions button { padding-inline: 10px }
+#meetCopy { flex: 1 }
+#meetFeedback:not(:empty) { margin: 8px 0; color: var(--deep); font-size: 13px; font-weight: 700 }
+#meetManual { margin-top: 8px }
+#meetFrom { margin-top: 10px }
+@media (max-width:840px) {
+  .meet-filters { top: -15px }
+}
+@media (max-height:500px) {
+  .meet-filters { position: static }
+  .meeting-dialog .dialog-body:has(.meet-filters) { scroll-padding-block-start: 8px }
+  .meeting-dialog .code-box svg {
+    width: clamp(152px, calc(90dvh - 132px - env(safe-area-inset-bottom, 0px)), 215px);
+  }
+}
