@@ -1,0 +1,218 @@
+{
+  "license": "CC0-1.0",
+  "licenseURL": "https://polyhaven.com/license",
+  "layers": [
+    {
+      "id": "box_profile_metal_sheet",
+      "title": "Box Profile Metal Sheet",
+      "sizeMM": 2000,
+      "artists": [
+        "Amal Kumar"
+      ],
+      "source": "https://polyhaven.com/a/box_profile_metal_sheet",
+      "files": [
+        {
+          "name": "box_profile_metal_sheet_1k_Diffuse.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/box_profile_metal_sheet/box_profile_metal_sheet_diff_1k.jpg",
+          "sha256": "c2c3643bb2e07554f805f56525ec2ffbc23117be95e324af46ac98f56fa7961f"
+        },
+        {
+          "name": "box_profile_metal_sheet_1k_nor_gl.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/box_profile_metal_sheet/box_profile_metal_sheet_nor_gl_1k.jpg",
+          "sha256": "9cc5ca3135164dbc4eef21cf12ea488b02ce7ec252dc2b803be14eb7c3719fcb"
+        },
+        {
+          "name": "box_profile_metal_sheet_1k_arm.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/box_profile_metal_sheet/box_profile_metal_sheet_arm_1k.jpg",
+          "sha256": "f5bd4d7d11f3042d50dfb38bfea7af01ec00142a527a452f37090dd1c7f93bf8"
+        }
+      ]
+    },
+    {
+      "id": "corrugated_iron_02",
+      "title": "Corrugated Iron 02",
+      "sizeMM": 2700,
+      "artists": [
+        "Jenelle van Heerden",
+        "Sergej Majboroda"
+      ],
+      "source": "https://polyhaven.com/a/corrugated_iron_02",
+      "files": [
+        {
+          "name": "corrugated_iron_02_1k_Diffuse.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron_02/corrugated_iron_02_diff_1k.jpg",
+          "sha256": "7a7b43099d015c1b08ebb175da5965caeae44b86de65a727b3fffa20a7c69a93"
+        },
+        {
+          "name": "corrugated_iron_02_1k_nor_gl.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron_02/corrugated_iron_02_nor_gl_1k.jpg",
+          "sha256": "9743c93668689c36a67e9c4dc8d6a0870fe91202f82dcdaf70ddc330c12f9ecb"
+        },
+        {
+          "name": "corrugated_iron_02_1k_arm.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron_02/corrugated_iron_02_arm_1k.jpg",
+          "sha256": "da4197f5b3e199ef693082836ca803f9d5cad2b4998a1c1c3dc4ac384f93a890"
+        }
+      ]
+    },
+    {
+      "id": "corrugated_iron_03",
+      "title": "Corrugated Iron 03",
+      "sizeMM": 2000,
+      "artists": [
+        "Charlotte Baglioni"
+      ],
+      "source": "https://polyhaven.com/a/corrugated_iron_03",
+      "files": [
+        {
+          "name": "corrugated_iron_03_1k_Diffuse.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron_03/corrugated_iron_03_diff_1k.jpg",
+          "sha256": "d1378cbe96c625f79180147873c586bfc653ef5a66ea7a4a58cd5b18701f2bb4"
+        },
+        {
+          "name": "corrugated_iron_03_1k_nor_gl.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron_03/corrugated_iron_03_nor_gl_1k.jpg",
+          "sha256": "4d53371c5d615b0c60a6eb5c1944d85fc640c433d1468490bd01c4caa6a80bae"
+        },
+        {
+          "name": "corrugated_iron_03_1k_arm.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron_03/corrugated_iron_03_arm_1k.jpg",
+          "sha256": "a1c6282f54fc1f4469af18dd2ae3b9d1fbe038963e5c118ffce162fa6ceadfb6"
+        }
+      ]
+    },
+    {
+      "id": "worn_corrugated_iron",
+      "title": "Worn Corrugated Iron",
+      "sizeMM": 1800,
+      "artists": [
+        "Jenelle van Heerden",
+        "Dimitrios Savva"
+      ],
+      "source": "https://polyhaven.com/a/worn_corrugated_iron",
+      "files": [
+        {
+          "name": "worn_corrugated_iron_1k_Diffuse.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/worn_corrugated_iron/worn_corrugated_iron_diff_1k.jpg",
+          "sha256": "8980bec97815510c828cb6b3d840c05345eb44212e34c212c39ec54c0abecaa3"
+        },
+        {
+          "name": "worn_corrugated_iron_1k_nor_gl.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/worn_corrugated_iron/worn_corrugated_iron_nor_gl_1k.jpg",
+          "sha256": "e3972aa29ba1443f44f51a0fd5e5ca178cdbaf0b24b1af93d9e71c7b81c34d95"
+        },
+        {
+          "name": "worn_corrugated_iron_1k_arm.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/worn_corrugated_iron/worn_corrugated_iron_arm_1k.jpg",
+          "sha256": "f5225e41ed4d810a11d4660a8d0c81443eb522fab9db1bfb19079b29d4b5b5c7"
+        }
+      ]
+    },
+    {
+      "id": "rusty_metal_shutter",
+      "title": "Rusty Metal Shutter",
+      "sizeMM": 1900,
+      "artists": [
+        "Charlotte Baglioni"
+      ],
+      "source": "https://polyhaven.com/a/rusty_metal_shutter",
+      "files": [
+        {
+          "name": "rusty_metal_shutter_1k_Diffuse.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_shutter/rusty_metal_shutter_diff_1k.jpg",
+          "sha256": "979b0f9db0194b6f1588492ade6627be4f86f8807c6593679ca1eb1d604622f4"
+        },
+        {
+          "name": "rusty_metal_shutter_1k_nor_gl.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_shutter/rusty_metal_shutter_nor_gl_1k.jpg",
+          "sha256": "b27a8f9548984624ae5bd338da7f068e571b7a40978041c687b73a95377f6c72"
+        },
+        {
+          "name": "rusty_metal_shutter_1k_arm.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_metal_shutter/rusty_metal_shutter_arm_1k.jpg",
+          "sha256": "ebe030917ad0d866e2774dfc163d66ba8d9c4467338d224ee9a273f2833d4a94"
+        }
+      ]
+    },
+    {
+      "id": "rusty_painted_metal",
+      "title": "Rusty Painted Metal",
+      "sizeMM": 2200,
+      "artists": [
+        "Amal Kumar"
+      ],
+      "source": "https://polyhaven.com/a/rusty_painted_metal",
+      "files": [
+        {
+          "name": "rusty_painted_metal_1k_Diffuse.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_painted_metal/rusty_painted_metal_diff_1k.jpg",
+          "sha256": "b086937b45c3628116a838363364a29bd3c5d2542cff906ec1d92d681ee80e15"
+        },
+        {
+          "name": "rusty_painted_metal_1k_nor_gl.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_painted_metal/rusty_painted_metal_nor_gl_1k.jpg",
+          "sha256": "f3372e2f60517df2d0e02c1472eb24071d95182d771c30b7ecd8e1b5142768bb"
+        },
+        {
+          "name": "rusty_painted_metal_1k_arm.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rusty_painted_metal/rusty_painted_metal_arm_1k.jpg",
+          "sha256": "cd3ef3750348bd8afa552ac41120310f740cd4bfd3c303d81e68e3100bdf7fdd"
+        }
+      ]
+    },
+    {
+      "id": "blue_plaster_weathered",
+      "title": "Blue Plaster Weathered",
+      "sizeMM": 2000,
+      "artists": [
+        "Amal Kumar"
+      ],
+      "source": "https://polyhaven.com/a/blue_plaster_weathered",
+      "files": [
+        {
+          "name": "blue_plaster_weathered_1k_Diffuse.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_plaster_weathered/blue_plaster_weathered_diff_1k.jpg",
+          "sha256": "76a149dc21c5e53db9a61e7d65e9398fbaa217f9e75b4206695e32a05dc1e2d3"
+        },
+        {
+          "name": "blue_plaster_weathered_1k_nor_gl.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_plaster_weathered/blue_plaster_weathered_nor_gl_1k.jpg",
+          "sha256": "f329329b56dfeefee707cf04602148ba799ea4a97f32e3c38edf9f60185471f8"
+        },
+        {
+          "name": "blue_plaster_weathered_1k_arm.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/blue_plaster_weathered/blue_plaster_weathered_arm_1k.jpg",
+          "sha256": "1ff5bf684667385c23f6414efbcef9c400dc575c1e90b588a82a1bca4388f0c8"
+        }
+      ]
+    },
+    {
+      "id": "corrugated_iron",
+      "title": "Corrugated Iron",
+      "sizeMM": 1120,
+      "artists": [
+        "Jenelle van Heerden",
+        "Dimitrios Savva"
+      ],
+      "source": "https://polyhaven.com/a/corrugated_iron",
+      "files": [
+        {
+          "name": "corrugated_iron_1k_Diffuse.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_diff_1k.jpg",
+          "sha256": "7f3649dd0d056a55a910146f09b1d5298370696a90f511a255fb4c5715bb4b58"
+        },
+        {
+          "name": "corrugated_iron_1k_nor_gl.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_nor_gl_1k.jpg",
+          "sha256": "e98b839ae681ba929eb80f07348c70d0731b48239abe69268effab18420cd271"
+        },
+        {
+          "name": "corrugated_iron_1k_arm.jpg",
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/corrugated_iron/corrugated_iron_arm_1k.jpg",
+          "sha256": "5502fae08a0b530cff8608951dc180d45c06b2f2f92f2f893c894710b7ee1792"
+        }
+      ]
+    }
+  ],
+  "sha256": "b446fdc44fecdeb61d330ef7429be552569f9a763907cff01dcf9989aa8c7287"
+}

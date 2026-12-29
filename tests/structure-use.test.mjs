@@ -11,7 +11,10 @@ import {
   structure,
   attachStructures,
 } from "../drive/structure-use.ts";
-import { workShell } from "../drive/work-shell.ts";
+import { serviceDetail } from "../drive/service-detail.ts";
+import { capProfile } from "../drive/vessel.ts";
+import { unpackLayer } from "../drive/surface-array.ts";
+import { workShell, serviceID } from "../drive/work-shell.ts";
 import { buildingSeed } from "../drive/elevations.ts";
 
 const json = (path) => JSON.parse(readFileSync(path));
@@ -80,7 +83,11 @@ function verifyGeometry(b, use, front = -1) {
     front,
     buildingSeed(b),
     undefined,
-    (x, y, z, color, u, v, id) => {
+    (x, y, z, color, u, v, id, grade = 0) => {
+      const tag = Math.fround(serviceID(id, grade));
+      const recovered = Math.floor(tag + 0.5);
+      assert.equal(recovered, id);
+      assert.ok(Math.abs((tag - recovered) * 128 - grade) < 0.001);
       for (let q of [x, y, z, u, v, id, color.r, color.g, color.b])
         assert.ok(Number.isFinite(q));
       assert.ok(y <= h[0] + use.height / 69 + 1e-7);
@@ -106,10 +113,37 @@ function verifyGeometry(b, use, front = -1) {
   );
   assert.ok(projected(walls) < 1e-8);
   assert.ok(walls.length && roof.length);
-  return model;
+  let details = 0;
+  const parts = new Set();
+  serviceDetail(
+    shape,
+    model,
+    h[0],
+    buildingSeed(b),
+    (x, y, z, colour, u, v, id) => {
+      assert.ok(
+        Number.isFinite(
+          x + y + z + u + v + id + colour.r + colour.g + colour.b,
+        ),
+      );
+      assert.ok(y <= h[0] + use.height / 69 + 0.000001);
+      assert.ok(id === -71 || id === -72 || id === -73);
+      details++;
+      parts.add(id);
+    },
+  );
+  assert.equal(details % 3, 0);
+  if (use.kind === 1) assert.equal(details, 0);
+  return { ...model, details, parts };
 }
 
 test("全域の補足外観と高さを照合し、連棟屋根と斜めの敷地で面積を保つ", () => {
+  let domes = 0,
+    detailCount = 0,
+    shutters = 0,
+    vents = 0,
+    vertices = 0,
+    peak = 0;
   let total = 0,
     tagged = 0,
     covered = 0,
@@ -154,7 +188,19 @@ test("全域の補足外観と高さを照合し、連棟屋根と斜めの敷�
         assert.ok(use.tint > 0);
         cues++;
       }
-      const form = verifyGeometry(b, use);
+      const form = verifyGeometry(b, use, appearance(b, buildingSeed(b)).edge);
+      if (form.cap) {
+        domes++;
+        assert.ok(use.kind === 4 && !use.flat);
+        assert.ok(Math.abs(form.cap.eave + form.cap.rise - use.height) < 1e-6);
+      }
+      if (form.details) {
+        detailCount++;
+        vertices += form.details;
+        peak = Math.max(peak, form.details);
+        if (form.parts.has(-72)) vents++;
+        if (form.parts.has(-73)) shutters++;
+      }
       if (use.measuredBays) assert.equal(form.bays, use.measuredBays);
     }
     assert.equal(fingerprint(rows), original);
@@ -173,6 +219,11 @@ test("全域の補足外観と高さを照合し、連棟屋根と斜めの敷�
       inferred: 4,
     },
   );
+  assert.deepEqual(
+    { domes, detailCount, shutters, vents },
+    { domes: 172, detailCount: 450, shutters: 232, vents: 195 },
+  );
+  assert.ok(vertices < 850000 && peak < 9000);
   assert.equal(evidence.total, total);
   assert.equal(evidence.osm, total - inferred);
   assert.equal(evidence.counts.greenhouse, sheds - inferred);
@@ -220,4 +271,104 @@ test("長い温室の中ほどでも複数棟を判定し、孤立棟と離れ�
   assert.equal(farmGroup([a, b], 0, -22), false);
   assert.equal(farmGroup([a, b], 110, 2), false);
   assert.equal(farmGroup([a, b], 83, 18), true);
+});
+
+test("タンクの屋根は平屋根指定・扁平な輪郭・自己交差で推定しない", () => {
+  const circle = Array.from(
+    { length: 11 },
+    (_, i) =>
+      new Vector2(
+        0.14 * Math.cos((i * 2 * Math.PI) / 11),
+        0.14 * Math.sin((i * 2 * Math.PI) / 11),
+      ),
+  );
+  assert.ok(capProfile(circle, 6, false));
+  assert.ok(capProfile(circle.toReversed(), 6, false));
+  assert.equal(capProfile(circle, 6, true), undefined);
+  assert.equal(capProfile(circle, 1.8, false), undefined);
+  assert.equal(
+    capProfile(
+      circle.map((v) => new Vector2(v.x * 2, v.y)),
+      6,
+      false,
+    ),
+    undefined,
+  );
+  assert.equal(
+    capProfile(
+      circle.map((_, i) => circle[(i * 2) % 11]),
+      6,
+      false,
+    ),
+    undefined,
+  );
+});
+test("地盤高の差と水平な基礎を別に保ち、極端な斜面でも別の材質にならない", () => {
+  for (let i = -73; i <= -61; i++)
+    for (const v of [-904, -60.1, -1.35, 0, 0.24, 1, 3.3, 14, 60, 95]) {
+      const packed = Math.fround(serviceID(i, v));
+      assert.equal(Math.floor(packed + 0.5), i);
+      assert.ok(
+        Math.abs(128 * (packed - i) - Math.max(-60, Math.min(v, 60))) < 0.001,
+      );
+    }
+  const use = { kind: 4, height: 6, flat: false };
+  const shape = Array.from({ length: 18 }, (_, i) =>
+    new Vector2(
+      Math.cos((i * Math.PI) / 9),
+      Math.sin((i * Math.PI) / 9),
+    ).multiplyScalar(10 / 69),
+  );
+  const grade = shape.map((p) => 1.442 - p.x / 11);
+  const datum = [];
+  workShell(
+    use,
+    shape,
+    grade,
+    0,
+    -1,
+    55,
+    undefined,
+    (x, y, z, c, u, v, id, ground) => {
+      if (id !== -68) return;
+      const at = 1.442 - x / 11;
+      assert.ok(Math.abs(v - ground - (y - at) * 69) < 1e-6);
+      datum.push(y * 69 - v);
+    },
+  );
+  assert.ok(datum.length >= shape.length * 6);
+  const bearing = Math.max(...grade) * 69 + 0.29;
+  for (const level of datum) assert.ok(Math.abs(level - bearing) < 1e-6);
+});
+
+test("外装材の出所・画像・WebGLの16層への並べ替えを照合する", () => {
+  const info = json("scripts/weather-sheets.json");
+  assert.equal(info.license, "CC0-1.0");
+  assert.equal(info.layers.length, 8);
+  for (const { id, source, artists, files } of info.layers) {
+    assert.ok(artists.length);
+    assert.equal(files.length, 3);
+    assert.equal(source, "https://polyhaven.com/a/" + id);
+    for (const { url, sha256 } of files) {
+      assert.equal(new URL(url).hostname, "dl.polyhaven.org");
+      assert.match(sha256, /^[a-f0-9]{64}$/);
+    }
+  }
+  const archive = readFileSync("public/surfaces.webp");
+  assert.equal(createHash("sha256").update(archive).digest("hex"), info.sha256);
+  assert.ok(archive.length < 280000);
+  const out = new Uint8Array(256 * 256 * 16 * 4);
+  const data = new Uint8ClampedArray(768 * 256 * 4);
+  for (let j = 0; j < 256; j++)
+    for (let i = 0; i < 768; i++) {
+      data[4 * (j * 768 + i)] = [i % 256, j, 255 - j][Math.floor(i / 256)];
+    }
+  for (let n = 0; n < 16; n++) {
+    unpackLayer(data, n, out);
+    const offset = (n * 256 * 256 + 21 * 256 + 32) * 4;
+    assert.deepEqual([...out.subarray(offset, offset + 4)], [32, 21, 234, 255]);
+  }
+  assert.throws(() => unpackLayer(data, 16, out));
+  assert.throws(() => unpackLayer(data.slice(4), 0, out));
+  assert.throws(() => unpackLayer(data, 0, out.subarray(1)));
 });

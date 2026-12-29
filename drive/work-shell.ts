@@ -1,4 +1,5 @@
 import { Color, ShapeUtils, Vector2 } from "three";
+import { capProfile, crown } from "./vessel.ts";
 import type { Structure } from "./structure-use.ts";
 import type { Finish } from "./roof-finish.ts";
 
@@ -18,7 +19,15 @@ export type Sink = (
   u: number,
   v: number,
   part: number,
+  grade?: number,
 ) => void;
+
+// The fractional slot in the integer service material identifier is
+// otherwise unused. Recover it per vertex, before flat interpolation of
+// the identifier, so slopes cost neither another buffer nor an attribute.
+export function serviceID(part: number, grade = 0) {
+  return part + clamp(grade, -60, 60) / 128;
+}
 const unit = 69;
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
 function at(a: Point, b: Point, u: number): Point {
@@ -67,6 +76,12 @@ export function workShell(
     open = kind === 7,
     parking = kind === 8;
   const base = ground[0];
+  // A level bearing ring on a sloping parcel. Anchor the paint above
+  // the high side and leave more concrete visible on the low side.
+  // Never move an edge or the roof to accommodate this inferred finish.
+  const plinth = tank
+    ? Math.min(height * 0.37, (Math.max(...ground) - base) * unit + 0.29)
+    : 0;
   const origin = shape[longestEdge];
   const axis = shape[(longestEdge + 1) % shape.length]
     .clone()
@@ -127,6 +142,7 @@ export function workShell(
     tank ||
     open ||
     (!film && (!straight || kind === 3 || kind === 6) && !use.pitched);
+  const cap = tank ? capProfile(shape, height, use.flat) : undefined;
   const rise = flat
     ? 0
     : clamp(
@@ -136,7 +152,7 @@ export function workShell(
       );
   const steps = !rise ? 1 : bays * (film ? 6 : 2);
   const skin = (t: number) => {
-    if (!rise) return height;
+    if (!rise) return cap?.eave ?? height;
     const f = t * bays - Math.floor(t * bays);
     return height - rise * (film ? (2 * f - 1) ** 2 : Math.abs(2 * f - 1));
   };
@@ -191,27 +207,31 @@ export function workShell(
       sections[i] + (sections[i + 1] - sections[i]) * clamp(u / band - i, 0, 1)
     );
   };
-  for (let j = 0; j < steps; j++) {
-    let a = j * band,
-      b = (j + 1) * band;
-    for (const part of parts) {
-      let poly = j ? cut(part, a, true) : part;
-      if (j + 1 < steps) poly = cut(poly, b, false);
-      for (let i = 1; i + 1 < poly.length; i++) {
-        const p = poly[0],
-          q = poly[i],
-          r = poly[i + 1];
-        const area = (q.x - p.x) * (r.z - p.z) - (r.x - p.x) * (q.z - p.z);
-        if (Math.abs(area) < 1e-14) continue;
-        putRoof(p, top(p.u));
-        const l = area < 0 ? q : r,
-          m = area < 0 ? r : q;
-        putRoof(l, top(l.u));
-        putRoof(m, top(m.u));
+  if (cap) crown(shape, cap, base, shell, put);
+  else
+    for (let j = 0; j < steps; j++) {
+      let a = j * band,
+        b = (j + 1) * band;
+      for (const part of parts) {
+        let poly = j ? cut(part, a, true) : part;
+        if (j + 1 < steps) poly = cut(poly, b, false);
+        for (let i = 1; i + 1 < poly.length; i++) {
+          const p = poly[0],
+            q = poly[i],
+            r = poly[i + 1];
+          const area = (q.x - p.x) * (r.z - p.z) - (r.x - p.x) * (q.z - p.z);
+          if (Math.abs(area) < 1e-14) continue;
+          putRoof(p, top(p.u));
+          const l = area < 0 ? q : r,
+            m = area < 0 ? r : q;
+          putRoof(l, top(l.u));
+          putRoof(m, top(m.u));
+        }
       }
     }
-  }
 
+  const faces: { k: number; length: number; eave: number; doors: number }[] =
+    [];
   let perimeter = 0;
   for (let k = 0; k < points.length; k++) {
     const a = points[k],
@@ -240,6 +260,13 @@ export function workShell(
         kind === 6 ||
         (kind === 5 && length > 7));
     const cells = clamp(Math.round(length / (kind === 6 ? 3.9 : 9.4)), 1, 14);
+    if (!film && !tank && !parking && !open && length > 2.6)
+      faces.push({
+        k,
+        length,
+        eave: Math.min(top(a.u), top(b.u)),
+        doors: loading ? cells : 0,
+      });
     const tag = film
       ? gable
         ? -63
@@ -264,7 +291,16 @@ export function workShell(
             : tank
               ? p.station
               : p.station - perimeter;
-      put(p.x, y, p.z, wall, m, (y - base) * unit, tag);
+      put(
+        p.x,
+        y,
+        p.z,
+        wall,
+        m,
+        (y - base) * unit - plinth,
+        tag,
+        (p.ground - base) * unit - plinth,
+      );
     }
     for (let n = 1; n < stations.length; n++) {
       const p = stations[n - 1],
@@ -278,5 +314,5 @@ export function workShell(
     }
     perimeter += length;
   }
-  return { bays, rise, width, depth };
+  return { bays, rise: cap?.rise ?? rise, width, depth, cap, faces };
 }

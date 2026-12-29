@@ -1,6 +1,8 @@
 import { structure } from "./structure-use.ts"
 import { workMaterial } from "./work-material.ts"
-import { workShell } from "./work-shell.ts"
+import { loadSheets, sheets, sheetSampling } from "./surface-array.ts"
+import { serviceDetail } from "./service-detail.ts";
+import { serviceID, workShell } from "./work-shell.ts"
 import { readLand, type LandLevel } from "./land-contact";
 import { terrainView } from "./terrain-view";
 import { reflectedSky, skyOffset, skyUv } from "./sun";
@@ -272,10 +274,14 @@ function city(
     const work=tour?structure(b):undefined;
     if (work) {
       const levels=shape.map(v=>height(left+v.x,top+v.y))
-      const model=workShell(work,shape,levels,longestEdge,style.edge,variant,observed,(x,y,z,c,u,v,id)=>{
+      const append: Parameters<typeof workShell>[7]=(x,y,z,c,u,v,id,grade)=>{
         push(x,y,z,c)
-        uv.push(u,v,id)
-      })
+        uv.push(u,v,serviceID(id,grade))
+      }
+      const model=workShell(work,shape,levels,longestEdge,style.edge,variant,observed,append)
+      const start=vertices.length/3;
+      serviceDetail(shape,model,levels[0],variant,append);
+      if(vertices.length/3>start)trim.push(start,vertices.length/3);
       for(let j=0;j<shape.length;j++){
         const a=shape[j],d=shape[(j+1)%shape.length]
         walls.push(a.x+left,a.y+top,d.x+left,d.y+top)
@@ -464,6 +470,7 @@ function city(
       shader.uniforms.tint = natural;
       shader.uniforms.night = night;
       shader.uniforms.evening = evening;
+      Object.assign(shader.uniforms, sheets);
       shader.uniforms.entries = { value: doors };
       shader.uniforms.mineral = { value: mineral };
       shader.uniforms.concrete = { value: concrete };
@@ -473,7 +480,7 @@ function city(
       shader.uniforms.rainGloss = wet;
       Object.assign(shader.uniforms, streetPhoto);
       shader.vertexShader =
-        "uniform vec2 photoOrigin;varying vec2 roofUV;attribute vec3 elevationUV; flat out float elevationID; varying vec2 wallCoord; varying vec3 eyePos;\n" +
+        "uniform vec2 photoOrigin;varying vec2 roofUV;attribute vec3 elevationUV; flat out float elevationID; varying vec3 wallCoord; varying vec3 eyePos;\n" +
         shader.vertexShader
           .replace(
             "#include <uv_vertex>",
@@ -482,23 +489,24 @@ function city(
           )
           .replace(
             "#include <begin_vertex>",
-            "#include <begin_vertex>\nroofUV=((modelMatrix*vec4(position,1.)).xz-photoOrigin)/12.;elevationID=elevationUV.z;wallCoord=elevationUV.xy;eyePos=(modelViewMatrix*vec4(position,1.)).xyz;",
+            "#include <begin_vertex>\nroofUV=((modelMatrix*vec4(position,1.)).xz-photoOrigin)/12.;elevationID=elevationUV.z< -60.5?floor(elevationUV.z+.5):elevationUV.z;wallCoord=vec3(elevationUV.xy,(elevationUV.z-elevationID)*128.);eyePos=(modelViewMatrix*vec4(position,1.)).xyz;",
           );
       shader.fragmentShader =
-        "uniform sampler2D detailPhoto,glazing;varying vec2 roofUV;uniform vec3 tint;uniform float rainGloss,night,evening;uniform sampler2D concrete,mineral;uniform sampler2D entries; uniform sampler2D atlas; flat in float elevationID; varying vec2 wallCoord; varying vec3 eyePos;\n" +
+        "uniform sampler2D detailPhoto,glazing;varying vec2 roofUV;uniform vec3 tint;uniform float rainGloss,night,evening;uniform sampler2D concrete,mineral;uniform sampler2D entries; uniform sampler2D atlas; flat in float elevationID; varying vec3 wallCoord; varying vec3 eyePos;\n" +
         shader.fragmentShader
-          .replace("#include <common>", "#include <common>\n" + skyUv)
+          .replace("#include <common>", "#include <common>\n" + skyUv + sheetSampling)
           .replace(
             "#include <color_fragment>",
             `#include <color_fragment>
         // Interpolating a large packed ID can switch panels for single
         // pixels, even when all three corners carry the exact same number.
-        vec3 facade=vec3(wallCoord,elevationID);
+        vec3 facade=vec3(wallCoord.xy,elevationID);
         vec3 minerals=texture2D(mineral,vNormalMapUv).rgb;
         vec3 aging=texture2D(concrete,vNormalMapUv).rgb;
         float glassMask=0.;
         vec2 ridgeSlope=vec2(0.);
         float roofGloss=0.;
+        float roughSheet=-1., metalSheet=0.;
         ${workMaterial}${galleryShader}${roofFinishShader}if(facade.z< -1.5) {
           vec2 metre=facade.xy;
           float id=abs(facade.z);
@@ -688,6 +696,16 @@ function city(
           float level=fract(floor(facade.y*2.)*.371+seed);
           diffuseColor.rgb*=.955+.065*level;
           glassMask=pane;
+          if(surfaceReady>.5){
+            // A local lime-wash layer follows each bay through changes of
+            // view. Restrict exposed aggregate to opaque cement.
+            vec2 pigment=facade.xy*vec2(1.46,2.54)+vec2(seed,seed*.33);
+            Sheet lime=panelAt(6.,pigment);
+            float saltAir=(1.-pane)*(1.-hasEntry)*(.31+.26*seed);
+            float peel=clamp(lime.oxide*(.37+.63*wash)+.28*splash,0.,.84);
+            diffuseColor.rgb*=mix(vec3(1.),lime.albedo*mix(vec3(1.01),vec3(.68,.63,.53),peel),saltAir);
+            ridgeSlope+=lime.slope*saltAir;
+          }
           diffuseColor.rgb*=1.-.39*lamp*pane;
           ${interiorLighting}
         }`,
@@ -697,6 +715,13 @@ function city(
             `#include <roughnessmap_fragment>
         roughnessFactor=mix(clamp(minerals.g,.62,.98)-.19*rainGloss,.15,glassMask);
         if(facade.z< -1.5)roughnessFactor=mix(max(.18,roughnessFactor-roofGloss),.31,rainGloss);
+        if(roughSheet>=0.)roughnessFactor=mix(clamp(roughSheet,.21,.94),.24,.88*rainGloss);
+`,
+          )
+          .replace(
+            "#include <metalnessmap_fragment>",
+            `#include <metalnessmap_fragment>
+        metalnessFactor=metalSheet;
 `,
           )
           .replace(
@@ -1071,6 +1096,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
     const keep = new Set<string>();
     if (active) {
       if (!facadeMap) {
+        loadSheets(redraw);
         concrete = streetImage(
           "kokusai/concrete_wall_004Diffuse.webp",
           "#817766",
@@ -1400,6 +1426,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
       const plateau = String(plateauSubmitted);
       if (canvas.dataset.plateauBuildings !== plateau) canvas.dataset.plateauBuildings = plateau;
       if (canvas.dataset.galleryStoreys !== String(gallerySubmitted)) canvas.dataset.galleryStoreys = String(gallerySubmitted);
+      canvas.dataset.sheetLayers=String(sheets.surfaceReady.value*16);
       const observedUses=[works,films,vessels,striped,assumedWorks].join("/");
       if(canvas.dataset.structures!==observedUses) canvas.dataset.structures=observedUses;
       if(canvas.dataset.roofPhoto!==String(photoSubmitted)) canvas.dataset.roofPhoto=String(photoSubmitted);

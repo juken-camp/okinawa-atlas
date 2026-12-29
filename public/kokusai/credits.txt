@@ -222,3 +222,15 @@ https://maps.gsi.go.jp/development/ichiran.html#seamlessphoto
 行政区域の照合には国土交通省「国土数値情報（行政区域データ）」を加工して使用。
 用途の付加データ　ODbL 1.0　https://www.openstreetmap.org/copyright
 https://github.com/juken-camp/okinawa-atlas/blob/main/drive/structure-uses.json
+
+外装材　Poly Haven CC0 1.0　https://polyhaven.com/license
+金属板、塗装面、コンクリートなどの反射率、凹凸と粗さを調整して使用。
+Box Profile Metal Sheet　Amal Kumar　https://polyhaven.com/a/box_profile_metal_sheet
+Corrugated Iron 02　Jenelle van Heerden, Sergej Majboroda　https://polyhaven.com/a/corrugated_iron_02
+Corrugated Iron 03　Charlotte Baglioni　https://polyhaven.com/a/corrugated_iron_03
+Worn Corrugated Iron　Jenelle van Heerden, Dimitrios Savva　https://polyhaven.com/a/worn_corrugated_iron
+Rusty Metal Shutter　Charlotte Baglioni　https://polyhaven.com/a/rusty_metal_shutter
+Rusty Painted Metal　Amal Kumar　https://polyhaven.com/a/rusty_painted_metal
+Blue Plaster Weathered　Amal Kumar　https://polyhaven.com/a/blue_plaster_weathered
+Corrugated Iron　Jenelle van Heerden, Dimitrios Savva　https://polyhaven.com/a/corrugated_iron
+外壁材、タンクの屋根の丸みや手すり、シャッター、高窓などは推定に基づく表現です。

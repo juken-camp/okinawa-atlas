@@ -684,3 +684,21 @@ node --test tests/sightline.test.mjs
 node scripts/observer-audit.mjs
 BASE=http://127.0.0.1:4173/ TRIPS='{"i":["26.238006, 127.766031","26.237536, 127.766132"]}'   PROBE=1 STRUCTURES=tank WEATHER=sun,rain,night WIDTH=393 HEIGHT=852 PAN=-9   node scripts/scene-gallery.mjs iw:4490,6362,8002
 ```
+
+## 工場や倉庫の近景、傾斜地での基礎
+
+[金武](https://commons.wikimedia.org/wiki/File:Kin_Thermal_Power_Station.JPG)、[吉の浦](https://commons.wikimedia.org/wiki/File:Yoshinoura_Thermal-power-plant.jpg)、[西原の油槽所](https://commons.wikimedia.org/wiki/File:Nansei_Sekiyu_Oil_terminal_202303.jpg)の写真を形や接地感の比較に使用。写真自体はアプリに含めない。実在の外形を保ったまま、上部の縁、採光窓、縦樋、シャッター枠、ひさし、照明を建物と同じメッシュに加えた。遠方の描画からは細部を除く。外形が円に近く、平屋根の指定がないタンクだけ、半径・高さを超えない低い曲面と条件に応じた手すりを付ける。形、付属物、塗装は推定。タンクの登録外周と全高、PLATEAUの建物、経路は変えない。
+
+外壁の高さの基準は水平のまま。頂点ごとに地盤との差も渡し、傾斜地でコンクリートの露出幅や裾の汚れを地面に沿わせる。専用材の識別値の小数部に差を格納し、頂点シェーダで復元してから高さだけを補間。真の基礎高は未計測。地形は補間した標高のため切通しや推定された歩道幅では壁と路肩が重なり得る。
+
+[Poly Haven](https://polyhaven.com/license) の CC0 素材8種から、表面の明暗、遮蔽、塗装の劣化、金属度、法線、粗さを抽出した。金属板、シャッター、一般建物の塗り壁も対象。写真由来の色を残し、各棟に材質の差を加える。沖縄の特定の建物の材質を現地計測したものではない。素材名と作者は `public/kokusai/credits.txt`、順序、URLとSHA-256は `scripts/weather-sheets.json`。外部への通信はデータ作成時のみ。次の環境で生成結果を再現した。
+
+- Python 3.12以上、NumPy 2.3.5、Pillow 13.0.0、libwebp 1.6.0。作成済みファイルを検証するには `--write` を付けない。取得済みのキャッシュでは `--download` も不要。
+- 1,024pxの24枚を256pxに縮小し、色差の圧縮で法線が崩れないよう3面を白黒で格納。配信は同一オリジンのWebP 1枚（215,472バイト）。ドライブでのみ16層のテクスチャに復元。WebGL2のサンプラーを1つ、GPUで約5.33 MiB（ミップマップ込）使用。取得できない時も既存の塗装を表示する。
+- `SHEETS=required SKY=required` はGPU転送・シェーダの使用とブラウザからの要求件数を、`SHEETS=off SKY=required` はリクエストを遮断した時の従来描画を検査する。
+
+```sh
+python scripts/weather-sheets.py /tmp/okinawa-sheets --download
+node --test tests/structure-use.test.mjs
+BASE=http://127.0.0.1:4173/ TRIPS='{"l":["26.285587, 127.745085","26.285438, 127.744578"],"i":["26.238006, 127.766031","26.237536, 127.766132"]}' PROBE=1 STRUCTURES=required SKY=required SHEETS=required PAN=-9 WIDTH=393 HEIGHT=852 WEATHER=sun,rain,night node scripts/scene-gallery.mjs lw:2036 iw:4490
+```

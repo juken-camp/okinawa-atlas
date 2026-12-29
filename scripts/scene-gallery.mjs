@@ -45,10 +45,15 @@ try {
           updates: 0,
           programs: 0,
           samplers: 0,
+          sheetLayers: 0,
+          sheetPrograms: 0,
         });
         const upload = gl.texSubImage3D,
           find = gl.getUniformLocation;
         gl.texSubImage3D = function (...args) {
+          if (args[0] === this.TEXTURE_2D_ARRAY && args[1] === 0 &&
+              args[5] === 256 && args[6] === 256 && args[7] === 16 &&
+              this.canvas.closest?.("#world")) uploaded.sheetLayers = args[7];
           if (
             args[0] === this.TEXTURE_3D &&
             args[5] === 64 &&
@@ -61,6 +66,7 @@ try {
         };
         gl.getUniformLocation = function (program, name) {
           const loc = find.call(this, program, name);
+          if (name === "surfacePack" && loc && this.canvas.closest?.("#world")) uploaded.sheetPrograms++;
           if (name === "blockLight" && loc && this.canvas.closest?.("#world")) {
             let occupied = 0;
             const count = this.getProgramParameter(
@@ -139,7 +145,7 @@ try {
     let holdColour = env.TONE === "hold", colourRequests = 0, coarseRequests = 0;
     const delayedColour = [];
     let cloudRequests = 0, rainChosen = false;
-    let lots=0, fleet=0;
+    let lots=0, fleet=0, sheets=0;
     let cabinRequests = 0, holdCabins = env.CABINS === "hold";
     const lateCabins = [];
     let fixtureRequests = 0;
@@ -147,6 +153,10 @@ try {
       fieldRequests = 0;
     await p.route("**/*", (r) => {
       const url = new URL(r.request().url());
+      if (url.pathname.endsWith("/surfaces.webp")) {
+        sheets++;
+        if (env.SHEETS === "off") return r.abort();
+      }
       if (url.pathname.endsWith("/street/parking.bin")){
         lots++;
         if(env.LOTS==="off")return r.abort();
@@ -474,6 +484,16 @@ try {
           stats: { ...document.querySelector("#world canvas").dataset },
         }));
         const sample = { name, engine: engine.name(), width, height, ...data };
+        if (env.SHEETS) {
+          const n=env.SHEETS === "off"?-16:16;
+          assert.equal(sheets,1);
+          assert.equal(+sample.stats.sheetLayers,n,name+" surface decode");
+          if(env.SKY === "required"){
+            assert.ok(data.sky.sheetPrograms>0);
+            assert.equal(data.sky.sheetLayers,Math.max(0,n),name+" surface upload");
+            console.log("Sheets",name,n,data.sky.samplers,data.sky.sheetPrograms);
+          }
+        }
         if (env.STRUCTURES) {
           const numbers = sample.stats.structures.split("/").map(Number);
           assert.equal(numbers.length, 5);
