@@ -29,9 +29,10 @@ const valid = (v: number, a: number, b: number) =>
   Number.isSafeInteger(v) && v >= a && v <= b;
 
 export async function optionalPage(
-  type: "v2" | "w1" | "s1" | "b2" | "t1" | "a1",
+  type: "v2" | "w1" | "s1" | "b2" | "t1" | "a1" | "h1",
   id: string,
   life: AbortSignal,
+  received?: () => void,
 ) {
   if (life.aborted || !files[type].includes(id)) return;
   // A blocking render may postpone delivery of a completed fetch. The
@@ -43,13 +44,24 @@ export async function optionalPage(
   // phone time to fetch one before initial paint, but stay well inside
   // the player's 12 s escape deadline even on a missing response.
   const grade = type === "b2" || type === "t1";
-  let timer = setTimeout(stop, grade ? 4500 : 15000);
+  const requested = performance.now();
+  let timer = setTimeout(
+    () => {
+      // If rendering blocked the task queue past the entire header
+      // deadline, allow an already queued response task to run once.
+      if (grade && performance.now() - requested > 4720)
+        timer = setTimeout(stop, 340);
+      else stop();
+    },
+    grade ? 4500 : 15000,
+  );
   try {
     const r = await fetch("./roads/" + type + "/" + id + ".bin", {
       signal: task.signal,
-      priority: type === "a1" || grade ? "high" : "auto",
+      priority: type === "a1" || type === "h1" || grade ? "high" : "auto",
     });
     if (!r.ok || !r.body) return;
+    received?.();
     let body = r.body;
     if (grade) {
       // Each current grade file is under 2 KiB. Detach completed bytes
@@ -59,7 +71,9 @@ export async function optionalPage(
       // the old timer abort a completed response between the two. A
       // stalled body still has its own deadline and tile lifetime.
       clearTimeout(timer);
-      timer = setTimeout(stop, 1800);
+      const elapsed = performance.now() - requested;
+      // Never bring the initial deadline forward on a fast response.
+      timer = setTimeout(stop, Math.max(2900, 4500 - elapsed));
       const bytes = await r.arrayBuffer();
       clearTimeout(timer);
       if (task.signal.aborted || bytes.byteLength > 16384) return;

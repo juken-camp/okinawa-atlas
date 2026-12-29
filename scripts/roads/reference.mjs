@@ -54,6 +54,15 @@ for (const c of selected()) {
     route,
   );
   const focus = at(p.seek / 10000);
+  // A neighbouring landmark may enter the frame well outside a road
+  // section. Keep its centre distinct from the route's station.
+  if (process.env.FOCUS_EAST || process.env.FOCUS_SOUTH) {
+    focus.x += Number(process.env.FOCUS_EAST || 0) / 69;
+    focus.z += Number(process.env.FOCUS_SOUTH || 0) / 69;
+    const limit = 500 / 69;
+    if (!(focus.distanceTo(at(p.seek / 10000)) <= limit))
+      throw Error("diagnostic offset outside the road neighbourhood");
+  }
   const sources = {};
   const lines = [];
   for (const level of [15, 16, 18]) {

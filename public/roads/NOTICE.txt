@@ -1,4 +1,4 @@
-道路の追加データ public/roads/v2、public/roads/w1、public/roads/s1、public/roads/b2、public/roads/t1、public/roads/a1
+道路の追加データ public/roads/v2、public/roads/w1、public/roads/s1、public/roads/b2、public/roads/t1、public/roads/a1、public/roads/h1
 
 © OpenStreetMap contributors   https://www.openstreetmap.org/copyright
 Open Data Commons Open Database License (ODbL) 1.0
@@ -13,11 +13,15 @@ See docs/roads/SOURCES.md, scripts/roads/pack.py, scripts/roads/paths.mjs
 scripts/roads/sidewalks.py, scripts/roads/bridges.py, scripts/roads/bores.py and
 scripts/roads/walk-votes.mjs. a1 is a rendering preference for walking along
 a street. It does not specify a crossing permission or a safe walking route.
+h1 uses the local ground samples, streets, utility locations and directed
+coast segments. Low offshore rock elevations use GSI DEM10B.
+See scripts/roads/ground.mjs, scripts/roads/strand.mjs and scripts/roads/reefs.py.
 
-t1 は地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成。
+t1 と h1 は地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成。
 出典　国土地理院　https://maps.gsi.go.jp/development/demtile.html
 https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html
-坑口の外側の標高から再生用に推定。坑内の標高を測ったものではありません。
+t1 は坑口の外側から推定した高さ、h1 は徒歩網の周辺の地形の傾向と一部の岩礁の標高上限です。
+坑内・道路面・護岸高の測量値ではありません。
 
 橋の寸法の照合は沖縄県「沖縄県の離島架橋2016」を参照。
 https://www.pref.okinawa.lg.jp/machizukuri/dorokotsu/1012976/1013000/1035613/1020538.html

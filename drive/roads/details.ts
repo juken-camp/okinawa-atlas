@@ -1,3 +1,5 @@
+import { shoreFill } from "./shore-fill.ts";
+import { retainLots } from "./retaining.ts";
 import { guardFaces } from "./guards.ts";
 import { bridges } from "./bridges.ts";
 import { pavements } from "./pavement.ts";
@@ -24,6 +26,7 @@ export class Details {
   // Start vertex and station of each concrete kerb section.
   kerbs: number[] = [];
   banks: number[] = [];
+  retaining: number[] = [];
   folded = -1;
   faces: number[] = [];
   colors = new Map<number, T.Color>();
@@ -115,6 +118,18 @@ export class Details {
         uv[2 * (k + i)] = [1, 0.49, 0.08, 0, 0, 0.08, 0.49, 1][i];
         uv[2 * (k + i) + 1] = 0.5;
       }
+    for (let i = 0; i < this.retaining.length; i += 3) {
+      const [first, u, depth] = [
+        this.retaining[i],
+        this.retaining[i + 1],
+        this.retaining[i + 2],
+      ];
+      for (let k = 0; k < 6; k++) {
+        uv[2 * (first + k)] = u;
+        uv[2 * (first + k) + 1] =
+          -2 - (k === 0 || k === 5 ? depth : k === 1 || k === 4 ? 0.12 : 0);
+      }
+    }
     if (this.folded >= 0)
       for (let i = this.folded; i < uv.length / 2; i++) uv[2 * i + 1] = -1;
     g.setAttribute("uv", new T.BufferAttribute(uv, 2));
@@ -243,7 +258,17 @@ export function roadDetails(
           roughnessFactor=clamp(bump.b,.74,1.);
           facets=(bump.rg*2.-1.)*.50*(1.-smoothstep(.29,1.85,length(vViewPosition)));
        }
-       if(kerbUV.y<-.5)roughnessFactor=.57;
+       if(kerbUV.y< -1.5){
+         vec2 m=vec2(kerbUV.x,-kerbUV.y-2.);
+         vec2 block=vec2(2.24,.92);
+         vec2 seam=abs(fract(m/block+.5)-.5)*block;
+         vec2 line=min(vec2(1.),.023/max(px,vec2(.001)))*clamp(.5+(.011-seam)/max(px,vec2(.001)),0.,1.);
+         float panelVariation=granular(floor(m/block)+vec2(17.,3.))-.5;
+         float salt=(granular(floor(m*72.))-.5)*(1.-smoothstep(.008,.028,max(px.x,px.y)));
+         float rain=granular(floor(vec2(m.x*3.,.5)));
+         float damp=1.-.16*smoothstep(.08,1.34,m.y)*rain;
+         diffuseColor.rgb*=damp*(.96+.14*panelVariation+.25*salt)*(1.-.45*max(line.x,line.y));
+       }else if(kerbUV.y<-.5)roughnessFactor=.57;
        diffuseColor.rgb*=1.-.21*wet;
        roughnessFactor-=.26*wet;`,
       );
@@ -254,7 +279,7 @@ export function roadDetails(
     );
     s.fragmentShader = s.fragmentShader.replace(
       "#include <metalnessmap_fragment>",
-      "#include <metalnessmap_fragment>\nif(kerbUV.y<-.5)metalnessFactor=.24;",
+      "#include <metalnessmap_fragment>\nif(kerbUV.y<-.5&&kerbUV.y> -1.5)metalnessFactor=.24;",
     );
     groundContact(s);
   };
@@ -281,6 +306,8 @@ export function roadDetails(
       station: number,
       at: (t: number) => T.Vector3,
       levels?: Levels,
+      lots: number[][] = [],
+      cuts: number[][] = [],
     ) {
       const batch = new Details(x, z);
       const y = (s: Station) => 69 * geo.attributes.position.getY(2 * s.index);
@@ -305,6 +332,18 @@ export function roadDetails(
       raised.geometry = steel.bake();
       raised.position.set(steel.ox, 0, steel.oz);
       raised.visible = steel.faces.length > 0;
+      geo.userData.shoreBanks = shoreFill(batch, geo, samples, station, y);
+      const begin = batch.position.length / 3;
+      geo.userData.retaining = retainLots(
+        batch,
+        samples,
+        station,
+        y,
+        geo.userData.under,
+        lots,
+        cuts,
+        height,
+      );
       // Last range in this mesh. Attribute signs distinguish folded
       // zinc sheet from the shared concrete and kerb material.
       batch.folded = batch.position.length / 3;
@@ -322,6 +361,8 @@ export function roadDetails(
       slats.finish(batch.ox, batch.oz);
       mesh.geometry.dispose();
       mesh.geometry = batch.bake();
+      if (begin < batch.folded)
+        mesh.geometry.userData.retaining = [begin, batch.folded];
       mesh.position.set(batch.ox, 0, batch.oz);
       mesh.visible = batch.faces.length > 0;
     },

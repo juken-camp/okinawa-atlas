@@ -96,3 +96,14 @@ test("長い経路で遠方の坑口標高だけを先読みし、区画照合�
     },
   );
 });
+
+test("応答が早く届いても従来の4.5秒より前に本文を捨てない", async (t) => {
+  const { ready, start, finish, task, payload, cancelled } = pending(t);
+  t.mock.timers.tick(1800);
+  ready.resolve();
+  await start.promise;
+  t.mock.timers.tick(2320);
+  finish.resolve();
+  assert.deepEqual(await task, payload);
+  assert.equal(cancelled(), false);
+});

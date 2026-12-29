@@ -1,4 +1,5 @@
 import * as T from "three";
+import { shoreTrim, coastalBank, coastChanged } from "./roads/foreshore.ts";
 import { terrainOrder } from "./roads/visibility.ts";
 type Deck = (t: number) => number;
 const dependents = new WeakMap<Deck, Set<() => void>>();
@@ -8,9 +9,11 @@ const dependents = new WeakMap<Deck, Set<() => void>>();
 const ends = new WeakMap<Deck, number[][]>();
 export function setApproaches(deck: Deck, paths: number[][]) {
   if (!deck) return;
-  const old = ends.get(deck);
-  if (!old && !paths.some((line) => line.length)) return;
+  const old = ends.get(deck),
+    changed = coastChanged(deck, paths);
+  if (!changed && !old && !paths.some((line) => line.length)) return;
   if (
+    !changed &&
     old &&
     old.length === paths.length &&
     paths.every(
@@ -48,6 +51,7 @@ function outside(
   top: number,
   active: Float32Array,
 ) {
+  const shore = shoreTrim(deck, xs, zs, left, top);
   const changed: number[] = [];
   const v = g.getAttribute("position");
   return (reset: boolean) => {
@@ -57,6 +61,7 @@ function outside(
       changed.length = 0;
       return;
     }
+    shore(v, changed);
     const paths = ends.get(deck);
     if (!paths) return;
     // The lowest sample in a radius would dig a trench on an uphill
@@ -327,6 +332,7 @@ export function earthworkCut(
     return map;
   }
   return (x: number, z: number) => {
+    if (coastalBank(deck, x, z, height)) return true;
     const paths = ends.get(deck);
     if (!paths) return false;
     cells ??= index(paths);

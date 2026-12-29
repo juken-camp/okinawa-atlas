@@ -8,6 +8,8 @@ import { roadSurvey } from "./road-areas.ts";
 import { paintShader } from "./roads/paint.ts";
 import { buildBranches } from "./roads/branches.ts";
 import { network } from "./roads/network.ts";
+import { protectShore } from "./roads/foreshore.ts";
+import { groundPlan } from "./roads/ground.ts";
 import { walkPlan } from "./roads/walk-plan.ts";
 import { roadPages } from "./roads/pages.ts";
 import { describe } from "./roads/stations.ts";
@@ -30,7 +32,8 @@ export function junctions(
       redraw();
     }
   };
-  const plan = walkPlan(refresh);
+  const plan = walkPlan(refresh),
+    ground = groundPlan(refresh, height);
   const pages = roadPages(refresh, observe),
     survey = roadSurvey(refresh);
   let dirty = true,
@@ -134,6 +137,7 @@ export function junctions(
   function update(at: Path, length: number, t: number, geo: T.BufferGeometry) {
     if (disposed || !(length > 0)) return false;
     plan.update(geo, length);
+    ground.update(geo, length);
     lining.show();
     const p = at(t),
       center = key(p.x, p.z),
@@ -162,8 +166,13 @@ export function junctions(
     const { near, withinReach, foot, rails, spans, bores, sides } =
       pages.around(p.x, p.z, !!geo.userData.walk);
     pages.prime(geo, length);
-    fitGrades(geo, length, spans, bores, height);
+    const waiting = geo.userData.reliefStatus === "loading";
+    if (!waiting) fitGrades(geo, length, spans, bores, height);
     const graph = network(withinReach);
+    const walls = scene.children
+      .map(buildingWalls)
+      .filter((p) => p !== undefined);
+    protectShore(geo.userData.deck, graph, walls, utilities);
     const samples = describe(
       graph,
       geo,
@@ -176,15 +185,38 @@ export function junctions(
       foot.size ? network(foot) : undefined,
       areas,
       sides,
-      scene.children.map(buildingWalls).filter((p) => p !== undefined),
+      walls,
     );
     surface.userData.walkWalls = geo.userData.poleWalls;
     geo.userData.guardRails = rails;
-    const levels = overpasses(graph, samples, geo, height);
+    const levels = waiting
+      ? undefined
+      : overpasses(graph, samples, geo, height);
     lining.update(geo, at, length, station);
     levels?.shade();
-    details.update(samples, geo, p.x, p.z, length, station, at, levels);
-    const mesh = buildBranches(near, graph, samples, geo, height, levels);
+    const cuts: number[][] = [];
+    const mesh = buildBranches(
+      near,
+      graph,
+      samples,
+      geo,
+      height,
+      levels,
+      cuts,
+      walls,
+    );
+    details.update(
+      samples,
+      geo,
+      p.x,
+      p.z,
+      length,
+      station,
+      at,
+      levels,
+      walls,
+      cuts,
+    );
     surface.geometry.dispose();
     surface.geometry = mesh;
     return true;
@@ -202,6 +234,7 @@ export function junctions(
       utilities = undefined;
       path = undefined;
       plan.dispose();
+      ground.dispose();
       pages.dispose();
       details.dispose();
       lining.dispose();

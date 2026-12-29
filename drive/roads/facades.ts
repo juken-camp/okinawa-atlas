@@ -1,3 +1,4 @@
+import type { Link } from "./network.ts";
 import type { BufferGeometry, Object3D } from "three";
 import { BRIDGE, laneCount } from "../street-profile.ts";
 import { AREA, WIDTH } from "./width.ts";
@@ -233,4 +234,97 @@ export function fitFacades(
       data.facadeClips++;
     }
   }
+}
+
+// Secondary links have no ribbon stations. Clip a façade against
+// the *segment*, including corners between sections. Only shorten an
+// estimated, unlayered side street. Do not touch a link currently
+// carrying the route or one with explicit width / multiple lanes.
+export function branchMargins(
+  segments: Iterable<Link>,
+  samples: Station[],
+  walls: number[][],
+) {
+  const widths = new Map<Link, number>();
+  if (!walls.length) return widths;
+  const active = new Set(samples.map((s) => s.link));
+  const cells = new Map<number, Link[]>();
+  const cell = (x: number) => Math.floor(x * 3);
+  for (const e of segments) {
+    if (
+      e.kind < 4 ||
+      e.kind > 6 ||
+      e.metres > 52 ||
+      e.bits & BRIDGE ||
+      e.structure ||
+      laneCount(e.bits) > 1 ||
+      e.detail?.layer ||
+      e.detail?.dm ||
+      e.detail?.foot ||
+      active.has(e)
+    )
+      continue;
+    const r = (e.width * 0.5 + 0.46) / 69;
+    const xmin = cell(Math.min(e.a.x, e.b.x) - r),
+      xmax = cell(Math.max(e.a.x, e.b.x) + r);
+    const zmin = cell(Math.min(e.a.z, e.b.z) - r),
+      zmax = cell(Math.max(e.a.z, e.b.z) + r);
+    for (let i = xmin; i <= xmax; i++)
+      for (let j = zmin; j <= zmax; j++) {
+        const key = 65536 * i + j;
+        const batch = cells.get(key);
+        if (batch) batch.push(e);
+        else cells.set(key, [e]);
+      }
+  }
+  if (!cells.size) return widths;
+  for (const lines of walls) {
+    for (let k = 0; k + 3 < lines.length; k += 4) {
+      const x = lines[k],
+        z = lines[k + 1],
+        X = lines[k + 2],
+        Z = lines[k + 3];
+      const dx = (X - x) * 69,
+        dz = (Z - z) * 69;
+      if (!(Math.abs(dx) < 552 && Math.abs(dz) < 552)) continue;
+      const xmin = cell(Math.min(x, X)),
+        xmax = cell(Math.max(x, X)),
+        zmin = cell(Math.min(z, Z)),
+        zmax = cell(Math.max(z, Z));
+      for (let i = xmin; i <= xmax; i++)
+        for (let j = zmin; j <= zmax; j++) {
+          const list = cells.get(65536 * i + j);
+          if (!list) continue;
+          for (const e of list) {
+            const a = (x - e.a.x) * 69,
+              b = (z - e.a.z) * 69;
+            const s = a * e.dx + b * e.dz,
+              t = dx * e.dx + dz * e.dz;
+            if (
+              Math.max(s, s + t) < -0.35 ||
+              Math.min(s, s + t) > e.metres + 0.35
+            )
+              continue;
+            let lo = 0,
+              hi = 1;
+            if (Math.abs(t) > 1e-6) {
+              const p = (-0.35 - s) / t,
+                q = (e.metres + 0.35 - s) / t;
+              lo = Math.max(0, Math.min(p, q));
+              hi = Math.min(1, Math.max(p, q));
+            }
+            const u = a * e.dz - b * e.dx,
+              v = dx * e.dz - dz * e.dx;
+            const l = u + lo * v,
+              r = u + hi * v;
+            if (l * r <= 0) continue;
+            const gap = Math.min(Math.abs(l), Math.abs(r));
+            if (gap < 0.72) continue;
+            const width = Math.max(2.92, 2 * (gap - 0.41));
+            if (width < (widths.get(e) ?? e.width)) widths.set(e, width);
+          }
+        }
+    }
+  }
+  return widths;
 }

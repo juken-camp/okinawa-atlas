@@ -3,7 +3,7 @@
 // the main road foundation all legitimately lift the asphalt above the soil.
 import { pathToFileURL } from "node:url";
 import { streetGrid } from "../../drive/verge.ts";
-import { surfaceAt } from "./contact.mjs";
+import { foundationGap, surfaceAt } from "./contact.mjs";
 import { inspectCourse } from "./geometry.mjs";
 import { selected } from "./courses.mjs";
 
@@ -45,18 +45,7 @@ export function bankContact({ scene, g, at, length, height }, t, max = 85) {
   // Keep the raw soil distance even where there is an engineered deck.
   // To distinguish open air from a supported ramp, project onto the
   // underside and abutment batch too. Ignore all faces above the paving.
-  const steel = scene.getObjectByName("road-steel");
-  const pad =
-    steel?.visible &&
-    surfaceAt(
-      steel.geometry,
-      p.x,
-      p.z,
-      steel.position.x,
-      steel.position.z,
-      140,
-      69 * steel.scale.x,
-    );
+  const clearance = foundationGap(scene, p);
   const r = {
     samples: 0,
     covered: 0,
@@ -85,20 +74,7 @@ export function bankContact({ scene, g, at, length, height }, t, max = 85) {
       if (dy < -0.65) r.lift++;
       r.peak = Math.max(r.peak, dy);
       r.drop = Math.max(r.drop, -dy);
-      let gap = -dy;
-      if (gap > 0.02 && pad) {
-        const pos = steel.geometry.attributes.position;
-        const below = pad(
-          u,
-          w,
-          (a, b, c, x, y, z) =>
-            (pos.getY(a) * x + pos.getY(b) * y + pos.getY(c) * z) *
-              69 *
-              steel.scale.x <=
-            level + 0.003,
-        );
-        if (below !== undefined) gap = Math.min(gap, level - below);
-      }
+      const gap = clearance(u, w, level, level + dy);
       if (gap > 0.65) r.unsupported++;
       r.gap = Math.max(r.gap, gap);
     }

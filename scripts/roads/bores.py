@@ -11,20 +11,17 @@ import json
 import math
 from pathlib import Path
 import statistics
-import subprocess
-from PIL import Image
+from elevation_tiles import Elevation, LEFT, TOP
 
 parser = argparse.ArgumentParser()
 parser.add_argument("cache", type=Path)
 parser.add_argument("out", type=Path)
 parser.add_argument("--fetch-gsi", action="store_true")
 args = parser.parse_args()
-args.cache.mkdir(exist_ok=True, parents=True)
+sample = Elevation(args.cache, args.fetch_gsi).sample
 args.out.mkdir(exist_ok=True, parents=True)
-tiles = {}
 # In the base coordinate grid, a unit is 1 / 128 of a scene unit.
 SCALE = 256 * 2048
-LEFT, TOP = 1752 * 256, 868 * 256
 
 
 def metres(a, b):
@@ -32,58 +29,6 @@ def metres(a, b):
     y = ((a[1] + b[1]) / 256 + TOP) / SCALE
     return (math.dist(a, b) / 128 * 40075017 / SCALE
             / math.cosh(math.pi * (1 - 2 * y)))
-
-
-def dem(mode, zoom, x, y):
-    key = mode, zoom, x, y
-    if key in tiles:
-        return tiles[key]
-    name = "%s_%d_%d_%d.png" % key
-    dest = args.cache / name
-    if not dest.exists():
-        if not args.fetch_gsi:
-            raise FileNotFoundError(name)
-        url = "https://cyberjapandata.gsi.go.jp/xyz/%s/%d/%d/%d.png" % key
-        res = subprocess.run(["curl", "-sS", "--compressed", "--max-time", "40",
-                              "-w", "%{http_code}", url],
-                             stdout=subprocess.PIPE, check=True).stdout
-        if res[-3:] not in (b"200", b"404", b"410"):
-            raise ValueError((name, res[-3:]))
-        data = res[:-3] if res[-3:] == b"200" else b""
-        if data and not data.startswith(b"\x89PNG"):
-            raise ValueError(name)
-        dest.write_bytes(data)
-    pic = None
-    if dest.stat().st_size:
-        with Image.open(dest) as im:
-            if im.size != (256, 256):
-                raise ValueError(name)
-            pic = im.convert("RGB")
-    tiles[key] = pic
-    return pic
-
-
-def sample(point, mode, zoom):
-    # Pixel centres. Signed centimetres, 0x800000 is a void.
-    x, y = ((v / 128 + d) * (2 ** (zoom - 11)) - .5
-            for v, d in zip(point, (LEFT, TOP)))
-    weight = total = 0
-    for u in (int(x), int(x) + 1):
-        for v in (int(y), int(y) + 1):
-            w = (1 - abs(u - x)) * (1 - abs(v - y))
-            if w < 1e-8:
-                continue
-            im = dem(mode, zoom, u // 256, v // 256)
-            if im is None:
-                continue
-            r, g, b = im.getpixel((u % 256, v % 256))
-            z = r * 65536 + g * 256 + b
-            if z == 8388608:
-                continue
-            total += w * (z - (16777216 if z > 8388608 else 0)) * .01
-            weight += w
-    if weight >= .55:
-        return round(total / weight, 2)
 
 
 def elevation(points):

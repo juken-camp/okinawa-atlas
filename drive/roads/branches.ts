@@ -1,4 +1,5 @@
 import * as T from "three";
+import { branchMargins } from "./facades.ts";
 import { setApproaches } from "../verge.ts";
 import { easeBranches, FREE, FIXED, STRUCTURE } from "./branch-grades.ts";
 import type { Graph, Link, Node, Segment } from "./network.ts";
@@ -162,8 +163,8 @@ function cutback(p: Node) {
 }
 
 type Cross = { x: number; z: number; w: number; extend: number };
-export function join(e: Link, p: Node): Cross {
-  const half = e.width * 0.5;
+export function join(e: Link, p: Node, widths?: Map<Link, number>): Cross {
+  const half = (widths?.get(e) ?? e.width) * 0.5;
   // A two-arm bend should have just one pair of coincident vertices. Use a
   // shared mitre when both fragments are long enough to contain its tips.
   if (p.links.length === 2) {
@@ -172,7 +173,7 @@ export function join(e: Link, p: Node): Cross {
     const u = q.dx * sign,
       v = q.dz * sign;
     const k = 1 + u * e.dx + v * e.dz;
-    const w = (e.width + q.width) * 0.25;
+    const w = (2 * half + (widths?.get(q) ?? q.width)) * 0.25;
     if (
       k > 1.22 &&
       (w * Math.abs(u * e.dz - v * e.dx)) / k <
@@ -201,8 +202,10 @@ export function buildBranches(
   geo: T.BufferGeometry,
   height: (x: number, z: number) => number,
   levels?: Levels,
+  terrain: number[][] = [],
+  walls: number[][] = [],
 ) {
-  const terrain: number[][] = [[], [], [], levels?.cuts ?? []];
+  terrain.push([], [], [], levels?.cuts ?? []);
   const state: number[] = [],
     pairs: number[] = [];
   const project = surface(samples, geo, height, terrain, levels);
@@ -242,14 +245,16 @@ export function buildBranches(
     }
     lastSide = d.side;
   }
+  const widths = branchMargins(graph.links.values(), samples, walls);
+  geo.userData.sideTapers = widths.size;
   const drawn = new Set<Link>();
   for (const row of visible) {
     const e = graph.links.get(row);
     if (!e || e.kind > 10) continue;
     drawn.add(e);
     const { a, b, dx, dz, metres, bits } = e;
-    const start = join(e, a),
-      end = join(e, b);
+    const start = join(e, a, widths),
+      end = join(e, b, widths);
     const lead = cutback(a),
       tail = cutback(b);
     const phase = ((a.x * dx + a.z * dz) * 69) % 8;

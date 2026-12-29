@@ -74,3 +74,35 @@ export function surfaceAt(
     return best;
   };
 }
+
+// Include the underside of a slab or engineered fill when looking
+// for an opening under the asphalt. Do not count any overhead beams.
+export function foundationGap(scene, p, radius = 140, batch = "road-steel") {
+  const steel = scene.getObjectByName(batch);
+  if (!steel?.visible) return (u, w, level, terrain) => level - terrain;
+  const pos = steel.geometry.attributes.position;
+  const scale = 69 * steel.scale.y,
+    origin = 69 * steel.position.y;
+  const pad = surfaceAt(
+    steel.geometry,
+    p.x,
+    p.z,
+    steel.position.x,
+    steel.position.z,
+    radius,
+    69 * steel.scale.x,
+  );
+  return (u, w, level, terrain) => {
+    const gap = level - terrain;
+    if (gap <= 0.02) return gap;
+    const below = pad(
+      u,
+      w,
+      (a, b, c, x, y, z) =>
+        (pos.getY(a) * x + pos.getY(b) * y + pos.getY(c) * z) * scale +
+          origin <=
+        level + 0.003,
+    );
+    return below == null ? gap : Math.min(gap, level - (below + origin));
+  };
+}

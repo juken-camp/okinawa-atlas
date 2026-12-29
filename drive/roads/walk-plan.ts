@@ -1,7 +1,5 @@
 import type { BufferGeometry } from "three";
-import { preparing } from "../drive-assets.ts";
-import files from "./tiles.json" with { type: "json" };
-import { optionalPage } from "./supplement.ts";
+import { corridor } from "./corridor.ts";
 
 // An ordinary sidewalk, an explicit side tag and a dimensioned bridge
 // in increasing order of reliability. Zero is a transverse paint anchor.
@@ -89,7 +87,6 @@ export function selectSides(
 
 const key = (i: number, j: number) => i * 65536 + j;
 const grid = (x: number) => Math.floor(x / 24);
-const index = new Set(files.a1);
 function prepare(
   geo: BufferGeometry,
   length: number,
@@ -177,76 +174,26 @@ function prepare(
   return selectSides(evidence, flags, length / (n - 1));
 }
 
-function required(geo: BufferGeometry) {
-  const wanted = new Set<string>();
-  const p = geo.attributes.position;
-  // A 64-unit quadrant is assigned by source segment midpoint. Include
-  // the half-length of even the longest accepted segment at a boundary.
-  for (let k = 0; k < p.count; k += 32) {
-    const x = p.getX(k),
-      z = p.getZ(k);
-    for (let u = Math.floor((x - 12) / 64); u <= Math.floor((x + 12) / 64); u++)
-      for (
-        let v = Math.floor((z - 12) / 64);
-        v <= Math.floor((z + 12) / 64);
-        v++
-      ) {
-        const id = 7008 + u + "-" + (3472 + v);
-        if (index.has(id)) wanted.add(id);
-      }
-  }
-  return [...wanted].sort();
-}
-
-// Compute once, never vote again when a side page leaves the view.
-// Abort on leg change. A missing or slow page cannot delay playback
-// indefinitely or move someone across the road later in a walk.
+// Include the half-length of even the longest accepted segment.
+// A missing page defaults to the left on long streets. Keep the local
+// direction for short streets and bridges with a dimensioned sidewalk.
 export function walkPlan(refresh: () => void) {
-  let active: BufferGeometry | undefined,
-    controller: AbortController | undefined;
-  function clear() {
-    active = undefined;
-    controller?.abort();
-    controller = undefined;
-  }
-  function update(geo: BufferGeometry, length: number) {
-    if (active === geo) return;
-    clear();
-    active = geo;
-    const data = geo.userData;
-    if (!data.walk || length <= 230 || data.walkSides) return;
-    const ids = required(geo);
-    data.walkPages = ids.length;
-    if (!ids.length) return;
-    const life = (controller = new AbortController());
-    // A partial corridor is not a reliable vote. Keep a single conservative
-    // default through missing tiles. Dimensioned local bridges take priority.
-    data.walkPlanStatus = "loading";
-    const fallback = () => {
-      if (active !== geo || controller !== life) return;
-      data.walkPlanStatus = "fallback";
-      data.walkSides = new Int8Array(geo.attributes.position.count / 2).fill(1);
-      refresh();
-    };
-    const timer = setTimeout(() => {
-      life.abort();
-      fallback();
-    }, 1800);
-    const jobs = ids.map((id) =>
-      optionalPage("a1", id, life.signal).then((r) => walkRows(id, r)),
-    );
-    void preparing(
-      Promise.all(jobs)
-        .then((values) => {
-          if (life.signal.aborted || active !== geo) return;
-          if (values.some((v) => !v)) return fallback();
-          const rows = new Map(ids.map((id, i) => [id, values[i]!]));
-          data.walkSides = prepare(geo, length, rows);
-          data.walkPlanStatus = "ready";
-          refresh();
-        })
-        .finally(() => clearTimeout(timer)),
-    );
-  }
-  return { update, dispose: clear };
+  return corridor(
+    "a1",
+    11,
+    refresh,
+    (g, length) => g.userData.walk && length > 230 && !g.userData.walkSides,
+    walkRows,
+    (g, pages) => {
+      g.userData.walkPages = pages;
+      g.userData.walkPlanStatus = "loading";
+    },
+    (geo, length, rows) => {
+      const data = geo.userData;
+      data.walkSides = rows
+        ? prepare(geo, length, rows)
+        : new Int8Array(geo.attributes.position.count / 2).fill(1);
+      data.walkPlanStatus = rows ? "ready" : "fallback";
+    },
+  );
 }

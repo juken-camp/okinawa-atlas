@@ -165,6 +165,17 @@ export function boreGrades(
             : y[l] + middle * d + 0.5 * ease * (begin - middle);
     }
   }
+  if (data.terrainShift) {
+    // Fit the road morphology on the completed approaches. Applying a
+    // correction before the outward grade limiter would discard most
+    // of its slope on long descents.
+    const delta: Float64Array = data.terrainShift;
+    const guided = smoothProfile(
+      y.map((h, i) => (h + delta[i]) / 69),
+      step,
+    );
+    for (let i = 0; i <= n; i++) if (!marks.has(i)) y[i] = guided[i] * 69;
+  }
   for (let i = 0; i <= n; i++) {
     p.setY(i * 2, y[i] / 69);
     p.setY(i * 2 + 1, y[i] / 69);

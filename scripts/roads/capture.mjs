@@ -130,6 +130,7 @@ async function capture(course) {
       (noSurvey && u.pathname.includes("/tran/")) ||
       (env.NO_TUNNELS === "1" && u.pathname.includes("/roads/t1/")) ||
       (env.NO_SPANS === "1" && u.pathname.includes("/roads/b2/")) ||
+      (env.NO_GROUND === "1" && u.pathname.includes("/roads/h1/")) ||
       (env.NO_WALK_PLAN === "1" && u.pathname.includes("/roads/a1/")) ||
       (env.NO_SIDES === "1" && u.pathname.includes("/roads/s1/")) ||
       (noExtra && u.pathname.includes("/roads/"))
@@ -149,6 +150,8 @@ async function capture(course) {
         body: gzipSync(JSON.stringify(payload)),
       });
     }
+    if (+env.SLOW_GROUND > 0 && u.pathname.includes("/roads/h1/"))
+      await new Promise((resolve) => setTimeout(resolve, +env.SLOW_GROUND));
     if (+env.SLOW_WALK_PLAN > 0 && u.pathname.includes("/roads/a1/"))
       await new Promise((resolve) => setTimeout(resolve, +env.SLOW_WALK_PLAN));
     if (
@@ -354,6 +357,17 @@ async function capture(course) {
               .getElementById("look")
               .dispatchEvent(
                 new KeyboardEvent("keydown", { key: "ArrowLeft" }),
+              );
+        });
+        await f.evaluate(toggle, "front");
+      }
+      if (env.BOTH_SIDES === "1") {
+        await render("right", () => {
+          for (let i = 0; i < 9; i++)
+            document
+              .getElementById("look")
+              .dispatchEvent(
+                new KeyboardEvent("keydown", { key: "ArrowRight" }),
               );
         });
         await f.evaluate(toggle, "front");
