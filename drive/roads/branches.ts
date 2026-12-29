@@ -107,6 +107,11 @@ function surface(
     // A raised ramp near the lower street must not attract its edges.
     // When two decks physically meet, keep the other road's markings
     // slightly below the actual triangles of the active road.
+    // The opposite flyover owns its profile and its steel. Blending it
+    // laterally to this deck creates a steep transverse kink at the last
+    // crossing, even when the two bridges have no common endpoint.
+    if (pass !== undefined && e.bits & BRIDGE && levels?.independent(e))
+      return { y: pass, gap: 2, pin: STRUCTURE };
     const separate =
       pass === undefined
         ? 0

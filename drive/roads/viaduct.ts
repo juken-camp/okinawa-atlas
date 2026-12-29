@@ -134,6 +134,30 @@ function section(w: number, count: number) {
   return profile;
 }
 
+// A solid end across both upstands closes the travelled lane at a
+// merge. Cap each side and each I-beam at its own width, and span only
+// the concrete slab below the asphalt.
+export function beamEnd(batch: Details, first: number, ribs: number) {
+  const last = first + 19 + ribs * 10;
+  for (let i = 1; i < 6; i++) {
+    batch.faces.push(
+      first,
+      first + i,
+      first + i + 1,
+      last,
+      last - i - 1,
+      last - i,
+    );
+  }
+  // Sections 6..8 and their mirror run along the slab at -10..-39 cm.
+  for (let i = 6; i < 8; i++) {
+    const a = first + i,
+      b = last - i;
+    batch.faces.push(a, a + 1, b, b, a + 1, b - 1);
+  }
+  for (let i = 0; i < ribs; i++) batch.cap(first + 10 + i * 10, 10);
+}
+
 export function soffits(
   batch: Details,
   graph: Graph,
@@ -158,7 +182,7 @@ export function soffits(
       nz = lerp(a.z, b.z, t) / half;
     const y = deck(x, z);
     if (y - height(x, z) * 69 < 0.32) {
-      if (previous >= 0) batch.cap(previous, 20 + count * 10);
+      if (previous >= 0) beamEnd(batch, previous, count);
       previous = -1;
       continue;
     }
@@ -169,10 +193,21 @@ export function soffits(
         if ((point[0] > 0 ? 1 : 2) & open) point[1] = Math.min(point[1], -0.13);
       }
     const id = batch.row({ x, z, nx, nz }, y, profile);
-    if (previous >= 0) batch.strip(previous, id, profile.length);
-    else batch.cap(id, profile.length);
+    if (previous >= 0) {
+      batch.strip(previous, id, profile.length);
+      const left = 6,
+        right = profile.length - 7;
+      batch.faces.push(
+        previous + left,
+        id + left,
+        previous + right,
+        previous + right,
+        id + left,
+        id + right,
+      );
+    } else beamEnd(batch, id, count);
     previous = id;
-    if (i === n) batch.cap(id, profile.length);
+    if (i === n) beamEnd(batch, id, count);
   }
 
   // Reject a support over any mapped street, or inside the travelled
@@ -222,6 +257,75 @@ export function soffits(
     for (let k = 0; k < count; k++) {
       const r = ((k + 0.5) / count - 0.5) * (e.width - 0.72);
       batch.post(frame, y - 1.54, r, 0, 0.67, 0.64, 0.37, 0x656761, 0x3d4547);
+    }
+  }
+}
+
+// The marked bridge ends before the road reaches natural grade. Give
+// the estimated fill a continuous cap, following the very same junction
+// mitres and vertical curve. Never extend a solid wall across a lower way.
+export function abutment(
+  batch: Details,
+  graph: Graph,
+  e: Link,
+  samples: Station[],
+  height: Height,
+  deck: Height,
+) {
+  const a = join(e, e.a),
+    b = join(e, e.b);
+  const n = Math.ceil(e.metres / 7.2);
+  let previous = -1;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n,
+      m = t * (e.metres + a.extend + b.extend) - a.extend;
+    const x = e.a.x + (e.dx * m) / 69,
+      z = e.a.z + (e.dz * m) / 69;
+    const y = deck(x, z),
+      gap = y - height(x, z) * 69;
+    if (gap < 0.21 && previous < 0) continue;
+    const w = lerp(a.w, b.w, t);
+    const nx = lerp(a.x, b.x, t) / w,
+      nz = lerp(a.z, b.z, t) / w;
+    const adjacent =
+      graph.nearLane(
+        x,
+        z,
+        w + 4.1,
+        (q) =>
+          q !== e && q.kind <= 10 && Math.abs(q.dx * e.dz - q.dz * e.dx) > 0.18,
+      ) ||
+      samples.some(
+        (s) =>
+          ((s.x - x) * 69) ** 2 + ((s.z - z) * 69) ** 2 <
+            (w + s.width / 2 + 3.9) ** 2 &&
+          Math.abs(s.dx * e.dz - s.dz * e.dx) > 0.18,
+      );
+    const ground = (side: number) =>
+      height(x + (side * w * nx) / 69, z + (side * w * nz) / 69) * 69;
+    const bottom = adjacent
+      ? 0.31
+      : Math.max(0.33, y - Math.min(ground(-1), ground(1)) + 0.39);
+    const id = batch.row({ x, z, nx, nz }, y, [
+      [-w + 0.11, -bottom, 0x474d4d],
+      [-w + 0.11, -0.29, 0x93948e],
+      [-w - 0.035, -0.24, 0x626760],
+      [-w - 0.035, -0.13, 0x9b9d98],
+      [-w + 0.018, -0.079, 0x838682],
+      [-w + 0.27, -0.079, 0x5a5b58],
+      [w - 0.27, -0.079, 0x5a5b58],
+      [w - 0.018, -0.079, 0x838682],
+      [w + 0.035, -0.13, 0x9b9d98],
+      [w + 0.035, -0.24, 0x626760],
+      [w - 0.11, -0.29, 0x93948e],
+      [w - 0.11, -bottom, 0x474d4d],
+    ]);
+    if (previous >= 0) batch.strip(previous, id, 12);
+    else batch.cap(id, 12);
+    previous = id;
+    if (gap < 0.21 || i === n) {
+      batch.cap(id, 12);
+      previous = -1;
     }
   }
 }

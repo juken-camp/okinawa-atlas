@@ -3,14 +3,23 @@ import { liftApproaches } from "./flyover-grades.ts";
 import { BRIDGE } from "../street-profile.ts";
 import type { Station } from "./openings.ts";
 import { otherEnd, type Graph, type Link, type Node } from "./network.ts";
-import { soffits, shadeBelow, bridgeMouth } from "./viaduct.ts";
+import { soffits, shadeBelow, bridgeMouth, abutment } from "./viaduct.ts";
 import type { Details } from "./details.ts";
 
 type Height = (x: number, z: number) => number;
-type Constraint = { m: number; level: number; sign: number; span: number };
-type Crossing = { e: Link; index: number; x: number; z: number } & Constraint;
+type Constraint = {
+  m: number;
+  level: number;
+  sign: number;
+  span: number;
+  joint?: boolean;
+};
+type Restriction = Constraint & { e: Link };
+type Crossing = Restriction & { index: number; x: number; z: number };
 const { clamp, smoothstep, lerp } = MathUtils;
-const tie = 124;
+// Steep coastal slopes can sit 15–18 m below the clearance datum. Leave
+// the grade enough run to reach them before tapering to the source DEM.
+const tie = 222;
 
 // Only separate an actual crossing of two source ways. No inferred
 // connection or turn, even at a matching screen position. Respect a
@@ -118,14 +127,20 @@ function crossings(graph: Graph, samples: Station[], geo: BufferGeometry) {
 // Distances are measured in metres of road, not Euclidean distance to
 // the crossing. A narrow switchback can be close in plan.
 function spread(
-  seed: Crossing,
+  seed: Restriction,
   route: Map<Link, Station[]>,
   limits: Map<Link, Constraint[]>,
 ) {
   const add = (e: Link, m: number) => {
     let group = limits.get(e);
     if (!group) limits.set(e, (group = []));
-    group.push({ m, level: seed.level, sign: seed.sign, span: seed.span });
+    group.push({
+      m,
+      level: seed.level,
+      sign: seed.sign,
+      span: seed.span,
+      joint: seed.joint,
+    });
   };
   add(seed.e, seed.m);
   const visit = new Map<Node, number>([
@@ -145,12 +160,97 @@ function spread(
     for (const e of p.links) {
       if (e === seed.e || route.has(e) || e.kind > 10 || e.structure) continue;
       if (seed.sign < 0 && upper(e)) continue;
+      if (
+        seed.joint &&
+        (!continuing(seed.e, e) || limits.get(e)?.some((q) => q.sign < 0))
+      )
+        continue;
       const q = otherEnd(e, p);
+      // Do not reflect the same crossing back along its incoming edge.
+      // That phantom second crossing used to lift only one side of a
+      // joint by a whole storey on long, fragmented bridge approaches.
+      if ((visit.get(q) ?? Infinity) + e.metres <= d + 1e-5) continue;
       add(e, e.a === p ? -d : e.metres + d);
       if (d + e.metres < (visit.get(q) ?? Infinity)) {
         if (!visit.has(q)) queue.push(q);
         visit.set(q, d + e.metres);
       }
+    }
+  }
+}
+
+function continuing(a: Link, b: Link) {
+  return (
+    a.kind === b.kind &&
+    Math.abs(a.dx * b.dx + a.dz * b.dz) > 0.91 &&
+    (b.detail?.layer ?? 0) >= 0
+  );
+}
+
+// A ramp and a through deck can share their last few metres before
+// the graph node. Both decks already have evidence for a bridge. Do
+// not pull a nearby street up to a viaduct, or connect parallel ways.
+function meet(
+  limits: Map<Link, Constraint[]>,
+  route: Map<Link, Station[]>,
+  samples: Station[],
+  geo: BufferGeometry,
+) {
+  const tied = (p: Node) => p.links.some((q) => route.has(q) && upper(q));
+  for (const [e, group] of [...limits]) {
+    if (
+      !upper(e) ||
+      group.some((q) => q.sign < 0) ||
+      (!tied(e.a) && !tied(e.b))
+    )
+      continue;
+    const knots: Restriction[] = [];
+    for (const s of samples) {
+      if (
+        !(s.bits & BRIDGE) ||
+        s.span ||
+        !s.link ||
+        !continuing(e, s.link) ||
+        (s.link.detail?.layer || 1) !== (e.detail?.layer || 1)
+      )
+        continue;
+      const x = (s.x - e.a.x) * 69,
+        z = (s.z - e.a.z) * 69;
+      const m = x * e.dx + z * e.dz;
+      if (
+        m < -0.8 ||
+        m > e.metres + 0.8 ||
+        Math.abs(x * e.dz - z * e.dx) > (s.width + e.width) / 2 + 0.85
+      )
+        continue;
+      const h = geo.attributes.position.getY(2 * s.index) * 69;
+      knots.push({
+        e,
+        m: clamp(m, 0, e.metres),
+        level: h - 6.65 - 0.018,
+        span: 0,
+        sign: 1,
+        joint: true,
+      });
+    }
+    if (!knots.length) continue;
+    knots.sort((a, b) => a.m - b.m);
+    const first = knots[0],
+      last = knots[knots.length - 1];
+    // Carry only the two end tangents beyond the shared surface.
+    spread(first, route, limits);
+    if (first !== last) spread(last, route, limits);
+    let d = first.m;
+    for (const mark of knots) {
+      if (mark === last || mark.m < d + 6) continue;
+      group.push({
+        m: mark.m,
+        level: mark.level,
+        sign: 1,
+        span: 0,
+        joint: true,
+      });
+      d = mark.m;
     }
   }
 }
@@ -198,15 +298,13 @@ export function overpasses(
           level: height(x, z) * 69 + 0.14,
           sign: 1,
           span: anchor.span,
-          index: anchor.index,
-          x,
-          z,
         },
         route,
         limits,
       );
     }
   }
+  meet(limits, route, samples, geo);
   function grade(x: number, z: number, e: Link, base: number) {
     const group = limits.get(e);
     if (!group) return;
@@ -221,8 +319,8 @@ export function overpasses(
     if (
       upper(e) &&
       e.metres > 64 &&
-      group.some((q) => q.sign > 0 && q.m <= u) &&
-      group.some((q) => q.sign > 0 && q.m >= u)
+      group.some((q) => !q.joint && q.sign > 0 && q.m <= u) &&
+      group.some((q) => !q.joint && q.sign > 0 && q.m >= u)
     ) {
       const c = height(e.a.x + (u * e.dx) / 69, e.a.z + (u * e.dz) / 69) * 69;
       out = Math.max(out, c + 6.69);
@@ -235,13 +333,60 @@ export function overpasses(
       // 10.6% envelope and let the existing ground take over naturally.
       const ramp = m < 12 ? (m * m) / 24 : m - 6;
       const offset = q.sign * (out - q.level);
-      const rise = 6.65 - ramp * 0.106 - offset;
-      if (rise > 0) out += q.sign * rise * (1 - smoothstep(m, 80, tie));
+      const rise = 6.65 - ramp * (q.joint ? 0.078 : 0.106) - offset;
+      if (rise > 0) out += q.sign * rise * (1 - smoothstep(m, 154, tie));
     }
     return out / 69;
   }
+  // A clearance can be bracketed by two crossings on one link only.
+  // At a shared bridge node the other pieces still need that same end
+  // height. Compute these knots before changing any envelope, so the
+  // outcome is independent of the order in which tiles were loaded.
+  const knots: Restriction[] = [];
+  const ends = new Set<Node>();
+  for (const e of limits.keys()) {
+    if (upper(e)) ends.add(e.a).add(e.b);
+  }
+  for (const p of ends) {
+    const links = p.links.filter(
+      (e) =>
+        upper(e) &&
+        !e.structure &&
+        limits.has(e) &&
+        !limits.get(e)!.some((q) => q.sign < 0),
+    );
+    if (links.length < 2 || p.links.some((e) => route.has(e))) continue;
+    const base = height(p.x, p.z) + 0.00095;
+    for (const e of links) {
+      const y = grade(p.x, p.z, e, base)! * 69;
+      let top = y;
+      for (const q of links) {
+        if (
+          q === e ||
+          !continuing(e, q) ||
+          (q.detail?.layer || 1) !== (e.detail?.layer || 1)
+        )
+          continue;
+        top = Math.max(top, grade(p.x, p.z, q, base)! * 69);
+      }
+      if (top - y > 0.03)
+        knots.push({
+          e,
+          m: p === e.a ? 0 : e.metres,
+          level: top - 6.65,
+          span: 0,
+          sign: 1,
+          joint: true,
+        });
+    }
+  }
+  for (const knot of knots) spread(knot, route, limits);
   const cuts: number[] = [];
-  const beams: Link[] = [];
+  const beams: Link[] = [],
+    ramps: Link[] = [];
+  const independent = (e: Link) =>
+    !e.a.links.some((q) => route.has(q)) &&
+    !e.b.links.some((q) => route.has(q));
   const openings = new Map<Link, Uint8Array>();
   for (const [e, group] of limits) {
     if (group.some((q) => q.sign < 0)) {
@@ -256,12 +401,21 @@ export function overpasses(
     } else if (upper(e)) {
       beams.push(e);
       openings.set(e, bridgeMouth(e, route, samples));
-    }
+    } else if (group.some((q) => q.joint)) ramps.push(e);
   }
   function shade() {
     if (beams.length) shadeBelow(geo, samples, beams);
   }
   function structure(batch: Details) {
+    for (const e of ramps)
+      abutment(
+        batch,
+        graph,
+        e,
+        samples,
+        height,
+        (x, z) => grade(x, z, e, height(x, z) + 0.00095)! * 69,
+      );
     for (const e of beams)
       soffits(
         batch,
@@ -273,6 +427,6 @@ export function overpasses(
         openings.get(e)!,
       );
   }
-  return { grade, cuts, structure, shade };
+  return { grade, cuts, structure, shade, independent };
 }
 export type Levels = ReturnType<typeof overpasses>;

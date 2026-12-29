@@ -38,7 +38,16 @@ for (const [id, m] of [
             const contact = bankContact(ctx, m / ctx.length);
             assert.ok(contact.samples >= 90);
             assert.equal(contact.covered, 0, JSON.stringify(contact));
-            assert.ok(contact.drop <= 1.1, JSON.stringify(contact));
+            // The raw terrain is now below real supports on the elevated
+            // approach. Keep the original 1.1 m limit on open air there
+            // and everywhere else, with or without the steel batch.
+            assert.ok(contact.gap <= 1.1, JSON.stringify(contact));
+            if (contact.drop > 1.1) {
+              // A raised approach must have real support beneath every
+              // sampled point, with a smaller maximum gap than on soil.
+              assert.equal(contact.unsupported, 0, JSON.stringify(contact));
+              assert.ok(contact.gap <= 0.65, JSON.stringify(contact));
+            }
             if (expected) assert.deepEqual(contact, expected);
             expected = contact;
           }

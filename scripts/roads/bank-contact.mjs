@@ -42,7 +42,30 @@ export function bankContact({ scene, g, at, length, height }, t, max = 85) {
     }
     return grids.get(id)(x, z);
   };
-  const r = { samples: 0, covered: 0, lift: 0, drop: 0, peak: 0 };
+  // Keep the raw soil distance even where there is an engineered deck.
+  // To distinguish open air from a supported ramp, project onto the
+  // underside and abutment batch too. Ignore all faces above the paving.
+  const steel = scene.getObjectByName("road-steel");
+  const pad =
+    steel?.visible &&
+    surfaceAt(
+      steel.geometry,
+      p.x,
+      p.z,
+      steel.position.x,
+      steel.position.z,
+      140,
+      69 * steel.scale.x,
+    );
+  const r = {
+    samples: 0,
+    covered: 0,
+    lift: 0,
+    drop: 0,
+    peak: 0,
+    unsupported: 0,
+    gap: 0,
+  };
   for (let k = 0; k < geom.index.count; k += 3) {
     const corners = [0, 1, 2].map((i) => rel(geom.index.getX(k + i)));
     const [x, z, h] = [0, 1, 2].map((i) =>
@@ -54,16 +77,33 @@ export function bankContact({ scene, g, at, length, height }, t, max = 85) {
     for (const [a, b, c] of [[x, z, h], ...corners]) {
       const u = x * 0.24 + a * 0.76,
         w = z * 0.24 + b * 0.76;
-      const dy = terrain(u, w) - (h * 0.24 + c * 0.76);
+      const level = h * 0.24 + c * 0.76;
+      const dy = terrain(u, w) - level;
       if (!Number.isFinite(dy)) throw Error("missing streetGrid");
       r.samples++;
       if (dy > 0.05) r.covered++;
       if (dy < -0.65) r.lift++;
       r.peak = Math.max(r.peak, dy);
       r.drop = Math.max(r.drop, -dy);
+      let gap = -dy;
+      if (gap > 0.02 && pad) {
+        const pos = steel.geometry.attributes.position;
+        const below = pad(
+          u,
+          w,
+          (a, b, c, x, y, z) =>
+            (pos.getY(a) * x + pos.getY(b) * y + pos.getY(c) * z) *
+              69 *
+              steel.scale.x <=
+            level + 0.003,
+        );
+        if (below !== undefined) gap = Math.min(gap, level - below);
+      }
+      if (gap > 0.65) r.unsupported++;
+      r.gap = Math.max(r.gap, gap);
     }
   }
-  for (const k of ["peak", "drop"]) r[k] = +r[k].toFixed(3);
+  for (const k of ["peak", "drop", "gap"]) r[k] = +r[k].toFixed(3);
   return r;
 }
 
