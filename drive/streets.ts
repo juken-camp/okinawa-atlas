@@ -22,7 +22,8 @@ import { streetGrid } from "./verge";
 import { bounds, overlaps, supplement } from "./infill";
 import { landColour, streetPhoto, updateStreetPhoto, coverAt, colourAt } from "./relief";
 import { streetImage, preparing } from "./drive-assets";
-import { light as natural, night, wet } from "./light";
+import { light as natural, night, wet, evening } from "./light";
+import { interiorLighting, roomShading } from "./room-light";
 import { swatch, groundTexture, soilTextures, soilSamples, soilResponse, soilNormals } from "./materials";
 import * as T from "three";
 import index from "../map-index.json";
@@ -443,6 +444,7 @@ function city(
       receiveBlockLight(shader);
       shader.uniforms.tint = natural;
       shader.uniforms.night = night;
+      shader.uniforms.evening = evening;
       shader.uniforms.entries = { value: doors };
       shader.uniforms.mineral = { value: mineral };
       shader.uniforms.concrete = { value: concrete };
@@ -464,7 +466,7 @@ function city(
             "#include <begin_vertex>\nroofUV=((modelMatrix*vec4(position,1.)).xz-photoOrigin)/12.;elevationID=elevationUV.z;wallCoord=elevationUV.xy;eyePos=(modelViewMatrix*vec4(position,1.)).xyz;",
           );
       shader.fragmentShader =
-        "uniform sampler2D detailPhoto,glazing;varying vec2 roofUV;uniform vec3 tint;uniform float rainGloss,night;uniform sampler2D concrete,mineral;uniform sampler2D entries; uniform sampler2D atlas; flat in float elevationID; varying vec2 wallCoord; varying vec3 eyePos;\n" +
+        "uniform sampler2D detailPhoto,glazing;varying vec2 roofUV;uniform vec3 tint;uniform float rainGloss,night,evening;uniform sampler2D concrete,mineral;uniform sampler2D entries; uniform sampler2D atlas; flat in float elevationID; varying vec2 wallCoord; varying vec3 eyePos;\n" +
         shader.fragmentShader
           .replace("#include <common>", "#include <common>\n" + skyUv)
           .replace(
@@ -516,7 +518,8 @@ function city(
           float entranceId=clamp(role-1.,0.,3.);
           vec2 doorUV=vec2(.005+.99*fract(facade.x),.755-.25*entranceId+.24*clamp(facade.y*2.,0.,1.));
           vec2 grad=facade.xy*vec2(.99,.48);
-          vec3 entrance=textureGrad(entries,doorUV,dFdx(grad),dFdy(grad)).rgb;
+          vec4 entrySample=textureGrad(entries,doorUV,dFdx(grad),dFdy(grad));
+          vec3 entrance=entrySample.rgb;
           wall=mix(wall,entrance,hasEntry);
           // Paint on a service return, with joints and lower mineral staining.
           if(role>4.5) {
@@ -570,7 +573,12 @@ function city(
           // Mask blue glass, leaving pale concrete, mullions and signage dark.
           float pane=smoothstep(.04,.14,wall.b-wall.r)*(1.-smoothstep(.17,.36,wall.r));
 
+          // Use the coverage channel for warm and dark glazing too.
+          // The procedural openings already include their own geometry.
+          float aperture=curtain ? glazingArea : (1.-baySample.a)*2.;
+          aperture=mix(aperture,(1.-entrySample.a)*2.,hasEntry);
           if(curtain)pane=mix(glazingArea,pane,hasEntry);
+          pane=mix(pane,min(1.,aperture),step(.01,evening));
           if(role>4.5)pane=0.;
           // The concrete sample was calibrated on pale plaster. Keep it
           // off glass and vary ageing per building rather than per storey.
@@ -631,7 +639,11 @@ function city(
             vec3 fabric=linen*(sliding?.82+.18*fold:.87+.13*slat)*(.74+.26*lamp);
             float veil=curtain?(sliding?pulled:closing):blind;
             room*=.82+.27*shadeID;
-            room=mix(room,fabric,veil*.88*smoothstep(.0,curtainDepth,depth));
+            float covered=veil*smoothstep(.0,curtainDepth,depth);
+            room=mix(room,fabric,covered*.88);
+            ${roomShading}
+            float through=sliding?.43+.13*fold:.38+.105*slat;
+            roomLight=mix(1.,mix(roomLight,through,covered),nearby);
             diffuseColor.rgb=mix(diffuseColor.rgb,room,pane*nearby*(curtain?.87:.62));
           }
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.302,.246),.62*blind*pane*(1.-nearby));
@@ -656,10 +668,9 @@ function city(
           }
           float level=fract(floor(facade.y*2.)*.371+seed);
           diffuseColor.rgb*=.955+.065*level;
-          float lit=smoothstep(.57,.85,lamp)*smoothstep(.46,.56,facade.y);
           glassMask=pane;
           diffuseColor.rgb*=1.-.39*lamp*pane;
-          totalEmissiveRadiance+=vec3(.74,.38,.14)*night*pane*(.05+lit*roomLight)*(.48+wall.g);
+          ${interiorLighting}
         }`,
           )
           .replace(
@@ -720,7 +731,7 @@ function block(
       groundContact(shader);
       receiveBlockLight(shader);
       Object.assign(shader.uniforms, streetPhoto);
-      Object.assign(shader.uniforms,soil,plotUniforms,{wet});
+      Object.assign(shader.uniforms,soil,plotUniforms,{wet,porchLevel:evening});
       shader.uniforms.biome = land.surface;
       shader.uniforms.aerial = { value: land.tex };
       shader.uniforms.terrainDetail = { value: groundTexture(redraw) };
@@ -732,7 +743,7 @@ function block(
         );
       shader.fragmentShader =
         soilSamples + swatch + shoreWeights +
-        "uniform sampler2D aerial,detailPhoto,biome,localPlots,shore; varying vec2 ground,photoUV,parcelUV;\n" +
+        "uniform float porchLevel; uniform sampler2D aerial,detailPhoto,biome,localPlots,shore; varying vec2 ground,photoUV,parcelUV;\n" +
         shader.fragmentShader.replace(
           "#include <color_fragment>",
           `#include <color_fragment>
@@ -803,7 +814,8 @@ function block(
       groundColor=mix(groundColor,leafLitter*soilPatch,wood);
       // Street contact RGB encodes attenuation, parking surface and paint.
       // Read in the same projection as the terrain, never a second flat deck.
-      vec3 lot=texture2D(streetContact,contactUV).rgb;
+      vec4 surfaceMark=texture2D(streetContact,contactUV);
+      vec3 lot=surfaceMark.rgb;
       float fade=1.-smoothstep(.32,.5,max(abs(contactUV.x-.5),abs(contactUV.y-.5)));
       float asphalt=clamp((lot.r-lot.g)/max(.13,lot.r),0.,1.)*fade;
       float stripe=clamp((lot.b-lot.g)/max(.13,lot.r),0.,1.)*fade;
@@ -834,6 +846,8 @@ function block(
         clamp(meadow*vegetation*nearGround*.83,0.,1.));
       ${shoreFinish}
       ${lagoonResponse}
+      float porch=(1.-surfaceMark.a)*fade*(1.-boundary)*(1.-clamp(water,0.,1.));
+      totalEmissiveRadiance+=porchLevel*porch*vec3(1.,.707,.437)*(.09+1.82*diffuseColor.rgb);
       ${distant ? 'diffuseColor.a*=1.-smoothstep(3.62,7.13,length(vViewPosition));' : ''}`,
         ).replace("#include <normal_fragment_begin>",soilNormals);
       if(distant) shader.fragmentShader=shader.fragmentShader.replace("#include <fog_fragment>",`

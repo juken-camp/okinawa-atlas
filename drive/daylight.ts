@@ -1,5 +1,6 @@
 import { drawSurvey, type Area } from "./road-areas";
 import { tyreContacts, type ParkBody } from "./parked-pose";
+import { paintEntries, type EntryLight } from "./entry-light";
 import { lotRow } from "./parking";
 import * as T from "three";
 
@@ -18,6 +19,7 @@ export function bakeContact(
   lots: number[][],
   areas: Area[],
   park: (x: number, z: number, yaw: number, seed: number) => ParkBody | false,
+  entries: EntryLight[] = [],
 ) {
   if (!contact.value) {
     const c = document.createElement("canvas");
@@ -154,6 +156,7 @@ export function bakeContact(
       ctx.fill();
     }
   }
+  paintEntries(ctx, entries);
   contact.value.needsUpdate = true;
   return { visible, surveyed, parked: occupied.length };
 }

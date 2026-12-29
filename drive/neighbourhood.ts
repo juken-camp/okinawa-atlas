@@ -31,6 +31,7 @@ import { roofFinish } from "./roof-finish";
 import { roofPlan } from "./roof-pitch";
 import { roofSite } from "./rooftop";
 import { bakeContact } from "./daylight";
+import { entryLight, type EntryLight } from "./entry-light";
 import { coverAt, landRevision } from "./relief";
 import { protectedLand } from "./cover";
 import { wildPlants } from "./wild";
@@ -429,6 +430,7 @@ export function neighbourhood(
       );
       const used = new Set();
       const entries: Entrance[] = [];
+      const porches: EntryLight[] = [];
       const shelves: Parameters<typeof yard.shelf>[0][] = [];
       let retail: ReturnType<typeof arcade> | undefined;
       const limit = innerWidth < 800 ? 78 : 103;
@@ -466,6 +468,10 @@ export function neighbourhood(
           );
         const sign = T.ShapeUtils.isClockWise(ring) ? -1 : 1;
         const roof = ground(ring[0].x, ring[0].y) + shellHeight(b[0]);
+        const seed = buildingSeed(b);
+        const face = appearance(b, seed);
+        const porch = entryLight(ring, sign, face, seed, shellHeight(b[0]));
+        if (porch) porches.push(porch);
         sites.push({
           ring,
           y: roof,
@@ -586,8 +592,6 @@ export function neighbourhood(
           fronts++;
         } else if (homes < 66 && top > 2.9) {
           homes++;
-          const seed = buildingSeed(b);
-          const face = appearance(b, seed);
           if (
             !poi &&
             !face.schoolArea &&
@@ -1004,7 +1008,9 @@ export function neighbourhood(
           obstacles.push(x, z);
           return body;
         },
+        porches,
       );
+      canvas.dataset.entryLights = String(porches.length);
       // Honour the actual hedge footprint for a walk. Do not darken the
       // ground as if it were a tall wall or obstruct paths with inferred plants.
       for (let i = 0; i < shrubEdges.length; i += 4)

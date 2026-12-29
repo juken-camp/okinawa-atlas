@@ -556,3 +556,18 @@ TRIPS='{"a":["26.163624,127.772037","26.164421,127.772259"]}' \
 ```
 
 `galleryStoreys` は画角に入り外壁の詳細が送られた建物の対象段数、`splitUnits`、`deckUnits`、`galleryPots` は近くに配置した数、`unitPass` は該当バッチが描画された印。実際に画面に映る数とは異なる。検査用ビルドでだけ最終色を手すりは緑、室外機はマゼンタに変えて、深度試験後のスクリーンショットも比較した。WebKit 960×540 の名護・大南（5w:2321）では室外機22台以上が近くにあっても０画素、大西（5w:3220）では約240画素、南城（aw:3441）では約60画素。JPEG圧縮後の色判定であり、隠れた備品を成功と数えていない。
+
+## 夜の窓と玄関
+
+[那覇・壺屋の店舗](https://commons.wikimedia.org/wiki/File:%E3%81%A4%E3%81%BC%E3%82%84%E3%81%AE%E3%81%9D%E3%81%B0%E5%B1%8B_%E9%82%A3%E8%A6%87%E5%B8%82%E5%A3%BA%E5%B1%8B_Feb_28%2C_2010.jpg)、[安里](https://commons.wikimedia.org/wiki/File:%E6%A0%84%E7%94%BA%E3%82%8A%E3%81%86%E3%81%BC%E3%81%86_%E3%83%AA%E3%82%A6%E3%83%9C%E3%82%A6%E3%82%B9%E3%83%88%E3%82%A2_%E9%82%A3%E8%A6%87%E5%B8%82%E5%AE%89%E9%87%8C_Sep_10%2C_2011_%282%29.jpg)、[北谷・美浜](https://commons.wikimedia.org/wiki/File:JP_%E6%97%A5%E6%9C%AC_Japan_%E6%B2%96%E7%B9%A9_OKINAWA_Mihama_Chatan_SteakHouse88_Restaurant_night_January_2025_R12S_02.jpg)、[夜の建物](https://commons.wikimedia.org/wiki/File:JP_%E6%97%A5%E6%9C%AC_Japan_%E6%B2%96%E7%B9%A9_OKINAWA_%E5%A4%9C%E9%81%8A_%E9%82%A3%E9%9C%B8%E5%B8%82_Naha_night_walk_January_2025_R12S_06.jpg)の写真を参考にした。店舗は屋根・袖壁よりガラスや庇の内側が明るい。隣の窓はほぼ消えていて、照らされた入口に明るさが集まり、足元に淡い色が落ちる。市街地全体を明るくする補正は行わない。撮影場所・時刻・露出の異なる参考資料で、実測の発光量や在宅・営業の情報ではない。写真は配信物に含めていない。
+
+- 住宅・事務所・店舗の元の素材は同じ。`node scripts/window-transmission.mjs`（ImageMagick と WebP が必要）で元の VP8 データをバイト単位で維持し、光を通す部分を ALPH に格納する。柱・サッシ・室外機・ポスターを除き、鉢植えの範囲では元の色から葉と枝を分離。逆光の穴を残す。圧縮後の増分は２枚計9,642 B。新たなテクスチャユニットは使わない。
+- 方位やカメラ位置に依存しない窓単位の点灯を夕方と夜に適用。窓の内側の視差とブラインドの遮光、色温度の差を近景に反映。建物のどこが開口かは推定。地上階の玄関の幅と位置は建物描画と同じ分割規則で決定する。偶数区画の壁では壁の中央を使わない。
+- 局所的な明かりは180 m四方の地表用接地テクスチャのアルファに記録。光の方向は建物の外向き。水域・既知の道路区域を除外し地表シェーダーだけで参照する。照明数や描画回数は増やさない。遮蔽物や配光の厳密な光線追跡はしない。
+- `PORCH=required` は接地場に候補があることを検証する。実際に照らされている画素の検査は別途 `night-check.py` で行う。960×540 WebKit の同じ位置、同じ向きの画像を使用する。判定の対象は名護の開口の明暗、柱と消灯部の光漏れ、玄関前の地面、白飛び。これは実写の再現率を示す試験ではない。
+
+```sh
+ENGINE=webkit IMAGE_FORMAT=jpeg WIDTH=960 HEIGHT=540 WEATHER=night PAN=-5 PORCH=required \
+  SHOTS=shots/rooms node scripts/scene-gallery.mjs 5w:2321,3220
+python scripts/night-check.py shots/rooms
+```

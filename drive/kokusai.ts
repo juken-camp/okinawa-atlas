@@ -436,15 +436,15 @@ export async function districtScene(baking = false) {
  `
      : ""
  }
- diffuseColor*=facadeColor;
+ diffuseColor.rgb*=facadeColor.rgb;
  diffuseColor.rgb*=.68+.56*texture2D(patina,vMapUv*2.37).rgb;
  diffuseColor.rgb*=mix(vec3(.28,.33,.38),vec3(1.),smoothstep(0.,.15,fuv.y));
  diffuseColor.rgb*=1.-.25*smoothstep(.81,1.,fuv.y);
- // Cool blue glazing in the daytime atlas becomes warm light after sunset.
- float glazing=smoothstep(.008,.1,facadeColor.b-facadeColor.r);
+ // Coverage lives in alpha; this is an opaque surface, not a cutout.
+ float glazing=clamp((1.-facadeColor.a)*2.,0.,1.);
  vec2 room=floor(vMapUv*vec2(3.,2.));
  float occupied=fract(sin(dot(mod(room,197.),vec2(12.93,5.27)))*1157.);
- float glow=${facade ? "glazing*step(.56,occupied)*(.13+.66*occupied)" : "(.17+.46*glazing)*smoothstep(.02,.17,fuv.y)"};
+ float glow=${facade ? "glazing*step(.56,occupied)*(.13+.66*occupied)" : "(.04+.67*glazing)*smoothstep(.02,.17,fuv.y)"};
  totalEmissiveRadiance+=afterDark*vec3(1.,.57,.21)*glow*(.45+facadeColor.g);
 
  `,

@@ -10,7 +10,8 @@ import { shower } from "./shower";
 import { wetGlass } from "./windshield";
 export const light = { value: new T.Vector3(1, 1, 1) },
   wet = { value: 0 },
-  night = { value: 0 };
+  night = { value: 0 },
+  evening = { value: 0 };
 export function sky(
   scene: T.Scene,
   dome: T.Mesh<T.SphereGeometry, T.MeshBasicMaterial>,
@@ -135,6 +136,7 @@ export function sky(
     dusk.value = +(w === "sunset");
     wet.value = +(w === "rain");
     night.value = +(w === "night");
+    evening.value = night.value + .23*dusk.value;
     sunlight.value.copy(sunDirection(street, !!dusk.value));
     const meridian = -Math.atan2(sunlight.value.z, sunlight.value.x);
     skyOffset.value.set(meridian / (2 * Math.PI), dusk.value ? 0 : 0.5);
@@ -284,7 +286,7 @@ export function sky(
       ambient.intensity = 2.15;
       ambient.color.set(0xffffff);
       light.value.set(1, 1, 1);
-      night.value = wet.value = 0;
+      night.value = evening.value = wet.value = 0;
     },
   };
 }

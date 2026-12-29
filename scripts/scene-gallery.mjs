@@ -550,6 +550,11 @@ try {
               "actual street tree placements",
             );
         }
+        if (env.PORCH) {
+          const pools = +sample.stats.entryLights;
+          assert.ok(Number.isInteger(pools) && pools >= 0);
+          if (env.PORCH === "required") assert.ok(pools > 0, "no estimated lobbies in contact field");
+        }
         if (env.GALLERY) {
           const { galleryStoreys, splitUnits, deckUnits, galleryPots, unitPass } =
             sample.stats;

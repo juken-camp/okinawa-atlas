@@ -26,7 +26,8 @@ export const windowBays = `
           local.x=mix(local.x,1.-local.x,flip);
           vec2 coord=origin+.008+.484*local;
           vec2 slope=.484*vec2(1.-2.*flip,1.);
-          vec3 wall=textureGrad(atlas,coord,dFdx(facade.xy)*slope,dFdy(facade.xy)*slope).rgb;
+          vec4 baySample=textureGrad(atlas,coord,dFdx(facade.xy)*slope,dFdy(facade.xy)*slope);
+          vec3 wall=baySample.rgb;
           float showDoor=step(.5,role)*(1.-step(4.5,role))*step(abs(floor(facade.x)-floor(style/8.)),.1);
           float hasEntry=showDoor*(1.-smoothstep(.48,.5,facade.y));
           // Work in linear colour. Sunbleached render, biscuit-coloured
