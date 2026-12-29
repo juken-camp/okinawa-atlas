@@ -110,3 +110,16 @@ node --test tests/roads/*.test.mjs
 
 - `public/roads/t1` の線と接続は基点の `public/lanes`（2026-12-17版）、[試験点](../../scripts/roads/tunnel-routes.mjs)は九州の2026-12-21版の坑口と接続道路上。© OpenStreetMap contributors、ODbL 1.0。試験の経路検索も本体のもの。現実との照合には名護市の[トンネル点検結果と長寿命化修繕計画](https://www.city.nago.okinawa.jp/kurashi/2018071800601/)を参照。記載寸法との比較のみ。図面・写真の転載なし。
 - 国交省[道路照明施設設置基準](https://www.mlit.go.jp/road/sign/kijyun/pdf/20251001syoumei.pdf)5章をトンネル内の明るさの変化の参考にした。個別の灯具配置、調光や気象は不明。資料の確認日はいずれも2026-12-28。
+
+## 立体交差の照合
+
+- 基点の `public/lanes` のうち点・長さゼロ・種別10を超えるものを除き、投影整数座標で交差を集計。`python scripts/roads/bridge-crossings.py`（NumPy、Shapely 2）。594,180行、橋フラグ5,199行。内点同士で交わる組934件のうち、片方だけ橋のもの912件、両方が橋のもの22件（両向きにカウント）。同じ橋に複数の行、方向、交差道路が含まれ得る。この数は橋の数でも立体交差の確定数でもない。
+- OpenStreetMap © OpenStreetMap contributors、[ODbL](https://www.openstreetmap.org/copyright)。前掲のGeofabrik九州抽出と照合。名護東道路・幸地川橋付近 (127.9979031, 26.5834436) は [橋](https://www.openstreetmap.org/way/274795867) が layer=1・2車線、[下道](https://www.openstreetmap.org/way/1282072489) と別。糸満 (127.6652925, 26.1291560) は国道331号の [1車線のランプ](https://www.openstreetmap.org/way/479845132) と [2車線の本線](https://www.openstreetmap.org/way/124890039) が一方通行・橋・layer=1、[下道](https://www.openstreetmap.org/way/993559151) は2車線。OSM由来の経路・線・タグ相互の一致は独立検証に含めない。
+- [国土地理院の地理院タイル](https://maps.gsi.go.jp/development/ichiran.html)の全国最新写真（シームレス、z18）・地図情報・標高タイルを2026-12-29に手元で参照。名護東道路約1,998 mの前後16 m、糸満約468 mの前後16 mで上の道の連続と並走を確認。名護のDEM5A（z15）で交点付近28.74 m、下道方向おおむね±20 mで28.39〜30.33 m。基点の広域地形では約58 mになる。DEMは路面や橋桁の実測高として使わず、橋の相対高、影、形状は演出上の推定とした。カメラから見えない下部構造や遮蔽された道は写真で実証できない。写真とDEMの追加配信なし。再照合には各区間別のローカル保存先を用意。
+
+```sh
+COURSES=pass-okita-car STATION=1998 FETCH_GSI=1 node scripts/roads/reference.mjs "$REF_NAGO"
+COURSES=pass-okita-car STATION=1998 node scripts/roads/transects.mjs "$REF_NAGO" "$SLICES"
+COURSES=itoman STATION=468 FETCH_GSI=1 node scripts/roads/reference.mjs "$REF_331"
+COURSES=itoman STATION=468 node scripts/roads/transects.mjs "$REF_331" "$SLICES"
+```

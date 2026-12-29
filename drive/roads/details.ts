@@ -5,6 +5,7 @@ import { structures } from "./parapets.ts";
 import { pickets } from "./pickets.ts";
 import { simplifyRails } from "./chords.ts";
 import * as T from "three";
+import type { Levels } from "./overpasses.ts";
 import type { Station } from "./openings.ts";
 import { groundContact } from "../daylight";
 import { wet } from "../light";
@@ -279,6 +280,7 @@ export function roadDetails(
       length: number,
       station: number,
       at: (t: number) => T.Vector3,
+      levels?: Levels,
     ) {
       const batch = new Details(x, z);
       const y = (s: Station) => 69 * geo.attributes.position.getY(2 * s.index);
@@ -297,6 +299,7 @@ export function roadDetails(
         height,
       );
       const steel = new Details(x, z);
+      levels?.structure(steel);
       geo.userData.piers = bridges(batch, steel, slats, samples, station);
       raised.geometry.dispose();
       raised.geometry = steel.bake();

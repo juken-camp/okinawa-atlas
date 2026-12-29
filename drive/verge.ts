@@ -1,4 +1,5 @@
 import * as T from "three";
+import { terrainOrder } from "./roads/visibility.ts";
 type Deck = (t: number) => number;
 const dependents = new WeakMap<Deck, Set<() => void>>();
 
@@ -94,7 +95,9 @@ function outside(
             const d2 = (u - f * dx) ** 2 + (w - f * dz) ** 2;
             if (d2 >= radius * radius) continue;
             const id = j * xs.length + k;
-            const score = Math.sqrt(d2) - span;
+            // Only a confirmed lower road may pass beneath the active slab.
+            const below = line === paths[3];
+            const score = Math.sqrt(d2) - span - (below ? 1 : 0);
             if ((closest.get(id)?.d ?? Infinity) <= score) continue;
             const base = v.getY(id);
             const y = T.MathUtils.lerp(line[i - 2], line[i + 2], f) - 0.00355;
@@ -104,7 +107,7 @@ function outside(
               base,
               T.MathUtils.smoothstep(d2, span * span, radius * radius),
             );
-            closest.set(id, { d: score, y: h, distance: d2 });
+            closest.set(id, { d: score, y: h, distance: below ? -1 : d2 });
           }
       }
     }
@@ -250,6 +253,7 @@ export function streetGrid(
   trim(false);
   g.computeVertexNormals();
   retain(g, deck, points, trim);
+  terrainOrder(g, xs, zs, left, top, cx, cz, deck, at(t));
   return g;
 }
 

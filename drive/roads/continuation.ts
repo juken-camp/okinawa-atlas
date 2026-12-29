@@ -249,6 +249,7 @@ export function continuation(
   samples: Station[],
   geo: T.BufferGeometry,
   height: Height,
+  lower?: number[],
 ) {
   const paths: Grade[] = [];
   const terrain: number[][] = [[], [], []];
@@ -278,6 +279,7 @@ export function continuation(
     }
     last = p;
   }
+  if (lower?.length) terrain.push(lower);
   setApproaches(geo.userData.deck, terrain);
   if (!paths.length) return;
   return (x: number, z: number, e: Link, y: number) => {

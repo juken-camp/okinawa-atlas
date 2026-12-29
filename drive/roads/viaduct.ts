@@ -1,0 +1,227 @@
+import { BufferAttribute, MathUtils, type BufferGeometry } from "three";
+import type { Graph, Link } from "./network.ts";
+import type { Station } from "./openings.ts";
+import type { Details } from "./details.ts";
+import { BRIDGE } from "../street-profile.ts";
+import { join } from "./branches.ts";
+const { lerp, smoothstep } = MathUtils;
+type Height = (x: number, z: number) => number;
+
+// Indirect light is also occluded when cast shadows are disabled on a
+// slow device. Keep both vertices in the terrain's fixed coordinate
+// system. The cover channel belongs to the tunnel lining underground.
+export function shadeBelow(
+  geo: BufferGeometry,
+  samples: Station[],
+  beams: Link[],
+) {
+  const { cover, position } = geo.attributes;
+  if (!(cover instanceof BufferAttribute)) return;
+  const data = cover.array;
+  let start = Infinity,
+    end = 0;
+  for (const { index, x, z, bits } of samples) {
+    if (geo.userData.under[index] || bits & BRIDGE) continue;
+    for (const e of beams) {
+      const X = (x - e.a.x) * 69,
+        Z = (z - e.a.z) * 69;
+      const along = X * e.dx + Z * e.dz;
+      const w = e.width / 2;
+      if (
+        along < -14 ||
+        along > e.metres + 14 ||
+        Math.abs(X * e.dz - Z * e.dx) > w + 14
+      )
+        continue;
+      for (let i = 2 * index; i < 2 * index + 2; i++) {
+        if (data[2 * i]) continue;
+        const u = (position.getX(i) - e.a.x) * 69,
+          v = (position.getZ(i) - e.a.z) * 69;
+        const t = u * e.dx + v * e.dz;
+        const b = Math.max(-t, t - e.metres, Math.abs(u * e.dz - v * e.dx) - w);
+        const shade = Math.round(255 * (1 - smoothstep(b, -0.48, 3.4)));
+        if (shade <= data[2 * i + 1]) continue;
+        data[2 * i + 1] = shade;
+        start = Math.min(start, i);
+        end = Math.max(end, i);
+      }
+    }
+  }
+  if (start > end) return;
+  cover.addUpdateRange(2 * start, 2 * (end + 1 - start));
+  cover.needsUpdate = true;
+  geo.userData.sheltered = true;
+}
+
+// A parallel carriageway may *merge* on the bridge itself. Open only
+// the shared side, only where the widths meet and a real endpoint joins
+// the two ways. The short upstand on the other deck is also clipped to
+// the travelled clearance so its end cannot cross the pilot.
+export function bridgeMouth(
+  e: Link,
+  route: Map<Link, Station[]>,
+  samples: Station[],
+) {
+  const shared = [e.a, e.b].some((p) => p.links.some((q) => route.has(q)));
+  const n = Math.ceil(e.metres / 7.2);
+  const masks = new Uint8Array(n + 1);
+  let lastSide = 0;
+  for (const s of samples) {
+    if (
+      !(s.bits & BRIDGE) ||
+      s.span ||
+      !s.link ||
+      (s.link.detail?.layer || 1) !== (e.detail?.layer || 1)
+    )
+      continue;
+    const along = s.dx * e.dx + s.dz * e.dz;
+    if (Math.abs(along) < 0.68) continue;
+    const x = (s.x - e.a.x) * 69,
+      z = (s.z - e.a.z) * 69;
+    const m = x * e.dx + z * e.dz;
+    if (m < -0.65 || m > e.metres + 0.65) continue;
+    const d = x * e.dz - z * e.dx;
+    const side = Math.abs(d) > 0.15 ? Math.sign(d) : lastSide;
+    if (!side) continue;
+    lastSide = side;
+    const local = side * along > 0 ? -1 : 1;
+    const edge = s.width * 0.5 + (local > 0 ? s.vergeL : s.vergeR);
+    if (Math.abs(d) > edge + e.width * 0.5 + 0.28) continue;
+    if (shared) s.bridgeOpening = (s.bridgeOpening ?? 0) | (local > 0 ? 1 : 2);
+    else if (Math.abs(d) > Math.abs(s.offset) + 1.12 + e.width * 0.5) continue;
+    const k = (m * n) / e.metres;
+    for (let j = Math.floor(k); j <= Math.ceil(k); j++)
+      if (j >= 0 && j <= n) masks[j] |= side > 0 ? 1 : 2;
+  }
+  return masks;
+}
+
+type Section = [number, number, number][];
+// This is a visual approximation of a beam deck, not a survey of
+// individual piers. Follow the same mitres as the road mesh above.
+function section(w: number, count: number) {
+  const sides: Section = [
+    [-w + 0.2, 0.01, 0xa4a6a0],
+    [-w + 0.23, 0.71, 0xb2b7b0],
+    [-w + 0.18, 0.78, 0xe0e3de],
+    [-w, 0.78, 0xd4d6d2],
+    [-w, 0.04, 0xb8b9b1],
+    [-w - 0.055, 0.01, 0x838985],
+    [-w - 0.055, -0.1, 0x919893],
+    [-w, -0.12, 0x666c69],
+    [-w, -0.39, 0x8f9996],
+    [-w + 0.46, -0.39, 0x737d7a],
+  ];
+  const spacing = (2 * w - 1.04) / count;
+  const profile: Section = [...sides];
+  for (let i = 0; i < count; i++) {
+    const x = -w + 0.52 + spacing * (i + 0.5);
+    // Deep ribs, shaded web, bevel and exposed lower flange.
+    profile.push(
+      [x - 0.39, -0.39, 0x505854],
+      [x - 0.16, -0.57, 0x818781],
+      [x - 0.16, -0.97, 0x9da49e],
+      [x - 0.31, -1.05, 0xb5bab4],
+      [x - 0.31, -1.19, 0xcbd1cb],
+      [x + 0.31, -1.19, 0xcbd1cb],
+      [x + 0.31, -1.05, 0xb5bab4],
+      [x + 0.16, -0.97, 0x9da49e],
+      [x + 0.16, -0.57, 0x818781],
+      [x + 0.39, -0.39, 0x505854],
+    );
+  }
+  for (const [x, h, c] of sides.reverse()) profile.push([-x, h, c]);
+  return profile;
+}
+
+export function soffits(
+  batch: Details,
+  graph: Graph,
+  e: Link,
+  samples: Station[],
+  height: Height,
+  deck: Height,
+  masks: Uint8Array,
+) {
+  const a = join(e, e.a),
+    b = join(e, e.b);
+  const count = Math.max(1, Math.round((e.width - 0.6) / 2.2));
+  const n = Math.ceil(e.metres / 7.2);
+  let previous = -1;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n,
+      m = t * (e.metres + a.extend + b.extend) - a.extend;
+    const x = e.a.x + (e.dx * m) / 69,
+      z = e.a.z + (e.dz * m) / 69;
+    const half = lerp(a.w, b.w, t),
+      nx = lerp(a.x, b.x, t) / half,
+      nz = lerp(a.z, b.z, t) / half;
+    const y = deck(x, z);
+    if (y - height(x, z) * 69 < 0.32) {
+      if (previous >= 0) batch.cap(previous, 20 + count * 10);
+      previous = -1;
+      continue;
+    }
+    const profile = section(half + 0.16, count);
+    const open = masks[i];
+    if (open)
+      for (const point of profile) {
+        if ((point[0] > 0 ? 1 : 2) & open) point[1] = Math.min(point[1], -0.13);
+      }
+    const id = batch.row({ x, z, nx, nz }, y, profile);
+    if (previous >= 0) batch.strip(previous, id, profile.length);
+    else batch.cap(id, profile.length);
+    previous = id;
+    if (i === n) batch.cap(id, profile.length);
+  }
+
+  // Reject a support over any mapped street, or inside the travelled
+  // cross-section even where a source link is missing. Use a regular
+  // spacing anchored to the bridge link, independent of the eye.
+  if (e.metres < 18) return;
+  const spans = Math.ceil(e.metres / 31);
+  for (let i = 0; i <= spans; i++) {
+    const m = 4 + ((e.metres - 8) * i) / spans;
+    const x = e.a.x + (e.dx * m) / 69,
+      z = e.a.z + (e.dz * m) / 69;
+    const y = deck(x, z),
+      ground = height(x, z) * 69;
+    if (
+      y - ground < 3.5 ||
+      graph.nearLane(
+        x,
+        z,
+        4.25,
+        (q) => q !== e && (q.detail?.layer ?? 0) < (e.detail?.layer || 1),
+      )
+    )
+      continue;
+    if (
+      samples.some(
+        (q) =>
+          ((q.x - x) * 69) ** 2 + ((q.z - z) * 69) ** 2 <
+          (q.width * 0.5 + 5.5) ** 2,
+      )
+    )
+      continue;
+    const frame = { x, z, nx: e.dz, nz: -e.dx };
+    const top = y - 2.32;
+    const width = Math.min(e.width * 0.55, 2.16);
+    batch.post(
+      frame,
+      ground - 1.8,
+      0,
+      0,
+      width,
+      1.36,
+      top - ground + 1.86,
+      0x747669,
+      0xbabbb2,
+    );
+    batch.post(frame, top, 0, 0, e.width * 0.8, 1.51, 0.78, 0x95998e, 0xc3cac1);
+    for (let k = 0; k < count; k++) {
+      const r = ((k + 0.5) / count - 0.5) * (e.width - 0.72);
+      batch.post(frame, y - 1.54, r, 0, 0.67, 0.64, 0.37, 0x656761, 0x3d4547);
+    }
+  }
+}

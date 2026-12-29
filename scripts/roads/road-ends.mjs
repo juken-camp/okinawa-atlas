@@ -12,6 +12,7 @@ export function approachHeights(
   { at, length, g, scene, height },
   end = 1,
   total = 80,
+  aligned = false,
 ) {
   const p = at(end),
     v = p
@@ -50,6 +51,22 @@ export function approachHeights(
       X = p.x + x / 69,
       Z = p.z + z / 69;
     const h = read(x, z, (a, b, c, l, m, n) => {
+      // Keep the original maximum-height projection as the default.
+      // An additional directional trace separates a flyover roof from
+      // the travelled surface. Never discard a sample based on height.
+      if (aligned) {
+        const p = branch.attributes.position;
+        const X = p.getX(b) - p.getX(a),
+          Z = p.getZ(b) - p.getZ(a);
+        const U = p.getX(c) - p.getX(a),
+          V = p.getZ(c) - p.getZ(a);
+        const r = field.getX(b) - field.getX(a),
+          s = field.getX(c) - field.getX(a);
+        const dx = r * V - s * Z,
+          dz = s * X - r * U;
+        if (Math.abs(dx * v.x + dz * v.z) > 0.7 * Math.hypot(dx, dz))
+          return false;
+      }
       const u = field.getX(a) * l + field.getX(b) * m + field.getX(c) * n;
       const w = field.getZ(a) * l + field.getZ(b) * m + field.getZ(c) * n;
       return Math.abs(u) < 0.93 * w;
@@ -70,7 +87,7 @@ if (
     await inspectCourse(c, async (ctx) => {
       for (const end of [0, 1]) {
         await ctx.update(end);
-        const rows = approachHeights(ctx, end),
+        const rows = approachHeights(ctx, end, 80, process.env.ALIGNED === "1"),
           n = Math.max(0, rows.length - 1);
         const stations = rows
           .slice(1)

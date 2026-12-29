@@ -147,6 +147,17 @@ export function network(rows: Iterable<Segment>) {
       }
     return all;
   }
+  // Source lines are indexed at most 8.625 m apart. Adjacent grid cells
+  // include a line crossing within 3.45 m of a route sample, even if its
+  // vertices are far outside the immediate neighbourhood.
+  function nearby(p: Point, into: Set<Link>) {
+    const id = cell(p.x, p.z);
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const group = cells.get(id + i * 65536 + j);
+        if (group) for (const e of group) into.add(e);
+      }
+  }
   function nearLane(
     x: number,
     z: number,
@@ -174,6 +185,7 @@ export function network(rows: Iterable<Segment>) {
     controls,
     match,
     nearLane,
+    nearby,
     parallels,
     paint: crossPaint(nodes.values(), controls),
   };

@@ -1,9 +1,10 @@
 // Ray/triangle distances through fixed CSS pixels in the actual view.
 // Keep the result as candidates. Alpha tests and shader discards are
 // evaluated by the GPU, not by this position-only diagnostic.
-export function installRays() {
-  if (window === parent) return;
-  window.roadDistances = (scene, camera, pixels) => {
+export function installRays(target = window) {
+  if (typeof window !== "undefined" && window === parent) return;
+  const { innerWidth, innerHeight } = target;
+  target.roadDistances = (scene, camera, pixels) => {
     const targets = [];
     scene.traverseVisible((m) => {
       const a = m.geometry?.attributes;

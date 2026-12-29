@@ -78,7 +78,7 @@ export function passages(g: T.BufferGeometry, length: number, focus: number) {
         (1 - T.MathUtils.smoothstep(d, 75, 130));
       const j = 4 * k;
       data[j] = data[j + 2] = Math.round(shade * 255);
-      data[j + 1] = data[j + 3] = Math.round(sky * 255);
+      data[j + 1] = data[j + 3] = data[j] ? Math.round(sky * 255) : 0;
     }
   }
   if (cover instanceof T.BufferAttribute) {

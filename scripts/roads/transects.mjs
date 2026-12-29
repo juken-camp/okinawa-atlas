@@ -35,7 +35,10 @@ try {
           readFileSync(cache + "/" + id.replaceAll("/", "_"), "base64"),
         ];
       });
-    const start = Math.max(3, Math.min(route.length - 35, c.metres - 16));
+    const start = Math.max(
+      3,
+      Math.min(route.length - 35, Number(process.env.STATION ?? c.metres) - 16),
+    );
     const distances = process.env.STATIONS
       ? process.env.STATIONS.split(",").map(Number)
       : [start, start + 16, start + 32];

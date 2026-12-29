@@ -1,3 +1,5 @@
+import { overpasses } from "./roads/overpasses.ts";
+import { focusTerrain } from "./roads/visibility.ts";
 import { buildingWalls } from "./roads/facades.ts";
 import { fitGrades } from "./roads/grades.ts";
 import { tunnels } from "./roads/tunnels.ts";
@@ -60,7 +62,10 @@ export function junctions(
     roughness: 0.89,
     flatShading: true,
     transparent: true,
-    depthWrite: false,
+    depthWrite: true,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
     side: T.DoubleSide,
     forceSinglePass: true,
   });
@@ -127,6 +132,7 @@ export function junctions(
     const p = at(t),
       center = key(p.x, p.z),
       areas = survey(p.x * 69, p.z * 69);
+    focusTerrain(geo.userData.deck, p);
     // Going around a loop or seeking may return to the same map cell
     // hundreds of metres further along the route. Keep the draw range
     // (−410/+560) inside the written attribute window (−482/+632).
@@ -167,9 +173,11 @@ export function junctions(
     );
     surface.userData.walkWalls = geo.userData.poleWalls;
     geo.userData.guardRails = rails;
+    const levels = overpasses(graph, samples, geo, height);
     lining.update(geo, at, length, station);
-    details.update(samples, geo, p.x, p.z, length, station, at);
-    const mesh = buildBranches(near, graph, samples, geo, height);
+    levels?.shade();
+    details.update(samples, geo, p.x, p.z, length, station, at, levels);
+    const mesh = buildBranches(near, graph, samples, geo, height, levels);
     surface.geometry.dispose();
     surface.geometry = mesh;
     return true;

@@ -101,8 +101,7 @@ export function fitGrades(
     field = { seen: new Set(), stations: new Map() };
     fields.set(g, field);
   }
-  const p = g.attributes.position as T.BufferAttribute,
-    normal = g.attributes.normal as T.BufferAttribute;
+  const p = g.attributes.position as T.BufferAttribute;
   const n = p.count / 2 - 1,
     step = length / n;
   let first = refit ? 0 : n,
@@ -168,8 +167,16 @@ export function fitGrades(
         if (t === 1 && y === base) break;
       }
     }
-  g.userData.graded = true;
   g.userData.bridgeCount = marks.size;
+  g.userData.gradeRevision = (g.userData.gradeRevision ?? 0) + 1;
+  changedDeck(g, first, last);
+}
+
+export function changedDeck(g: T.BufferGeometry, first: number, last: number) {
+  const p = g.attributes.position as T.BufferAttribute,
+    normal = g.attributes.normal as T.BufferAttribute;
+  const n = p.count / 2 - 1;
+  g.userData.graded = true;
   const lo = Math.max(0, first - 1),
     hi = Math.min(n, last + 1);
   for (let i = lo; i <= hi; i++) normalAt(p, normal, i, n);

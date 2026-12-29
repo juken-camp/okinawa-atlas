@@ -49,7 +49,10 @@ function tile(id) {
 for (const c of selected()) {
   const { route } = plan(c);
   const { at } = pathAt(route);
-  const p = station(c, route);
+  const p = station(
+    process.env.STATION ? { ...c, metres: Number(process.env.STATION) } : c,
+    route,
+  );
   const focus = at(p.seek / 10000);
   const sources = {};
   const lines = [];

@@ -1,3 +1,4 @@
+import { BRIDGE } from "../street-profile.ts";
 import type { Station } from "./openings.ts";
 import type { Graph } from "./network.ts";
 
@@ -72,6 +73,10 @@ export function clearance(
       z = b * 69,
       id = cell(x, z);
     const radius = vegetation ? foliage(x, z) : r;
+    // A nearby flyover can clear the trunk but intersect the crown.
+    // Keep the original root test for street furniture and low verges.
+    if (vegetation && near(a, b, radius, (e) => !!(e.bits & BRIDGE)))
+      return true;
     let nearest = 18.5 ** 2,
       steep = false;
     for (let i = -1; i <= 1; i++)

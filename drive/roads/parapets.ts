@@ -314,8 +314,16 @@ export function structures(
     )
       i++;
     if (i > a) {
-      for (const side of [-1, 1])
-        railing(b, slats, samples, a, i, y, side, walls);
+      for (const side of [-1, 1]) {
+        const bit = side > 0 ? 1 : 2;
+        let begin = a;
+        for (let j = a; j <= i + 1; j++) {
+          if (j <= i && !((samples[j].bridgeOpening ?? 0) & bit)) continue;
+          if (j - begin >= 2)
+            railing(b, slats, samples, begin, j - 1, y, side, walls);
+          begin = j + 1;
+        }
+      }
     }
     i++;
   }

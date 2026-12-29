@@ -1,6 +1,7 @@
 import * as T from "three";
 import type { Graph, Link, Node, Segment } from "./network.ts";
 import { fittedPair, roadbed, uneven } from "./roadbed.ts";
+import type { Levels } from "./overpasses.ts";
 import { continuation } from "./continuation.ts";
 import { levelAt } from "./spans.ts";
 import type { Station } from "./openings.ts";
@@ -35,8 +36,9 @@ function surface(
   samples: Station[],
   geo: T.BufferGeometry,
   height: (x: number, z: number) => number,
+  levels?: Levels,
 ) {
-  const beyond = continuation(samples, geo, height);
+  const beyond = continuation(samples, geo, height, levels?.cuts);
   const grid = new Map<number, number[]>();
   const pos = geo.attributes.position;
   const swept = roadbed(geo, samples);
@@ -55,8 +57,10 @@ function surface(
       }
   }
   return (x: number, z: number, e: Link) => {
-    const ground = height(x, z) + 0.00095;
-    const next = beyond?.(x, z, e, ground);
+    const base = height(x, z) + 0.00095;
+    const pass = levels?.grade(x, z, e, base);
+    const ground = pass ?? base;
+    const next = pass === undefined ? beyond?.(x, z, e, base) : undefined;
     const group = grid.get(Math.floor(x * 2) * 65536 + Math.floor(z * 2));
     if (!group) return { y: next ?? ground, gap: 2 };
     let index = -1,
@@ -91,6 +95,14 @@ function surface(
     );
     const d = Math.sqrt(dist) * 69;
     if (!sameLevel(s, e, x, z)) return { y: next ?? ground, gap: 2 };
+    // A raised ramp near the lower street must not attract its edges.
+    // When two decks physically meet, keep the other road's markings
+    // slightly below the actual triangles of the active road.
+    const separate =
+      pass === undefined
+        ? 0
+        : T.MathUtils.smoothstep(Math.abs(h - pass) * 69, 0.9, 2.1);
+    if (separate === 1) return { y: ground, gap: 2 };
     const edge = s.width / 2;
     const terminal =
       (index === 0 && mix === 0) || (index === samples.length - 2 && mix === 1);
@@ -101,7 +113,10 @@ function surface(
       y: T.MathUtils.lerp(
         ((d < 8.5 ? swept(index, x, z) : undefined) ?? h) - 0.018 / 69,
         next ?? ground,
-        T.MathUtils.smoothstep(d, edge + 2.6, 22),
+        Math.max(
+          separate,
+          T.MathUtils.smoothstep(d, edge + (pass === undefined ? 2.6 : 6), 22),
+        ),
       ),
       gap: Math.min(2, d - edge - 1),
     };
@@ -114,7 +129,7 @@ function cutback(p: Node) {
 }
 
 type Cross = { x: number; z: number; w: number; extend: number };
-function join(e: Link, p: Node): Cross {
+export function join(e: Link, p: Node): Cross {
   const half = e.width * 0.5;
   // A two-arm bend should have just one pair of coincident vertices. Use a
   // shared mitre when both fragments are long enough to contain its tips.
@@ -152,8 +167,9 @@ export function buildBranches(
   samples: Station[],
   geo: T.BufferGeometry,
   height: (x: number, z: number) => number,
+  levels?: Levels,
 ) {
-  const project = surface(samples, geo, height);
+  const project = surface(samples, geo, height, levels);
   const refine = uneven(geo, samples);
   let refined = 0,
     extraTriangles = 0;

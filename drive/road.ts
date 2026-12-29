@@ -75,7 +75,7 @@ export function roadMaterial(
  opening=junction;track=offsetM;laneWidth=roadWidth;lips=vergeM;
  station=uv.y;basis=vec4(crossAxis,crossAxis*pathUV.x);sweep=sweepChange;grad=stationChange;
  stripes=crossPaint;
- vMapUv=position.xz;vNormalMapUv=pathUV/6.35;vAoMapUv=cover;
+ vMapUv=position.xz;vNormalMapUv=pathUV/6.35;vAoMapUv=cover.x>0.?cover:vec2(0.,-cover.y);
  // Roughness shares the asphalt UV. Carry continuous shoulder widths
  // here without another pair of varyings on mobile. The surface class
  // itself is a flat attribute and must not be interpolated.
@@ -257,6 +257,9 @@ export function roadMaterial(
     float incidence=1.-max(dot(normalize(vViewPosition),normal),0.);
     outgoingLight=mix(outgoingLight,mirror,.39*roadWet*incidence*incidence*(.25+.75*repairs));
  }
+ // The second cover channel outside a tunnel stores the occluded sky
+ // beneath a flyover. Preserve sunlight and ambient contrast on its edges.
+ outgoingLight*=1.-.48*max(-vAoMapUv.y,0.)*(1.-overhead);
  if(vAoMapUv.x>0.){
     // Built-in tunnel lights are a pair every ten metres. Their pools
     // remain attached to the road when seeking or changing the weather.

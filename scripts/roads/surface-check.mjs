@@ -1,6 +1,6 @@
 // Compare vertical rays with the triangles in the actual ribbon, terrain,
 // details and side-road meshes. Keep the branch height test separate from
-// visibility; the side streets are drawn first without writing depth.
+// visibility. A projected branch can be vertically separate at a flyover.
 import { pathToFileURL } from "node:url";
 import { BRIDGE } from "../../drive/street-profile.ts";
 import { streetGrid } from "../../drive/verge.ts";

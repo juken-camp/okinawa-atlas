@@ -39,7 +39,14 @@ export function installSpace(target = window) {
     }
     return true;
   }
-  target.inspectRoadSpace = (scene, main, camera, range, margin = 0.47) => {
+  target.inspectRoadSpace = (
+    scene,
+    main,
+    camera,
+    range,
+    margin = 0.47,
+    trace = false,
+  ) => {
     const { at, length, t, deck } = camera.userData.road;
     const g = main.geometry,
       { position, offsetM, roadWidth } = g.attributes;
@@ -190,6 +197,7 @@ export function installSpace(target = window) {
             .toArray());
         };
         const marks = { body: new Set(), bore: new Set() };
+        let first;
         for (let k = start; k + 2 < end; k += 3) {
           const a = vertex(k),
             b = vertex(k + 1),
@@ -219,6 +227,18 @@ export function installSpace(target = window) {
                 )
                   continue;
                 if (!intersects([a, b, c], s)) continue;
+                if (trace && s.mode === "body" && !first) {
+                  const i = geom.index?.getX(k) ?? k;
+                  const tag = geom.attributes.carriage || geom.attributes.uv;
+                  first = {
+                    k,
+                    m: s.j * 0.5,
+                    offset: tag?.getX(i),
+                    type: tag?.getY(i),
+                    origin: [s.x, s.y, s.z],
+                    vertices: [a, b, c],
+                  };
+                }
                 marks[s.mode].add(s.j);
                 hits[s.mode].add(s.j);
               }
@@ -233,6 +253,7 @@ export function installSpace(target = window) {
             centre: obj.isInstancedMesh
               ? [X, Y, Z, r].map((a) => +a.toFixed(2))
               : undefined,
+            ...(first ? { first } : {}),
             body: metres(marks.body),
             bore: metres(marks.bore),
           });
