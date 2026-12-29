@@ -4,7 +4,7 @@ import * as T from "three";
 import { instanceView } from "../drive/instance-view.ts";
 import { indexLevel } from "../drive/index-level.ts";
 import { buildingView, shellRange } from "../drive/building-view.ts";
-import { frameBudget } from "../drive/frame-budget.ts";
+import { frameBudget, seekPreview } from "../drive/frame-budget.ts";
 
 test("端末別の上限、待ち時間、静止時の精細さ、動き出しと回復を分ける", () => {
   const budget = frameBudget(false, true);
@@ -244,4 +244,82 @@ test("壁の左右・灯具までの距離はカメラと影の両方で同じ�
     assert.equal(coords.array, original);
     assert.equal(coords.getX(33),66);
   }
+});
+
+test("空のインスタンスだけを描画準備から外し、影、子要素、シーク時の再出現を守る", () => {
+  const scene = new T.Scene();
+  const cam = new T.PerspectiveCamera(58, 1, 0.1, 70);
+  const sun = new T.DirectionalLight();
+  sun.position.set(0, 9, 0.25);
+  sun.castShadow = true;
+  const clip = instanceView();
+  const sphere = new T.SphereGeometry(0.2, 32, 20);
+  const add = (n, z = -4) => {
+    const mesh = new T.InstancedMesh(sphere, new T.MeshBasicMaterial(), 2);
+    mesh.frustumCulled = false;
+    mesh.count = n;
+    mesh.setMatrixAt(0, new T.Matrix4().makeTranslation(0, 0, z));
+    scene.add(mesh);
+    return mesh;
+  };
+  const vacant = add(0),
+    behind = add(1, 2);
+  const populated = add(1),
+    owner = add(0);
+  const hidden = add(1);
+  hidden.visible = false;
+  const custom = add(0);
+  custom.onBeforeShadow = () => {};
+  const caster = add(1, 2);
+  caster.castShadow = true;
+  owner.add(new T.Mesh());
+  scene.add(sun, sun.target);
+  cam.updateMatrixWorld();
+  scene.updateMatrixWorld(true);
+  const frame = () => clip.start(scene, cam, sun, 480);
+  frame();
+  try {
+    assert.equal(vacant.visible, false);
+    assert.equal(behind.visible, false);
+    assert.equal(owner.visible, true);
+    assert.equal(populated.visible, true);
+    assert.equal(custom.visible, true);
+    assert.equal(caster.visible, true);
+    assert.equal(caster.count, 0);
+    caster.onBeforeShadow();
+    assert.equal(caster.count, 1);
+    caster.onAfterShadow();
+    assert.equal(caster.count, 0);
+  } finally {
+    clip.restore();
+  }
+  assert.equal(vacant.visible && behind.visible, true);
+  assert.equal(hidden.visible, false);
+  assert.equal(caster.count, 1);
+  vacant.count = 1;
+  sun.castShadow = false;
+  behind.setMatrixAt(0, new T.Matrix4().makeTranslation(0, 0, -8));
+  frame();
+  assert.ok(vacant.visible && behind.visible && !caster.visible);
+  clip.restore();
+  assert.equal(caster.visible, true);
+});
+
+test("停止時の移動は一部の敷地だけの描画をまとめ、操作と期限を優先する", () => {
+  const gate = seekPreview();
+  assert.equal(gate.wait(1000, true, 96), 0);
+  gate.queue();
+  assert.equal(gate.wait(1110, true, 96), 96);
+  gate.queue();
+  assert.equal(gate.wait(1130, true, 96), 76);
+  assert.equal(gate.wait(1140, false, 96), 0);
+  gate.reset();
+  assert.equal(gate.wait(1150, true, 96), 0);
+  gate.queue();
+  assert.equal(gate.wait(1200, true, 640), 640);
+  gate.queue();
+  assert.equal(gate.wait(1841, true, 640), 0);
+  gate.reset();
+  gate.queue();
+  assert.equal(gate.wait(1850, true, 640), 640);
 });

@@ -69,6 +69,15 @@ function exchange(b: Batch) {
 export function instanceView() {
   const buffers = new WeakMap<T.InstancedMesh, Batch>();
   const active: Batch[] = [];
+  // Three r180 prepares the program, attributes and shadow material even
+  // for count=0. Only suppress a leaf known to be empty in BOTH passes.
+  // The same object may be repopulated on the very next seek or redraw.
+  const empty: T.InstancedMesh[] = [];
+  function omit(mesh: T.InstancedMesh) {
+    if (mesh.children.length) return;
+    mesh.visible = false;
+    empty.push(mesh);
+  }
   const cameraVolume = new T.Frustum(),
     matrix = new T.Matrix4(),
     bound = new T.Sphere();
@@ -108,13 +117,13 @@ export function instanceView() {
       if (
         !(mesh instanceof T.InstancedMesh) ||
         mesh.frustumCulled ||
-        !mesh.count ||
         !mesh.layers.test(camera.layers) ||
         (!mesh.userData.castRange &&
           (mesh.onBeforeShadow !== T.Object3D.prototype.onBeforeShadow ||
             mesh.onAfterShadow !== T.Object3D.prototype.onAfterShadow))
       )
         return;
+      if (mesh.count === 0) return omit(mesh);
       const g = mesh.geometry;
       if ((g.index?.count ?? g.attributes.position.count) * mesh.count < 1500)
         return;
@@ -155,6 +164,7 @@ export function instanceView() {
         else if (bits === 1) eyeOnly++;
         else if (bits === 2) lightOnly++;
       }
+      if (both + eyeOnly + lightOnly === 0) return omit(mesh);
       mesh.userData.projectedSize?.(diameter);
       if (both === mesh.count || (!shadow && eyeOnly === mesh.count)) return;
       b.count = mesh.count;
@@ -210,6 +220,8 @@ export function instanceView() {
       mesh.onAfterShadow = b.after;
     }
     active.length = 0;
+    for (const mesh of empty) mesh.visible = true;
+    empty.length = 0;
   }
   return { start, restore };
 }

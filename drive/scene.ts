@@ -109,6 +109,7 @@ async function run(ride: Ride) {
     backdrop,
     goal,
     ride.walkPace,
+    software ? 640 : 96,
   );
   let w = 0,
     h = 0,
@@ -143,12 +144,6 @@ async function run(ride: Ride) {
         submitted = null;
       }
       const ratio = budget.ratio(now, W, H, devicePixelRatio, moving);
-      if (w !== W || h !== H || ratio !== renderer.getPixelRatio()) {
-        // Update size and ratio in one allocation, particularly on rotation.
-        renderer.setDrawingBufferSize(W, H, ratio);
-        w = W;
-        h = H;
-      }
       // Update the light-space grid before the camera snaps it to texels.
       const texels=shadows(now,painted,moving,budget.level);
       if (sun.castShadow) shadowResolution(sun,texels);
@@ -157,6 +152,14 @@ async function run(ride: Ride) {
       if (!player.city) drawStreets(eye, 0.01, false, false, canvas, true);
       fringe?.(eye, canvas, drawStreets.skyline, sun);
       if (!player.readyForPaint(canvas)) return;
+      // Resizing clears WebGL even before render. Keep the old buffer
+      // intact until we are actually ready to replace it.
+      if (w !== W || h !== H || ratio !== renderer.getPixelRatio()) {
+        // Update size and ratio in one allocation, particularly on rotation.
+        renderer.setDrawingBufferSize(W, H, ratio);
+        w = W;
+        h = H;
+      }
       if (!painted) inform("rendering");
       terrain.visible = !player.city && !Number(canvas.dataset.tiles);
       try {

@@ -1304,9 +1304,13 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
             if (b.buildings) b.buildings.visible = !flat && !tour;
             loaded.set(key, b);
             scene.add(b.surface);
-            if(tour)canvas.dataset.tiles=String(loaded.size);
-            await new Promise((resolve) => window.setTimeout(resolve, 0));
-            if (task !== ticket) return;
+            if (tour) canvas.dataset.tiles = String(loaded.size);
+            // Yield between heavy tiles, but publish the last tile and
+            // release lastTour atomically, before other redraws can run.
+            if (!tour || start < updates.length || key !== batch[batch.length - 1].key) {
+              await new Promise((resolve) => window.setTimeout(resolve, 0));
+              if (task !== ticket) return;
+            }
           }
         }
         lastTour = "";

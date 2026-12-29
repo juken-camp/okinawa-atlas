@@ -6,6 +6,7 @@ import { tripMap } from "./trip-map";
 import { openingRate, rateLabel, routeDistance } from "./route-playback";
 import { stroll } from "./roam";
 import { eyeCorrection, localFloor } from "./walk-height.ts";
+import { seekPreview } from "./frame-budget.ts";
 import { assetsPending, dashboard } from "./drive-assets";
 import type { districtScene } from "./kokusai";
 type District = Awaited<ReturnType<typeof districtScene>>;
@@ -60,6 +61,7 @@ export function tour(
     | { area: number; to: { lon: number; lat: number; campus: boolean } }
     | undefined,
   walkPace = 80,
+  previewMs = 96,
 ) {
   const panel = document.createElement("section");
   panel.id = "tour";
@@ -271,12 +273,24 @@ export function tour(
     },
     schedule,
   );
+  const preview = seekPreview();
   let warming = false,
     deadline = 0,
     wake = 0;
   function readyForPaint(canvas: HTMLCanvasElement) {
-    if (!warming) return true;
     const mapReady = !!city || canvas.dataset.mapReady === "true";
+    if (!warming) {
+      // Never delay a moving camera, a look around, or the first paint.
+      const waiting = !mapReady && !playing && !drag && !roam.active &&
+        !recenter.active && lift === Number(high);
+      const ms = preview.wait(performance.now(), waiting, previewMs);
+      if (!ms) return true;
+      wake ||= window.setTimeout(() => {
+        wake = 0;
+        schedule();
+      }, Math.ceil(ms));
+      return false;
+    }
     if (mapReady && !assetsPending()) return true;
     // Only start the network fallback once the first camera update has
     // selected and requested the visible map tiles. Slow synchronous GPU
@@ -289,10 +303,12 @@ export function tour(
     return performance.now() >= deadline;
   }
   function painted() {
+    preview.reset();
+    if (wake) clearTimeout(wake);
+    wake = 0;
     if (!warming) return;
     warming = false;
     last = 0;
-    clearTimeout(wake);
     panel.classList.remove("warming");
     schedule();
   }
@@ -510,6 +526,8 @@ export function tour(
     cancelSwitch();
     if (roam.active) roam.leave();
     clearTimeout(wake);
+    wake = 0;
+    preview.reset();
     warming = false;
     panel.classList.remove("warming", "panorama");
     el("panorama").hidden = el("pCredit").hidden = true;
@@ -690,6 +708,7 @@ export function tour(
     street.reset();
     stabilize.reset();
     progress = T.MathUtils.clamp(target, 0, 1);
+    if (!playing && !warming) preview.queue();
     previousProgress = progress;
     streetTime = progress * duration();
     last = 0;

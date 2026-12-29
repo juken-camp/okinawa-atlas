@@ -70,3 +70,26 @@ export function frameBudget(software: boolean, compact: boolean) {
     },
   };
 }
+
+// On a paused jump, a route may have selected a different neighbourhood.
+// Keep the last complete colour buffer briefly, rather than submitting the
+// same expensive still for each partially built tile. One deadline for the
+// entire burst, even when input or unrelated textures keep invalidating it.
+export function seekPreview() {
+  let queued = false,
+    deadline = 0;
+  return {
+    queue() {
+      queued = true;
+    },
+    reset() {
+      queued = false;
+      deadline = 0;
+    },
+    wait(now: number, pending: boolean, maxMs: number) {
+      if (!queued || !pending) return 0;
+      deadline ||= now + maxMs;
+      return Math.max(0, deadline - now);
+    },
+  };
+}
