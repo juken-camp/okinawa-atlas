@@ -3,7 +3,14 @@ import * as T from "three";
 import { branchMargins } from "./facades.ts";
 import { setApproaches } from "../verge.ts";
 import { easeBranches, FREE, FIXED, STRUCTURE } from "./branch-grades.ts";
-import type { Graph, Link, Node, Segment } from "./network.ts";
+import {
+  distanceSquared,
+  type Graph,
+  type Link,
+  type Node,
+  type Segment,
+} from "./network.ts";
+import { shoreDistance } from "./foreshore.ts";
 import { fittedPair, roadbed, uneven } from "./roadbed.ts";
 import type { Levels } from "./overpasses.ts";
 import { continuation } from "./continuation.ts";
@@ -235,6 +242,42 @@ export function join(e: Link, p: Node, widths?: Map<Link, number>): Cross {
   };
 }
 
+// An unprofiled inlet bridge is not a grade separation. Only use an
+// explicit upper link crossing mapped water between two known banks.
+// Unknown coastline distances are -Infinity, not dry land.
+function crossesChannel(
+  e: Link,
+  steps: number,
+  radius: number,
+  shore: (x: number, z: number) => number,
+  samples: Station[],
+) {
+  const { a, b } = e;
+  const start = shore(a.x, a.z),
+    end = shore(b.x, b.z);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start > 0 || end > 0)
+    return false;
+  let wet = false;
+  for (let j = 1; j < 2 * steps; j++) {
+    const f = j / (2 * steps);
+    if (
+      shore(T.MathUtils.lerp(a.x, b.x, f), T.MathUtils.lerp(a.z, b.z, f)) > 0.25
+    ) {
+      wet = true;
+      break;
+    }
+  }
+  // A walking line can be on a separate graph. Do not raise a
+  // parapet across it, even when it shares no nodes with this link.
+  return (
+    wet &&
+    !samples.some((s) => {
+      const lip = Math.min(8.4, s.width * 0.5 + Math.max(s.vergeL, s.vergeR));
+      return distanceSquared(s.x, s.z, e) < (radius + lip + 1) ** 2;
+    })
+  );
+}
+
 export function buildBranches(
   visible: Iterable<Segment>,
   graph: Graph,
@@ -353,6 +396,8 @@ export function buildBranches(
     else mouths.set(p, [k]);
   }
   const driven = new Set(samples.map((s) => s.link));
+  const shore = shoreDistance(geo.userData.deck);
+  const channelRanges: number[] = [];
   const drawn = new Set<Link>();
   for (const row of visible) {
     const e = graph.links.get(row);
@@ -455,6 +500,27 @@ export function buildBranches(
       previous = k;
     }
     if (bits & BRIDGE) {
+      // Preserve only regular strips, not links refined against another
+      // plane, crowded mouths or decks already owned by a profile/solver.
+      if (
+        shore &&
+        (e.detail?.layer ?? 0) > 0 &&
+        !e.structure &&
+        !e.fill &&
+        !driven.has(e) &&
+        a.links.length === 2 &&
+        b.links.length === 2 &&
+        idx.length - first === 6 * count &&
+        levels?.grade(a.x, a.z, e, vertices[3 * a0 + 1]) === undefined &&
+        crossesChannel(
+          e,
+          count,
+          Math.max(Math.hypot(start.x, start.z), Math.hypot(end.x, end.z)),
+          shore,
+          samples,
+        )
+      )
+        channelRanges.push(a0, previous);
       if (!start.extend) mouth(a, a0, 0, first, leadEnd);
       if (!end.extend) mouth(b, previous, 0, tailStart, idx.length);
     } else if (!e.detail?.layer && !e.structure) {
@@ -576,6 +642,7 @@ export function buildBranches(
       }
     }
   }
+  if (channelRanges.length) g.userData.channelRanges = channelRanges;
   if (groundFaces.length) g.userData.groundFaces = groundFaces;
   if (approachPins.size) g.userData.approachPins = approachPins;
   if (fillRanges.length) {

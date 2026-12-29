@@ -2186,3 +2186,35 @@ COURSES=shore-kume-e-car VIEWS=left,flank node scripts/roads/surface-water.mjs "
 COURSES=shore-kume-e-car VIEWS=0,1,2,3,4,5,6 node scripts/roads/surface-water.mjs "$TURN"
 node --test tests/roads/{waterline,shore-water}.test.mjs
 ```
+
+## 68　横から見える水路橋の下面
+
+[久米島の車](notch-beam.jpg)／[中部西岸の徒歩](inlet-beam.jpg)／[久米島の移動](notch-pan.jpg)
+
+**位置と根拠**　反復67で対岸が見えるようになると、橋の真横で空中に黒い線が残った。地図・全国最新写真 z18（2026-12-29参照）で水路・橋の方向と両岸の接続を確認した。既存の [OSM 抽出](SOURCES.md) では[久米島一周線](https://www.openstreetmap.org/way/463936787)（126.80621, 26.32181）と[中部西岸](https://www.openstreetmap.org/way/170432613)（127.74827, 26.36409）ともに橋・正の階層の記録がある。線分長はシーン69 m換算で56.16、91.37 m。中部の写真には赤い骨組みが見え、[外形](https://www.openstreetmap.org/way/1317119307)と独立した左右の歩道線もある。今回の推定桁には未反映。久米島の実幅も未確定であり、桁下の空間や路面高を写真から推定していない。
+
+**仮説と確認**　経路から外れた枝の舗装だけが描かれ、登録縦断と立体交差のどちらの桁もなかった。[検査用の鉛直線](../../scripts/roads/bridge-shell.mjs) は橋の有無を検査用属性に頼らず、舗装三角形・実際の地表・支持構造から測る。半径150 m、橋の長さ方向に1 mから2 mごと、中心と左右各35%幅。経路の重複を除き地図上で水側25 cm超、路面から地面まで50 cm超。各地点2モードは同じ橋の再確認で独立事例は2橋。
+
+|位置|路面下27 cm以内に支持なし|支持までの範囲、m|桁が路面上3 mm超|
+|---|---:|---:|---:|
+|久米島東 車355 m・徒歩365 m|各56 / 56→0|9.198〜11.191→0.097〜0.100|各0→0|
+|中部西岸 徒歩50 m・車25 m|各54 / 54→0|13.549〜13.683→0.100|各0→0|
+
+**変更**　両端が陸、途中が水上、両端とも2枝、図上で正の層、既存の桁や盛土と重複しない単独の橋だけを候補とする。歩行線などが重なる場合や海抜0.5 m未満を含む場合は作らない。出来上がった横断面の左右の位置と高さを使い、床版・リブと縁を既存の構造物の描画にまとめた。橋脚の追加なし。既存の高架に使う断面と同じ推定寸法。豊見城車1,215 mと糸満車305 mの複雑な立体交差の検査では以前からそれぞれ17 / 174点、33 / 75点が27 cmを超えた。前者の上側にも4点ヒット。別の構造物に当たる検査も含み、前後同じ。全橋での解決とは言えない。
+
+**撮影**　反復66と同じく晴れ、393×852、Chromium。以下の2カ所で前・左右・上空・断面等14枚、正面移動14枚、左を向いた移動14枚。前後で視点・路面高・向き・画角・進行距離の差0。正面移動の描画回数合計413→427、三角形合計1,062,743→1,076,575。左向きは291→305回、639,895→653,727枚。橋の下面と水面への影が続き、正面側の路面の明滅候補は15 / 2,029組のまま。独立のバッチが非表示だった場所で1回増える。
+
+|COURSES|STATION|START_M|FOCUS_EAST|FOCUS_SOUTH|ORBIT_DEG|FLANK|HEIGHT_M|AIM|
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|shore-kume-e-car|355|335|13.7|-24|-69|27|-2|-1|
+|shore-central-walk|50|45|35.08|-39.37|-85|42|-3|0|
+
+各行に反復66と同じフラグを指定。左向きの移動は反復67の手順。幾何の再測定例。
+
+```sh
+COURSES=shore-kume-e-car SITES=355 node scripts/roads/bridge-shell.mjs
+COURSES=shore-kume-e-walk SITES=365 node scripts/roads/bridge-shell.mjs
+COURSES=shore-central-walk SITES=50 node scripts/roads/bridge-shell.mjs
+COURSES=shore-central-car SITES=25 node scripts/roads/bridge-shell.mjs
+node --test tests/roads/{bridge-shell,flyover-join,overpasses,branch-foundation,shore-water}.test.mjs
+```

@@ -2,6 +2,7 @@ import { shoreFill } from "./shore-fill.ts";
 import { retainLots } from "./retaining.ts";
 import { guardFaces } from "./guards.ts";
 import { bridges } from "./bridges.ts";
+import { channelSoffits } from "./viaduct.ts";
 import { pavements } from "./pavement.ts";
 import { structures } from "./parapets.ts";
 import { pickets } from "./pickets.ts";
@@ -396,6 +397,7 @@ export function roadDetails(
       );
       const steel = new Details(x, z);
       levels?.structure(steel);
+      geo.userData.channelSpans = channelSoffits(steel, branches);
       geo.userData.piers = bridges(
         batch,
         steel,

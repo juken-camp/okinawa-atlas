@@ -158,6 +158,62 @@ export function beamEnd(batch: Details, first: number, ribs: number) {
   for (let i = 0; i < ribs; i++) batch.cap(first + 10 + i * 10, 10);
 }
 
+function connectBeams(batch: Details, previous: number, id: number, n: number) {
+  batch.strip(previous, id, n);
+  const left = 6,
+    right = n - 7;
+  batch.faces.push(
+    previous + left,
+    id + left,
+    previous + right,
+    previous + right,
+    id + left,
+    id + right,
+  );
+}
+
+// The island DEM may put an entire channel at street level. A second
+// height sample would either erase this beam or cut through the asphalt.
+// Loft against both vertices of the finished strip, including crossfall
+// and skew at the landings. No assumed intermediate piers.
+export function channelSoffits(batch: Details, branches?: BufferGeometry) {
+  const ranges: number[] | undefined = branches?.userData.channelRanges;
+  if (!branches || !ranges) return 0;
+  const { position: p, carriage } = branches.attributes;
+  let spans = 0;
+  for (let j = 0; j < ranges.length; j += 2) {
+    const a = ranges[j],
+      b = ranges[j + 1];
+    const w = Math.min(carriage.getZ(a), carriage.getZ(b));
+    const count = Math.max(1, Math.round((w * 2 - 0.6) / 2.2));
+    let low = Infinity;
+    for (let i = a; i <= b + 1; i++) low = Math.min(low, p.getY(i) * 69);
+    // A low causeway at sea level is not evidence of a raised deck.
+    if (low < 0.5) continue;
+    let previous = -1;
+    for (let i = a; i <= b; i += 2) {
+      const half = carriage.getZ(i);
+      const profile = section(half + 0.16, count);
+      const id = batch.position.length / 3;
+      for (const [d, y, color] of profile) {
+        const f = 0.5 + (0.5 * d) / half;
+        batch.vertex(
+          (lerp(p.getX(i), p.getX(i + 1), f) - batch.ox) * 69,
+          lerp(p.getY(i), p.getY(i + 1), f) * 69 + y,
+          (lerp(p.getZ(i), p.getZ(i + 1), f) - batch.oz) * 69,
+          color,
+        );
+      }
+      if (previous >= 0) connectBeams(batch, previous, id, profile.length);
+      else beamEnd(batch, id, count);
+      previous = id;
+    }
+    beamEnd(batch, previous, count);
+    spans++;
+  }
+  return spans;
+}
+
 export function soffits(
   batch: Details,
   graph: Graph,
@@ -193,19 +249,8 @@ export function soffits(
         if ((point[0] > 0 ? 1 : 2) & open) point[1] = Math.min(point[1], -0.13);
       }
     const id = batch.row({ x, z, nx, nz }, y, profile);
-    if (previous >= 0) {
-      batch.strip(previous, id, profile.length);
-      const left = 6,
-        right = profile.length - 7;
-      batch.faces.push(
-        previous + left,
-        id + left,
-        previous + right,
-        previous + right,
-        id + left,
-        id + right,
-      );
-    } else beamEnd(batch, id, count);
+    if (previous >= 0) connectBeams(batch, previous, id, profile.length);
+    else beamEnd(batch, id, count);
     previous = id;
     if (i === n) beamEnd(batch, id, count);
   }
