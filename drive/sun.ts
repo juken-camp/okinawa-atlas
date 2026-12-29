@@ -3,6 +3,7 @@ import { Vector2, Vector3, type Texture } from "three";
 // Assigned by the active scene. Do not capture the daytime texture in a
 // material closure: changing weather also changes every reflected sky.
 export const reflectedSky = { value: null as Texture | null };
+export const sunlight = { value: sunDirection(false, false) };
 
 // The daylight preset is illustrative, not an astronomical ephemeris.
 // Keep the visible sun, forward scatter and cast shadows in agreement.

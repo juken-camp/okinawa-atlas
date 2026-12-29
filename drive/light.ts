@@ -3,7 +3,7 @@ import { portalLight } from "./enclosure";
 import { nightLights } from "./emitters";
 import { nextGust } from "./breeze";
 import * as T from "three";
-import { reflectedSky, skyOffset, skyUv, sunDirection } from "./sun";
+import { reflectedSky, skyOffset, skyUv, sunDirection, sunlight } from "./sun";
 import { streetShadow } from "./street-shadow.ts";
 import { readSky } from "./environment.ts";
 import { preparing, streetImage } from "./drive-assets.ts";
@@ -60,7 +60,6 @@ export function sky(
   sun.shadow.bias = mobile ? -0.00018 : -0.000095;
   sun.shadow.normalBias = mobile ? 0.00067 : 0.00043;
   const projectShadow = streetShadow(mobile);
-  const sunlight = { value: sunDirection(false, false) };
   const dusk = { value: 0 };
   dome.material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, {

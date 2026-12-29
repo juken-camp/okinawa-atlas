@@ -36,7 +36,7 @@ try {
     });
     p.setDefaultTimeout(95000);
     if (env.STROLL || env.PROBE) await p.addInitScript(recordEye);
-    if (env.SKY === "required")
+    if (env.SKY === "required" || env.MIRRORS === "required")
       await p.addInitScript(() => {
         // Verify the occlusion field actually reaches a linked material.
         const gl = window.WebGL2RenderingContext?.prototype;
@@ -47,11 +47,29 @@ try {
           samplers: 0,
           sheetLayers: 0,
           sheetPrograms: 0,
+          mirrorPrograms: 0,
+          mirrorUpdates: 0,
+          mirrorCells: 0,
           depth: 0,
           irradiated: 0,
         });
         const upload = gl.texSubImage3D,
+          grid = gl.texSubImage2D,
           find = gl.getUniformLocation;
+        gl.texSubImage2D = function(...args) {
+          if (args[0] === this.TEXTURE_2D && args[1] === 0 &&
+              args[4] === 256 && args[5] === 64 && args[6] === this.RGBA &&
+              args[7] === this.FLOAT && args[8] instanceof Float32Array &&
+              this.canvas.closest?.("#world")) {
+            uploaded.mirrorUpdates++;
+            const start = args[9] || 0, pixels = args[8];
+            let cells = 0;
+            for (let p = start; p < start + 64 * 64 * 4; p += 4)
+              if (pixels[p] >= 4096) cells++;
+            uploaded.mirrorCells = cells;
+          }
+          return grid.apply(this, args);
+        };
         gl.texSubImage3D = function (...args) {
           if (args[0] === this.TEXTURE_2D_ARRAY && args[1] === 0 &&
               args[5] === 256 && args[6] === 256 && args[7] === 16 &&
@@ -77,6 +95,7 @@ try {
         };
         gl.getUniformLocation = function (program, name) {
           const loc = find.call(this, program, name);
+          if (name === "skyline" && loc && this.canvas.closest?.("#world")) uploaded.mirrorPrograms++;
           if (name === "surfacePack" && loc && this.canvas.closest?.("#world")) uploaded.sheetPrograms++;
           if (name === "blockLight" && loc && this.canvas.closest?.("#world")) {
             let occupied = 0;
@@ -133,6 +152,7 @@ try {
       });
     console.log("Course", id);
     const errors = [];
+    const heights = { f1: 0, b2: 0, recovered: false, source: null };
     let skippedGuide = 0;
     let failedTiles = 0,
       groveRequests = 0;
@@ -141,6 +161,10 @@ try {
       errors.push(e.message);
     });
     p.on("console", (e) => {
+      if (env.TERRAIN_TRIAL && /^road-lab height (active|fallback)$/.test(e.text()))
+        heights.source = e.text().split(" ").at(-1);
+      if (env.TERRAIN_TRIAL && e.text().startsWith("road-lab height reserve "))
+        heights.recovered = true;
       if (e.type() === "error") console.error(e.text().slice(0, 700));
       if ((e.type() === "error" && /shader|invalid|webgl/i.test(e.text())) ||
           /WebGL: (INVALID_|OUT_OF_MEMORY|CONTEXT_LOST)/.test(e.text()))
@@ -164,6 +188,11 @@ try {
       fieldRequests = 0;
     await p.route("**/*", (r) => {
       const url = new URL(r.request().url());
+      const layer = env.TERRAIN_TRIAL && url.pathname.match(/\/roads\/(f1|b2)\/[0-9-]+\.bin$/)?.[1];
+      if (layer) {
+        heights[layer]++;
+        if (env.TERRAIN_TRIAL.split(",").includes(layer)) return r.abort();
+      }
       if (url.pathname.endsWith("/surfaces.webp")) {
         sheets++;
         if (env.SHEETS === "off") return r.abort();
@@ -496,6 +525,16 @@ try {
           stats: { ...document.querySelector("#world canvas").dataset },
         }));
         const sample = { name, engine: engine.name(), width, height, ...data };
+        if (env.MIRRORS) {
+          const { mirrorWalls, mirrorLinks, mirrorDropped } = data.stats;
+          if(env.MIRRORS==="required"){
+            assert.ok(+mirrorWalls > 0, name+" missing building edges");
+            assert.equal(+mirrorDropped,0,name+" overflow in local wall index");
+            assert.ok(data.sky.mirrorPrograms > 0 && data.sky.mirrorUpdates > 0 &&
+              data.sky.mirrorCells > 0,name+" mirror index not bound "+JSON.stringify(data.sky));
+          }
+          console.log("Mirrors", name, mirrorWalls, mirrorLinks, mirrorDropped);
+        }
         if (env.SHEETS) {
           const n=env.SHEETS === "off"?-16:16;
           assert.equal(sheets,1);
@@ -819,6 +858,20 @@ try {
         if (env.SHELTER === 'check') checkWeather(sample, !!env.AERIAL);
         assert.equal(data.station, pos);
         assert.deepEqual(errors, []);
+      }
+    }
+    if (env.TERRAIN_TRIAL) {
+      console.log("Terrain trial", heights);
+      const blocked = env.TERRAIN_TRIAL.split(",");
+      if (env.TERRAIN_TRIAL === "outside") {
+        assert.equal(heights.source, "fallback");
+        assert.equal(heights.f1, 0);
+        assert.equal(heights.recovered, false);
+      } else {
+        assert.equal(heights.source, "active");
+        assert.ok(heights.f1 > 0);
+        assert.equal(heights.recovered, blocked.includes("f1"));
+        if (env.TERRAIN_PROFILE) assert.equal(heights.b2, 0);
       }
     }
     if (env.GLASS) {

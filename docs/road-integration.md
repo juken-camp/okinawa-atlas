@@ -73,3 +73,33 @@ BASE=http://127.0.0.1:4184/ ENGINE=webkit WIDTH=393 HEIGHT=852 WEATHER=sun \
   HUD=1 AERIAL=1 PAN=-9 LOTS=required PROBE=1 SHOTS=/tmp/airport \
   node scripts/scene-gallery.mjs aw:2490,5350,7063
 ```
+
+### 標高ファイルの欠落時も同じ地面を使う統合試験
+
+本体 `b2fd0e5fff16d2a6bf49139ca1851b8c58d98e3c` と道路候補 `7d6f3c76ca5e5e281999be4313f6e2528e7b83f6` を別の作業ツリーで検証した時点の記録です。道路側の共有関数を使った状態で、海中道路付近の `f1` のみ取得に失敗すると、`b2` による道路の高さと地面の高さに差が残りました。両方を遮断した場合は元の地面と一致しました。
+
+試験用の `scripts/rehearse-terrain.mjs` は候補の標高カタログ、復号関数、ハッシュ照合、サンプラーを使います。乗車前の一度だけ、該当する `f1` を取得できなかった場合に、ビルド時に照合した同一の圧縮データから復元します。高さは走行中に差し替えません。試験した圧縮量は19,896バイトです。合計32,768バイトを超える候補ではビルドを中止し、島ごとの分割などを再検討します。この処理は別出力の試験用で、本体の通常ビルドに予備データや候補への依存を追加しません。
+
+前述の専用作業ツリーで統合してから実行します。新しい候補では、カタログ、対象経路、取得順、時間制限を照合してから利用します。
+
+```sh
+out=$(mktemp -d)
+node scripts/rehearse-terrain.mjs "$out/site"
+python3 -m http.server 4195 --bind 127.0.0.1 --directory "$out/site"
+```
+
+別端末でのWebKit検査例です。
+
+```sh
+export BASE=http://127.0.0.1:4195/ ENGINE=webkit WEATHER=sun PROBE=1
+shots=$(mktemp -d)
+for mode in on b2 f1 f1,b2; do
+  WIDTH=830 HEIGHT=470 PAN=9 TERRAIN_TRIAL="$mode" TERRAIN_PROFILE=1 \
+    SHOTS="$shots/$mode" TRIPS='{"a":["26.33169, 127.911000","26.337220, 127.941450"]}' \
+    node scripts/scene-gallery.mjs aw:4291 || exit 1
+done
+WIDTH=640 HEIGHT=370 TERRAIN_TRIAL=outside SHOTS="$shots/outside" \
+  node scripts/scene-gallery.mjs 3c:1850
+```
+
+`on` は通常取得、`f1` と `b2` は指定したファイルを遮断します。共有標高に含まれる道路の情報で足りれば `b2` への通信は0件です。`outside` は宮古島で標高の予備を使わないことを確認します。海中道路ではいずれも共有標高が有効になり、標高の通信を遮断した場合だけ予備が使われることと、道路・駐車場・地面の間に段差が復活しないことを確認します。

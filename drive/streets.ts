@@ -16,7 +16,7 @@ import {glassTrees} from "./window-grove";
 import { packed } from "../locality.ts";
 import { windowBays } from "./facade-shader";
 import { gallery, galleryShader } from "./gallery";
-import { bandAboveBase, bandThickness, entranceCut, galleryType, hasBands } from "./gallery-plan";
+import { bandAboveBase, bandThickness, entranceCut, facadeId, galleryType, hasBands } from "./gallery-plan";
 import { buildingSeed, elevation, shellHeight } from "./elevations";
 import { roofFinish } from "./roof-finish";
 import { emitPitch, roofPlan } from "./roof-pitch";
@@ -331,7 +331,7 @@ function city(
         const { layout, span, stories, projection, slabStep, piers } = wall;
         const metres = shellHeight(b[0]) - (pitch?.rise ?? 0);
         const kind = galleryType(style, wall, variant, j, longestEdge, length, metres);
-        const panel = wall.id + (kind ? 2097152 : 0);
+        const panel = facadeId(wall, kind);
         if (hasBands(b[0], length)) {
           // Only these inferred projections are optional at a distance.
           trim.push(vertices.length/3);
@@ -597,15 +597,13 @@ function city(
           cement*=mix(vec3(.81,.83,.86),vec3(1.06,1.01,.93),column);
           cement*=1.-(.10+.24*seed)*coping;
           diffuseColor.rgb*=cement*grime*ao*(.83+.17*minerals.r);
-          // Mask blue glass, leaving pale concrete, mullions and signage dark.
-          float pane=smoothstep(.04,.14,wall.b-wall.r)*(1.-smoothstep(.17,.36,wall.r));
-
-          // Use the coverage channel for warm and dark glazing too.
-          // The procedural openings already include their own geometry.
-          float aperture=curtain ? glazingArea : (1.-baySample.a)*2.;
-          aperture=mix(aperture,(1.-entrySample.a)*2.,hasEntry);
-          if(curtain)pane=mix(glazingArea,pane,hasEntry);
-          pane=mix(pane,min(1.,aperture),step(.01,evening));
+          // Transmission is packed separately from colour. Ochre curtains,
+          // dark glass and clear sky all occupy the same physical openings.
+          // A separate range of the door channel is reserved for small lamps.
+          float panes=curtain ? glazingArea : (1.-baySample.a)*2.;
+          float shopGlass=(1.-entrySample.a)*2.*smoothstep(.245,.448,entrySample.a);
+          float pane=clamp(mix(panes,shopGlass,hasEntry),0.,1.)
+                     *smoothstep(-.002,.018,facade.y);
           if(role>4.5)pane=0.;
           // The concrete sample was calibrated on pale plaster. Keep it
           // off glass and vary ageing per building rather than per storey.
@@ -674,7 +672,14 @@ function city(
             diffuseColor.rgb=mix(diffuseColor.rgb,room,pane*nearby*(curtain?.87:.62));
           }
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.302,.246),.62*blind*pane*(1.-nearby));
-          float fresnel=.042+.42*pow(grazing,4.);
+          // Coated shopfronts, clear domestic panes and ribbon windows
+          // return different fractions of the street. Attenuate the room as
+          // the reflection takes over at grazing angles, in linear light.
+          float coating=fract(seed*5.4+float(curtain)*.21);
+          float normalF=mix(mix(.116,.196,coating),mix(.18,.27,coating),float(frameWall||ribbon));
+          normalF=mix(normalF,.092+.048*coating,hasEntry);
+          float fresnel=mix(normalF,.81,pow(grazing,5.));
+          diffuseColor.rgb*=1.-pane*fresnel*(1.-night);
           if(pane>.035){
             vec3 street=mix(vec3(.091,.103,.105),vec3(.235,.248,.23),smoothstep(-.35,-.03,ray.y));
             vec3 outdoor=mix(street,reflection,smoothstep(-.037,.106,ray.y));
@@ -691,7 +696,7 @@ function city(
             // Environment highlights should stay visible in shade, instead
             // of multiplying the reflection by the direct light a second time.
             totalEmissiveRadiance+=outdoor*mix(vec3(.79,.97,.98),vec3(1.,.93,.835),seed)*pane
-             *(fresnel+.139)*tint*tint*(1.-.65*night);
+             *mix(fresnel,.18+.42*pow(grazing,4.),night)*tint*tint*(1.-.65*night);
           }
           float level=fract(floor(facade.y*2.)*.371+seed);
           diffuseColor.rgb*=.955+.065*level;

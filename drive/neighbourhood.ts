@@ -21,6 +21,7 @@ import { nearPlots } from "./plot-layer";
 import { applyShore, shoreStudy } from "./shore-material";
 import { serviceLines } from "./service-lines";
 import { bakeSkyline } from "./skyline";
+import type { MirrorWall } from "./reflection-grid.ts";
 import { localSky } from "./block-light.ts";
 import { roadSurvey } from "./road-areas";
 import { gardens } from "./courtyard";
@@ -466,6 +467,7 @@ export function neighbourhood(
       const distance = ({ b, x, z }: (typeof near)[number]) =>
         (b[1] * metres + x) ** 2 + (b[2] * metres + z) ** 2;
       const sites = [] as {
+        mirror: MirrorWall;
         ring: T.Vector2[];
         y: number;
         b: number[];
@@ -489,8 +491,11 @@ export function neighbourhood(
         const rise = roofPlan(b)?.rise ?? 0;
         const seed = buildingSeed(b);
         const face = appearance(b, seed);
-        if (!use && !face.industrial)
-          roomShells.push({ ring, sign, seed, style: face, height, rise, floor });
+        const mirror = {
+          ring, sign, seed, style: face, height: use?.height ?? height,
+          rise, floor, kind: use?.kind,
+        };
+        if (!use && !face.industrial) roomShells.push(mirror);
         const porch = !use && entryLight(ring, sign, face, seed, height);
         if (porch) {
           porches.push(porch);
@@ -500,7 +505,7 @@ export function neighbourhood(
             entrances.push({ ...porch, x: porch.x + ox, z: porch.z + oz, y: floor + 2.23 });
         }
         sites.push({
-          ring,
+          ring, mirror,
           y: roof,
           b,
           d: distance({ b, x: dx, z: dz }),
@@ -675,7 +680,10 @@ export function neighbourhood(
           }
         }
       }
-      bakeSkyline(ox, oz, ground(0, 0), sites);
+      const mirrorStats = bakeSkyline(ox, oz, ground(0, 0), sites);
+      canvas.dataset.mirrorWalls = String(mirrorStats.walls);
+      canvas.dataset.mirrorLinks = String(mirrorStats.overflow);
+      canvas.dataset.mirrorDropped = String(mirrorStats.dropped);
       indirect.update(ox, ground(0, 0), oz, sites, entrances, roomShells);
       canvas.dataset.doorSites = String(entrances.length);
       registerPorches(fixed, entrances);

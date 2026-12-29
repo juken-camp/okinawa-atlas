@@ -52,6 +52,12 @@ export function galleryType(
       : 1;
 }
 
+// Bit 21 indicates the recess behind a raised gallery. The detail mesh
+// and its reflection must use the same frame of the two-floor image.
+export function facadeId(wall: Wall, gallery: number) {
+  return wall.id + (gallery ? 2097152 : 0);
+}
+
 // The entrance may follow the local terrain only below the first slab.
 // The upper storeys keep their horizontal window heads even on a hill.
 export function entranceCut(
