@@ -1279,6 +1279,14 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 .outing-shortcuts,.car-speed{display:flex;align-items:center;gap:4px;padding:4px 0}
 .outing-shortcuts button{font-size:12px;color:var(--deep);padding:4px 6px;gap:4px;min-height:38px}
 .outing-shortcuts [data-act=resetPoints]{margin-left:auto;color:#526777}
+.entry-choices{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.entry-choices button{flex:1;min-height:44px;background:var(--soft);color:var(--deep);font-size:13px;gap:5px}
+.entry-note{color:var(--deep);line-height:1.65;font-size:13px;margin:9px 0}
+.trip>div:not(.ride) small{display:block;line-height:1.65;color:var(--deep)}
+@media(max-width:360px){
+ .place-row.passenger-row{gap:7px;font-size:14px;padding-block:9px}
+ .place-row.passenger-row .kind{min-width:44px;font-size:11px;padding-inline:5px}
+}
 .places-modes{margin:4px 0 10px}
 .places-modes button,.places-modes button:nth-child(2){flex:1;flex-direction:column;gap:1px;font-size:12px;padding:7px 3px;min-height:53px}
 .places-modes button:last-child{flex:1.35}

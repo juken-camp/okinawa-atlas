@@ -793,3 +793,24 @@ cmp /tmp/atlas-stock.webp public/street/shop-stock.webp
 
 - [与那原](https://commons.wikimedia.org/wiki/File:A-PRICE_Yonabaru_Shop_20150318.JPG)では広いひさしと看板、駐車場、ガラスの上下の比率を比較。[那覇のコンビニ](https://commons.wikimedia.org/wiki/File:FamilyMart_kenritsu_geidaimae_Shop.jpg)、[国頭の店先](https://commons.wikimedia.org/wiki/File:Kunigami_Supermarket_202601.jpg)、[前泊の店先](https://commons.wikimedia.org/wiki/File:Maedomari_Supermarket_202603.jpg)は間口の横方向の区切り、窓の掲示や陳列の密度を参考にした。撮影時と現在の状況は異なり得る。
 - 走行確認は `scripts/scene-gallery.mjs` に `STORES=required` を付けると、店数、画像転送、リンク済みのシェーダーの stockDisplay・stockRoom、照明数を検査する。`STORES=off` は意図的に同画像の通信を遮断し、従来素材で描画を継続できるか検査する。`STORES=observe` は特定店の画面内表示を必須としない経路用。
+
+### 店先を横から見たときの奥行き
+
+参考写真の[神原の通り](https://commons.wikimedia.org/wiki/File:JP_%E6%B2%96%E7%B9%A9_Okinawa_%E9%82%A3%E9%9C%B8%E5%B8%82_Naha_City_Yogi_%E7%A5%9E%E5%8E%9F_street_February_2026_N13P_05.jpg)、[側面から見た建物](https://commons.wikimedia.org/wiki/File:JP_%E6%B2%96%E7%B9%A9_Okinawa_%E9%82%A3%E9%9C%B8%E5%B8%82_Naha_City_Yogi_%E7%A5%9E%E5%8E%9F_street_February_2026_N13P_10.jpg)、[おもろまちの沿道](https://commons.wikimedia.org/wiki/File:Naha_Central_Belt_Highway%2C_Omoromachi%2C_Naha_-_Jun_22%2C_2009.jpg)と見比べると、入口正面に文字を貼るだけでは斜めや真横から業種を読めない。沖縄全域で適用できるよう、次の条件を使用した。参照写真は配布していない。
+
+- 出入口や外形は前節と同じ。庇・垂れ幕より高く軒下に収まり、傾斜と地上の空きが十分な場合だけ、金具、縁、両面の袖看板を出す。文字を鏡像にしない。地面までの余裕と前面の空きは外側の複数点で調べる。
+- 大型店の上部パネルには高さと幅に応じて１枚を移す。棚や上階の架空の窓は増やさない。袖との併設はしない。業種だけを表示する。店舗の営業状況、商標、実物の看板や表示灯の位置を示すものではない。
+- 同じ文字アトラスの空きチャンネルを使うので新しい画像や描画パスは不要。`tests/store-survey.test.mjs` で配置と文字領域の重なりを確認する。WebKitの天久と与那原で正面から外れた歩行時の昼・夜を見比べ、`STORES=required` の計測に上部・側面の枚数も加えた。
+
+## 歩行者の関節と衣服の近景
+
+従来は膝を前後にずらし、身体中央で左右を分けていた。旧版ではズボンの股が割れて伸び、足蹴りの直前に膝が逆へ曲がる姿勢があった。靴の接地はそのままに、足首と股関節の距離から膝を曲げ、股付近の重みを連続にした。反対側の腕の振りと肘の曲がりも変えている。前髪と足首周りは４体の造形に合わせて読み込み時に調整する。窓に映る歩行者は既存の簡略画像で、個々の服の形までは反映しない。
+
+- ４体×12姿勢のメッシュで、静止時8 mmを超える辺を対象に `|変形後の長さ / 静止時の長さ − 1|` を計算。95パーセンタイルは全体12.56%→6.39%、靴の下12 cmは10.84%→1.01%。腰から下の衣服では長さが２倍を超える辺が179→０。歩幅に応じた現地の個人の動きを計測したものではない。
+- WebKitの宮古島の車と那覇の徒歩、計９組で時刻・視点・歩行位相を合わせた。描画回数と三角形数はすべて維持。宮古島の進捗45.66%では58回・124,678三角形。衣服の変形、足裏、膝、手、髪と裾は `node --test tests/walk-pose.test.mjs` で検査。配信モデルの追加はない。
+
+## 受光面と雨のガラス
+
+県道240号沿いの大きな外壁を斜めから見ると、波状の濃淡が出た。太陽の影を外す対照実験で消えたため、照明の影を受ける位置を補正した。`drive/receiver-plane.ts` は外壁のソフトシャドウ16サンプルに対し、投影後の深度の傾きから各点の判定位置を求める。影を落とす平行光源が1つの場合に限り使用する。Three.js 全体のシェーダーや他の材質は変更しない。与那原で影の縞が消え、庇や看板の下の接地影が残ることを確認した。ライブラリ更新時は `tests/atlas-bindings.test.mjs` で検証し、昼の壁と夜の店舗を撮り直す。
+
+雨のガラスはその時点の場面を写し取って屈折させる。透明度のない描画面ではRGB8、透明度を持つ描画面ではRGBAを使い、WebKit で黒い背景やコピー失敗が出るのを防ぐ。`ENGINE=webkit node scripts/check-windshield.mjs` と `node scripts/check-windshield.mjs` で、透明度の有無・縦横の切り替え・同サイズの次フレームを検査する。テストの空は単色に固定し、エラー数だけでなく屈折の明暗を画素から判定する。

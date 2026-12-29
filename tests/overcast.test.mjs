@@ -104,11 +104,18 @@ test("wet windscreen uses a single correctly-sized copy per draw and releases th
   }))
     obj.addEventListener("dispose", () => counts[key]++);
   const copies = [];
+  let queried = 0;
   const draw = (w, h) =>
     mesh.onBeforeRender({
+      getContext() {
+        queried++;
+        return { getContextAttributes: () => ({ alpha: false }) };
+      },
       getDrawingBufferSize: (v) => v.set(w, h),
       copyFramebufferToTexture: (texture) => {
         assert.equal(texture, frame);
+        assert.equal(texture.format, T.RGBFormat);
+        assert.equal(texture.internalFormat, "RGB8");
         copies.push([texture.image.width, texture.image.height]);
       },
     });
@@ -120,6 +127,7 @@ test("wet windscreen uses a single correctly-sized copy per draw and releases th
   assert.equal(counts.frame, 1);
   draw(852, 393);
   assert.equal(counts.frame, 2);
+  assert.equal(queried, 1);
   assert.deepEqual(copies, [
     [393, 852],
     [393, 852],

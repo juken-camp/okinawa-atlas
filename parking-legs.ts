@@ -1,7 +1,7 @@
 import type { NearbyValue } from "./nearby.ts";
 import { accessCheck } from "./route-access.ts";
 import type { CarPark } from "./parking-search.ts";
-import type { Point } from "./explore.ts";
+import { walkingPoint, type Point } from "./explore.ts";
 import { walkingTime } from "./commute.ts";
 
 export type ParkingPlan = {
@@ -9,6 +9,7 @@ export type ParkingPlan = {
   destination?: Point;
   via?: Point;
   motor?: boolean;
+  mode?: "walk" | "bus" | "rail";
 };
 
 // Preserve the requested points when switching between the two legs.
@@ -18,8 +19,10 @@ export function carDeparture(point: Point) {
   return point.carExit ? { ...point, ...point.carExit } : point;
 }
 
-export function parkingLeg({ origin, destination, via, motor }: ParkingPlan) {
+export function parkingLeg({ origin, destination, via, motor, mode }: ParkingPlan) {
   if (!origin || !destination) return;
+  if (!motor && mode === "walk")
+    return { from: walkingPoint(via ?? origin), to: walkingPoint(destination) };
   return {
     from: motor ? carDeparture(origin) : (via ?? origin),
     to: motor && via ? via : destination,

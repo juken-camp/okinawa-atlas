@@ -611,8 +611,13 @@ test("特色選抜は2027年度の164学科。学校の出願情報に直接つ�
   assert.match(selection["shuri-f"].url,/n41649ae4d827/)
   assert.match(selection["shuri-sen"].note,/第3号.*第4号.*第12号/)
   assert.match(selection["nago-f"].note,/過年度卒業者のみ/)
-  assert.match(selection["chubuno-sk"].points[0],/3\.6.+B以上/)
-  assert.match(selection["chubuno-fk"].points[0],/3\.3/)
+  assert.match(selection["chubuno-sk"].points.join(" "),/評定平均3\.6以上.+Bランク以上なら平均の要件は免除/)
+  assert.match(selection["chubuno-fk"].points.join(" "),/評定平均3\.3以上.+Bランク以上なら平均の要件は免除/)
+  for(const id of ["chubuno-sk","chubuno-fk"]){
+    const text=selection[id].points.join(" ")
+    assert.match(text,/評定1があれば対象外/)
+    assert.match(text,/無届欠席.+欠席が30回以上の場合は審議対象/)
+  }
   assert.match(selection["miyasou-sh"].points.join(" "),/3\.5以上.+集団面接/)
   assert.match(selection["miyasou-kc"].points.join(" "),/3\.0以上.+個人面接/)
   assert.match(selection["miyasou-sf"].points.join(" "),/欠席総数が20日以内/)
@@ -1190,3 +1195,6 @@ import "./tests/wardrobe.test.mjs";
 import "./tests/porch-light.test.mjs";
 
 import "./tests/store-survey.test.mjs";
+import "./tests/walk-pose.test.mjs";
+import "./tests/passenger-access.test.mjs";
+import "./tests/atlas-bindings.test.mjs";

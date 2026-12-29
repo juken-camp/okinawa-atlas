@@ -1,7 +1,7 @@
 import { meters, walkingTime } from "./commute.ts";
 import { safe } from "./catalog.ts";
 import { icon } from "./ui.ts";
-import { routeLocation, type Point } from "./explore.ts";
+import { routeLocation, walkingPoint, type Point } from "./explore.ts";
 import { areaOf, type DisplayRoute } from "./map-state.ts";
 import type { Route } from "./foot.ts";
 import type { Planner } from "./route-view.ts";
@@ -21,7 +21,7 @@ export async function linkedRoute(p: Planner): Promise<ParkMap | undefined> {
   if (!origin || !destination || !via || !selected || selected.length < 1)
     return;
   const from = carDeparture(origin),
-    to = destination;
+    to = walkingPoint(destination);
   const other = await request({
     from: routeLocation(motor ? via : from),
     to: routeLocation(motor ? to : via),

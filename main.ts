@@ -1539,7 +1539,7 @@ const action=(a:string,b:HTMLElement)=>{
     placeCard(p)
     break
  }
- case "choosePoint":choosePoint(key==="from"?"from":"to");break
+ case "choosePoint":choosePoint(key==="from"?"from":"to",b.dataset.query);break
  case "nearPlaces":{
    const q=document.querySelector<HTMLInputElement>("#modal[open] #placeQuery")
    if(q){q.value=key;q.dispatchEvent(new Event("input"));q.blur()}

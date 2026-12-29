@@ -7,6 +7,13 @@ import { lanterns, lanternPaper } from "./lanterns";
 import type { produce } from "./produce";
 import type { StoreForm } from "./storefront-plan";
 import { headerUV, lightbox, shopGlass } from "./store-signs";
+import { storeKinds } from "./store-survey";
+import {
+  projectingSign,
+  signFace,
+  sleeveUV,
+  upperSign,
+} from "./projecting-sign";
 
 type V = [number, number, number];
 type Place = (x: number, y: number, z: number) => V;
@@ -28,7 +35,14 @@ export function shopfronts(
     sign = new Batch();
   let lantern: ReturnType<typeof lanterns> | undefined;
   const counts = new Map<string, number>();
-  function fit(pos: Place, angle: number, f: StoreForm) {
+  let sleeves = 0,
+    highSigns = 0;
+  function fit(
+    pos: Place,
+    angle: number,
+    f: StoreForm,
+    available: (x: number, z: number, bottom: number) => boolean,
+  ) {
     const { span, h, band, shade, beam, offset, inset, kind, timber, colour } =
       f;
     const l = offset - inset / 2,
@@ -276,19 +290,97 @@ export function shopfronts(
       Math.sign(offset) *
       Math.min(Math.abs(offset), (span - f.signWidth) / 2 - 0.06);
     const sw = f.signWidth;
-    box(x, level, beam + 0.056, sw + 0.075, band - 0.057, 0.13, metal);
-    sign.quad(
-      pos(x - sw / 2, lintel + 0.06, beam + 0.128),
-      pos(x + sw / 2, lintel + 0.06, beam + 0.128),
-      pos(x + sw / 2, h - 0.043, beam + 0.128),
-      pos(x - sw / 2, h - 0.043, beam + 0.128),
-      colour,
-      ...headerUV(kind),
-    );
+    const elevated = upperSign(f);
+    const sleeve = projectingSign(f, high, available);
+    if (elevated) {
+      // Move a single large wordmark to the roof screen, using the actual
+      // eaves as the limit. The canopy keeps a continuous colour band.
+      highSigns++;
+      const { x: cx, y: cy, width: w, height: rise } = elevated;
+      const left = cx - w * 0.5,
+        right = cx + w * 0.5,
+        foot = cy - rise * 0.5,
+        head = cy + rise * 0.5;
+      const [u, v, r, t] = headerUV(kind);
+      box(0, level, beam + 0.045, span, band * 0.48, 0.102, colour);
+      box(0, level - band * 0.105, beam + 0.1, span, 0.027, 0.021, 0xe1d5b3);
+      // Galvanised flashing, top cap and recessed return below the box.
+      box(cx, cy, 0.108, w + 0.061, rise + 0.075, 0.247, metal);
+      box(cx, head + 0.028, 0.129, w + 0.15, 0.056, 0.319, 0x8d928d);
+      box(cx, foot - 0.03, 0.121, w + 0.135, 0.042, 0.273, 0x484f51);
+      sign.quad(
+        pos(left, foot, 0.238),
+        pos(right, foot, 0.238),
+        pos(right, head, 0.238),
+        pos(left, head, 0.238),
+        colour,
+        u + 1,
+        v,
+        r + 1,
+        t,
+      );
+    } else {
+      box(x, level, beam + 0.056, sw + 0.075, band - 0.057, 0.13, metal);
+      sign.quad(
+        pos(x - sw / 2, lintel + 0.06, beam + 0.128),
+        pos(x + sw / 2, lintel + 0.06, beam + 0.128),
+        pos(x + sw / 2, h - 0.043, beam + 0.128),
+        pos(x - sw / 2, h - 0.043, beam + 0.128),
+        colour,
+        ...headerUV(kind),
+      );
+
+      if (sleeve) {
+        sleeves++;
+        const { x: u, top, bottom, inner, outer, reverse } = sleeve;
+        const mid = (top + bottom) * 0.5,
+          reach = (inner + outer) * 0.5;
+        // Two steel arms screwed to the wall, double-faced box, rolled
+        // aluminium perimeter and cap. No duplicate shadow from lettering.
+        for (const y of [bottom + 0.21, top - 0.21]) {
+          box(u, y, 0.022, 0.195, 0.198, 0.055, 0x4a5254);
+          box(u, y, inner * 0.51, 0.065, 0.074, inner + 0.055, 0x606565);
+        }
+        box(u, mid, reach, 0.16, top - bottom, outer - inner, metal);
+        box(
+          u,
+          top + 0.012,
+          reach,
+          0.203,
+          0.045,
+          outer - inner + 0.04,
+          0x6a706e,
+        );
+        box(
+          u,
+          bottom + 0.003,
+          reach,
+          0.192,
+          0.042,
+          outer - inner + 0.035,
+          0x4c5256,
+        );
+        for (const z of [inner + 0.008, outer - 0.008]) {
+          box(u, mid, z, 0.193, top - bottom, 0.018, 0x727773);
+        }
+        const uv = sleeveUV(storeKinds.indexOf(kind), reverse);
+        for (const side of [1, -1] as const) {
+          const { x, left, right, base, head } = signFace(sleeve, side);
+          sign.quad(
+            pos(x, base, left),
+            pos(x, base, right),
+            pos(x, head, right),
+            pos(x, head, left),
+            colour,
+            ...uv,
+          );
+        }
+      }
+    }
     for (const side of [-1, 1]) {
       const start = side < 0 ? -half : x + sw / 2 + 0.05;
       const end = side < 0 ? x - sw / 2 - 0.05 : half;
-      if (end - start > 0.22)
+      if (!elevated && end - start > 0.22)
         box(
           (end + start) / 2,
           level,
@@ -362,6 +454,7 @@ export function shopfronts(
   }
   return {
     fit,
+    signTypes: () => ({ sleeves, highSigns }),
     finish() {
       if (!counts.size) return "";
       lantern?.finish();

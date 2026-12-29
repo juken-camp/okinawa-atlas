@@ -105,7 +105,18 @@ export function wetGlass() {
   mesh.layers.enable(1);
   mesh.frustumCulled = false;
   mesh.visible = false;
+  let configured = false;
   mesh.onBeforeRender = (renderer) => {
+    if (!configured) {
+      configured = true;
+      // Opaque WebKit canvases expose RGB, not RGBA. copyTexSubImage2D
+      // cannot synthesize an alpha channel. Keep the same explicit RGB8
+      // storage on every resize without querying GL during playback.
+      if (renderer.getContext().getContextAttributes()?.alpha === false) {
+        frame.format = T.RGBFormat;
+        frame.internalFormat = "RGB8";
+      }
+    }
     renderer.getDrawingBufferSize(view);
     if (frame.image.width !== view.x || frame.image.height !== view.y) {
       frame.dispose();

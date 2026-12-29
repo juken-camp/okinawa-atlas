@@ -1,6 +1,7 @@
 import type { Network, Coord, Route } from "./foot.ts";
 import rail from "./rail.json" with {type:"json"}
 import {separation,walkingTime} from "./commute.ts"
+import {stationAccess} from "./passenger-access.ts"
 export type Stop=[string,number,number,number]
 export type Line={line:string,path:[number,number][],stops:Stop[]}
 export type Trip={
@@ -19,8 +20,11 @@ export function railway(net:Network,from:Coord,to:Coord,pace=80,noSteps=false):T
  const nearby=(p:Coord)=>stations.map((s,i)=>({i,s,d:separation(p,coord(s))})).filter(a=>a.d<=1550).sort((a,b)=>a.d-b.d).slice(0,4)
  const board=nearby(from),exit=nearby(to)
  if(!board.length||!exit.length)return null
- const first=net.routes(from,board.map(a=>coord(a.s)),noSteps,2000)
- const last=exit.map(a=>net.route(coord(a.s),to,noSteps))
+ // Keep fares and the ride on the track. A walk may end at a documented
+ // station entrance. Don't draw or time an imaginary leg to the platform.
+ const entrance=(s:Stop)=>stationAccess(s[0])??coord(s)
+ const first=net.routes(from,board.map(a=>entrance(a.s)),noSteps,2000)
+ const last=exit.map(a=>net.route(entrance(a.s),to,noSteps))
  let best=Infinity,result:Trip|null=null
  for(const [i,a] of board.entries())for(const [j,b] of exit.entries()){
     const f=a.d===0?ride([coord(a.s)]):first[i],l=b.d===0?ride([coord(b.s)]):last[j],fare=railLine.fares[a.i][b.i]

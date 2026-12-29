@@ -112,3 +112,46 @@ test("募集要項の科別配点と学校ごとに異なる資格・添付・�
  assert.match(summary("miraikoka-es"),/各学年5日以下/)
  for(const id of ["miraikoka-it","miraikoka-cd"])assert.match(summary(id),/3\.3以上/)
 })
+
+test("午前部と夜間部、専攻、出願資格と判定基準の異なる条件を案内する",()=>{
+ const text=id=>[...selection[id].points,selection[id].note].join(" ")
+ assert.match(text("tomari-am"),/2\.8以上.*3年間の評定に1がない.*必ず1点/)
+ assert.match(text("tomari-night"),/2\.5以上.*3年次に評定1がない.*複数可/)
+ assert.match(text("kaiho-art-music"),/専攻名・課題曲記入用紙.*各1部.*中学校から郵送/)
+ assert.match(text("kaiho-art-art"),/平面作品1点.*折らずに持参.*デッサン120分/)
+ assert.match(text("nahakok-k"),/英語を2倍、他4教科を1\.5倍/)
+ assert.match(text("nahakok-f"),/5教科の合計を1\.5倍/)
+ assert.match(text("koza-f"),/評定1がある場合や3年間の無届欠席が7日以上の場合は、合否判定で慎重に審議/)
+ assert.match(text("futenma-f"),/欠席総数は30日以内、無届欠席は計5日以内/)
+ for(const id of ["kumejima-en","kumejima-f"])
+   assert.match(text(id),/特色選抜詳細版.*3年間の内申点合計80点以上（135点満点）/)
+ assert.match(text("itoman-f"),/中学校長が推薦.*特別枠第1号様式をWebと紙の両方で提出/)
+})
+
+test("実技のみ別日になる併願・追加書類・調整中の記載を区別する",()=>{
+ const text=id=>[...selection[id].points,selection[id].note].join(" ")
+ assert.match(text("haebaru-kyodo"),/両方で受ける場合、面接は3月4日.*両方受ける場合も実技は2月18日/)
+ assert.match(text("kadena-ca"),/キャリアアップ専用の志願理由書.*志願者副申書も紙で提出/)
+ assert.doesNotMatch(text("kadena-dd"),/志願者副申書も紙で提出/)
+ assert.match(text("yaeyama-f"),/「調整中」/)
+})
+
+test("全校の公表資料の区分と募集枠訂正、学科別の実技、県との日付相違を保つ",()=>{
+ const text=id=>[...selection[id].points,selection[id].note].join(" ")
+ assert.equal(Object.keys(selection).length,164)
+ for(const [id,v] of Object.entries(selection)) {
+   assert.equal(v.source,"学校資料",id)
+   assert.match(v.url,/^https:\/\//,id)
+ }
+ assert.match(text("yomitan-f"),/定員320名の25％以内、部活動特別枠は16名以内/)
+ assert.doesNotMatch(text("yomitan-f"),/64名/)
+ assert.match(text("yomitan-f"),/各学年の無届欠席は5日未満/)
+ assert.match(text("shuri-f"),/一般選抜を他校に出願する人のみ面接/)
+ assert.match(text("nago-f"),/今回から特色の面接なし.*普通科特別枠のみ2月16日13時/)
+ assert.match(text("nago-fr"),/今回から特色の面接なし/)
+ assert.doesNotMatch(text("nago-fr"),/体育館集合/)
+ assert.match(text("nishihara-kenko"),/実技550.*面接は行わない/)
+ assert.match(text("misato-f"),/郵送.*学校へ必着日を確認/)
+ for(const id of ["yaeno-af","yaeno-gl","yaeno-fp","yaeno-ls"])
+   assert.match(text(id),/県の実施要項でWeb登録は2027年1月18日から1月28日正午まで.*日付が異なる/)
+})

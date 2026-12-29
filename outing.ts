@@ -3,7 +3,8 @@ export {carTime};
 import { mapAndSteps, gapInfo } from "./step-view.ts";
 import {sameAccess} from "./route-access.ts";
 import { dailyCheck, sharedAccessView } from "./route-check.ts";
-import type { Point } from "./explore.ts";
+import { sourceLandmark, walkingPoint, type Point } from "./explore.ts";
+import { hasChoices, parentPlace, walkLimit } from "./passenger-access.ts";
 import type { Route } from "./foot.ts";
 import type { Planner } from "./route-view.ts";
 import { areaOf } from "./map-state.ts";
@@ -46,6 +47,41 @@ function endpoint(end: "from" | "to", p?: Point) {
   </div>`;
 }
 
+function entryChoice(end: "from" | "to", p?: Point) {
+  const label = end === "from" ? "出発側" : "到着側";
+  if (p?.kind === "空港" && p.name === "下地島空港")
+    return `<button class="text-link" data-act="choosePoint" data-key="${end}"
+      data-query="みやこ下地島空港 バス停" aria-haspopup="dialog" aria-label="${label}の旅客棟付近のバス停を選ぶ　下地島空港">
+      ${icon("search", 15)}${label}の旅客棟付近</button>`;
+  const name = p && (parentPlace(p) ?? sourceLandmark(p)?.name);
+  if (!name || !hasChoices(name)) return "";
+  return `<button class="text-link" data-act="choosePoint" data-key="${end}"
+    data-query="${safe(name)} 出入口" aria-haspopup="dialog" aria-label="${label}の出入口を選ぶ　${safe(name)}">
+    ${icon("search", 15)}${label}の出入口</button>`;
+}
+
+export function entryAdvice(p: Planner) {
+  const points = [p.origin, p.destination].filter((point): point is Point => !!point);
+  const airport = points.some(point =>
+    (parentPlace(point) ?? sourceLandmark(point)?.name) === "那覇空港");
+  if (p.motor) {
+    if (airport) {
+      const door = points.some(point => parentPlace(point) === "那覇空港");
+      return `<p class="entry-note">${door ? "選んだ出入口は歩行者用です。" : ""}那覇空港の一般車用車寄せは3階・乗降専用です。出迎えで待つ場合は駐車場をご利用ください。</p>`;
+    }
+    if (points.some(point => parentPlace(point) && point.kind !== "港"))
+      return '<p class="entry-note">歩行者用の目印です。車の乗降や駐車ができる場所は現地でご確認ください。</p>';
+    return "";
+  }
+  if (p.mode !== "walk" || p.via) return "";
+  const gates = points.map(walkingPoint).filter(point => parentPlace(point) && point.kind !== "港");
+  if (!gates.length) return "";
+  const bridge = gates.find(point => point.kind === "通路");
+  const link = points.some(point => sourceLandmark(point)?.name === "那覇空港") &&
+    gates.some(point => parentPlace(point) === "那覇空港駅");
+  return `<p class="entry-note">徒歩の発着点は${gates.map(point => "「" + safe(point.name) + "」").join("と")}です。${bridge ? walkLimit(bridge) : "駅や施設の中の移動は含みません。"}${link ? "空港側は連絡通路に近い2階3番出入口も選べます。" : ""}</p>`;
+}
+
 const modes = [
   ["walk", "徒歩"],
   ["car", "車"],
@@ -54,7 +90,7 @@ const modes = [
 ] as const;
 export function discovery() {
   const categories = (labels:string[]) => labels.map(label => `<button data-act="nearPlaces" data-key="${label}">${label}</button>`).join("");
-  return `<div class="find-types" aria-label="ジャンルで検索">${categories(["コンビニ", "トイレ", "自販機", "カフェ", "飲食店", "ビーチ", "観光", "宿泊", "駐車場", "レンタカー", "駅", "バス停", "空港", "病院"])}</div>
+  return `<div class="find-types" aria-label="ジャンルで検索">${categories(["コンビニ", "トイレ", "自販機", "カフェ", "飲食店", "ビーチ", "観光", "宿泊", "駐車場", "レンタカー", "駅", "バス停", "空港", "港", "病院"])}</div>
     <details class="amenity-more"><summary>ほかの設備を探す</summary>
       <div class="find-types">${categories(["車いす対応トイレ","乳幼児用設備 トイレ","公営駐車場","車いす用 駐車場","ベンチ","水飲み場","ATM","郵便ポスト"])}</div>
       <p class="hint">書かれている設備は資料作成時のものです。最新の利用状況や、段差のない経路は現地でご確認ください。</p>
@@ -89,6 +125,9 @@ export function outingPage(
   const { origin, destination, motor } = p;
   const ready = !!(origin && destination);
   const mode = motor ? "car" : p.mode;
+  const from = mode === "walk" && origin && !p.via ? walkingPoint(origin) : origin;
+  const to = mode === "walk" && destination ? walkingPoint(destination) : destination;
+  const choices = p.via ? "" : entryChoice("from", origin) + entryChoice("to", destination);
   return `<div class="section-head outing-head"><button class="quiet" data-act="back">${icon("left", 18)}戻る</button><h2>ルート検索</h2>
     <div class="inline">
       <button class="light" data-act="meeting" aria-label="待ち合わせ場所を共有" aria-haspopup="dialog">${icon("share", 16)}待ち合わせ</button>
@@ -97,7 +136,7 @@ export function outingPage(
   <div class="scroll planner outings">
     ${switchRoutes(true)}
     <div class="every-pair">
-      <div>${endpoint("from", origin)}${endpoint("to", destination)}</div>
+      <div>${endpoint("from", from)}${endpoint("to", to)}</div>
       <button data-act="swapPoints" class="swap" aria-label="出発地と目的地を入れ替える" ${origin || destination ? "" : "disabled"}>${icon("swap", 19)}</button>
     </div>
     <div class="outing-shortcuts">
@@ -106,6 +145,7 @@ export function outingPage(
       <button data-act="book">${icon("bookmark",15)}場所の保存</button>
       ${origin || destination ? `<button data-act="resetPoints">${icon("reset", 14)}クリア</button>` : ""}
     </div>
+    ${choices ? `<div class="entry-choices">${choices}</div>` : ""}
     ${p.via?viaControls(p):`<div class="mode-tabs places-modes">${modes.map(([key, label]) => `<button data-act="transport" data-key="${key}" aria-pressed="${key === mode}">${icon(key, 18)}${label}</button>`).join("")}</div>`}
     ${
       motor
@@ -130,16 +170,16 @@ export function outingPage(
 
 export function carResult(p: Planner) {
   const r = p.car;
-  if (r && sameAccess(r)) return sharedAccessView(r,"outing")+parkButton(p);
+  if (r && sameAccess(r)) return sharedAccessView(r,"outing")+entryAdvice(p)+parkButton(p);
   if (!r || r.length < 1 || r.path.length < 2)
     return `<div class="blank">${icon("sign", 30)}
   <h3>車でつながる経路が見つかりません</h3>
-  <p>施設の出入口に近い車道へピンを移すか、徒歩でお試しください。</p></div>${parkButton(p)}`;
+  <p>施設の出入口に近い車道へピンを移すか、徒歩でお試しください。</p></div>${entryAdvice(p)}${parkButton(p)}`;
   const [a, b] = r.gaps, notice=dailyCheck(r);
   return `<div class="walk-top"><div><small>車の目安</small><b>${carTime(r.length, p.kph ?? 30)}</b></div>
     <div><small>道路距離</small><b>${meters(r.length)}</b></div>
     <div><small>平均速度</small><b>${p.kph ?? 30} km/h</b></div></div>
-    ${parkButton(p)}
+    ${entryAdvice(p)}${parkButton(p)}
     ${notice}
     ${mapAndSteps}
     <button class="route-drive" data-act="drive" data-key="route">${icon("car", 19)}この道を３Ｄドライブ<small>試験版</small>${icon("right", 16)}</button>

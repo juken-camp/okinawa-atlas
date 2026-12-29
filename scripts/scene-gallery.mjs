@@ -600,6 +600,14 @@ try {
             assert.ok(+data.stats.storeLights<=3*signs);
             assert.ok(+data.stats.mappedDoors<=signs);
           }
+          if (data.stats.projectingSigns !== undefined) {
+            const side=+data.stats.projectingSigns, elevated=+data.stats.highSigns;
+            assert.ok(side>=0 && side<=signs-parapet && elevated>=0 && elevated<=parapet);
+            if (env.SIGNAGE==="sleeve") assert.ok(side>0,name+" missing blade sign");
+            if (env.SIGNAGE==="high") assert.ok(elevated>0,name+" missing wall sign");
+            if (env.SIGNAGE==="required") assert.ok(side+elevated>0,name+" missing shop signage");
+            console.log("Shop signs",name,side,elevated);
+          } else if (env.SIGNAGE) assert.fail(name+" missing sign counts");
           if(env.STORES!=="observe") {
             assert.ok(signs>0 && data.sky.storePrograms>0, name+" shop shader");
             if(env.STORES!=="signs"){

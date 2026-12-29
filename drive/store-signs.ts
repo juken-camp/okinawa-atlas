@@ -3,6 +3,7 @@ import { storeKinds } from "./store-survey";
 import { streetImage } from "./drive-assets";
 import { storeInterior } from "./shop-interior";
 import { copy } from "./storefront-plan";
+import { verticalCopy, verticalCols, verticalRows } from "./projecting-sign";
 import { receiveBlockLight } from "./block-light";
 import { night, wet, light } from "./light";
 import { skyUv } from "./sun";
@@ -23,7 +24,7 @@ function lettering() {
   const ctx = c.getContext("2d")!;
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, c.width, c.height);
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = "#f00";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   storeKinds.forEach((kind, i) => {
@@ -54,6 +55,39 @@ function lettering() {
       ctx.font = "700 13px Arial,sans-serif";
       centre(small, 62, 4);
     }
+  });
+  // Byte-for-byte the same atlas size. Green carries the vertical
+  // reading. Add rather than overwrite the red horizontal glyphs.
+  ctx.globalCompositeOperation = "lighter";
+  ctx.fillStyle = "#0f0";
+  ctx.letterSpacing = "0px";
+  const pitch = c.width / verticalCols,
+    depth = c.height / verticalRows;
+  storeKinds.forEach((kind, i) => {
+    const x = ((i % verticalCols) + 0.5) * pitch;
+    const y = (Math.floor(i / verticalCols) + 0.5) * depth;
+    const letters = [...verticalCopy[kind]],
+      space = Math.min(76, (depth * 0.78) / letters.length);
+    const size = Math.min(68, space * 0.95);
+    const font =
+      /^(meal|pub|soba|bread|gift|book|fruit|bar|treat|flower)$/.test(kind)
+        ? '"Hiragino Mincho ProN","Noto Serif CJK JP",serif'
+        : '"Hiragino Kaku Gothic ProN","Noto Sans CJK JP",sans-serif';
+    ctx.font = `800 ${size}px ${font}`;
+    letters.forEach((ch, j) => {
+      ctx.save();
+      ctx.translate(x, y + (j - (letters.length - 1) * 0.5) * space);
+      if (ch === "ー") ctx.rotate(Math.PI / 2);
+      if ("ィェ".includes(ch)) ctx.translate(size * 0.065, -size * 0.09);
+      const m = ctx.measureText(ch);
+      ctx.fillText(
+        ch,
+        (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) * 0.5 || 0,
+        (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) * 0.5 || 0,
+        pitch * 0.81,
+      );
+      ctx.restore();
+    });
   });
   ink = new T.CanvasTexture(c);
   ink.anisotropy = 4;
@@ -122,6 +156,30 @@ export function lightbox(baked: T.Texture, redraw: () => void) {
           diffuseColor.rgb*=vec3(.75,.71,.656)+.19*damp-.33*grime;
           finish=wood?.82:.6;
           relief=(seam<.5?-1.:1.)*line*.7;
+        }else if(vMapUv.x>=1.){
+          bool blade=vMapUv.x>=2.;
+          bool inverse=vMapUv.x<3.;
+          vec2 uv=vec2(fract(vMapUv.x),vMapUv.y);
+          vec2 pitch=blade?vec2(${verticalCols}.0,${verticalRows}.0):vec2(${cols}.0,${rows}.0);
+          vec2 local=fract(uv*pitch);
+          vec2 edge=min(local,1.-local);
+          float paint=dot(texture2D(map,uv).rg,blade?vec2(0.,1.):vec2(1.,0.));
+          vec2 detailUv=local*(blade?vec2(.437,1.53):vec2(3.45,.88));
+          vec3 sampleWall=texture2D(patina,detailUv).rgb;
+          float grey=dot(sampleWall,vec3(.29,.55,.16));
+          // Amber grime along bottom gasket, faded vinyl, hairlines near
+          // the ends and dimmer corners between the diffuser and frame.
+          float wear=(1.-smoothstep(.01,.16,local.y))*(.63-grey);
+          vec2 physical=edge*(blade?vec2(1.,2.75):vec2(4.82,1.));
+          float rim=smoothstep(.021,.115,min(physical.x,physical.y));
+          float da=max(.001,fwidth(local.y));
+          float line=(1.-smoothstep(.004,.007+da,abs(edge.y-.068)))*(1.-smoothstep(.011,.056,da));
+          vec3 film=mix(vColor.rgb,vec3(.28,.257,.245),.047+.102*grey);
+          vec3 bone=vec3(.852,.828,.724);
+          vec3 base=mix(film,bone,inverse?max(paint,line):1.-max(paint,line));
+          lamp=(.62+.3*rim+.031*cos(local.y*23.))*clamp(.91+grey*.28,.87,1.12);
+          diffuseColor.rgb=base*lamp*(1.-vec3(.3,.38,.43)*wear);
+          finish=.31+grey*.26+.12*wear;
         }else{
           float paint=texture2D(map,vMapUv).r;
           vec2 local=fract(vMapUv*vec2(${cols}.0,${rows}.0));

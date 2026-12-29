@@ -594,7 +594,18 @@ export function neighbourhood(
               (...args) => fruit?.arrange(...args),
               boundary, frontGround, redraw,
             );
-            return retail.fit(pos, angle, f);
+            return retail.fit(pos, angle, f, (u, reach, bottom) => {
+              // The fascia check samples three points. Sample the actual
+              // fixing as well, including an inside corner or curved street.
+              const [a, base, c] = pos(u, 0, 0);
+              const street = nearest(a, c);
+              if (street.under || street.d < street.w * .5 + (street.w < 2.6 ? .36 : 1.86) + reach + .09) return false;
+              for (const k of [.19,reach*.59,reach]) {
+                const [px,,pz]=pos(u,0,k);
+                if (bottom + base - frontGround(px,pz) < 2.76 || blocked(px,pz,.128)) return false;
+              }
+              return true;
+            });
           },
         );
         if (plan && store) {
@@ -676,6 +687,9 @@ export function neighbourhood(
       canvas.dataset.mappedDoors = String(fitted.mapped);
       canvas.dataset.storeLights = String(displaySources);
       canvas.dataset.storeSigns = retail?.finish() ?? "";
+      const caseCounts = retail?.signTypes();
+      canvas.dataset.projectingSigns = String(caseCounts?.sleeves ?? 0);
+      canvas.dataset.highSigns = String(caseCounts?.highSigns ?? 0);
       canvas.dataset.storeEvidence = [fitted.exact, fitted.overlap, fitted.point, fitted.parapet].join("/");
       const lots = blocks.flatMap((m) => (m.userData.lots || []) as number[][]);
       if (lots.length && !requestedParking) {

@@ -108,6 +108,9 @@ export function counterPlan(
   const sign = copy[kind];
   return {
     kind,
+    seed,
+    clear,
+    top,
     main,
     timber,
     parapet,

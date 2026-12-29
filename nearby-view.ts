@@ -4,7 +4,7 @@ import { areaOf } from "./map-state.ts";
 import { safe } from "./catalog.ts";
 import { icon } from "./ui.ts";
 import { request } from "./session.ts";
-import { routeLocation, type Point } from "./explore.ts";
+import { routeLocation, walkingPoint, type Point } from "./explore.ts";
 import type { Planner } from "./route-view.ts";
 import { byRoad, eligible } from "./nearby.ts";
 
@@ -22,7 +22,9 @@ export function placeTimes(
   if (!anchor || (!planner.motor && planner.mode !== "walk")) return;
   const after = afterPress(field);
   const motor = !!planner.motor;
-  const ref = routeLocation(motor && !reverse ? carDeparture(anchor) : anchor);
+  const endpoint = (p: Point, start: boolean) =>
+    routeLocation(!motor ? walkingPoint(p) : start ? carDeparture(p) : p);
+  const ref = endpoint(anchor, !reverse);
   const speed = motor ? (planner.kph ?? 30) : planner.pace;
   const mode = motor ? "車" : "徒歩";
   const label = mode + "時間で比較";
@@ -119,9 +121,7 @@ export function placeTimes(
       mode: "nearby",
       from: ref,
       area: areaOf(ref),
-      targets: results.map((p) =>
-        routeLocation(motor && reverse ? carDeparture(p) : p),
-      ),
+      targets: results.map((p) => endpoint(p, reverse)),
       noSteps: planner.noSteps,
       pace: planner.pace,
       motor,

@@ -1,3 +1,4 @@
+import { soilAliases, soilBindings } from "./atlas-bindings.ts";
 import { streetImage } from "./drive-assets";
 import * as T from "three";
 import { windClock } from "./breeze";
@@ -26,14 +27,14 @@ export function soilTextures(redraw: () => void) {
   return {
     windTime: windClock,
     islandField: { value: field },
-    soilColour: { value: soilSwatches(redraw) },
-    soilNormal: {
-      value: terrainSwatches("street/soil-normal.webp", 0x8080d2, redraw),
-    },
+    ...soilBindings(
+      soilSwatches(redraw),
+      terrainSwatches("street/soil-normal.webp", 0x8080d2, redraw),
+    ),
   };
 }
 
-export const soilSamples = `
+export const soilSamples = soilAliases + `
 uniform highp sampler2DArray soilColour,soilNormal;
 uniform sampler2D islandField;
 uniform float windTime;

@@ -1,7 +1,7 @@
 import { meters } from "./commute.ts";
 import { safe } from "./catalog.ts";
 import { areaOf } from "./map-state.ts";
-import { routeLocation, type Point } from "./explore.ts";
+import { routeLocation, walkingPoint, type Point } from "./explore.ts";
 import { loadParks, parkingCandidates } from "./parking-search.ts";
 import {
   carDeparture,
@@ -102,7 +102,7 @@ export async function showParking(
       // open comparison and the walking request starts at each parking lot.
       const reply = await request({
         mode: "nearby",
-        from: routeLocation(motor ? carDeparture(from) : to),
+        from: routeLocation(motor ? carDeparture(from) : walkingPoint(to)),
         targets,
         area,
         noSteps,

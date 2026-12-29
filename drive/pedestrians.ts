@@ -1,17 +1,12 @@
 import { outfit } from "./wardrobe.ts";
 import { registerBlocker } from "./emitters.ts";
-import { garmentParts, gaitNormals } from "./garments.ts";
+import { garmentParts, gaitNormals, fitOutfit } from "./garments.ts";
 import { walkFlow, walkingDistance, walkingStation } from "./walk-flow.ts";
 import { receiveBlockLight } from "./block-light.ts";
 import * as T from "three";
 import { indexLevel } from "./index-level.ts";
-import {
-  plant,
-  stand,
-  stridePose,
-  type Footing,
-  type Sole,
-} from "./footing.ts";
+import { stand, type Footing, type Sole } from "./footing.ts";
+import { walkPose } from "./walk-pose.ts";
 
 // Four decimated, fully clothed MakeHuman characters. Positions are in
 // 0.1 mm units; UV seams have been split during offline export.
@@ -61,7 +56,6 @@ export function readCasts(data: ArrayBuffer) {
 }
 
 const frames = 12;
-const smooth = T.MathUtils.smoothstep;
 function mesh(
   bytes: DataView,
   start: number,
@@ -70,7 +64,6 @@ function mesh(
   group: T.Group,
   shadow?: Uint16Array,
 ) {
-  const female = style % 2 === 1;
   const n = bytes.getUint32(start, true),
     count = bytes.getUint32(start + 4, true);
   const g = new T.BufferGeometry();
@@ -91,6 +84,7 @@ function mesh(
   }
   const original = new Uint16Array(bytes.buffer, end, count);
   const clothes = garmentParts(base, kinds, original);
+  fitOutfit(base, kinds, clothes, style);
   const casting =
     shadow?.[0] === n && shadow[1] < count ? shadow.subarray(2) : undefined;
   const indices = casting ? new Uint16Array(count + casting.length) : original;
@@ -106,73 +100,11 @@ function mesh(
   // Only the full-resolution pass contributes to the normals.
   g.computeVertexNormals();
   if (casting) g.setIndex(new T.BufferAttribute(indices, 1));
-  // Solve a two-link leg in the sagittal plane. Blend joint motion over
-  // a short distance to deform the clothes too. The opposite arm leads.
-  const hip = female ? 0.85 : 0.92,
-    ankle = 0.085,
-    shin = (hip - ankle) * 0.5;
   const contact: Sole[] = [];
   g.morphAttributes.position = Array.from({ length: frames }, (_, frame) => {
-    const xyz = base.slice();
-    const turn = Math.cos(((frame + 0.39) * Math.PI * 2) / frames);
-    const lean = Math.sin((frame * Math.PI * 2) / frames);
-    const bob = -0.026 - 0.022 * Math.cos((frame * Math.PI * 4) / frames);
-    for (const side of [-1, 1]) {
-      const q = (frame / frames + (side < 0 ? 0.5 : 0)) % 1;
-      const { z: stride, lift, roll } = stridePose(q);
-      const kneeZ =
-        stride * 0.5 +
-        Math.sqrt(
-          Math.max(
-            0,
-            shin ** 2 - ((hip + bob - ankle - lift) ** 2 + stride ** 2) * 0.25,
-          ),
-        );
-      for (let i = 0; i < n; i++) {
-        const j = i * 3,
-          x = base[j],
-          y = base[j + 1],
-          z = base[j + 2];
-        if ((x < 0 ? -1 : 1) !== side) continue;
-        const leg = (1 - smooth(y, hip - 0.1, hip + 0.055)) * (1 - arm[i]);
-        const lower = Math.min(1, Math.max(0, (hip - y - shin) / shin));
-        const reach = Math.max(0, Math.min(1, (hip - y) / (2 * shin)));
-        const k = Math.min(1, Math.max(0, (hip - y) / shin)) - lower;
-        const wrist = arm[i] * smooth(hip + 0.13 - y, 0, 0.43);
-        const swing = arm[i] * stride,
-          nod =
-            smooth(y, hip + 0.48, hip + 0.66) *
-            Math.sin((frame * Math.PI * 4) / frames + 0.37),
-          pelvis =
-            smooth(y, hip - 0.29, hip - 0.015) *
-            (1 - smooth(y, hip + 0.01, hip + 0.21)) *
-            (1 - arm[i]),
-          turnWeight =
-            smooth(y, hip - 0.06, hip + 0.45) *
-            (1 - 0.78 * smooth(y, hip + 0.48, hip + 0.75));
-        xyz[j] +=
-          z * turn * (0.104 * turnWeight - 0.07 * pelvis) +
-          // Weight transfers onto the planted leg. Keep both soles anchored.
-          0.027 *
-            lean *
-            smooth(y, ankle, hip) *
-            (1 - 0.44 * smooth(y, hip, hip + 0.68));
-        xyz[j + 1] +=
-          T.MathUtils.lerp(bob, lift, reach * leg) +
-          swing * swing * 0.46 +
-          0.006 * nod -
-          0.036 * x * turn * pelvis +
-          0.042 * wrist * Math.max(0, -swing);
-        xyz[j + 2] +=
-          (k * kneeZ + lower * stride) * leg -
-          swing * Math.max(0, hip + 0.42 - y) * 1.27 +
-          0.037 * wrist -
-          x * turn * (0.104 * turnWeight - 0.07 * pelvis) +
-          0.004 * nod;
-      }
-      contact.push(plant(base, xyz, side, roll, lift));
-    }
-    return new T.BufferAttribute(xyz, 3);
+    const result = walkPose(base, arm, clothes, style, frame / frames);
+    contact.push(...result.contact);
+    return new T.BufferAttribute(result.pose, 3);
   });
   // Normals blend between the same two absolute poses as the soles.
   // Uniform shadow meshes do not alter the full-resolution normals.

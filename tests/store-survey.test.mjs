@@ -12,6 +12,15 @@ import {
 } from "../drive/store-survey.ts";
 import { roomFor, displayPane } from "../drive/shop-interior.ts";
 import {
+  upperSign,
+  projectingSign,
+  signFace,
+  sleeveUV,
+  verticalCopy,
+  verticalCols,
+  verticalRows,
+} from "../drive/projecting-sign.ts";
+import {
   copy,
   counterPlan,
   displayLamps,
@@ -372,4 +381,95 @@ test("低い平屋や傾斜地では登録入口の周辺に限って再計測�
     return false;
   });
   assert.deepEqual(visited, [5.2, 3.48]);
+});
+
+test("袖看板は左右で文字を裏返さず、窓や庇の外で上端・路端・床の余裕を検査する", () => {
+  const seen = new Set();
+  assert.deepEqual(Object.keys(verticalCopy).sort(), [...storeKinds].sort());
+  assert.ok(storeKinds.length <= verticalCols * verticalRows);
+  for (const [index, kind] of storeKinds.entries()) {
+    const store = { kind, match: "point", door: -1, parapet: false };
+    for (const seed of [0, 32, 1536, 19890, 27169]) {
+      const form = counterPlan(store, seed, 9, 1.47, 7, 0.11);
+      const sign = projectingSign(form, 0.2, () => true);
+      assert.ok(sign, kind);
+      const { x, inner, outer, bottom, top, reverse } = sign;
+      assert.ok(Math.abs(x) + 0.11 < form.span * 0.5);
+      assert.ok(
+        bottom > form.h && bottom - 0.2 > 2.76 && top + 0.05 < form.top,
+      );
+      assert.ok(inner > 0.18 && outer + 0.05 < form.clear);
+      const [u, v, r, t] = sleeveUV(index, reverse);
+      assert.ok(
+        u >= (reverse ? 2 : 3) && u < r && Math.floor(u) === Math.floor(r),
+      );
+      assert.ok(v > 0 && v < t && t < 1);
+      const cell = [
+        Math.floor((u % 1) * verticalCols),
+        Math.floor((1 - t) * verticalRows),
+      ];
+      assert.deepEqual(cell, [
+        Math.floor((r % 1) * verticalCols),
+        Math.floor((1 - v) * verticalRows),
+      ]);
+      seen.add(cell.join("/"));
+      for (const side of [1, -1]) {
+        const face = signFace(sign, side);
+        // Direction of cross((right-left)z,(head-base)y) on both fronts.
+        assert.equal(
+          Math.sign((face.left - face.right) * (face.head - face.base)),
+          side,
+        );
+        assert.ok((face.x - x) * side > 0.08);
+      }
+      assert.equal(projectingSign(form, 0.2, (pos) => pos !== x).x, -x);
+      assert.equal(
+        projectingSign(form, 0.2, () => false),
+        undefined,
+      );
+      for (const overrides of [
+        { top: 3.6 },
+        { clear: 0.75 },
+        { span: 3.4 },
+        { parapet: true },
+      ]) {
+        assert.equal(
+          projectingSign({ ...form, ...overrides }, 0.2, () => true),
+          undefined,
+        );
+      }
+      assert.equal(
+        projectingSign(form, NaN, () => true),
+        undefined,
+      );
+      assert.equal(upperSign(form), undefined);
+    }
+  }
+  assert.equal(seen.size, storeKinds.length);
+});
+test("大型店の上部表示は独立した壁面内に１つだけ。低い屋根・狭い壁では従来の入口帯を使う", () => {
+  for (const width of [5, 6.7, 8, 12, 19, 40]) {
+    for (const top of [3.9, 5.3, 5.9, 7.4, 9, 10]) {
+      const form = counterPlan(
+        { kind: "market", match: "exact", door: -1, parapet: true },
+        2231,
+        width,
+        1.78,
+        top,
+        0.15,
+      );
+      const plate = upperSign(form);
+      assert.equal(!!plate, width >= 6.7 && top >= 5.9);
+      if (!plate) continue;
+      const { x, y, height, width: w } = plate;
+      assert.ok(Math.abs(x) + w * 0.5 + 0.08 < form.span * 0.5);
+      assert.ok(
+        y - height * 0.5 - 0.08 > form.h && y + height * 0.5 + 0.08 < top,
+      );
+      assert.equal(
+        projectingSign(form, 0, () => true),
+        undefined,
+      );
+    }
+  }
 });

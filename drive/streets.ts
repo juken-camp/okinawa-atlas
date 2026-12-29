@@ -6,6 +6,7 @@ import { serviceID, workShell } from "./work-shell.ts"
 import { readLand, type LandLevel } from "./land-contact";
 import { terrainView } from "./terrain-view";
 import { reflectedSky, skyUv } from "./sun";
+import { receiveFacadeSun } from "./receiver-plane.ts";
 import { reflectedStreet, shareGlazing } from "./reflected-street";
 import { buildingView, shellRange, type Shell } from "./building-view";
 import { patchSamples, cropColour, shoreWeights, littoral, shoreFinish, lagoonResponse } from "./island-surface";
@@ -464,6 +465,7 @@ function city(
     g.setAttribute("elevationUV", new T.Float32BufferAttribute(uv, 3));
     mat.onBeforeCompile = (shader) => {
       shareGlazing(shader);
+      shader.fragmentShader = receiveFacadeSun(shader.fragmentShader);
       receiveBlockLight(shader, true);
       shader.uniforms.tint = natural;
       shader.uniforms.night = night;

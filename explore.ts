@@ -5,6 +5,7 @@ import {regionalCategory} from "./search-region.ts";
 import {areaOf} from "./map-state.ts"
 import education from "./education.json" with {type:"json"};
 import {neighbourhoods} from "./address-labels.ts";
+import { parentPlace, passengerPoints, passengerRank, stationAccess } from "./passenger-access.ts";
 
 import {decodePlaceDistricts,type PlaceDistricts} from "./place-areas.ts";
 import { district, loadDistricts, packed } from "./locality.ts";
@@ -27,7 +28,7 @@ export type Point = {
 };
 export function routeLocation(p:Point) {
   const campus=p.school!=null
-  const facility=!campus && !["ピン","座標","地図上の地点","地図で指定","指定地点","現在地","自宅","道路","地名","住所","バス停","駅"].includes(p.kind)
+  const facility=!campus && !["ピン","座標","地図上の地点","地図で指定","指定地点","現在地","自宅","道路","地名","住所","バス停","駅","出入口","通路"].includes(p.kind)
   return {lon:p.lon,lat:p.lat,campus,facility}
 }
 const types: Record<string, string> = {
@@ -64,6 +65,12 @@ export const landmarkPoints: Point[] = landmarks.map(([name, x, y, type]) => ({
 // just because its coordinates or display text happen to match one.
 const landmarkSources = new WeakMap(landmarkPoints.map(p => [p,p]));
 export const sourceLandmark = (p:Point) => landmarkSources.get(p);
+// Only canonical stations have automatic foot access. A saved alias,
+// matching address or pin must keep its own coordinates.
+export function walkingPoint(p: Point) {
+  const source = sourceLandmark(p);
+  return source?.kind === "駅" ? stationAccess(source.name) ?? p : p;
+}
 export const points: Point[] = [
   ...landmarkPoints,
   ...places.map(([name, lon, lat]) => ({ name, lon, lat, kind: "地名" })),
@@ -85,6 +92,12 @@ export async function loadStopIndex(){
   if(indexed)return
   const [ref,{listedStops}]=await Promise.all([stopRecords(),import("./school-access.ts"),loadPlaces()])
   extraStops=listedStops(namesOfStops,ref).filter(p=>p.ref&&areaOf(p)>=0)
+  // The two P11 records at this terminal have identical names and coordinates.
+  // Retain the operators and year instead of implying a current bus service.
+  for(const stop of extraStops)if(stop.name==="みやこ下地島空港"){
+    const operator=ref.find(row=>row[0]===stop.ref)?.[4]
+    if(operator)stop.amenity=operator+"の記録。旅客棟付近の目印です。運行状況は別途ご確認ください。"
+  }
   searchable=undefined
   indexed=true
 }
@@ -183,12 +196,17 @@ const aliases: Record<string,string> = {
   "国際通り":"こくさいどおり Kokusai Dori Kokusai Street",
   "アメリカンビレッジ":"あめりかんびれっじ 美浜アメリカンヴィレッジ American Village Chatan",
   "沖縄美ら海水族館":"ちゅらうみ水族館 ちゅらうみすいぞくかん Churaumi Aquarium",
-  "新石垣空港":"南ぬ島石垣空港 石垣空港 Ishigaki Airport ISG",
-  "宮古空港":"宮古島空港 Miyako Airport MMY",
-  "久米島空港":"Kumejima Airport UEO",
+  "新石垣空港":"南ぬ島石垣空港 石垣空港 しんいしがきくうこう 新石垣空港国内線ターミナル Ishigaki Airport Domestic Terminal ISG",
+  "下地島空港":"みやこ下地島空港 みやこしもじしまくうこう SHI Shimojishima Airport",
+  "みやこ下地島空港":"みやこ下地島空港ターミナル 下地島空港旅客ターミナル SHI Miyako Shimojishima Airport Terminal",
+  "宮古空港":"宮古島空港 みやこくうこう みやこじまくうこう Miyako Airport MMY",
+  "久米島空港":"くめじまくうこう Kumejima Airport UEO",
   "パルコシティ":"サンエー浦添西海岸 PARCO CITY",
   "イオンモール沖縄ライカム":"イオンライカム AEON Mall Rycom",
-  "石垣港離島ターミナル":"石垣港 Ishigaki Ferry Terminal",
+  "石垣港離島ターミナル":"石垣港 いしがきこうりとうたーみなる ユーグレナ石垣港離島ターミナル Ishigaki Ferry Terminal",
+  "那覇港フェリーターミナル":"那覇ふ頭 那覇埠頭 那覇港船客待合所 なはこうふぇりーたーみなる Naha Port Ferry Terminal",
+  "那覇バスターミナル":"なはばすたーみなる Naha Bus Terminal",
+  "本部港":"もとぶこう Motobu Port",
 };
 // The rail stops are available before the optional OSM name dictionary.
 // Use exact name variants only, so an east exit, park-and-ride lot or bus
@@ -283,6 +301,15 @@ function labelDistrict(p:Point,raw:boolean){
 }
 
 const simple = (s:string) => normalize(s).replace(/[・･,、.]/g,"").replace(/\s+/g," ")
+const airportCodes = new Map([["oka","那覇空港"],["ueo","久米島空港"],["mmy","宮古空港"],["isg","新石垣空港"],["shi","下地島空港"]])
+export const airportForCode = (query:string) => airportCodes.get(simple(query.trim()))
+const entranceGroups = new Map(passengerPoints.filter(({p})=>p.kind!=="港")
+  .map(({p})=>[simple(parentPlace(p)!)+"出入口",parentPlace(p)!]))
+const terminalNames = new Map<string,string>([
+  ["naha bus terminal","那覇バスターミナル"],
+  ...["那覇港","那覇ふ頭","那覇埠頭","なはこう","なはふとう","Naha Port","Naha Ferry Terminal"].map(q=>[simple(q),"那覇港フェリーターミナル"] as const),
+  ...["泊港","泊ふ頭","泊埠頭","とまりん","とまりこう","Tomari","Tomarin","Tomari Port"].map(q=>[simple(q),"とまりん"] as const),
+]);
 const kindWords = new Map<string,string>()
 const byKind = new Map<string,string>()
 for (const [key, other] of Object.entries(categories)) {
@@ -348,6 +375,8 @@ function nameBuilder() {
     const r={p,name,city,words:[name,identity,area.key+name,area.terms,terms].join(" "),area:area.terms,aliases:aliasesText,primary}
     group.push(r);seen.set(key,group);index.push(r)
   }
+  // Search-only. Don't increase map labels, building counts or actors.
+  for(const {p,alias} of passengerPoints)add(p,alias)
   const known=(p:Point,i:number)=>add(p,"",i<landmarks.length&&Number(landmarks[i][4])>=9)
   return {index,add,known}
 }
@@ -395,6 +424,14 @@ async function indexNames() {
         const [name,lon,lat,kind,names]=other[i-basic]
         // Prefer the passenger terminal over runway centroids.
         if(kind==="空港" && ["那覇空港","宮古空港","石垣空港","久米島空港","AMC Terminal"].includes(name))continue
+        if(kind==="空港" && (name==="国際線ターミナル"||name==="国内線ターミナル")){
+          const airport=landmarkPoints.find(p=>p.name==="新石垣空港")
+          if(airport && name==="国内線ターミナル" && distance(airport,{lon,lat})<=2)continue
+          if(airport && name==="国際線ターミナル" && distance(airport,{lon,lat})<200){
+            add({name:airport.name+" "+name,lon,lat,kind:"旅客棟"},names+" Ishigaki Airport International Terminal")
+            continue
+          }
+        }
         add({name,lon,lat,kind},names)
       }
     }
@@ -441,11 +478,36 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
  const zone=joined ? addressKey(q.slice(0,-joined.length)) : ""
  const queryKind=byKind.get(q)
  const station=stationQuery(q)
+ const terminal=terminalNames.get(q)
+ const airport=airportCodes.get(q)
+ const entrances=entranceGroups.get(compact)
  const region=regionalCategory(q,byKind)
  const nearKind=region?.kind??queryKind??byKind.get(joined||tail)
  for(const item of searchable??basicNames()){
    const {p,name,primary}=item
    if(!q && p.ref) continue
+   if(entrances){
+     // Preserve the reviewed order (for example floor 1, 2, then 3).
+     if(parentPlace(p)===entrances)result.push({p,rank:0,d:0})
+     continue
+   }
+   if(queryKind==="空港"||queryKind==="港"){
+     if(p.kind===queryKind){
+       const rank=passengerRank(p)
+       if(rank!==undefined)result.push({p,rank,d:distance(origin,p)})
+     }
+     continue
+   }
+   const parent=parentPlace(p)
+   if((airport && p.kind==="空港" && p.name===airport) ||
+      (terminal && (parent===terminal || (p.name===terminal && sourceLandmark(p))))){
+     result.push({p,rank:-.12,d:distance(origin,p)})
+     continue
+   }
+   if(terminal==="とまりん" && parent==="泊港"){
+     result.push({p,rank:-.1,d:distance(origin,p)})
+     continue
+   }
    if(queryKind==="駅"){
      if(p.kind==="駅")result.push({p,rank:0,d:distance(origin,p)})
      continue
@@ -454,8 +516,14 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
      result.push({p,rank:-.1,d:distance(origin,p)})
      continue
    }
-   if(station && (!region || station.explicit) && p.kind==="駅" && p.name===station.name){
-     result.push({p,rank:station.explicit?-.05:0,d:distance(origin,p)})
+   if(station && (!region || station.explicit || station.venue) && p.kind==="駅" && p.name===station.name){
+     result.push({p,rank:station.explicit||station.venue?-.05:0,d:distance(origin,p)})
+     continue
+   }
+   if(parent && (parent===station?.name || (compact.length>=3 &&
+     (name.replaceAll(" ","").startsWith(compact) || item.aliases.split(" ").includes(compact))))){
+     const bare=station && !station.explicit && !station.venue
+     result.push({p,rank:bare ? .02 : -.02,d:distance(origin,p)})
      continue
    }
    if(region && item.city){

@@ -115,7 +115,7 @@ async function run(width) {
   };
   const check = async key => {
     const bad = await page.evaluate(() => [...document.querySelectorAll(
-      ".outing-head,.planner,.dialog-top,.dialog-body,.meet-filters,.meet-actions,.meet-card,#meetList",
+      ".outing-head,.planner,.dialog-top,.dialog-body,.meet-filters,.meet-actions,.meet-card,#meetList,.entry-choices,.trip,#places",
     )].filter(n => n.clientWidth && n.scrollWidth > n.clientWidth + 2).map(n => n.className));
     assert.deepEqual(bad, [], key);
     const offCentre = await page.evaluate(() => {
@@ -287,6 +287,57 @@ async function run(width) {
     await page.click("#meetAccept");
     assert.match(await page.innerText(".every-end.from"), /出発地を検索/);
     assert.match(await page.innerText(".every-end.to"), /首里城/);
+    // A passenger entrance is usable for routing, but cannot turn into a
+    // shared coordinate or silently become the associated public venue.
+    await page.click("[data-act=resetPoints]");
+    await page.click('[data-act=transport][data-key="walk"]');
+    await choose("from", "那覇空港", "那覇空港");
+    await choose("to", "那覇空港駅", "那覇空港駅");
+    await page.locator("#travelResult .walk-top").filter({ hasText: "249 m" }).waitFor();
+    assert.match(await page.innerText(".every-end.to"), /那覇空港駅 連絡通路口/);
+    await page.getByRole("button", { name: /出発側の出入口を選ぶ.*那覇空港/ }).click();
+    assert.equal(await page.inputValue("#placeQuery"), "那覇空港 出入口");
+    const rows = page.locator("#places .place-row");
+    await rows.filter({ hasText: "3階 11番" }).waitFor();
+    assert.equal(await rows.count(), 3);
+    await check("airport-doors");
+    await rows.filter({ hasText: "2階 3番" }).click();
+    await page.locator("#travelResult .walk-top").filter({ hasText: "137 m" }).waitFor();
+    assert.match(await page.innerText(".entry-note"), /駅や施設の中の移動は含みません/);
+    await check("airport-walk");
+    await open();
+    await page.waitForSelector("#meetCopy");
+    assert.equal(await page.locator("#meetRoute").count(), 0);
+    await close();
+    await page.click('[data-act=transport][data-key="car"]');
+    await page.locator(".entry-note").filter({ hasText: "乗降専用" }).waitFor();
+    await page.click('[data-act=transport][data-key="rail"]');
+    await choose("to", "Naha Bus Terminal", "那覇バスターミナル");
+    await choose("from", "なはくうこうえき", "那覇空港駅");
+    await page.locator("#travelResult .trip").filter({ hasText: "175 m" }).waitFor();
+    assert.match(await page.innerText("#travelResult"), /約14分/);
+    assert.match(await page.innerText(".trip"), /旭橋駅 で降車/);
+    assert.match(await page.innerText(".trip"), /連絡通路から/);
+    assert.match(await page.innerText(".trip"), /駅の出入口と歩道橋の間は計算に含みません/);
+    assert.doesNotMatch(await page.innerText("#travelResult"), /未計算区間は計 0 m/);
+    await page.locator(".trip").scrollIntoViewIfNeeded();
+    await check("asahibashi");
+    await choose("to", "泊港", "とまりん");
+    assert.match(await page.innerText(".every-end.to"), /とまりん/);
+    await page.click("[data-act=resetPoints]");
+    await page.click('[data-act=transport][data-key="walk"]');
+    await choose("from", "宮古空港", "宮古空港");
+    await choose("to", "SHI", "下地島空港");
+    await page.getByRole("button", { name: /到着側の旅客棟付近のバス停を選ぶ.*下地島空港/ }).click();
+    const stop = rows.filter({ hasText: "中央交通" });
+    await stop.waitFor();
+    assert.equal(await rows.count(), 2);
+    assert.match(await stop.innerText(), /2022年度資料/);
+    await check("shimojishima");
+    await stop.click();
+    await page.locator("#travelResult .walk-top").filter({ hasText: "19.2 km" }).waitFor();
+    assert.match(await page.innerText(".every-end.to"), /みやこ下地島空港/);
+    assert.deepEqual(await state(), initial);
     for (const suffix of ["/car/a01/", "/rail/a01/a04", "/bus/a04/f01", "/v99", "/a01?escaped=broken"]) {
       await page.goto(base + "#route/m1" + suffix);
       await page.getByText("待ち合わせ場所を確認できません", { exact: true }).waitFor();

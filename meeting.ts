@@ -2,6 +2,7 @@ import names from "./meeting-places.json" with { type: "json" };
 import { normal } from "./catalog.ts";
 import { supportsTransit } from "./compare-travel.ts";
 import {
+  airportForCode,
   landmarkAliases,
   landmarkPoints,
   placeDistrict,
@@ -41,9 +42,11 @@ export const meetingArea = (p: Point) => placeDistrict(p) || regions[areaOf(p)];
 export function findMeetings(query: string, area = "", group = "") {
   const words = query.split(/\s+/).map(normal).filter(Boolean);
   const station = stationQuery(query), stationsOnly = stationCategory(query);
+  const airport = airportForCode(query);
   const rows = [...byId].filter(([id, p]) => {
     if (group && !group.includes(id[0])) return false;
     if (area && String(areaOf(p)) !== area) return false;
+    if (airport) return p.kind === "空港" && p.name === airport;
     if (stationsOnly) return p.kind === "駅";
     if (p === station?.venue || (p.kind === "駅" && p.name === station?.name)) return true;
     const label = normal([p.name, p.kind, regions[areaOf(p)], meetingArea(p), landmarkAliases(p)].join(" "));

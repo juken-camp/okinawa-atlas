@@ -1,3 +1,5 @@
+import { MathUtils } from "three";
+
 // MakeHuman's exported atlas groups the upper and lower garments together.
 // Keep UV islands whole: the waist overlaps the bottom of a shirt, and
 // recolouring by world height produces an unintentional gradient on both.
@@ -83,4 +85,60 @@ export function gaitNormals(
     normals[i + 2] = Math.round(a * z);
   }
   return normals;
+}
+
+// Fit the local copy of the four existing exports, in metres. These
+// offsets leave all UV seams, the shoe soles and the face unchanged.
+export function fitOutfit(
+  base: Float32Array,
+  tags: Uint8Array,
+  clothes: Int8Array,
+  style: number,
+) {
+  const smooth = MathUtils.smoothstep;
+  const shoulder = style % 2 ? 1.29 : 1.37;
+  for (let i = 0; i < tags.length; i++) {
+    const j = 3 * i,
+      x = base[j],
+      y = base[j + 1],
+      z = base[j + 2];
+    if (clothes[i] > 0) {
+      // The back of the sleeve can cut through the upper arm as the
+      // elbow swings forward. Add a few millimetres of ease.
+      const ease =
+        0.0035 *
+        smooth(Math.abs(x), 0.08, 0.15) *
+        smooth(y, shoulder - 0.16, shoulder - 0.09) *
+        (1 - smooth(y, shoulder + 0.04, shoulder + 0.13));
+      base[j] += Math.sign(x) * ease;
+      base[j + 2] += MathUtils.clamp((z - 0.012) / 0.042, -1, 1) * ease;
+    }
+    // Only the second export has both tall socks under close-fitting
+    // trousers and long hair crossing the face.
+    if (style !== 1) continue;
+    if (clothes[i] < 0 && y < 0.34) {
+      // Leave room around the ankle and taper back to the calf.
+      const room = 0.24 * (1 - smooth(y, 0.22, 0.34));
+      base[j] += (x - Math.sign(x) * 0.096) * room;
+      base[j + 2] += (z - 0.005) * room;
+    }
+    if (tags[i] === 3 && y > 0.12) {
+      const sock = 0.18 * smooth(y, 0.12, 0.16);
+      base[j] -= (x - Math.sign(x) * 0.096) * sock;
+      base[j + 2] -= (z - 0.005) * sock;
+    }
+    if (tags[i] === 2) {
+      // Sweep the front locks around the forehead. Leave the crown
+      // and back of the head anchored.
+      const u = z - 0.028;
+      const angle = Math.abs(Math.atan2(x, u));
+      const weight =
+        (1 - smooth(angle, 0.32, 1.86)) * (1 - smooth(y, 1.51, 1.665));
+      const c = Math.cos(0.77 * weight),
+        s = Math.sin(0.77 * weight);
+      base[j] = c * x - s * u;
+      base[j + 1] += 0.011 * weight;
+      base[j + 2] = c * u + s * x + 0.028;
+    }
+  }
 }
