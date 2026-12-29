@@ -2,7 +2,8 @@ import { portalLight } from "./enclosure";
 import { nightLights } from "./emitters";
 import { nextGust } from "./breeze";
 import * as T from "three";
-import { lightGrid, reflectedSky, skyOffset, skyUv, sunDirection } from "./sun";
+import { reflectedSky, skyOffset, skyUv, sunDirection } from "./sun";
+import { streetShadow } from "./street-shadow.ts";
 import { readSky } from "./environment.ts";
 import { preparing, streetImage } from "./drive-assets.ts";
 import { shower } from "./shower";
@@ -54,7 +55,7 @@ export function sky(
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = mobile ? -0.00018 : -0.000095;
   sun.shadow.normalBias = mobile ? 0.00067 : 0.00043;
-  const snapShadow = lightGrid();
+  const projectShadow = streetShadow(mobile);
   const sunlight = { value: sunDirection(false, false) };
   const dusk = { value: 0 };
   dome.material.onBeforeCompile = (shader) => {
@@ -224,26 +225,16 @@ export function sky(
     ) {
       const p = cam.position,
         dir = cam.getWorldDirection(look);
-      // Keep the shadow budget on the visible street instead of behind us.
-      // Keep the light frustum on the road as the eye climbs 114 metres.
-      // Expand the same depth texture, preserving the ground-level texel size.
-      const radius = (street ? 0.49 : 0.56) + lift * (mobile ? 0.93 : 1.56);
-      const shadow = sun.shadow.camera;
-      if (shadow.right !== radius) {
-        shadow.left = shadow.bottom = -radius;
-        shadow.right = shadow.top = radius;
-        shadow.updateProjectionMatrix();
-      }
-      sun.target.position.copy(p).addScaledVector(dir, 0.21 * (1 - lift));
-      if (lift > 0) sun.target.position.y = deck + 0.024;
-      snapShadow(
-        sun.target.position,
+      projectShadow(
+        sun,
+        p,
+        dir,
         sunlight.value,
-        (2 * radius) / sun.shadow.mapSize.x,
+        deck,
+        lift,
+        street,
+        1 / cam.projectionMatrix.elements[0],
       );
-      sun.position
-        .copy(sun.target.position)
-        .addScaledVector(sunlight.value, 3.49);
       const exposure = portalLight(shelter, lift, night.value);
       beams.intensity = driving ? exposure.beam : 0;
       if (scene.fog instanceof T.FogExp2) {

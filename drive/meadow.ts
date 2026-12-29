@@ -107,7 +107,9 @@ function wind(material: T.Material, card: Card) {
             ? `// Each shrub has an overhead photograph in the lower atlas row.
           // Only the side views disappear under the observer.
           float cap=1.-step(.5,uv.y);
-          leafMix=(1.-smoothstep(36.,97.,gap))*mix(1.-smoothstep(.63,.96,alt),smoothstep(.14,.59,alt),cap);`
+          // The overhead camera sits 114 m above the observer.
+          // Retire distant plants by *horizontal* range in both passes.
+          leafMix=(1.-smoothstep(36.,97.,length(leafRay.xz)))*mix(1.-smoothstep(.63,.96,alt),smoothstep(.14,.59,alt),cap);`
             : "leafMix=(1.-smoothstep(18.,79.,gap))*(1.-smoothstep(.48,.87,alt));"
         }
       `,
