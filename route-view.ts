@@ -27,7 +27,7 @@ export function placeDialog(origin?:Point,home?:Point,browse=""){
  <p class="hint">自宅は登録した場合だけこのブラウザに残ります。共有端末では最寄りの施設などをおすすめします。</p>${home?'<button class="text-link" data-act="forgetHome">自宅の登録を削除</button>':""}`
 }
 export function placeNames(ps:Point[]){
- return ps.map((p,i)=>`<button data-act="usePlace" data-id="${i}" class="place-row"><span class="kind">${safe(p.kind)}</span><span>${safe(p.name)}${p.ref?' <span class="year-ref">2022年度資料</span>':""}<small>${addressCaption(p.kind)||safe(placeDistrict(p)||"沖縄県")}</small></span>${icon("right",16)}</button>`).join("")
+ return ps.map((p,i)=>`<button data-act="usePlace" data-id="${i}" class="place-row"><span class="kind">${safe(p.kind)}</span><span>${safe(p.name)}${p.ref?' <span class="year-ref">2022年度資料</span>':""}<small>${addressCaption(p.kind)||safe(placeDistrict(p)||"沖縄県")}</small>${p.amenity?`<small class="amenity-info">${safe(p.amenity)}</small>`:""}</span>${icon("right",16)}</button>`).join("")
 }
 export const paceOptions=[["60","ゆっくり · 分速60m"],["70","分速70m"],["80","標準 · 分速80m"],["90","分速90m"],["100","速め · 分速100m"]] as const
 const modes=[["walk","徒歩"],["rail","ゆいレール"],["bus","バス"]] as const

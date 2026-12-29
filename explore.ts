@@ -1,4 +1,5 @@
 import type {StopRecord,PlaceRecord} from "./school-access.ts"
+import {regionalCategory} from "./search-region.ts";
 import {areaOf} from "./map-state.ts"
 import education from "./education.json" with {type:"json"};
 import addresses from "./addresses.json" with {type:"json"};
@@ -18,6 +19,7 @@ export type Point = {
   kind: string;
   school?: number;
   ref?: string; // stop in MLIT P11, 2022 edition
+  amenity?: string; // Extra location detail and data source in facility search.
 };
 export function routeLocation(p:Point) {
   const campus=p.school!=null
@@ -116,6 +118,7 @@ export function loadPlaces() {
     }));
 }
 let center = { lon: 127.683, lat: 26.214 };
+export const mapCentre = () => ({ ...center });
 export function setCenter(lon: number, lat: number) {
   center = { lon, lat };
 }
@@ -167,7 +170,7 @@ const towns = addresses.map(([name, lon, lat]) => ({
   lat: Number(lat),
   kind: "住所",
 }));
-type PlaceName = { p: Point; name: string; words: string; area: string; aliases: string; primary: boolean };
+type PlaceName = { p: Point; name: string; words: string; area: string; city: string; aliases: string; primary: boolean };
 const aliases: Record<string,string> = {
   "那覇空港":"なはくうこう Naha Airport OKA 那霸機場",
   "首里城":"しゅりじょう Shuri Castle Shurijo",
@@ -182,12 +185,12 @@ const aliases: Record<string,string> = {
   "石垣港離島ターミナル":"石垣港 Ishigaki Ferry Terminal",
 };
 const categories: Record<string,string> = {
-  "宿泊":"ホテル 旅館 hotel hostel", "観光":"観光地 名所", "ビーチ":"海水浴場 beach",
+  "宿泊":"ホテル 旅館 hotel hostel", "観光":"観光地 名所 sightseeing attraction", "ビーチ":"海水浴場 beach",
   "カフェ":"喫茶店 cafe coffee", "飲食店":"食事 レストラン ランチ グルメ restaurant",
   "薬局":"薬店 pharmacy", "病院":"hospital", "駐車場":"parking", "空港":"airport",
   "スーパー":"スーパー 食料品 supermarket", "駅":"ゆいレール 駅 モノレール station",
   "バス停":"バス乗り場 bus stop", "コンビニ":"コンビニエンスストア convenience store",
-  "ガソリンスタンド":"給油所 ガソリン fuel", "公園":"park", "レンタカー":"car rental",
+  "ガソリンスタンド":"給油所 ガソリン fuel", "公園":"park","港":"港湾 船乗り場 port ferry","郵便局":"postoffice","図書館":"library","銀行":"bank", "レンタカー":"car rental",
   "展望台":"景色 絶景 観光", "史跡":"遺跡 観光", "商業施設":"ショッピング モール",
 };
 
@@ -231,6 +234,8 @@ for (const [key, other] of Object.entries(categories)) {
 }
 byKind.set("bus stop","バス停")
 byKind.set("car rental","レンタカー")
+byKind.set("post office","郵便局")
+byKind.set("観光","観光")
 byKind.set("convenience store","コンビニ")
 const endings = [...byKind.keys()].filter(q => q.length >= 2 && /[ぁ-んァ-ヶ一-龠]/.test(q)).sort((a,b)=>b.length-a.length)
 
@@ -250,7 +255,7 @@ function nameBuilder() {
       if(!same.primary && same.p.kind==="スポット") same.p=p
       return
     }
-    const city=district(p), zone=placeDistrict(p)
+    const zone=placeDistrict(p), city=district(p)||zone.split(" ")[0]
     let area=areas.get(zone)
     if(!area) {
       const key=simple(city),place=simple(zone).replaceAll(" ","")
@@ -258,7 +263,7 @@ function nameBuilder() {
       area={key,terms:[key.replace(/[市町村]$/,""),place,address].join(" ")}
       areas.set(zone,area)
     }
-    const r={p,name,words:[name,identity,area.key+name,area.terms,terms].join(" "),area:area.terms,aliases:aliasesText,primary}
+    const r={p,name,city,words:[name,identity,area.key+name,area.terms,terms].join(" "),area:area.terms,aliases:aliasesText,primary}
     group.push(r);seen.set(identity,group);index.push(r)
   }
   const known=(p:Point,i:number)=>add(p,"",i<landmarks.length&&Number(landmarks[i][4])>=9)
@@ -346,11 +351,19 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
  const joined=q && words.length===1 && !byKind.has(q) && endings.find(w=>q.length>w.length && q.endsWith(w))
  const zone=joined ? addressKey(q.slice(0,-joined.length)) : ""
  const queryKind=byKind.get(q)
- const nearKind=queryKind??byKind.get(joined||tail)
+ const region=regionalCategory(q,byKind)
+ const nearKind=region?.kind??queryKind??byKind.get(joined||tail)
  for(const item of searchable??basicNames()){
    const {p,name,primary}=item
    if(!q && p.ref) continue
-   const regional=joined && item.area.includes(zone) && item.words.includes(joined)
+   if(region && item.city){
+     if(item.city!==region.city)continue
+     if(p.kind!==region.kind && !(region.kind==="観光" && (p.kind==="展望台"||p.kind==="史跡")))continue
+   }
+   // While an optional boundary file is pending or unavailable, keep a
+   // named landmark such as Naha Airport if its own text is an exact match.
+   if(region && !item.city && name!==q && !item.aliases.includes(q))continue
+   const regional=region||joined && item.area.includes(zone) && item.words.includes(joined)
    if(!regional && !words.every(w=>item.words.includes(w))) continue
    const term = tail
    // A sightseeing landmark takes precedence over e.g. a named bus stop

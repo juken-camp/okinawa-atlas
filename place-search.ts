@@ -1,8 +1,15 @@
+import {
+  amenityQuery,
+  findAmenities,
+  loadAmenities,
+  type Amenities,
+} from "./amenity-search.ts";
 import { coordinateSearch } from "./coordinates.ts";
 import { afterPress } from "./place-activation.ts";
 import { addressInput, parseAddress } from "./address-search.ts";
 import {
   findPlaces,
+  mapCentre,
   placeDistrict,
   prepareSearch,
   type Point,
@@ -19,6 +26,9 @@ export function searchAt(
 ) {
   let missing = false,
     loading = true;
+  let catalog: Amenities | undefined,
+    requested = false;
+  const origin = ref ?? mapCentre();
   const showAfterPress = afterPress(input);
   let revision = 0,
     shown = "";
@@ -48,6 +58,38 @@ export function searchAt(
     // while slow local address and district files finish loading.
     const pin = coordinateSearch(q);
     if (pin) return deliver(q, pin.points, pin.note);
+    // An optional catalogue, shared by the address, route and 3D dialogs.
+    // Only the two fixed files are requested, never a location or a query.
+    const service = amenityQuery(q);
+    if (service && !points.length && !message) {
+      if (!requested) {
+        requested = true;
+        void loadAmenities()
+          .then(
+            (data) => {
+              catalog = data;
+            },
+            () => {
+              catalog = { items: [], missing: true };
+            },
+          )
+          .then(() => {
+            if (input.isConnected) redraw();
+          });
+      }
+      if (!catalog) return deliver(q, [], "周辺の設備を読み込み中…");
+      const result = findAmenities(catalog, service, origin, placeDistrict);
+      if (!result.places.length && service.terms.length && loading)
+        return deliver(q, [], "地域を確認中…");
+      if (
+        result.places.length ||
+        service.flags ||
+        !service.terms.length ||
+        catalog.missing
+      )
+        return deliver(q, result.places, result.note);
+      if (!findPlaces(q, ref).length) return deliver(q, [], result.note);
+    }
     let names = findPlaces(fallback ?? q, ref);
     // A pending house number must not look like an exact result. If that
     // town has no numbered data, offer its labelled representative instead.
@@ -79,7 +121,15 @@ export function searchAt(
             : "");
     deliver(q, places, note);
   });
-  input.oninput = redraw;
+  input.oninput = () => {
+    // Retry only after another intentional input, never as part of the
+    // async address and district redraws.
+    if (catalog?.missing) {
+      catalog = undefined;
+      requested = false;
+    }
+    redraw();
+  };
   redraw();
   void prepareSearch(redraw).then((partial) => {
     loading = false;

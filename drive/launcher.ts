@@ -377,7 +377,7 @@ export function launch(input: Launch) {
       box("rideMatches").innerHTML = choices
         .map(
           (p, i) =>
-            `<button class="place-row" data-ride="select" data-i="${i}"><span class="kind">${safe(p.kind)}</span><span>${pointName(p)}<small>${addressCaption(p.kind) || safe(placeDistrict(p) || "沖縄県")}${p.ref ? "・2022年度資料" : ""}</small></span>${icon("right", 16)}</button>`,
+            `<button class="place-row" data-ride="select" data-i="${i}"><span class="kind">${safe(p.kind)}</span><span>${pointName(p)}<small>${addressCaption(p.kind) || safe(placeDistrict(p) || "沖縄県")}${p.ref ? "・2022年度資料" : ""}</small>${p.amenity?`<small class="amenity-info">${safe(p.amenity)}</small>`:""}</span>${icon("right", 16)}</button>`,
         )
         .join("");
     });

@@ -1,0 +1,72 @@
+[
+  {
+    "city": "沖縄市",
+    "title": "沖縄市公衆トイレ一覧（2022年12月更新）",
+    "catalog": "https://data.bodik.jp/dataset/8c0af039-599c-4429-a2bc-e2bc419796ff",
+    "file": "https://data.bodik.jp/ja/dataset/8c0af039-599c-4429-a2bc-e2bc419796ff/resource/281c0516-3a32-47db-a907-4316985a3290/download/472115_public_toilet.csv",
+    "sha256": "1f7c10c9d9b2d2818c3031131eaf332fa1ffb93e50d53748f934cb8495eacd26"
+  },
+  {
+    "city": "渡嘉敷村",
+    "title": "渡嘉敷村公衆トイレ一覧（2023年1月更新）",
+    "catalog": "https://data.bodik.jp/dataset/fcb79a9a-6a76-40c7-a371-b8e3ef0dec01",
+    "file": "https://data.bodik.jp/dataset/fcb79a9a-6a76-40c7-a371-b8e3ef0dec01/resource/f600a3f4-bddf-4b4f-a56f-8ee74424595d/download/473537_public_toilet.csv",
+    "sha256": "3afbde095c3d73266d6508ce74ccaa76c8cd5975ea22f3dfa43321bc989dea2f"
+  },
+  {
+    "city": "うるま市",
+    "title": "うるま市公衆トイレ一覧（2022年11月更新）",
+    "catalog": "https://data.bodik.jp/dataset/4c69e7dc-dca9-4e1e-881f-b4029a3ac74f",
+    "file": "https://data.bodik.jp/ja/dataset/4c69e7dc-dca9-4e1e-881f-b4029a3ac74f/resource/80e28d56-2625-46da-ac81-8dc1513f4dc7/download/472131_public_toilet.csv",
+    "sha256": "5c803ad3fd8db125b61d5ea6d8ee43de27395acdd4646a40e51a5a6ed4df62c6"
+  },
+  {
+    "city": "今帰仁村",
+    "title": "今帰仁村公衆トイレ一覧（2022年11月更新）",
+    "catalog": "https://data.bodik.jp/dataset/44d9c038-6563-4535-ae39-0b49391b122e",
+    "file": "https://data.bodik.jp/ja/dataset/44d9c038-6563-4535-ae39-0b49391b122e/resource/11531b4e-a59b-44ff-a5a0-615213ffb20f/download/473065_public_toilet.csv",
+    "sha256": "ac22a4c70a99447b89e4c78d767ba3b864eacc461c95159971312bb975d0fd6a"
+  },
+  {
+    "city": "大宜味村",
+    "title": "大宜味村公衆トイレ一覧",
+    "catalog": "https://data.bodik.jp/dataset/c65ca134-6267-45e7-b138-3e158c738a22",
+    "file": "https://data.bodik.jp/dataset/c65ca134-6267-45e7-b138-3e158c738a22/resource/017c12a6-11a3-44a1-a2a8-a7960e888e14/download/473022_public_toilet.csv",
+    "sha256": "bc331468cb94c0c430a55f7f6bbc558bbc5f99d1d1c9ecc6f100944d960f0abd"
+  },
+  {
+    "city": "名護市",
+    "title": "名護市公衆トイレ一覧（2023年1月更新）",
+    "catalog": "https://data.bodik.jp/dataset/d9260a6f-ef1b-4ead-b90f-d1e8c4e50af6",
+    "file": "https://data.bodik.jp/ja/dataset/d9260a6f-ef1b-4ead-b90f-d1e8c4e50af6/resource/4aa40701-f819-4e96-a33c-d0ebd47fcb46/download/472093_public_toilet.csv",
+    "sha256": "8ee89eee7f304113439f19b02811e3001f97d94a7aea008ed431dc7ca6e3697d"
+  },
+  {
+    "city": "北中城村",
+    "title": "北中城村公衆トイレ一覧（2022年12月更新）",
+    "catalog": "https://data.bodik.jp/dataset/4f0c4629-bce6-4d32-a7cd-2775140a539e",
+    "file": "https://data.bodik.jp/ja/dataset/4f0c4629-bce6-4d32-a7cd-2775140a539e/resource/09193770-8610-4f56-8418-277121261fe2/download/473278_public_toilet.csv",
+    "sha256": "ad1378f516162269e6042d3e5bb4f7b21fc75c90156911fb538fd1b02eef3ca0"
+  },
+  {
+    "city": "南風原町",
+    "title": "南風原町公衆トイレ一覧（2022年12月更新）",
+    "catalog": "https://data.bodik.jp/dataset/5e755f6a-8964-4ef7-907b-acc8ab435330",
+    "file": "https://data.bodik.jp/ja/dataset/5e755f6a-8964-4ef7-907b-acc8ab435330/resource/1cd708e8-3992-4b46-91a2-7dcf577efb4f/download/473502_public_toilet.csv",
+    "sha256": "cd877411a4ba3d41036fae92881f703cc6b36edf5df2fc22a26641873fd9bf61"
+  },
+  {
+    "city": "宜野湾市",
+    "title": "宜野湾市公衆トイレ一覧（2022年12月更新）",
+    "catalog": "https://data.bodik.jp/dataset/f74cfb95-869b-4ac3-9d39-c6448c5e0e88",
+    "file": "https://data.bodik.jp/dataset/f74cfb95-869b-4ac3-9d39-c6448c5e0e88/resource/22602782-e008-4a63-a974-5d6890a4fb9c/download/472051_public_toilet.csv",
+    "sha256": "a5e9c200beb58fd53454d5a2af6150fdf1311f7dde4e72068fe732057bebfb43"
+  },
+  {
+    "city": "那覇市",
+    "title": "那覇市公衆トイレ一覧（2022年11月更新）",
+    "catalog": "https://data.bodik.jp/dataset/7ac499d9-fdd0-4af7-8295-46b980b89a8b",
+    "file": "https://data.bodik.jp/ja/dataset/7ac499d9-fdd0-4af7-8295-46b980b89a8b/resource/91062c8e-856f-466b-8211-99bbaad1c0bb/download/472018_public_toilet.csv",
+    "sha256": "c9bb96f0f3382820af6983a9d384e62de048562bebf00b99ff8beb33e78a6788"
+  }
+]

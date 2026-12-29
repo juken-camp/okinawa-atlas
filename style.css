@@ -1267,6 +1267,11 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 .outing-invite h3{font-size:15px;margin:20px 0 10px}
 .find-types{display:flex;flex-wrap:wrap;gap:7px 6px;margin:10px 0 15px}
 .find-types button{font-size:13px;font-weight:600;color:#30566a;border-radius:20px;padding:7px 11px;border:1px solid #d9e5eb;min-height:36px;line-height:1.25}
+.place-row small.amenity-info{color:var(--deep);font-size:12px;line-height:1.55;margin-top:4px}
+.amenity-more{border:0;padding:0;margin:0 0 10px}
+.amenity-more summary{display:list-item;cursor:pointer;list-style:disclosure-closed inside;color:var(--deep);font-size:14px;font-weight:700;padding:7px 0 10px;line-height:1.45}
+.amenity-more[open] summary{list-style-type:disclosure-open}
+.amenity-more .find-types{margin:2px 0 8px}
 .find-types button:hover,.place-lookup:hover,.every-end button:last-child:hover{color:var(--deep);background:var(--sea)}
 .poi-card{width:100%}
 .poi-card>div{display:flex;align-items:center;gap:6px}

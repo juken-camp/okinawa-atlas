@@ -27,6 +27,8 @@ export function buildAreas() {
   for (const records of [
     bin("places"),
     bin("destinations"),
+    bin("amenities"),
+    bin("municipal-restrooms"),
     json("landmarks"),
     json("education"),
   ]) {

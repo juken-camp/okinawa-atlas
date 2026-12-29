@@ -54,6 +54,11 @@ export function help(){
  <details><summary>入試の年度・数値・学区</summary>${metricHelp()}</details>
  <details><summary>徒歩・バス・ゆいレールの出典</summary>${travelHelp()}<p>道路・バスおよびモノレールの線形はOpenStreetMap。モノレールの標準時間・普通運賃・通学定期は沖縄都市モノレールの19駅公式表によります（${dataDate}確認）。</p>${external("https://www.yui-rail.co.jp/","ゆいレール")}　${external("https://www.busnavi-okinawa.com/top","バスなび沖縄")}</details>
  ${assistance(false)}${assistance(true)}
+ <details><summary>トイレや自販機の探し方・出典</summary>
+ <p>「住所・施設」や「ルート」で「トイレ」「自販機」「ATM」などを選びます。「那覇市 トイレ」「車いす対応トイレ」のように地名や設備で絞れます。「なご ホテル」「Chatan beach」「Naha ATM」も検索できます。出発地を選ぶと、徒歩か車で所要時間を比較できます。</p>
+ <p>市町村資料には公園や建物の代表点を含みます。地図上の設備も、現在の利用可否や営業時間は確認できません。車いすや乳幼児向け設備は、記載がある場所だけを表示します。出入口・段差・鍵の有無は施設にご確認ください。</p>
+ <p>沖縄データプラットフォームの公衆トイレ一覧（主に2022〜23年）を加工。その他の登録地点は © OpenStreetMap contributors（2026年12月）。「付近」は位置の目安です。</p>
+ <div class="links">${external("./amenities.txt","提供元・加工の内容")}</div></details>
  <details><summary>学校情報・写真・地図の出典</summary>
  <p>${datesNote} 校名は略称、学校の位置は代表点です。教育機関の所在地は県の学校一覧、個別の入試情報は各校の資料をご確認ください。写真は学校詳細の「写真・出典」で撮影者とライセンスを表示。写真のない学校にはイラストを表示します。</p>
  <div class="links">${external(s.contacts,"沖縄県の学校一覧（PDF）")}${external(s.entries,"令和9年度 入学者選抜")}${external(s.capacity,"募集学科等一覧（PDF）")}${external(s.drawing,"通学区域図（PDF）")}</div>

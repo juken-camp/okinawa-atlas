@@ -1,0 +1,55 @@
+沖縄の高校３Ｄマップ｜トイレ・休憩設備の出典
+
+■ 公衆トイレ
+出典　各市町村「公衆トイレ一覧」
+沖縄 データプラットフォーム(Okinawa-DPF) 公開、BODIK 掲載
+クリエイティブ・コモンズ 表示 4.0 国際 (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+JUKEN CAMP が各一覧を加工しました。自治体による推薦や現在の営業状況の保証はありません。
+
+沖縄県沖縄市　沖縄市公衆トイレ一覧（2022年12月更新）
+https://data.bodik.jp/dataset/8c0af039-599c-4429-a2bc-e2bc419796ff
+
+沖縄県渡嘉敷村　渡嘉敷村公衆トイレ一覧（2023年1月更新）
+https://data.bodik.jp/dataset/fcb79a9a-6a76-40c7-a371-b8e3ef0dec01
+
+沖縄県うるま市　うるま市公衆トイレ一覧（2022年11月更新）
+https://data.bodik.jp/dataset/4c69e7dc-dca9-4e1e-881f-b4029a3ac74f
+
+沖縄県今帰仁村　今帰仁村公衆トイレ一覧（2022年11月更新）
+https://data.bodik.jp/dataset/44d9c038-6563-4535-ae39-0b49391b122e
+
+沖縄県大宜味村　大宜味村公衆トイレ一覧
+https://data.bodik.jp/dataset/c65ca134-6267-45e7-b138-3e158c738a22
+
+沖縄県名護市　名護市公衆トイレ一覧（2023年1月更新）
+https://data.bodik.jp/dataset/d9260a6f-ef1b-4ead-b90f-d1e8c4e50af6
+
+沖縄県北中城村　北中城村公衆トイレ一覧（2022年12月更新）
+https://data.bodik.jp/dataset/4f0c4629-bce6-4d32-a7cd-2775140a539e
+
+沖縄県南風原町　南風原町公衆トイレ一覧（2022年12月更新）
+https://data.bodik.jp/dataset/5e755f6a-8964-4ef7-907b-acc8ab435330
+
+沖縄県宜野湾市　宜野湾市公衆トイレ一覧（2022年12月更新）
+https://data.bodik.jp/dataset/f74cfb95-869b-4ac3-9d39-c6448c5e0e88
+
+沖縄県那覇市　那覇市公衆トイレ一覧（2022年11月更新）
+https://data.bodik.jp/dataset/7ac499d9-fdd0-4af7-8295-46b980b89a8b
+
+自治体の座標・名称・読み・設置位置を整理し、車いす用トイレと乳幼児用設備の「有」を抽出しました。座標を解釈できない地点、市町村と位置が合わない地点、同じ位置を複数施設が共有する行、休止・改修等の注記がある行を除き、243地点を収録しています。渡嘉敷村と北中城村の自治体資料には今回の条件に合う行がありませんでした。
+施設・公園の代表位置を含み、入口や個室の正確な場所、現在の開放状況やバリアフリー経路を示すものではありません。
+加工データ　https://okinawa-map.jp/municipal-restrooms.bin
+（gzip 圧縮 JSON。名称、経度、緯度、市町村、設置位置、設備フラグ、読み。フラグは車いす用 1、乳幼児用 2 の和。）
+
+■ その他の設備、周辺の目印
+© OpenStreetMap contributors　https://www.openstreetmap.org/copyright
+Geofabrik 九州地方 2026-12-17 版から抽出
+https://download.geofabrik.de/asia/japan/kyushu.html
+Open Database License (ODbL) 1.0　https://opendatacommons.org/licenses/odbl/1-0/
+加工データ　https://okinawa-map.jp/amenities.bin
+（gzip 圧縮 JSON。種別、経度、緯度、設備フラグ、周辺の目印、向きの順。トイレのフラグは車いす用 1、おむつ交換台 2 の和。向きは真北から時計回りの度、未記載は -1。）
+
+登録された設備の点から飲料自動販売機・郵便ポスト・トイレ・水飲み場・ベンチ・ATM を抽出し、利用制限等の記載がある地点を除きました。「付近」は地図上の近い施設を目印にした表示であり、その施設の所有や敷地内にあることを示しません。掲載場所や設備は網羅的ではありません。水の飲用や利用の可否は現地の案内を優先してください。
+
+両資料は別々に配布し、検索時に表示を調整しています。検索候補の町名はCODH「国勢調査町丁・字等別境界データセット」（令和２年国勢調査、e-Stat、CC BY 4.0、https://geoshape.ex.nii.ac.jp/ka/ を加工）による目安です。住所を特定するものではありません。

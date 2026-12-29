@@ -50,7 +50,12 @@ const modes = [
   ["rail", "ゆいレール"],
 ] as const;
 export function discovery() {
-  return `<div class="find-types" aria-label="ジャンルで検索">${["コンビニ", "カフェ", "飲食店", "ビーチ", "観光", "宿泊", "駐車場", "レンタカー", "駅", "バス停", "空港", "病院"].map((label) => `<button data-act="nearPlaces" data-key="${label}">${label}</button>`).join("")}</div>`;
+  const categories = (labels:string[]) => labels.map(label => `<button data-act="nearPlaces" data-key="${label}">${label}</button>`).join("");
+  return `<div class="find-types" aria-label="ジャンルで検索">${categories(["コンビニ", "トイレ", "自販機", "カフェ", "飲食店", "ビーチ", "観光", "宿泊", "駐車場", "レンタカー", "駅", "バス停", "空港", "病院"])}</div>
+    <details class="amenity-more"><summary>ほかの設備を探す</summary>
+      <div class="find-types">${categories(["車いす対応トイレ","乳幼児用設備 トイレ","ベンチ","水飲み場","ATM","郵便ポスト"])}</div>
+      <p class="hint">書かれている設備は資料作成時のものです。最新の利用状況や、段差のない経路は現地でご確認ください。</p>
+    </details>`;
 }
 
 export function outingPage(
