@@ -56,7 +56,7 @@ export function localSurfaces(ctx, m, radius) {
   return { p, ground, batch, route, visible, branches, base, details };
 }
 export function baseContact(ctx, m, radius = 56) {
-  const { ground, batch, route, visible, branches, base, details } =
+  const { p, ground, batch, route, visible, branches, base, details } =
     localSurfaces(ctx, m, radius);
   const positions = batch.attributes.position;
   const entries = [];
