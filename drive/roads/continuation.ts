@@ -2,7 +2,6 @@ import * as T from "three";
 import type { Station } from "./openings.ts";
 import { otherEnd, type Link, type Node } from "./network.ts";
 import { BRIDGE } from "../street-profile.ts";
-import { setApproaches } from "../verge.ts";
 
 const { clamp, smoothstep, lerp } = T.MathUtils;
 type Height = (x: number, z: number) => number;
@@ -249,10 +248,9 @@ export function continuation(
   samples: Station[],
   geo: T.BufferGeometry,
   height: Height,
-  lower?: number[],
+  terrain: number[][],
 ) {
   const paths: Grade[] = [];
-  const terrain: number[][] = [[], [], []];
   const n = geo.attributes.position.count / 2 - 1;
   if (samples.length > 1)
     for (const end of [0, 1]) {
@@ -279,8 +277,6 @@ export function continuation(
     }
     last = p;
   }
-  if (lower?.length) terrain.push(lower);
-  setApproaches(geo.userData.deck, terrain);
   if (!paths.length) return;
   return (x: number, z: number, e: Link, y: number) => {
     for (const grade of paths) {

@@ -93,8 +93,13 @@ type Buffers = {
   paint: number[];
   crosses: number[];
   idx: number[];
+  state?: number[];
 };
-type Project = (x: number, z: number, e: Link) => { y: number; gap: number };
+type Project = (
+  x: number,
+  z: number,
+  e: Link,
+) => { y: number; gap: number; pin?: number };
 // Refine both triangles together. Splitting the same edge from either side
 // must give the same result. Keep the original triangle's last vertex or
 // one of its new midpoints last, so flat paint attributes never leak
@@ -104,7 +109,7 @@ export function fittedPair(
   start: number,
   end: number,
   project: Project,
-  { vertices, strips, paint, crosses, idx }: Buffers,
+  { vertices, strips, paint, crosses, idx, state }: Buffers,
 ) {
   const ids = new Map<number, number>();
   function half(a: number, b: number) {
@@ -119,7 +124,7 @@ export function fittedPair(
     if (d2 < 0.4 ** 2) return -1;
     const x = (vertices[k] + vertices[l]) * 0.5,
       z = (vertices[k + 2] + vertices[l + 2]) * 0.5;
-    const { y, gap } = project(x, z, e);
+    const { y, gap, pin } = project(x, z, e);
     const error = Math.abs(y - (vertices[k + 1] + vertices[l + 1]) * 0.5) * 69;
     let id = -1;
     // On the inside of a bend the peak error may fall far from the
@@ -143,6 +148,7 @@ export function fittedPair(
     ) {
       id = vertices.length / 3;
       vertices.push(x, y, z);
+      state?.push(pin ?? 0);
       for (let j = 0; j < 4; j++) {
         strips.push(0.5 * (strips[4 * a + j] + strips[4 * b + j]));
         paint.push(paint[4 * end + j]);

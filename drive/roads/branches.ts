@@ -1,4 +1,6 @@
 import * as T from "three";
+import { setApproaches } from "../verge.ts";
+import { easeBranches, FREE, FIXED, STRUCTURE } from "./branch-grades.ts";
 import type { Graph, Link, Node, Segment } from "./network.ts";
 import { fittedPair, roadbed, uneven } from "./roadbed.ts";
 import type { Levels } from "./overpasses.ts";
@@ -36,9 +38,10 @@ function surface(
   samples: Station[],
   geo: T.BufferGeometry,
   height: (x: number, z: number) => number,
+  terrain: number[][],
   levels?: Levels,
 ) {
-  const beyond = continuation(samples, geo, height, levels?.cuts);
+  const beyond = continuation(samples, geo, height, terrain);
   const grid = new Map<number, number[]>();
   const pos = geo.attributes.position;
   const swept = roadbed(geo, samples);
@@ -61,8 +64,14 @@ function surface(
     const pass = levels?.grade(x, z, e, base);
     const ground = pass ?? base;
     const next = pass === undefined ? beyond?.(x, z, e, base) : undefined;
+    const guard =
+      pass !== undefined ||
+      e.structure ||
+      !!(e.bits & BRIDGE) ||
+      !!e.detail?.layer;
+    const far = guard ? STRUCTURE : next !== undefined ? FIXED : FREE;
     const group = grid.get(Math.floor(x * 2) * 65536 + Math.floor(z * 2));
-    if (!group) return { y: next ?? ground, gap: 2 };
+    if (!group) return { y: next ?? ground, gap: 2, pin: far };
     let index = -1,
       mix = 0,
       dist = 0.34 ** 2;
@@ -84,7 +93,7 @@ function surface(
         mix = f;
       }
     }
-    if (index < 0) return { y: next ?? ground, gap: 2 };
+    if (index < 0) return { y: next ?? ground, gap: 2, pin: far };
     const a = samples[index],
       b = samples[index + 1];
     const s = mix < 0.5 ? a : b;
@@ -94,7 +103,7 @@ function surface(
       mix,
     );
     const d = Math.sqrt(dist) * 69;
-    if (!sameLevel(s, e, x, z)) return { y: next ?? ground, gap: 2 };
+    if (!sameLevel(s, e, x, z)) return { y: next ?? ground, gap: 2, pin: far };
     // A raised ramp near the lower street must not attract its edges.
     // When two decks physically meet, keep the other road's markings
     // slightly below the actual triangles of the active road.
@@ -102,7 +111,7 @@ function surface(
       pass === undefined
         ? 0
         : T.MathUtils.smoothstep(Math.abs(h - pass) * 69, 0.9, 2.1);
-    if (separate === 1) return { y: ground, gap: 2 };
+    if (separate === 1) return { y: ground, gap: 2, pin: STRUCTURE };
     const edge = s.width / 2;
     const left = (x - s.x) * s.nx + (z - s.z) * s.nz > 0;
     const lip = left ? s.vergeL : s.vergeR;
@@ -113,12 +122,20 @@ function surface(
     const terminal =
       (index === 0 && mix === 0) || (index === samples.length - 2 && mix === 1);
     if (next !== undefined && terminal)
-      return { y: next, gap: Math.min(2, d - edge - 1) };
-    if (s.opposite?.link === e) return { y: h - 0.018 / 69, gap: 2 };
+      return { y: next, gap: Math.min(2, d - edge - 1), pin: FIXED };
+    if (s.opposite?.link === e)
+      return { y: h - 0.018 / 69, gap: 2, pin: FIXED };
+    // On the uphill side do not try to recover an entire hillside in
+    // the gap to its first parallel road. The remaining cut is carried
+    // along that road, independently of the active lens and camera.
+    const span = (Math.max(0, d - apron - 0.54) * 0.063) / 69;
+    const middle = h - 0.018 / 69;
+    const local = next ?? ground;
+    const remote = guard ? local : Math.min(local, middle + span);
     return {
       y: T.MathUtils.lerp(
         ((d < 8.5 ? swept(index, x, z) : undefined) ?? h) - 0.018 / 69,
-        next ?? ground,
+        remote,
         Math.max(
           separate,
           T.MathUtils.smoothstep(
@@ -129,6 +146,7 @@ function surface(
         ),
       ),
       gap: Math.min(2, d - apron),
+      pin: guard ? STRUCTURE : d <= apron + 0.54 ? FIXED : FREE,
     };
   };
 }
@@ -179,7 +197,10 @@ export function buildBranches(
   height: (x: number, z: number) => number,
   levels?: Levels,
 ) {
-  const project = surface(samples, geo, height, levels);
+  const terrain: number[][] = [[], [], [], levels?.cuts ?? []];
+  const state: number[] = [],
+    pairs: number[] = [];
+  const project = surface(samples, geo, height, terrain, levels);
   const refine = uneven(geo, samples);
   let refined = 0,
     extraTriangles = 0;
@@ -205,6 +226,7 @@ export function buildBranches(
         z = s.z + (s.nz * offset * d.side) / 69;
       const { y } = project(x, z, s.link);
       vertices.push(x, y - 0.009 / 69, z);
+      state.push(FIXED);
       strips.push(0, s.m, 2, 0);
       paint.push(0, 0, 0, 0);
       crosses.push(0, 0, 0, 0);
@@ -252,7 +274,8 @@ export function buildBranches(
       for (const side of [-1, 1]) {
         const x = px + side * ox,
           z = pz + side * oz;
-        const { y, gap } = project(x, z, e);
+        const { y, gap, pin } = project(x, z, e);
+        state.push(pin);
         // A registered bridge can run well beyond the route's draw
         // window. Continue its own profile rather than dropping the
         // complete long background strip onto the surface of the sea.
@@ -283,10 +306,12 @@ export function buildBranches(
         else crosses.push(0, 0, 0, 0);
       }
       if (i) {
+        if (state[k] !== STRUCTURE) pairs.push(previous, k);
         if (detail) {
           const old = idx.length;
           fittedPair(e, previous, k, project, {
             vertices,
+            state,
             strips,
             paint,
             crosses,
@@ -318,6 +343,7 @@ export function buildBranches(
         const v = a.z + (b.z - a.z) * f + (sign * 2.04 * z) / 69;
         const { y } = project(u, v, a.links[0]);
         vertices.push(u, y, v);
+        state.push(FIXED);
         strips.push(0, f * 69, 2.04, 0);
         paint.push(0, 0, 2 * p.code, 0);
         crosses.push(p.x, p.z, p.u, p.v);
@@ -326,7 +352,11 @@ export function buildBranches(
     }
     crossingSpans++;
   }
+  const cuts = easeBranches(vertices, idx, state, pairs, height);
+  if (cuts.length) terrain.push(cuts);
+  setApproaches(geo.userData.deck, terrain);
   const g = new T.BufferGeometry();
+  g.userData.earthcuts = cuts.length / 8;
   g.userData.refined = refined;
   g.userData.extraTriangles = extraTriangles;
   g.userData.crossingSpans = crossingSpans;
