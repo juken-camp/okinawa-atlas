@@ -1,0 +1,127 @@
+import { MathUtils, type BufferGeometry, type Vector3 } from "three";
+import { BRIDGE, LIT, NO_WALK, SIDEWALK, UNPAVED } from "../street-profile.ts";
+
+const cell = (x: number, z: number) =>
+  Math.floor(x / 6) * 65536 + Math.floor(z / 6);
+type Step = { x: number; z: number; y: number };
+
+// The scenery exclusion set is read on a separate two-metre lattice.
+// In a walking trip the host already leaves the left side free, but the
+// mapped pavement can be on the right. Reserve only slots a pedestrian
+// can actually reach. This is separate from graph mouths, paint and tags.
+export function reserveFootpath(
+  g: BufferGeometry,
+  at: (t: number) => Vector3,
+  length: number,
+  focus: number,
+  excluded: Set<number>,
+) {
+  const { look, deck, under, tags } = g.userData;
+  const { roadWidth, offsetM } = g.attributes;
+  const count = roadWidth.count / 2 - 1;
+  if (!look || !count || length <= 0) return;
+  const body = new Map<number, Step[]>();
+  // Include the path through a return bend, even if the trunk appears
+  // on a different edge. Use the same interpolated eye as tour.ts.
+  const begin = Math.max(0, Math.floor(focus - 471));
+  const end = Math.min(length, Math.ceil(focus + 621));
+  for (let s = begin; s <= end; s += 0.5) {
+    const t = s / length,
+      i = t * count;
+    const p = at(t),
+      v = at(t + look)
+        .sub(at(t - 0.55 * look))
+        .normalize();
+    const side = MathUtils.lerp(
+      offsetM.getX(2 * Math.floor(i)),
+      offsetM.getX(2 * Math.ceil(i)),
+      i % 1,
+    );
+    const x = p.x * 69 + v.z * side,
+      z = p.z * 69 - v.x * side;
+    const id = cell(x, z);
+    let list = body.get(id);
+    if (!list) body.set(id, (list = []));
+    list.push({ x, z, y: deck(t) * 69 });
+  }
+  // Half-width 27 cm, with clearance for turns and half a sample.
+  // On a footpath there can be three low walls spaced 1.58 m apart.
+  // By a road the bed is 1.104 m further out than the lamp or tree.
+  function occupied(
+    x: number,
+    z: number,
+    y: number,
+    dx: number,
+    dz: number,
+    side: number,
+    path: boolean,
+  ) {
+    const id = cell(x, z);
+    for (let u = -1; u <= 1; u++)
+      for (let v = -1; v <= 1; v++) {
+        const list = body.get(id + u * 65536 + v);
+        if (!list) continue;
+        for (const s of list) {
+          if (s.y + 1.81 < y || s.y > y + 7) continue;
+          const a = s.x - x,
+            b = s.z - z;
+          const across = (a * dz - b * dx) * side;
+          const along = Math.abs(a * dx + b * dz);
+          if (path) {
+            if (Math.abs(across) <= 1.13 && along <= 2.89) return true;
+          } else {
+            if (Math.abs(across) <= 1.05 && along <= 1.12) return true;
+            if (
+              Math.abs(across - 1.104) <= 0.96 &&
+              along <= 1.44 &&
+              s.y - y < 1.1
+            )
+              return true;
+          }
+        }
+      }
+    return false;
+  }
+  const first = Math.ceil(Math.max(0, focus - 260) / 2);
+  const last = Math.floor(Math.min(length, focus + 360) / 2);
+  for (let i = first; i <= last; i++) {
+    const t = (i * 2) / length,
+      j = Math.round(t * count);
+    if (under[j]) continue;
+    const w = roadWidth.getX(j * 2),
+      bits = tags[j] || 0;
+    const path = w < 2.6;
+    if (
+      path
+        ? i % 4 !== 0 || bits & BRIDGE
+        : w < 4.5 && !(bits & (LIT | SIDEWALK))
+    )
+      continue;
+    const p = at(t),
+      d = at((i * 2 + 2) / length).sub(p);
+    if (d.lengthSq() < 1e-9) continue;
+    d.normalize();
+    const radius = path
+      ? 0.045 * 69
+      : w * 0.5 +
+        (bits & (NO_WALK | UNPAVED) || (w < 4.5 && !(bits & SIDEWALK))
+          ? 0.38
+          : 1.43);
+    for (let side = -1; side <= (path ? 1 : -1); side += 2) {
+      const slot = i * 3 + side;
+      if (excluded.has(slot)) continue;
+      if (
+        occupied(
+          p.x * 69 + d.z * side * radius,
+          p.z * 69 - d.x * side * radius,
+          deck(t) * 69,
+          d.x,
+          d.z,
+          side,
+          path,
+        )
+      )
+        excluded.add(slot);
+    }
+  }
+}

@@ -14,6 +14,7 @@ export function classify(space) {
       people: new Set(),
       other: new Set(),
       any: new Set(),
+      exceptPeople: new Set(),
     };
     for (const group of space.groups) {
       const type = /\/street\/(grove|foliage)\.webp$/.test(group.texture)
@@ -24,6 +25,7 @@ export function classify(space) {
       for (const s of group[mode]) {
         sets[type].add(s);
         sets.any.add(s);
+        if (type !== "people") sets.exceptPeople.add(s);
       }
     }
     for (const [key, values] of Object.entries(sets))

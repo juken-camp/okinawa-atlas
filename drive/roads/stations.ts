@@ -12,6 +12,7 @@ import { distanceSquared, type Graph } from "./network.ts";
 import { spanSection } from "./grades.ts";
 import { supports, avoidSupports, pinch, turnMargins } from "./supports.ts";
 import { earthworkCut } from "../verge.ts";
+import { reserveFootpath } from "./walk-garden.ts";
 import { clearance } from "./clearance.ts";
 import { source, AREA } from "./width.ts";
 import type { Area } from "../road-areas.ts";
@@ -359,6 +360,7 @@ export function describe(
     }
     a.needsUpdate = true;
   }
+  if (data.walk) reserveFootpath(geo, at, length, t * length, mouths);
   data.nearLane = clearance(
     samples,
     data.walk,

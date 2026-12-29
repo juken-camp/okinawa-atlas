@@ -1442,3 +1442,35 @@ python3 scripts/roads/contours.py /tmp/gsi-dem /tmp/landing-height.jsonl --only 
 COURSES=shore-uruma-walk STATION=1947 START_M=1943 FRAMES=6 SIDE=1 BOTH_SIDES=1 SPACE=1 FLANK=29 HEIGHT_M=7 AIM=0 SHOTS=/tmp/henza node scripts/roads/capture.mjs
 COURSES=shore-tokashiki-car-rev STATION=1499 START_M=1492 FRAMES=7 SIDE=1 BOTH_SIDES=1 SPACE=1 FLANK=-29 HEIGHT_M=8 AIM=-1 SHOTS=/tmp/geruma node scripts/roads/capture.mjs
 ```
+
+## 43　徒歩の進行方向が右の歩道を通るとき
+
+[国頭の花壇](walk-kunigami.jpg)・[平安座島の樹木](walk-henza.jpg)・[幹の内側に入る目線](walk-plant.jpg)
+
+反復42の `SPACE=1` で、身体の位置が側道や橋の部品だけでは説明できない物体に重なった。国頭2,879 mでは足元に低いコンクリートの花壇が現れた。平安座島1,886 mでは樹皮が画面を覆い、1,906 mでは歩道の中央に幹が立つ。地理院写真の海岸と沿道、歩道のある側、起点からの進行方向を照合した。航空写真では個々の植物や街灯の有無までは判定しない。場面を組み立てているモデルの頂点数、材質、配置座標と照合し、演出用の物体を特定した。
+
+既存の沿道配置は徒歩のとき左側を空けている。歩道に合わせて右側へ移った場合、道路中心からの距離が歩行者4.90 m、樹木の候補4.93 mと重なる例がある。橋の終端・曲がり角・反対側に近い区間もあるため、歩行経路を変えずに占有範囲を判定する。
+
+`walk-garden.ts` は最終的な歩行位置と進行方向を0.5 m間隔で補間。沿道配置と同じ2 m刻みの位置で、根元・花壇・街灯の候補が通行範囲を狭める場合に、既存の配置除外集合 `mouths` に追加する。枝道の開口属性、実在の街路設備、バス停、案内線や交差点の標示は追加・撤去しない。高さの違う道と歩道の反対側に影響しないことも試験した。平面の樹木は見かけの幅と幹の太さが異なる。外側に他の装飾も置ける場合に、同じスロットを共用する装飾が一緒に減る制約がある。
+
+|393×852、晴天、徒歩6地点、各版78枚|反復42|反復43|
+|---|---:|---:|
+|固定視点・短い走行後の計12回、身体と交わる候補 / 延べ2,333断面|163|15|
+|うち通行人以外のメッシュとの交差|148|0|
+|歩行中の通行人のメッシュとの交差|15|15|
+|固定目線6地点の描画呼び出し合計|240|198|
+|同じ6地点の三角形合計|1,310,782|1,203,285|
+
+走行各6枚、計36枚。前後で視点位置・回転差0。身体は幅54 cm、奥行き50 cm、高さは路面から14～181 cmで、前後最大52 mの三角形を0.5 mごとに検査。重なる撮影範囲を含む延べ数。通行人の服や髪、透過面も判定対象になるため、衝突回数や移動中に物体を通り抜けた回数ではない。GLBの樹木・街灯はテクスチャのない場合もあり、`clearance-report.mjs` の `body_exceptPeople` で通行人以外の和集合を数える。型・専用296件合格。
+
+```sh
+# 前後で別の出力先を指定。新版には PIN_VIEW=旧版の各撮影ディレクトリを渡す
+for m in 2879 2914 2924 1886 1906 1925
+do
+  id=coast-walk-rev
+  [ "$m" -lt 2000 ] && id=shore-uruma-walk
+  COURSES=$id STATION=$m START_M=$((m - 4)).5 FRAMES=6 SPACE=1 SIDE=1 BOTH_SIDES=1 TRACE_IO=1 ROOTS=1 FLANK=-17 HEIGHT_M=7 AIM=-4 SHOTS="$OUT/$m" node scripts/roads/capture.mjs
+  COURSES=$id node scripts/roads/clearance-report.mjs "$OUT/$m"
+  COURSES=$id END=1 node scripts/roads/clearance-report.mjs "$OUT/$m"
+done
+```
