@@ -123,7 +123,8 @@ export function installProbe(seed) {
         camera.updateMatrixWorld(true);
       }
       if (window.inspectRoadSpace)
-        state.inspect = () => window.inspectRoadSpace(scene, main, camera);
+        state.inspect = () =>
+          window.inspectRoadSpace(scene, main, camera, undefined, 0.47, true);
       if (window.roadDistances)
         state.distances = (points) =>
           window.roadDistances(scene, camera, points);

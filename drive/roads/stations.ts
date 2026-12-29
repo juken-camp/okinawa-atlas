@@ -366,7 +366,7 @@ export function describe(
     data.walk,
     graph.nearLane,
     earthworkCut(data.deck, height),
-    (s) => (height(s.x, s.z) - position.getY(s.index * 2)) * 69 > 1.8,
+    { ground: height, deck: (s) => position.getY(s.index * 2) },
   );
   return samples;
 }

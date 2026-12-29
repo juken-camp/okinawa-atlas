@@ -16,13 +16,12 @@ function foliage(x: number, z: number) {
     Math.abs(x - i * 6 - ((seed >>> 9) % 49) * 0.1) > 0.01 ||
     Math.abs(z - j * 6 - ((seed >>> 22) % 49) * 0.1) > 0.01
   )
-    return 2.94;
+    return;
   const height = 4.1 + ((seed >>> 13) % 50) * 0.123;
   const base = [0.036, 0.12, 0.09][seed % 3];
-  return Math.max(
-    2.94,
-    (height * (0.45 + (seed % 11) * 0.011)) / (1 - 2 * base) + 0.08,
-  );
+  const radius =
+    (height * (0.45 + (seed % 11) * 0.011)) / (1 - 2 * base) + 0.08;
+  return { height, radius, twist: seed % 997 };
 }
 
 // The same XY on a different level must not reserve surface space. Include
@@ -38,13 +37,19 @@ type Space = {
   bore: number;
   travel: number;
   cut: boolean;
+  floor: number;
+  pathX: number;
+  pathZ: number;
 };
 export function clearance(
   samples: Station[],
   walk: boolean,
   near: Graph["nearLane"],
   bank?: (x: number, z: number) => boolean,
-  cut?: (s: Station) => boolean,
+  levels?: {
+    ground: (x: number, z: number) => number;
+    deck: (s: Station) => number;
+  },
 ) {
   const cells = new Map<number, Space[]>();
   let tunnel = false;
@@ -56,11 +61,15 @@ export function clearance(
     if (!list) cells.set(k, (list = []));
     const bore = (s.link?.kind ?? 0) > 10 ? s.width * 0.5 + 0.87 : 0;
     if (bore) tunnel = true;
+    const floor = levels?.deck(s) ?? 0;
     list.push({
       x,
       z,
       bore,
-      cut: !bore && !!cut?.(s),
+      cut: !bore && !!levels && (levels.ground(s.x, s.z) - floor) * 69 > 1.8,
+      floor: floor * 69,
+      pathX: x + s.dz * s.offset,
+      pathZ: z - s.dx * s.offset,
       travel: Math.abs(s.offset) + (walk ? 0.48 : 1.04),
     });
   }
@@ -72,7 +81,9 @@ export function clearance(
     const x = a * 69,
       z = b * 69,
       id = cell(x, z);
-    const radius = vegetation ? foliage(x, z) : r;
+    const crown = vegetation ? foliage(x, z) : undefined;
+    const radius = vegetation ? Math.max(2.94, crown?.radius ?? 0) : r;
+    let root: number | undefined;
     // A nearby flyover can clear the trunk but intersect the crown.
     // Keep the original root test for street furniture and low verges.
     if (vegetation && near(a, b, radius, (e) => !!(e.bits & BRIDGE)))
@@ -95,6 +106,28 @@ export function clearance(
             : s.travel + radius;
           // Cover the worst half-step between samples, including at a mouth.
           if (d2 < reach * reach + 0.81) return true;
+          // The top face of the canopy is a slightly tilted square.
+          // On a raised road its corners can meet the traveller even
+          // when every vertical card clears the path. Keep trees below
+          // or above the swept body, and don't enlarge its root disc.
+          if (
+            !s.bore &&
+            crown &&
+            levels &&
+            d2 < (s.travel + crown.radius * Math.SQRT2) ** 2 + 0.81
+          ) {
+            root ??= levels.ground(a, b) * 69;
+            const dh = root + crown.height * 0.7 - s.floor;
+            const margin = crown.radius * 0.12 + 0.15;
+            if (dh < -margin || dh > 1.86 + margin) continue;
+            const cos = Math.cos(crown.twist),
+              sin = Math.sin(crown.twist);
+            const dx = s.pathX - x,
+              dz = s.pathZ - z;
+            const u = Math.max(0, Math.abs(cos * dx + sin * dz) - crown.radius);
+            const v = Math.max(0, Math.abs(cos * dz - sin * dx) - crown.radius);
+            if (u * u + v * v < (walk ? 0.48 : 1.04) ** 2 + 0.81) return true;
+          }
         }
       }
     // Between the 10.35 m bed and its 16.56 m toe, a high cut can
