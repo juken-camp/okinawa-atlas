@@ -67,6 +67,7 @@ export function nearPlots(refresh: () => void) {
   let x0 = NaN,
     z0 = NaN,
     surfaces = 0,
+    gardens = false,
     walls: Plot[] = [];
   const cells = new Uint8Array(plotSize * plotSize);
   const pixels = new Uint16Array(cells.length);
@@ -132,6 +133,7 @@ export function nearPlots(refresh: () => void) {
       const local = plotsInRange(pages, x, z);
       walls = local.walls;
       surfaces = local.land.length;
+      gardens = local.land.some((p) => p.kind === 6);
       paintPlots(cells, local.land, x, z);
       plotPixels(cells, pixels);
       spaces.paint(sites, x, z, cells, pixels);
@@ -142,6 +144,7 @@ export function nearPlots(refresh: () => void) {
       walls,
       surfaces,
       greens: spaces.greens,
+      parkArea: gardens || !!spaces.greens,
       canopyAt: crowns.at,
       canopyPages: crowns.ready,
       site: (x: number, z: number) => spaces.use(x + (ox - x0), z + (oz - z0)),

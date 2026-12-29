@@ -68,11 +68,12 @@ export function loadMeadow() {
 // Seed variation in world metres so that neighbouring cells agree even as
 // the local origin shifts. Motion and shadow share one world-space phase.
 export const plantEye = { value: new T.Vector3() };
-function wind(material: T.Material, card: boolean) {
+type Card = boolean | "shrub";
+function wind(material: T.Material, card: Card) {
   const old = material.onBeforeCompile.bind(material);
   const key = material.customProgramCacheKey();
   material.customProgramCacheKey = () =>
-    key + (card ? "-meadow-card" : "-meadow");
+    key + (card === "shrub" ? "-garden" : card ? "-meadow-card" : "-meadow");
   material.onBeforeCompile = (shader, renderer) => {
     old(shader, renderer);
     shader.uniforms.fieldClock = windClock;
@@ -100,7 +101,15 @@ function wind(material: T.Material, card: boolean) {
         #include <begin_vertex>
         vec3 leafRay=69.*(plantEye-(modelMatrix*vec4(position,1.)).xyz);
         float gap=length(leafRay);
-        leafMix=(1.-smoothstep(18.,79.,gap))*(1.-smoothstep(.48,.87,leafRay.y/max(gap,.01)));
+        float alt=leafRay.y/max(gap,.01);
+        ${
+          card === "shrub"
+            ? `// Each shrub has an overhead photograph in the lower atlas row.
+          // Only the side views disappear under the observer.
+          float cap=1.-step(.5,uv.y);
+          leafMix=(1.-smoothstep(36.,97.,gap))*mix(1.-smoothstep(.63,.96,alt),smoothstep(.14,.59,alt),cap);`
+            : "leafMix=(1.-smoothstep(18.,79.,gap))*(1.-smoothstep(.48,.87,alt));"
+        }
       `,
         );
       shader.fragmentShader =
@@ -116,7 +125,7 @@ function wind(material: T.Material, card: boolean) {
 export function fieldWind(
   mesh: T.Mesh<T.BufferGeometry, T.Material>,
   flex: number[],
-  card = false,
+  card: Card = false,
 ) {
   mesh.geometry.setAttribute(
     "flexibility",

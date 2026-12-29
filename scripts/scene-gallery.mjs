@@ -457,6 +457,14 @@ try {
             );
         }
         if (env.SKY === "off") assert.equal(+sample.stats.skySites, 0);
+        if (env.SPRAYS) {
+          const hedges = +sample.stats.hedgeSprays;
+          const patches = +sample.stats.parkSprays;
+          assert.ok(hedges >= 0 && hedges <= (width < 800 ? 170 : 270));
+          assert.ok(patches >= 0 && patches <= (width < 800 ? 74 : 124));
+          if (env.SPRAYS === "required")
+            assert.ok(hedges + patches > 0, "a live understory at this stop");
+        }
         if (env.AVENUE) {
           const nodes = +sample.stats.mappedTrees,
             rows = +sample.stats.rowTrees,

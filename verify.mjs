@@ -1156,3 +1156,4 @@ import "./tests/place-book.test.mjs";
 import "./tests/sky-exposure.test.mjs";
 import "./tests/canopy.test.mjs";
 import "./tests/tree-lines.test.mjs";
+import "./tests/shrub-sites.test.mjs";

@@ -747,13 +747,17 @@ function block(
       float grass=max(max(green,plants*pavement)*(1.-mapped),field.g*growth);
       // Sun-bleached park turf has a small excess-green signal even in
       // midsummer. Do not brighten sealed areas or make roofs into grass.
-      float meadow=garden*within*activity*coverage*smoothstep(.004,.022,excess)
-        *(1.-smoothstep(.025,.063,gsi.b-gsi.g));
+      float warm=garden*within*activity*coverage*(1.-smoothstep(.025,.063,gsi.b-gsi.g));
+      float meadow=warm*smoothstep(.004,.022,excess);
+      // A mown pitch does not have the hue of a continuous tree canopy.
+      // Require corroborating WorldCover grass AND a warm aerial signal.
+      float mown=warm*field.g*smoothstep(-.009,.013,excess);
       grass=max(grass,meadow);
       groundColor=mix(groundColor,street*1.14,sealed*activity*within);
       vec3 limestone=mix(tiles*.89,earth*.84,.52);
       groundColor=mix(groundColor,limestone,field.a*activity);
       groundColor=mix(groundColor,turf*vec3(1.05,.89,1.07)*soilPatch,grass);
+      groundColor=mix(groundColor,mix(turf,earth,.24)*vec3(.92,.88,.68)*soilPatch,mown);
       ${cropColour}
       vec3 leafLitter=mix(earth*vec3(.34,.29,.20),turf*vec3(.70,.71,.76),.51);
       groundColor=mix(groundColor,leafLitter*soilPatch,wood);
@@ -770,6 +774,7 @@ function block(
       local*=variation;
       vec3 colour=mix(local,local*.22+gsi.rgb*1.06,gsi.a*(.26+.60*smoothstep(10.,84.,depth)));
       colour=mix(colour,local*.13+gsi.rgb*.88,coverage*.6*smoothstep(20.,100.,depth));
+      colour=mix(colour,local*.73+gsi.rgb*.36,.73*max(mown,meadow));
       // Retain the canopy shadow instead of baking a second bright crown.
       colour*=1.-.3*wood;
       // Bring back the markings on larger parking areas. Do not copy captured

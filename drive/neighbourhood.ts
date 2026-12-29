@@ -1,3 +1,5 @@
+import { hedgeSites } from "./shrub-sites.ts";
+import { understory } from "./understory.ts";
 import { crownBase } from "./enclosure.ts";
 import { mappedStops, stopSites } from "./stop-placements.ts";
 import { stopSigns } from "./stop-signs.ts";
@@ -636,12 +638,13 @@ export function neighbourhood(
         trim,
         lamps,
         obstacles,
-        fixed,
       );
       const offsets = g.getAttribute("offsetM");
       const avenue = treeLines(localRows, ox, oz, innerWidth < 800 ? 120 : 146);
+      const hedge = hedgeSites(localRows, ox, oz, innerWidth < 800 ? 76 : 96);
       const room = [];
-      if (avenue.length) {
+      const { parkArea } = parcels;
+      if (avenue.length || hedge.length || parkArea) {
         // Project a continuous camera corridor onto the local ground. The
         // direction, lateral offsets and final short step match the player.
         const endM = Math.min(length, station + 201);
@@ -671,6 +674,22 @@ export function neighbourhood(
         }
       }
       const clear = plantingClearance(room);
+      function surface(x: number, z: number) {
+        const q = nearest(x, z);
+        if (q.d > q.w * 0.5 + 3.8 || q.under) return;
+        const foot = supportSurface(g, q.m / length, x + ox, z + oz, q.y, unit);
+        if (!foot) return;
+        const lateral = q.dz * (x - q.x) - q.dx * (z - q.z);
+        return foot.y + walkLift(g, q.m, lateral);
+      }
+      function protectedSite(x: number, z: number, mapped = false) {
+        if (parcels.water(x, z)) return true;
+        const u = (x + ox) / unit,
+          v = (z + oz) / unit;
+        const near = g.userData.nearLane;
+        if (near?.(u, v, mapped ? 0.74 : 1.2)) return true;
+        return reserved.contains(x, z, mapped && !!near?.(u, v, 7.5));
+      }
       const wild = wildPlants(
         ox,
         oz,
@@ -681,29 +700,8 @@ export function neighbourhood(
         parcels.site,
         parcels.canopyAt,
         avenue.filter(({ x, z }) => clear(x, z, 0.66, 1.89)),
-        (x, z) => {
-          const q = nearest(x, z);
-          if (q.d > q.w * 0.5 + 3.8 || q.under) return;
-          const foot = supportSurface(
-            g,
-            q.m / length,
-            x + ox,
-            z + oz,
-            q.y,
-            unit,
-          );
-          if (!foot) return;
-          const lateral = q.dz * (x - q.x) - q.dx * (z - q.z);
-          return foot.y + walkLift(g, q.m, lateral);
-        },
-        (x, z, mapped = false) => {
-          if (parcels.water(x, z)) return true;
-          const u = (x + ox) / unit,
-            v = (z + oz) / unit;
-          const near = g.userData.nearLane;
-          if (near?.(u, v, mapped ? 0.74 : 1.2)) return true;
-          return reserved.contains(x, z, mapped && !!near?.(u, v, 7.5));
-        },
+        surface,
+        protectedSite,
         blocked,
         (x, z, h, seed, level) => {
           const full = (seed >>> 21) % 3 === 1;
@@ -724,6 +722,27 @@ export function neighbourhood(
         redraw,
         herbs,
       );
+      const shrubEdges: number[] = [];
+      const low = understory({
+        ox,
+        oz,
+        fixed,
+        redraw,
+        hedge,
+        parkArea,
+        ground,
+        nearest,
+        surface,
+        clear,
+        site: parcels.site,
+        plot: parcels.at,
+        canopy: parcels.canopyAt,
+        reserved: protectedSite,
+        busy: blocked,
+        boundary: (a, b) => shrubEdges.push(a[0], a[2], b[0], b[2]),
+      });
+      canvas.dataset.hedgeSprays = String(low.hedges);
+      canvas.dataset.parkSprays = String(low.patches);
       canvas.dataset.bladeGroups = String(wild.blades);
       canvas.dataset.canopy = String(wild.trees);
       canvas.dataset.greenSites = String(parcels.greens);
@@ -808,6 +827,7 @@ export function neighbourhood(
         oz,
         walls,
         bases,
+        low.bases,
         lots,
         areas,
         (x, z, yaw, seed) => {
@@ -869,6 +889,13 @@ export function neighbourhood(
           return true;
         },
       );
+      // Honour the actual hedge footprint for a walk. Do not darken the
+      // ground as if it were a tall wall or obstruct paths with inferred plants.
+      for (let i = 0; i < shrubEdges.length; i += 4)
+        boundary(
+          [shrubEdges[i], 0, shrubEdges[i + 1]],
+          [shrubEdges[i + 2], 0, shrubEdges[i + 3]],
+        );
       // Stop names come from places.bin. Resolve only after lane survey,
       // walls, plants and parking are known. No extra network load.
       const mouths = g.getAttribute("junction");
@@ -949,7 +976,7 @@ export function neighbourhood(
       Object.assign(canvas.dataset, {
         streetHomes: String(homes),
         streetShops: String(fronts),
-        streetObjects: String(fixtures + wild.points + wild.row),
+        streetObjects: String(fixtures + wild.points + wild.row + low.hedges),
       });
     }
     const skySites = String(indirect.sites);
@@ -1143,27 +1170,11 @@ function landscape(
   trim: Batch,
   lamps: ReturnType<typeof props>,
   obstacles: number[],
-  fixed: T.Group,
 ) {
-  let used = 0,
-    foliage = 0;
-  const hedges = new Batch();
-  const bush = (x: number, z: number, y: number, h: number) => {
-    if (foliage++ > 220) return;
-    for (const a of [0.57, 2.14]) {
-      const d = h * 0.6 * Math.sin(a),
-        k = h * 0.6 * Math.cos(a);
-      hedges.quad(
-        [x - d, y - 0.12, z - k],
-        [x + d, y - 0.12, z + k],
-        [x + d, y + h, z + k],
-        [x - d, y + h, z - k],
-        0xbed19f,
-      );
-    }
-  };
+  let used = 0;
   for (const [k, X, Z, A, B] of rows) {
-    if (k === "tree" || k === "grove" || k === "coast") continue;
+    if (k === "tree" || k === "grove" || k === "coast" || k === "hedge")
+      continue;
     const x = X - ox,
       z = Z - oz;
     if (Math.abs(x) > 160 || Math.abs(z) > 160) continue;
@@ -1221,7 +1232,7 @@ function landscape(
       dz = B - Z,
       len = Math.hypot(dx, dz),
       yaw = Math.atan2(-dz, dx);
-    const steps = Math.ceil(len / (k === "hedge" ? 0.84 : 2.25));
+    const steps = Math.ceil(len / 2.25);
     for (let j = 0; j < steps && used < 170; j++) {
       const u = x + (dx * (j + 0.5)) / steps,
         v = z + (dz * (j + 0.5)) / steps,
@@ -1230,34 +1241,12 @@ function landscape(
       const level = ground(u, v);
       const y = crownBase(q, 1.52, level, q.d < q.w / 2 + 2 ? q.y : level);
       if (y === undefined) continue;
-      if (k === "hedge") bush(u, v, y, 1.4 + 0.09 * Math.cos(u + ox));
-      else {
-        trim.box(u, y + 0.41, v, 0.111, 0.86, 0.106, 0x727c80, yaw);
-        for (const h of [0.56, 0.76])
-          trim.box(
-            u,
-            y + h,
-            v,
-            len / steps + 0.025,
-            0.16,
-            0.078,
-            0xc9ced1,
-            yaw,
-          );
-        trim.box(u, y + 0.89, v, 0.12, 0.09, 0.11, 0xe8ad39, yaw);
-      }
+      trim.box(u, y + 0.41, v, 0.111, 0.86, 0.106, 0x727c80, yaw);
+      for (const h of [0.56, 0.76])
+        trim.box(u, y + h, v, len / steps + 0.025, 0.16, 0.078, 0xc9ced1, yaw);
+      trim.box(u, y + 0.89, v, 0.12, 0.09, 0.11, 0xe8ad39, yaw);
       used++;
     }
   }
-  if (hedges.p.length)
-    hedges.mesh(
-      new T.MeshStandardMaterial({
-        map: streetImage("tree.webp", "transparent", () => {}),
-        vertexColors: true,
-        side: T.DoubleSide,
-        alphaTest: 0.48,
-      }),
-      fixed,
-    );
   return used;
 }

@@ -100,6 +100,9 @@ Poly Haven、CC0 https://polyhaven.com/license
 https://polyhaven.com/a/palm_tree_bark
 https://polyhaven.com/a/periwinkle_plant
 https://polyhaven.com/a/shrub_04
+上の２種をBlenderで撮影し、street/understory.webp の低木と花に使用。
+生け垣の線は © OpenStreetMap contributors。剪定の高さや葉・花の種類は推定。
+公園内は航空写真の緑と周辺の植生を手がかりに補完しており、現地の個体を示しません。
 https://polyhaven.com/a/grass_bermuda_01
 https://polyhaven.com/a/grass_medium_01
 近景では Grass Medium 01 のうち4種の茎と葉を実形状のまま軽量化し、色、比率、風による揺れを調整。畑や草地の作物・樹種・風向の現地調査ではありません。

@@ -13,6 +13,7 @@ export function bakeContact(
   oz: number,
   walls: number[],
   trees: number[],
+  shrubs: number[],
   lots: number[][],
   areas: Area[],
   park: (x: number, z: number, yaw: number, seed: number) => boolean,
@@ -127,6 +128,22 @@ export function bakeContact(
           ? "rgba(0,0,0,.095)"
           : "rgba(0,0,0,.22)";
     ctx.stroke();
+  }
+  // A knee-high shrub does not cast the long, almost black ambient band
+  // of a masonry wall. Project its footprint onto the same sloping surface.
+  if (shrubs.length) {
+    for (const radius of [1.14, 0.8, 0.53, 0.34]) {
+      ctx.beginPath();
+      for (let i = 0; i < shrubs.length; i += 3) {
+        const x = shrubs[i],
+          z = shrubs[i + 1],
+          r = radius * shrubs[i + 2];
+        ctx.moveTo(x + r, z);
+        ctx.arc(x, z, r, 0, Math.PI * 2);
+      }
+      ctx.fillStyle = radius > 0.6 ? "rgba(0,0,0,.086)" : "rgba(0,0,0,.23)";
+      ctx.fill();
+    }
   }
   contact.value.needsUpdate = true;
   return { visible, surveyed, parked: occupied.length };
