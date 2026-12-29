@@ -1,5 +1,5 @@
 import type { PlaneGeometry } from "three";
-import type { tide } from "./tide.ts";
+import { shoreToe, type tide } from "./tide.ts";
 type Point = { x: number; z: number; dry: number; wet: number; t: number };
 
 // A coastline often runs between the vertices of a single 3.45 m
@@ -82,7 +82,7 @@ export function waterline(
     if (u * u + v * v > 0.0051) return -1;
     const t = Math.max(
       0.04,
-      Math.min(0.96, (-d[dry] - 0.94) / (d[wet] - d[dry])),
+      Math.min(0.96, (-d[dry] - shoreToe) / (d[wet] - d[dry])),
     );
     const k = total + points.length;
     points.push({ dry, wet, t, x: x + t * u, z: z + t * v });

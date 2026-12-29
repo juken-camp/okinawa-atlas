@@ -221,3 +221,12 @@ Python に Pillow と、島の標高画像を読む ImageMagick を使用。取�
 反復63、2026-12-29。同じ [OSM](https://www.openstreetmap.org/copyright) の徒歩網・横断属性・地上道の共有節点で確認、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。駐車場東側の歩道（東経127.947683 北緯26.340248〜127.949235 26.340349）を往復。横断中央付近（127.948404 26.340330）と航空写真の道路が交わることを確認。独立資料は国土地理院「全国最新写真（シームレス）」z18の224240〜224241、111177〜111178。白帯の本数・幅・退色までは判読困難。地図から横断の属性を採用し、描く幅は推定。位置の正解を同じ徒歩網から作らない。
 
 `bank-paths.mjs` の横断の採否にも細かい座標を使用。歩道1辺と横断2辺を追加。歩道6列70辺、投影延長3,295.109 m。これに接続する横断2か所は各2辺、投影長13.176 m・14.157 m。横断は歩道板の延長に含めない。
+
+### 海岸近くで地面を残す位置
+
+反復79、2026-12-29。基点の `drive/wayside.json` と `public/wayside/*.bin`（© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)）を h1 の収録海岸線と突き合わせた。海岸自身は除外し、点または線を端から3 m以下ごとに調べ、18 m内に一つでも入る地物を全長残す。街路樹や生垣、灯具等の足元を不用意に切り崩さないための位置一覧で、標高値や傾斜を含まない。`drive/roads/shore-fixtures.json` は [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)、35点と59線分。既存の東・南座標を0.1シーンmに丸め、線は後ろ2値に終点までの差を同じ単位で格納。2,033バイト、再生成して照合。道路の初期モジュールに含み、個別通信なし。
+
+```sh
+node scripts/roads/shore-fixtures.mjs > "$OUT/shore-fixtures.json"
+cmp drive/roads/shore-fixtures.json "$OUT/shore-fixtures.json"
+```

@@ -1,9 +1,19 @@
 import { MathUtils, type BufferGeometry } from "three";
 import { distanceSquared, type Graph, type Node } from "./network.ts";
-import { tide, orientShore, shoreSide, type CoastEdge } from "./tide.ts";
+import {
+  bankDepth,
+  tide,
+  orientShore,
+  shoreSide,
+  type CoastEdge,
+} from "./tide.ts";
 import type { ShoreSupport } from "./shore-fill.ts";
+import anchors from "./shore-fixtures.json" with { type: "json" };
+import { earthworkFor } from "./earthwork-field.ts";
 import { BRIDGE } from "../street-profile.ts";
 const { clamp, lerp, smoothstep } = MathUtils;
+// Keep the original datum across the full 3.45 m cell diagonal.
+const dryGuard = 4.95;
 export const shoreAllowance = 1.85;
 type Deck = (t: number) => number;
 type Edge = CoastEdge;
@@ -22,6 +32,7 @@ type Formation = Edge & { y: number; gradient: number; width: number };
 type Coast = {
   formation?: CellMap<Formation>;
   support?: ShoreSupport;
+  natural: boolean;
   grid: CellMap<Guide>;
   tide: ReturnType<typeof tide>;
   under: Uint8Array;
@@ -32,6 +43,7 @@ type Coast = {
     roadDistance: number,
     ground?: number,
     target?: number,
+    natural?: boolean,
   ) => number;
   dirty?: boolean;
   joints?: WeakSet<Node>;
@@ -197,6 +209,7 @@ export function registerShore(
   const { deck, under, tags } = g.userData;
   byRoad.set(deck, {
     grid,
+    natural: !height || !earthworkFor(height),
     under,
     tags,
     tide: tide(edges, new Set(grid.keys())),
@@ -217,13 +230,13 @@ export function protectShore(
   if (!c) return;
   c.support = undefined;
   const grid = c.tide.ocean;
-  const guard: CellMap<Edge> = new Map();
-  function add(x: number, z: number, u = 0, v = 0) {
+  const guard: CellMap<Edge & { root: boolean }> = new Map();
+  function add(x: number, z: number, u = 0, v = 0, root = false) {
     const lowX = Math.floor(x + Math.min(u, 0) - 0.14),
       highX = Math.floor(x + Math.max(u, 0) + 0.14);
     const lowZ = Math.floor(z + Math.min(v, 0) - 0.14),
       highZ = Math.floor(z + Math.max(v, 0) + 0.14);
-    const e = { x, z, u, v, len: u * u + v * v || 1 };
+    const e = { x, z, u, v, len: u * u + v * v || 1, root };
     for (let a = lowX; a <= highX; a++)
       for (let b = lowZ; b <= highZ; b++) {
         const id = cell(a, b);
@@ -240,14 +253,20 @@ export function protectShore(
       add(u, v);
     }
   }
+  // Keep mapped roots and furniture on the far bank at their original
+  // datum, even in hosts that cannot sample the split coastline mesh.
+  if (c.natural)
+    for (const [x, z, u = 0, v = 0] of anchors)
+      add(x / 690, z / 690, u / 690, v / 690, true);
   c.dirty = true;
   c.joints = undefined;
-  c.claims = (x, z, d, h, cap) => {
+  c.claims = (x, z, d, h, cap, natural = false) => {
     let limit = 9;
     let tide: number | undefined;
     const list = guard.get(cell(x, z));
     if (list)
       for (const e of list) {
+        if (e.root && !natural) continue;
         const a = x - e.x,
           b = z - e.z;
         const t = clamp((a * e.u + b * e.v) / e.len, 0, 1);
@@ -257,6 +276,7 @@ export function protectShore(
         // vertex up to a building on the opposite bank. Keep full
         // support for utilities, walls touching water and uncertain ends.
         if (
+          !natural &&
           h === undefined &&
           gap < 8.7 &&
           gap > 2.25 &&
@@ -269,7 +289,7 @@ export function protectShore(
         limit = Math.min(limit, gap);
         if (limit <= 3.8) return 0;
       }
-    const fixed = smoothstep(limit, 3.8, 8.7);
+    const fixed = smoothstep(limit, natural ? dryGuard : 3.8, 8.7);
     limit = 9;
     let elevated = false;
     graph.nearLane(x, z, 9, (e) => {
@@ -286,21 +306,26 @@ export function protectShore(
           // ways. Protect the two actual abutments in engineering metres,
           // not each interior node where the centreline changes direction.
           const b = e.structure;
-          if (b && (tide ??= c.tide.signed(x, z)) > 0) {
+          // A dry slope also leaves a whole grid diagonal behind the
+          // landing. Apply the same clearance on both sides of a joint.
+          const landing = natural ? 9.5 : 4.5;
+          if (b && (natural || (tide ??= c.tide.signed(x, z)) > 0)) {
             const at = lerp(b.start, b.end, clamp(m / e.metres, 0, 1));
             const end = b.span.line[b.span.line.length - 1][2];
-            if (Math.min(at, end - at) > 4.5) return false;
+            if (Math.min(at, end - at) > landing) return false;
           }
           if (
-            (m > 4.5 || c.joints?.has(e.a)) &&
-            (e.metres - m > 4.5 || c.joints?.has(e.b)) &&
-            (tide ??= c.tide.signed(x, z)) >= -shoreAllowance
+            !(natural && b) &&
+            (m > landing || c.joints?.has(e.a)) &&
+            (e.metres - m > landing || c.joints?.has(e.b)) &&
+            (natural || (tide ??= c.tide.signed(x, z)) >= -shoreAllowance)
           )
             return false;
         }
         const margin = distance - e.width * 0.5;
         if (
           h === undefined &&
+          !natural &&
           margin >= -0.35 &&
           margin < 2.2 &&
           c.support &&
@@ -317,6 +342,7 @@ export function protectShore(
       }
       return limit <= (elevated ? 3.8 : 1.5) && (elevated || h === undefined);
     });
+    if (natural) return Math.min(fixed, smoothstep(limit, dryGuard, 8.7));
     // Leave room for the water between a narrow verge and the shore.
     // The active pavement has a separate sloping toe at these cuts.
     let weight =
@@ -534,8 +560,8 @@ export function shoreTrim(
           const list = c.grid.get(id);
           const amount =
             last - i === 20 && zs[j + 1] - zs[j] < 0.06
-              ? c.tide.gridAmount
-              : c.tide.amount;
+              ? c.tide.gridProfile
+              : c.tide.profile;
           for (; i < last; i++) {
             const x = left + xs[i];
             const index = j * xs.length + i;
@@ -544,7 +570,7 @@ export function shoreTrim(
             // points again would put the land below its roadside props.
             if (raised && raised[index] > 0.025 / 69) continue;
             const wet = amount(x, z, 69 * positions.getY(index));
-            if (wet > 0) water.push(x, z, index, wet);
+            if (wet > 0 || (wet < 0 && c.natural)) water.push(x, z, index, wet);
             if (!list || wet >= 1) continue;
             const cut = section(list, x, z);
             if (cut) points.push({ ...cut, index });
@@ -567,8 +593,20 @@ export function shoreTrim(
     if (guard !== c.claims) {
       guard = c.claims;
       weights.length = 0;
-      for (let i = 0; i < water.length; i += 4)
-        weights.push(water[i + 3] * guard(water[i], water[i + 1], Infinity));
+      for (let i = 0; i < water.length; i += 4) {
+        const wet = water[i + 3];
+        weights.push(
+          Math.abs(wet) *
+            guard(
+              water[i],
+              water[i + 1],
+              Infinity,
+              undefined,
+              undefined,
+              wet < 0,
+            ),
+        );
+      }
     }
     for (let i = 0; i < water.length; i += 4) {
       const k = water[i + 2],
@@ -580,6 +618,65 @@ export function shoreTrim(
       positions.setY(k, h * (1 - mix));
     }
   };
+}
+
+// Decorative roots use the untrimmed height field. At the back of a
+// slope the last 3.45 m triangle can still fall away even though the
+// analytic cut at the root is zero. Use the same world grid and diagonal
+// as streetGrid, independently of the order in which tiles were loaded.
+function unsupportedBank(
+  c: Coast,
+  deck: Deck,
+  x: number,
+  z: number,
+  level: (x: number, z: number) => number,
+) {
+  const protect = c.claims;
+  if (!c.natural || !protect || c.tide.signed(x, z) < -bankDepth - dryGuard)
+    return false;
+  const raw = level(x, z) * 69;
+  if (raw <= 0.4) return false;
+  const i = Math.floor(x * 20),
+    j = Math.floor(z * 20);
+  const u = x * 20 - i,
+    v = z * 20 - j;
+  let ground = 0,
+    cut = 0;
+  const add = (a: number, b: number, w: number) => {
+    if (w <= 0) return;
+    const px = (i + a) / 20,
+      pz = (j + b) / 20;
+    let h = level(px, pz);
+    const amount = c.tide.gridProfile(px, pz, h * 69);
+    const list = c.grid.get(cell(px, pz));
+    const q = list && amount < 1 && section(list, px, pz);
+    if (q) h = lower(c, deck, q, h);
+    if (amount > 0) h *= 1 - amount * protect(px, pz, Infinity);
+    if (amount < 0)
+      cut -=
+        w *
+        69 *
+        h *
+        amount *
+        protect(px, pz, Infinity, undefined, undefined, true);
+    ground += w * h * 69;
+  };
+  if (u + v <= 1) {
+    add(0, 0, 1 - u - v);
+    add(1, 0, u);
+    add(0, 1, v);
+  } else {
+    add(1, 1, u + v - 1);
+    add(1, 0, 1 - v);
+    add(0, 1, 1 - u);
+  }
+  // Keep roots clear when the remaining support falls away. Inside a
+  // guard band a separate side-road cut can already use that tolerance.
+  return (
+    cut > 0.02 &&
+    (raw - ground + cut > 0.38 ||
+      protect(x, z, Infinity, undefined, undefined, true) < 1)
+  );
 }
 
 // Keep decorative plants off the part of the slope where the original
@@ -594,13 +691,14 @@ export function coastalBank(
   if (!c) return false;
   const id = cell(x, z);
   if (!c.tide.ocean.has(id)) return false;
-  const wet = c.tide.amount(x, z, 69 * h(x, z));
+  const wet = c.tide.profile(x, z, 69 * h(x, z));
   if (
     wet > 0 &&
     c.claims &&
     h(x, z) * 69 * wet * c.claims(x, z, Infinity) > 0.4
   )
     return true;
+  if (unsupportedBank(c, deck, x, z, h)) return true;
   const list = c.grid.get(id);
   if (!list) return false;
   const q = section(list, x, z);

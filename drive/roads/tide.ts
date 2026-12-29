@@ -51,6 +51,10 @@ export function shoreSide(e: Edge, a: number, b: number) {
 const { clamp, smoothstep } = MathUtils;
 const cell = (x: number, z: number) => Math.floor(x) * 65536 + Math.floor(z);
 const radius = 3.96;
+// The split at the edge of the sea and the neighbouring slope meet at
+// the same place, about half the precision of a source shore segment.
+export const shoreToe = 0.94;
+export const bankDepth = 10;
 function distance(x: number, z: number, e: Edge) {
   const a = x - e.x,
     b = z - e.z;
@@ -123,11 +127,9 @@ export function tide(edges: Map<number, Edge[]>, guide: Set<number>) {
     const side = shoreSide(nearest, x - nearest.x, z - nearest.z);
     const d = Math.sqrt(shortest) * (side > 0 ? 69 : -69);
     if (!slope) return d;
-    // A crossing can end on a different, unrelated bank. Leave
-    // its dry land intact if no approach follows this shore.
-    // A separately measured low rock can otherwise inherit a nearby
-    // hill from the coarse terrain. Only lower dry land where a closed
-    // offshore ring carries a DEM ceiling. A zero sample is not land.
+    // A separately measured low rock can inherit the height of a
+    // nearby hill from the coarse terrain. Preserve its DEM ceiling.
+    // A zero sample is not land.
     if (nearest.peak !== undefined && raw > 0 && d <= 0) {
       const limit =
         nearest.peak *
@@ -135,14 +137,21 @@ export function tide(edges: Map<number, Edge[]>, guide: Set<number>) {
       return Math.max(0, 1 - limit / raw);
     }
     const beach = nearest.frontage || nearest.peak !== undefined;
+    // Negative values are a separate dry-bank taper. The public water
+    // amount must stay zero on dry land, including the opposite bank.
+    if (!beach && d <= 0 && d > -bankDepth) {
+      const profile = -smoothstep(d, -bankDepth, -shoreToe);
+      if (save) save[index] = profile;
+      return profile;
+    }
     // The shader starts colouring the water at the unrounded shoreline.
     // Its first interpolated pixel can see landward vertices one grid
     // diagonal away, in addition to the 1/32-unit shore quantisation.
     // Finish the descent on land before that pixel. Claims preserve
     // roads, walls and utilities on both sides of the mapped waterline.
-    // Across a channel keep all dry vertices. The waterline splits
-    // the last diagonal at the mapped bank. Fading the wet vertex
-    // itself can lift a spike almost to the full height of the cliff.
+    // The waterline splits the last diagonal at the mapped bank.
+    // Fading the wet vertex itself would lift a spike almost to the
+    // full height of the cliff.
     const amount =
       (beach ? smoothstep(d, -11, -5.2) : Number(d > 0)) *
       (1 - smoothstep(d, 190, 266));
@@ -156,7 +165,7 @@ export function tide(edges: Map<number, Edge[]>, guide: Set<number>) {
   // at most 64 x 400 doubles. Reef ceilings above depend on the input
   // height and intentionally never enter it.
   const recent: { id: number; values: Float64Array }[] = [];
-  function gridAmount(x: number, z: number, raw: number) {
+  function gridProfile(x: number, z: number, raw: number) {
     const u = Math.round(x * 20),
       v = Math.round(z * 20);
     if (
@@ -181,8 +190,12 @@ export function tide(edges: Map<number, Edge[]>, guide: Set<number>) {
   }
   return {
     edges,
-    gridAmount,
-    amount: (x: number, z: number, raw?: number) => read(x, z, true, raw),
+    gridProfile,
+    profile: (x: number, z: number, raw?: number) => read(x, z, true, raw),
+    gridAmount: (x: number, z: number, raw: number) =>
+      Math.max(0, gridProfile(x, z, raw)),
+    amount: (x: number, z: number, raw?: number) =>
+      Math.max(0, read(x, z, true, raw)),
     ocean,
     signed: (x: number, z: number) => read(x, z, false),
   };
