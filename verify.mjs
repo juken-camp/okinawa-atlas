@@ -1180,4 +1180,6 @@ import "./tests/sightline.test.mjs";
 import "./tests/park-fleet.test.mjs";
 import "./tests/parking-visit.test.mjs";
 import "./tests/reflection-grid.test.mjs";
+import "./tests/window-motion.test.mjs";
+import "./tests/wardrobe.test.mjs";
 import "./tests/porch-light.test.mjs";

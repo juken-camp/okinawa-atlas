@@ -79,7 +79,7 @@ export function treeLookup() {
 export const grove = treeLookup();
 
 export function warmGrove(redraw: () => void) {
-  return streetImage("street/reflection-grove.webp", "transparent", redraw);
+  return streetImage("street/reflection-views.webp", "transparent", redraw);
 }
 
 export function glassTrees(shader: T.WebGLProgramParametersWithUniforms) {
@@ -128,8 +128,12 @@ export function glassTrees(shader: T.WebGLProgramParametersWithUniforms) {
         float look=fract(atan(across.x,across.y)*.1591549431-fract(anchor.w/256.))*4.;
         vec2 uv=(local+.5+vec2(floor(look),2.-family))/vec2(4.,3.);
         float lod=clamp(length(eye)*1.72+.021*travel-.27,0.,2.0);
+        // The top 384 x 288 pixels of the combined image retain the
+        // original tree layout. Clamp vertically before crossing a seam.
+        if(textureSize(speciesImages,0).y==1296)
+          uv.y=1.-(1.-uv.y)*(288./1296.);
         vec4 front=textureLod(speciesImages,uv,lod);
-        vec4 next=textureLod(speciesImages,fract(uv+vec2(.25,0.)),lod);
+        vec4 next=textureLod(speciesImages,vec2(fract(uv.x+.25),uv.y),lod);
         vec4 branch=mix(front,next,smoothstep(.24,.76,fract(look)));
         if(branch.a<.04)continue;
         // Keep a broad reflection lobe and let some light through foliage.

@@ -57,6 +57,7 @@ import {
 } from "./furniture-sites.ts";
 import { props } from "./props";
 import { Batch } from "./palm";
+import { motion } from "./window-motion.ts";
 import { pedestrians, loadActors } from "./pedestrians";
 import { arcade } from "./streetfront";
 import { lanternPaper } from "./lanterns";
@@ -197,6 +198,8 @@ export function neighbourhood(
           contact,
           data,
           people,
+          (model, phase, pose, color) =>
+            motion.walker(model, phase, pose, color, ox, oz),
         );
         moving.children.at(-1)!.renderOrder = 12;
         refresh();
@@ -1208,6 +1211,15 @@ export function neighbourhood(
       canvas.dataset.skySites = skySites;
     fruit?.frame(oz - cz, cx - ox);
     occupied.length = 0;
+    motion.begin(cx, cam.position.y * unit, cz);
+    for (const vehicle of g.userData.passing ?? []) {
+      const view = vehicle.reflection;
+      if (view)
+        motion.add(
+          vehicle.x, vehicle.y, vehicle.z,
+          view.model, view.yaw, view.pitch, view.paint, view.height,
+        );
+    }
     const style = routeStyle(at(0));
     const n =
       animate?.(
@@ -1272,6 +1284,9 @@ export function neighbourhood(
         style,
       ) ?? 0;
     canvas.dataset.streetPeople = String(n);
+    const reflected = String(motion.count.value);
+    if (canvas.dataset.reflectedActors !== reflected)
+      canvas.dataset.reflectedActors = reflected;
   }
   // The same locally loaded coastline segments drive both panorama
   // sound and shoreline placement. Units for the former are metres.

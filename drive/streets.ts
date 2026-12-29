@@ -13,6 +13,7 @@ import { plotUniforms, plotUV } from "./plot-layer";
 import { reflections } from "./skyline";
 import { receiveBlockLight } from "./block-light.ts";
 import {glassTrees} from "./window-grove";
+import {movingGlass} from "./window-motion";
 import { packed } from "../locality.ts";
 import { windowBays } from "./facade-shader";
 import { gallery, galleryShader } from "./gallery";
@@ -466,6 +467,7 @@ function city(
     mat.onBeforeCompile = (shader) => {
       reflections(shader, () => {});
       glassTrees(shader);
+      movingGlass(shader);
       receiveBlockLight(shader, true);
       shader.uniforms.tint = natural;
       shader.uniforms.night = night;
@@ -687,6 +689,8 @@ function city(
             if(range<1.12){
               float stopAt;
               vec3 skylineImage=traceBuildings(-eyePos,ray,outdoor,stopAt);
+              if(range<.5 && motionCount>0)
+                skylineImage=crossingImage(eyePos,ray,stopAt,skylineImage);
               if(range<.78 && treeCount>0.){
                 vec3 trees=reflectedPlants(eyePos,ray,stopAt,skylineImage);
                 skylineImage=mix(trees,skylineImage,smoothstep(.54,.78,range));

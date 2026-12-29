@@ -1,3 +1,4 @@
+import { outfit } from "./wardrobe.ts";
 import { registerBlocker } from "./emitters.ts";
 import { garmentParts, gaitNormals } from "./garments.ts";
 import { walkFlow, walkingDistance, walkingStation } from "./walk-flow.ts";
@@ -196,13 +197,13 @@ function mesh(
     // Normalise their albedo, retaining the weave, buttons and folds.
     s.uniforms.fabricY = { value: [0.626, 0.087, 0.024, 0.087][style] };
     s.vertexShader =
-      "attribute float garment; varying float cloth;\n" +
+      "attribute float garment; varying float cloth; varying vec3 cut;\n" +
       s.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\ncloth=garment;",
+        "#include <begin_vertex>\ncloth=garment;cut=position;",
       );
     s.fragmentShader =
-      "uniform float fabricY; varying float cloth;\n" +
+      "uniform float fabricY; varying float cloth; varying vec3 cut;\n" +
       s.fragmentShader.replace(
         "#include <color_fragment>",
         `
@@ -214,6 +215,18 @@ function mesh(
         // Choose stable denim, charcoal and sand colours per outfit.
         // Neither moving closer nor instance culling changes a swatch.
         float dye=fract(dot(vColor.rgb,vec3(5.193,11.427,2.139)));
+        // Use the resting cloth coordinates, so detail stays sewn to the
+        // garment during the whole stride. Fade narrow stripes before they
+        // alias or turn into a wide block of colour from across the street.
+        float weaveCode=fract(dot(vColor.rgb,vec3(13.92,7.18,12.92)));
+        float band=(cut.y+.013*sin(9.*cut.x+7.*cut.z))*(weaveCode<.21?13.5:5.2);
+        float footprint=max(.001,fwidth(band));
+        float distanceFromStripe=abs(fract(band)-.5);
+        float stripe=1.-smoothstep(.084-.5*footprint,.084+.5*footprint,distanceFromStripe);
+        float thread=clamp(1.-smoothstep(.19,.64,footprint),0.,1.);
+        vec3 threadColour=mix(vec3(.67,.66,.58),vec3(.037,.062,.109),
+                         smoothstep(.16,.31,dot(vColor.rgb,vec3(.212,.716,.072))));
+        yarn=mix(yarn,threadColour*weave,.67*step(weaveCode,.29)*stripe*thread);
         float fold=2.7*luma/(luma+.198);
         vec3 lower=mix(vec3(.032,.044,.064),vec3(.137,.143,.145),smoothstep(.43,.78,dye));
         lower=mix(lower,vec3(.305,.247,.165),smoothstep(.77,.95,dye))*fold;
@@ -246,6 +259,12 @@ export function pedestrians(
   shadow: T.MeshBasicMaterial,
   { body: data, shadows }: Actors,
   maps: T.Texture[],
+  placed?: (
+    style: number,
+    phase: number,
+    pose: T.Matrix4,
+    color: T.Color,
+  ) => void,
 ) {
   const bytes = new DataView(data);
   let start = 0;
@@ -283,11 +302,7 @@ export function pedestrians(
     scale = new T.Vector3(),
     origin = new T.Vector3(),
     footMatrix = new T.Matrix4();
-  const colors = [
-    0xb55640, 0x3b5568, 0xe7e3d9, 0x8e9f87, 0x5e879d, 0x234941, 0xf4ebe3,
-    0xcc9063, 0xeee6cd, 0x344057, 0x725359, 0xc1d5db, 0x668c86, 0xd7cebc,
-    0x2f3643, 0x888684, 0x214269,
-  ].map((i) => new T.Color(i));
+  let wardrobe: { model: number; color: T.Color }[] = [];
   let walkers: ReturnType<typeof walkFlow> = [];
   let previousStyle = -1;
   return (
@@ -305,6 +320,10 @@ export function pedestrians(
     feet.count = 0;
     if (style !== previousStyle) {
       walkers = walkFlow(style);
+      wardrobe = walkers.map((_, i) => {
+        const { model, shirt } = outfit(style, i);
+        return { model, color: new T.Color(shirt) };
+      });
       previousStyle = style;
     }
     for (let i = 0; i < walkers.length; i++) {
@@ -314,8 +333,8 @@ export function pedestrians(
       const travelled = walkingDistance(pedestrian, seconds);
       const s = walkingStation(pedestrian, travelled, station);
       if (Math.abs(s - station) > (innerWidth < 800 ? 46 : 66)) continue;
-      const { inst, actor, contact } =
-        actors[(person + Math.floor(person / 7)) % actors.length];
+      const { model, color } = wardrobe[i];
+      const { inst, actor, contact } = actors[model];
       const pos = place?.(s, side, dir, i);
       if (place && !pos) continue;
       const u = side * (dir === 1 ? 6.46 : 7.32);
@@ -342,11 +361,9 @@ export function pedestrians(
       morph[a] = 1 - (phase - a);
       morph[(a + 1) % frames] = phase - a;
       inst.setMorphAt(inst.count, actor);
-      inst.setColorAt(
-        inst.count,
-        colors[(Math.imul(person + 1, 431) >>> 0) % colors.length],
-      );
+      inst.setColorAt(inst.count, color);
       inst.setMatrixAt(inst.count++, matrix);
+      placed?.(model, phase, matrix, color);
       origin.set(0, 0.005, 0.038).applyMatrix4(matrix);
       feet.setColorAt(feet.count, occlusion.setScalar(0.42));
       feet.setMatrixAt(

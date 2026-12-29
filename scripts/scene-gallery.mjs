@@ -35,8 +35,29 @@ try {
       reducedMotion: env.MOTION ? "no-preference" : "reduce",
     });
     p.setDefaultTimeout(95000);
+    // Hold the first revealed view in the child, before automation can
+    // enqueue more moving frames on a software GPU. The play label updates
+    // on the next paint, so a second click here would resume the tour.
+    await p.addInitScript(() => {
+      if (window === parent) return;
+      const hold = (event) => {
+        if (
+          event.source !== parent ||
+          event.origin !== location.origin ||
+          event.data?.action !== "play"
+        )
+          return;
+        window.removeEventListener("message", hold);
+        const play = document.getElementById("play");
+        if (!window.__galleryPaused && play?.textContent === "一時停止") {
+          window.__galleryPaused = true;
+          play.click();
+        }
+      };
+      window.addEventListener("message", hold);
+    });
     if (env.STROLL || env.PROBE) await p.addInitScript(recordEye);
-    if (env.SKY === "required" || env.MIRRORS === "required")
+    if (env.SKY === "required" || env.MIRRORS === "required" || env.ACTORS)
       await p.addInitScript(() => {
         // Verify the occlusion field actually reaches a linked material.
         const gl = window.WebGL2RenderingContext?.prototype;
@@ -50,13 +71,35 @@ try {
           mirrorPrograms: 0,
           mirrorUpdates: 0,
           mirrorCells: 0,
+          actorPrograms: 0,
+          actorPoses: 0,
+          actorCount: 0,
+          actorImages: 0,
           depth: 0,
           irradiated: 0,
         });
         const upload = gl.texSubImage3D,
           grid = gl.texSubImage2D,
           find = gl.getUniformLocation;
+        // Observe real WebGL calls. An entry on a canvas alone does not
+        // prove that the active program received its position and image.
+        const actorCounts = new WeakSet();
+        const actorPoses = new WeakSet();
+        const count = gl.uniform1i, pose = gl.uniform4fv;
+        gl.uniform1i = function(loc,n) {
+          if (actorCounts.has(loc)) uploaded.actorCount = n;
+          return count.apply(this,arguments);
+        };
+        gl.uniform4fv = function(loc,values) {
+          if (actorPoses.has(loc) && values.length === 48 && values.every(Number.isFinite))
+            uploaded.actorPoses++;
+          return pose.apply(this,arguments);
+        };
         gl.texSubImage2D = function(...args) {
+          const image=args.at(-1);
+          if(args[0] === this.TEXTURE_2D && args[1] === 0 &&
+             image?.width === 384 && image?.height === 1296 &&
+             this.canvas.closest?.("#world")) uploaded.actorImages++;
           if (args[0] === this.TEXTURE_2D && args[1] === 0 &&
               args[4] === 256 && args[5] === 64 && args[6] === this.RGBA &&
               args[7] === this.FLOAT && args[8] instanceof Float32Array &&
@@ -95,6 +138,11 @@ try {
         };
         gl.getUniformLocation = function (program, name) {
           const loc = find.call(this, program, name);
+          if (loc && name === "motionCount") actorCounts.add(loc);
+          if (loc && name === "motionViews[0]") {
+            actorPoses.add(loc);
+            uploaded.actorPrograms++;
+          }
           if (name === "skyline" && loc && this.canvas.closest?.("#world")) uploaded.mirrorPrograms++;
           if (name === "surfacePack" && loc && this.canvas.closest?.("#world")) uploaded.sheetPrograms++;
           if (name === "blockLight" && loc && this.canvas.closest?.("#world")) {
@@ -256,7 +304,7 @@ try {
         return r.abort();
       if (env.SUPPORTS === "off" && url.pathname.endsWith("/power.json"))
         return r.abort();
-      if (url.pathname.endsWith("/street/reflection-grove.webp")) {
+      if (url.pathname.endsWith("/street/reflection-views.webp")) {
         groveRequests++;
         if (env.GROVE === "off") return r.abort();
       }
@@ -328,7 +376,10 @@ try {
     ).contentFrame();
     await f.evaluate((hud) => {
       const e = (id) => document.getElementById(id);
-      if (e("play").textContent === "一時停止") e("play").click();
+      if (!window.__galleryPaused && e("play").textContent === "一時停止") {
+        window.__galleryPaused = true;
+        e("play").click();
+      }
       if (e("play").textContent === "再び") {
         e("seek").value = "0";
         e("seek").dispatchEvent(new Event("input"));
@@ -525,6 +576,18 @@ try {
           stats: { ...document.querySelector("#world canvas").dataset },
         }));
         const sample = { name, engine: engine.name(), width, height, ...data };
+        if (env.ACTORS) {
+          const n=+data.stats.reflectedActors;
+          assert.ok(Number.isInteger(n) && n>=0 && n<=6,name+" actor budget");
+          if (env.ACTORS==="required") {
+            assert.ok(n>0 && data.sky.actorPrograms>0 && data.sky.actorPoses>0,
+              name+" missing actor poses "+JSON.stringify(data.sky));
+            assert.equal(data.sky.actorCount,n,name+" active poses");
+            if(env.GROVE==="off") assert.equal(data.sky.actorImages,0);
+            else assert.ok(data.sky.actorImages>0,name+" actor texture not uploaded");
+          }
+          console.log("Actors",name,n,data.sky.actorPoses,data.sky.actorCount,data.sky.actorImages);
+        }
         if (env.MIRRORS) {
           const { mirrorWalls, mirrorLinks, mirrorDropped } = data.stats;
           if(env.MIRRORS==="required"){

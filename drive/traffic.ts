@@ -113,6 +113,13 @@ export function traffic(scene: T.Scene, redraw: () => void) {
       z: number;
       speed: number;
       id: number;
+      reflection?: {
+        model: number;
+        yaw: number;
+        pitch: number;
+        paint: number;
+        height: number;
+      };
     }[] = [];
     const route = { at, length, widthAt, tagsAt, deck };
     let compacts = 0;
@@ -204,6 +211,15 @@ export function traffic(scene: T.Scene, redraw: () => void) {
           steering,
         )
       ) {
+        // Record the final road pose only when the GLB was placed.
+        // A culled/absent fallback model never makes a ghost in glass.
+        passing[passing.length - 1].reflection = {
+          model: cab ? 2 : compact ? 1 : 0,
+          yaw,
+          pitch,
+          paint: cab ? 0xfffcea : paint,
+          height: cab ? 1.65 : compact ? 1.54 : 1.82,
+        };
         if (compact) compacts++;
         continue;
       }

@@ -169,6 +169,9 @@ https://okinawa-map.jp/martini-LICENSE.txt
 
 窓に映る街路樹は、上記 Poly Haven（island_tree_01、island_tree_02、CC0）と
 本サイトのヤシを Blender で４方向から描いた近似です。植栽は演出です。
+/street/reflection-views.webp はこれに、上記の軽自動車・ハッチバック・タクシーと
+MakeHuman Community の歩行者４体を Blender で複数の方向から描いて加えたものです。
+ガラス、衣服の色、人物や走行車の位置・動き・映り込みは演出です。
 
 
 公園・学校周辺と樹冠高（ドライブ）
