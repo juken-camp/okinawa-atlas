@@ -6,6 +6,8 @@ import type { Graph, Link, Node, Segment } from "./network.ts";
 import { fittedPair, roadbed, uneven } from "./roadbed.ts";
 import type { Levels } from "./overpasses.ts";
 import { continuation } from "./continuation.ts";
+import { entries } from "./bank-sides.ts";
+import { levelAt } from "./spans.ts";
 import { backgroundDeck } from "./grades.ts";
 import type { Station } from "./openings.ts";
 import { BRIDGE, ONE_WAY, UNPAVED, laneCount } from "../street-profile.ts";
@@ -36,12 +38,15 @@ function sameLevel(s: Station, e: Link, x: number, z: number) {
 // The left and right edge can be several decimetres apart in height at a T.
 // Bin intervals, not samples: a stop or seek cannot change their phase.
 function surface(
+  graph: Graph,
+  carry: Set<Link>,
   samples: Station[],
   geo: T.BufferGeometry,
   height: (x: number, z: number) => number,
   terrain: number[][],
   levels?: Levels,
 ) {
+  const bankSide = geo.userData.formations ? entries(graph) : undefined;
   const beyond = continuation(samples, geo, height, terrain);
   const grid = new Map<number, number[]>();
   const pos = geo.attributes.position;
@@ -61,7 +66,19 @@ function surface(
       }
   }
   return (x: number, z: number, e: Link) => {
-    const base = height(x, z) + 0.00095;
+    if (e.fill) {
+      const { bank, start, end } = e.fill;
+      const t = T.MathUtils.clamp(
+        (((x - e.a.x) * e.dx + (z - e.a.z) * e.dz) * 69) / e.metres,
+        0,
+        1,
+      );
+      const y = levelAt(bank, T.MathUtils.lerp(start, end, t));
+      return { y: (y - 0.018) / 69, gap: 2, pin: STRUCTURE };
+    }
+    const raw = height(x, z) + 0.00095;
+    const base = bankSide?.(x, z, e, raw) ?? raw;
+    if (base > raw + 0.0007) carry.add(e);
     const pass = levels?.grade(x, z, e, base);
     const ground = pass ?? base;
     const next = pass === undefined ? beyond?.(x, z, e, base) : undefined;
@@ -118,6 +135,10 @@ function surface(
         ? 0
         : T.MathUtils.smoothstep(Math.abs(h - pass) * 69, 0.9, 2.1);
     if (separate === 1) return { y: ground, gap: 2, pin: STRUCTURE };
+    // Grading can pull a lower local aisle up toward the road as well
+    // as pulling the throat of a driveway. Carry only the final raised
+    // triangles, excluding crossings on another layer.
+    if (s.link?.fill && !guard && h > raw + 0.0015) carry.add(e);
     const edge = s.width / 2;
     const left = (x - s.x) * s.nx + (z - s.z) * s.nz > 0;
     const lip = left ? s.vergeL : s.vergeR;
@@ -208,7 +229,9 @@ export function buildBranches(
   terrain.push([], [], [], levels?.cuts ?? []);
   const state: number[] = [],
     pairs: number[] = [];
-  const project = surface(samples, geo, height, terrain, levels);
+  const carry = new Set<Link>(),
+    fillRanges: number[] = [];
+  const project = surface(graph, carry, samples, geo, height, terrain, levels);
   const refine = uneven(geo, samples);
   let refined = 0,
     extraTriangles = 0;
@@ -348,6 +371,7 @@ export function buildBranches(
       mouth(a, a0, start.extend);
       mouth(b, previous, end.extend);
     }
+    if (e.fill || carry.has(e)) fillRanges.push(first, idx.length);
     arms?.push({ e, first, last: idx.length, a: a0, b: previous });
   }
   let crossingSpans = 0;
@@ -403,6 +427,7 @@ export function buildBranches(
     g.userData.gradingInput = input;
     g.userData.constraints = state;
   }
+  if (fillRanges.length) g.userData.fillRanges = fillRanges;
   g.userData.earthcuts = cuts.length / 8;
   g.userData.refined = refined;
   g.userData.extraTriangles = extraTriangles;

@@ -8,6 +8,7 @@ import { pickets } from "./pickets.ts";
 import { simplifyRails } from "./chords.ts";
 import * as T from "three";
 import type { Levels } from "./overpasses.ts";
+import { underfill } from "./underfill.ts";
 import type { Segment } from "./network.ts";
 import type { Station } from "./openings.ts";
 import { groundContact } from "../daylight";
@@ -334,6 +335,7 @@ export function roadDetails(
       lots: number[][] = [],
       cuts: number[][] = [],
       near: Iterable<Segment> = [],
+      branches?: T.BufferGeometry,
     ) {
       const batch = new Details(x, z);
       const y = (s: Station) => 69 * geo.attributes.position.getY(2 * s.index);
@@ -367,6 +369,7 @@ export function roadDetails(
       raised.position.set(steel.ox, 0, steel.oz);
       raised.visible = steel.faces.length > 0;
       geo.userData.shoreBanks = shoreFill(batch, geo, samples, station, y);
+      geo.userData.underfill = underfill(batch, branches, height);
       const begin = batch.position.length / 3;
       geo.userData.retaining = retainLots(
         batch,

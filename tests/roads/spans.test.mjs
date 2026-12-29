@@ -105,6 +105,30 @@ test("二つの車道の対応を片方だけや異なる向きの記録から�
     assert.equal(await decode(stale), undefined);
   }
 });
+test("盛土は橋の陸側で連続した元の2車道にだけ対応する", async () => {
+  const { decode, message } = packet("3503-1737.bin");
+  const east = (p) => p[3].find((r) => r.way === 743286960);
+  const west = (p) => p[3].find((r) => r.way === 743286959);
+  const decoded = await decode();
+  const fills = decoded.flatMap((s) => s.banks ?? []);
+  assert.equal(fills.length, 6);
+  assert.equal(fills.flatMap((b) => b.rows).length, 97);
+  for (const mutate of [
+    (p) => delete west(p).banks,
+    (p) => east(p).banks[0].line[1][0]++,
+    (p) => east(p).banks[1].rows.reverse(),
+    (p) => east(p).banks[0].rows[0]++,
+    (p) => (east(p).banks[1].grade[0][1] += 0.1),
+    (p) => (east(p).banks[1].grade[1][2] = null),
+    (p) => (east(p).banks[1].grade[1][0] = 0),
+    (p) => (east(p).banks[1].to = west(p).way),
+    (p) => (east(p).banks[0].end = 1),
+  ]) {
+    const stale = structuredClone(message);
+    mutate(stale);
+    assert.equal(await decode(stale), undefined);
+  }
+});
 test("do not attach surplus geometry or grades from a stale or malformed file", async () => {
   const { decode, message } = packet("3473-1757.bin");
   for (const change of [

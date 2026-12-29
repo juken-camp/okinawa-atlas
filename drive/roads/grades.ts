@@ -6,9 +6,12 @@ import { locate, levelAt, type Located, type Span } from "./spans.ts";
 import { recut } from "../verge.ts";
 import { BRIDGE } from "../street-profile.ts";
 import type { Graph } from "./network.ts";
+import { sameBank, type Formation } from "./formations.ts";
 import { landingAt, landingGrade } from "./landings.ts";
 
+type PointOn<T> = { span: T; m: number; along: boolean };
 type Field = {
+  fills: Map<number, PointOn<Formation>>;
   seen: Set<number>;
   stations: Map<number, Located>;
   ends: Map<number, Located>;
@@ -19,10 +22,10 @@ const fields = new WeakMap<T.BufferGeometry, Field>();
 // a 1.7 km edge with just two OSM nodes can carry a crest, a sag and a ramp.
 // Match only continuous, nearly coincident runs on the route. Reject an
 // isolated encounter (for example at the water's edge).
-function project(
+function project<T extends Pick<Span, "line">>(
   g: T.BufferGeometry,
-  span: Span,
-  field: Field,
+  span: T,
+  stations: Map<number, PointOn<T>>,
   count: number,
   step: number,
 ) {
@@ -41,7 +44,7 @@ function project(
   const z = (i: number) => (p.getZ(2 * i) + p.getZ(2 * i + 1)) * 0.5;
   let a = count,
     b = 0,
-    last: Located | undefined;
+    last: PointOn<T> | undefined;
   for (let i = 0; i <= count; i++) {
     const u = x(i),
       v = z(i);
@@ -55,8 +58,8 @@ function project(
     if (s && last && Math.abs(s.m - last.m) <= step * 1.25 + 0.05) {
       a = Math.min(a, i - 1);
       b = i;
-      field.stations.set(i - 1, last);
-      field.stations.set(i, s);
+      stations.set(i - 1, last);
+      stations.set(i, s);
     }
     last = s;
   }
@@ -105,7 +108,12 @@ export function fitGrades(
   if (!spans.length && !refit) return;
   let field = fields.get(g);
   if (!field) {
-    field = { seen: new Set(), stations: new Map(), ends: new Map() };
+    field = {
+      fills: new Map(),
+      seen: new Set(),
+      stations: new Map(),
+      ends: new Map(),
+    };
     fields.set(g, field);
   }
   const p = g.attributes.position as T.BufferAttribute;
@@ -117,10 +125,20 @@ export function fitGrades(
   for (const s of spans) {
     if (!field.seen.has(s.way)) {
       field.seen.add(s.way);
-      const [a, b] = project(g, s, field, n, step);
+      const [a, b] = project(g, s, field.stations, n, step);
       if (a < b) {
         first = Math.min(first, a);
         last = Math.max(last, b);
+      }
+      // The adjoining causeway is supported on land. Match its grade
+      // by the same continuous alignment but keep it out of the bridge
+      // stations, which control sidewalks, guardrails and structural cuts.
+      for (const bank of s.banks ?? []) {
+        const [i, j] = project(g, bank, field.fills, n, step);
+        if (i < j) {
+          first = Math.min(first, i);
+          last = Math.max(last, j);
+        }
       }
     }
     // The profile packet can arrive before the incident street. Retry
@@ -136,7 +154,9 @@ export function fitGrades(
         last = Math.max(last, i);
       }
   }
-  if (first > last || (!marks.size && !refit)) return;
+  const fills = field.fills;
+  if (first > last || (!marks.size && !fills.size && !refit)) return;
+  const held = (i: number) => marks.has(i) || fills.has(i);
   const initial = (i: number) =>
     g.userData.boreBase?.[Math.max(0, Math.min(n, i))] ??
     g.userData.initialDeck(Math.max(0, Math.min(1, i / n))) * 69;
@@ -148,14 +168,63 @@ export function fitGrades(
   };
   const active: number[] = [];
   for (let i = first; i <= last; i++) {
-    const s = marks.get(i);
+    // locate() is tolerant at a joint. A sample a metre before a
+    // bridge can project both to the actual interior of the approach
+    // and to the clamped first point of the span. The former gives
+    // the continuous tangent. Preserve the bearing at a true trip end.
+    const span = marks.get(i),
+      bank = fills.get(i);
+    const outside =
+      bank &&
+      span?.span.pair &&
+      !field.ends.has(i) &&
+      bank.m > 0 &&
+      bank.m < bank.span.line[bank.span.line.length - 1][2] &&
+      (span.m === 0 || span.m === span.span.line[span.span.line.length - 1][2]);
+    const s = outside ? bank : (span ?? bank);
     if (!s) continue;
     write(i, levelAt(s.span, s.m));
-    if (!marks.has(i - 1) || !marks.has(i + 1)) active.push(i);
+    if (!held(i - 1) || !held(i + 1)) active.push(i);
+  }
+  // A real route may cross the median on a separate link, then go
+  // along the other line. Independent tapers to the low DEM would
+  // overwrite each other across that short walk. Interpolate between
+  // the two known grades only where the route already connects them.
+  const joined = new Set<number>();
+  for (let k = 1; k < active.length; k++) {
+    const a = active[k - 1],
+      b = active[k],
+      span = b - a;
+    if (
+      span < 2 ||
+      span * step > 38 ||
+      held(a + 1) ||
+      !held(a - 1) ||
+      !held(b + 1)
+    )
+      continue;
+    const left = fills.get(a),
+      right = fills.get(b);
+    if (!left || !right || !sameBank(left.span, right.span)) continue;
+    const y = (i: number) => 69 * p.getY(2 * i);
+    const low = y(a),
+      gap = y(b) - low;
+    if (Math.abs(gap) > span * step * 0.04) continue;
+    const start = low - y(a - 1),
+      end = y(b + 1) - y(b);
+    for (let j = a + 1; j < b; j++) {
+      const t = (j - a) / span,
+        u = 1 - t;
+      write(
+        j,
+        low + gap * t * t * (3 - 2 * t) + span * t * u * (start * u - end * t),
+      );
+      joined.add(j);
+    }
   }
   for (const end of active)
     for (const sign of [1, -1]) {
-      if (marks.has(end + sign)) continue;
+      if (held(end + sign) || joined.has(end + sign)) continue;
       // Blend to the unmodified island DEM with the measured tangent at
       // the abutment and the terrain tangent at the far end. Short trips
       // truncate this curve rather than forcing an early drop to sea level.
@@ -180,7 +249,7 @@ export function fitGrades(
       const slope = (initial(target + sign) - initial(target - sign)) * 0.5;
       for (let k = 1; ; k++) {
         const i = end + sign * k;
-        if (i < 0 || i > n || marks.has(i)) break;
+        if (i < 0 || i > n || held(i)) break;
         const t = Math.min(k / count, 1),
           u = 1 - t;
         const base = initial(i);
@@ -199,6 +268,7 @@ export function fitGrades(
       }
     }
   g.userData.landings = field.ends.size;
+  g.userData.formations = fills.size;
   g.userData.bridgeCount = marks.size - field.ends.size;
   g.userData.gradeRevision = (g.userData.gradeRevision ?? 0) + 1;
   changedDeck(g, first, last);
@@ -228,13 +298,14 @@ export function bearing(g: T.BufferGeometry, index: number) {
 // Elsewhere a side street is recessed beneath the active road to avoid
 // two coincident markings. There is no active ribbon beyond a bearing.
 export function backgroundDeck(g: T.BufferGeometry, span: Span, m: number) {
-  let recess = 0.105;
+  const limit = span.pair ? 0.018 : 0.105;
+  let recess = limit;
   const ends = fields.get(g)?.ends;
   if (ends)
     for (const tip of ends.values()) {
       if (span.way !== tip.span.way) continue;
       const t = T.MathUtils.smoothstep(Math.abs(tip.m - m), 0, 11);
-      recess = Math.min(recess, T.MathUtils.lerp(0.012, 0.105, t));
+      recess = Math.min(recess, T.MathUtils.lerp(0.012, limit, t));
     }
   return (levelAt(span, m) - recess) / 69;
 }

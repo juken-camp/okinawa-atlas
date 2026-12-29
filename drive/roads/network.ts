@@ -1,4 +1,5 @@
 import { crossPaint } from "./cross-paint.ts";
+import type { FormationEdge } from "./formations.ts";
 import type { SpanEdge } from "./spans.ts";
 import type { Detail } from "./supplement.ts";
 import { carriageway } from "./width.ts";
@@ -14,6 +15,7 @@ export type Segment = [
   number,
   Detail?,
   SpanEdge?,
+  FormationEdge?,
 ];
 export type Point = { x: number; z: number };
 export type Node = Point & { links: Link[] };
@@ -28,6 +30,7 @@ export type Link = {
   bits: number;
   detail?: Detail;
   structure?: SpanEdge;
+  fill?: FormationEdge;
 };
 const cell = (x: number, z: number) =>
   Math.floor(x * 4) * 65536 + Math.floor(z * 4);
@@ -60,7 +63,7 @@ export function network(rows: Iterable<Segment>) {
     return p;
   }
   for (const row of rows) {
-    const [kind, x, z, X, Z, bits, detail, structure] = row;
+    const [kind, x, z, X, Z, bits, detail, structure, fill] = row;
     if (kind < 0) {
       controls.push(row);
       continue;
@@ -84,6 +87,7 @@ export function network(rows: Iterable<Segment>) {
       metres: len * 69,
       width: structure?.span.section[0] ?? carriageway(kind % 10, bits, detail),
       structure,
+      fill,
       detail,
       kind,
       bits,

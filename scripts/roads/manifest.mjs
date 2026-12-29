@@ -14,28 +14,34 @@ const files = Object.fromEntries(
 // One coarse AABB per bridge in scene units. Per-span bounds keep
 // spatially distant bridges in the same 8.8 km tile from enlarging
 // each other's network window. Never infer a grade from the bounds.
+const formations = [];
 const limits = (key) =>
   Object.fromEntries(
     files[key].map((id) => {
       const payload = JSON.parse(
         gunzipSync(readFileSync("public/roads/" + key + "/" + id + ".bin")),
       );
+      if (key === "b2" && payload[3].some((s) => s.banks?.length))
+        formations.push(id);
       return [
         id,
-        payload[3].map(({ line }) => {
-          const x = line.map(([a]) => a / 128),
-            z = line.map(([, b]) => b / 128);
-          return [
-            Math.floor(Math.min(...x)),
-            Math.floor(Math.min(...z)),
-            Math.ceil(Math.max(...x)),
-            Math.ceil(Math.max(...z)),
-          ];
-        }),
+        payload[3]
+          .flatMap((s) => [s, ...(s.banks ?? [])])
+          .map(({ line }) => {
+            const x = line.map(([a]) => a / 128),
+              z = line.map(([, b]) => b / 128);
+            return [
+              Math.floor(Math.min(...x)),
+              Math.floor(Math.min(...z)),
+              Math.ceil(Math.max(...x)),
+              Math.ceil(Math.max(...z)),
+            ];
+          }),
       ];
     }),
   );
 files.spanLimits = limits("b2");
+files.formations = formations;
 files.boreLimits = limits("t1");
 const content = JSON.stringify(files) + "\n",
   dest = "drive/roads/tiles.json";

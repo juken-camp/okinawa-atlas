@@ -1,4 +1,5 @@
 import { BRIDGE, ONE_WAY } from "../street-profile.ts";
+import { validFills, type Formation } from "./formations.ts";
 import { matchingPage } from "./supplement.ts";
 
 // Centre line in the original 1/128-unit grid. Third coordinate is
@@ -18,6 +19,7 @@ export type Tower = {
 type Pair = { mate: number; depth: number; tower?: Tower };
 export type Span = {
   pair?: Pair;
+  banks?: Formation[];
   arch?: Arch;
   way: number;
   rows: [number, number][];
@@ -284,12 +286,16 @@ export async function readSpans(
     spans.push(s);
   }
   const page = new Map(spans.map((s) => [s.way, s]));
-  if (page.size !== spans.length || !spans.every((s) => validMate(s, page)))
+  if (
+    page.size !== spans.length ||
+    !spans.every((s) => validMate(s, page)) ||
+    !spans.every((s) => validFills(s, page, rows, u, v, used))
+  )
     return;
   return spans;
 }
 
-export function levelAt(s: Span, m: number) {
+export function levelAt(s: Pick<Span, "grade">, m: number) {
   const knots = s.grade;
   for (let i = 1; i < knots.length; i++) {
     const [x, y, g] = knots[i - 1],

@@ -150,3 +150,19 @@ diff -qr "$OUT/h1" public/roads/h1
 node scripts/roads/manifest.mjs --check
 node --test tests/roads/{ground,ground-pages,shore,tide,retaining,grade-response}.test.mjs
 ```
+
+### 海中道路の標高
+
+2026-12-29取得。出典は国土地理院 [標高タイル（基盤地図情報数値標高モデル）](https://maps.gsi.go.jp/development/demtile.html) DEM5A、z15、[利用条件](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html)。地図行と追加DBは上記 b2 と同じ。橋以外の限られた区間の推定に使用。公表標高は地表を示し、橋の路面、舗装の厚さや車道ごとの傾斜を測ったものではない。航空写真、標高タイル原本は配信しない。
+
+[formation.py](../../scripts/roads/formation.py) が既存の東行の線をたどり、約40 m間隔で距離方向の前後8 m内、4 m刻みの有効値の中央値を cm で保管する。各点は地理院タイルの画素中心から欠測を除いた重み付き補間。重み0.55未満、欠測点あり、または区間内の標高差1.15 m超なら作成を中断する。元の路面と同じ0.138 mのオフセットを付ける。西行には同じ標高を距離比で転写。両方向とも同一の地理院標高での再検査は整合性検査であり、別の正解による評価には数えない。
+
+`bridges.py` は同梱した [標高と照合用ハッシュ](../../scripts/roads/formation-heights.json) からオフラインで再生成可能。地理院の配信と照合する場合は個別の作業ディレクトリで次を実行する。再配信で元データが変化した場合は差分を調査してから採否を決める。
+
+```sh
+python3 scripts/roads/formation.py "$OUT/dem" "$OUT/check-heights.json" --fetch-gsi
+cmp "$OUT/check-heights.json" scripts/roads/formation-heights.json
+python3 scripts/roads/bridges.py "$OUT/check-b2"
+diff -qr "$OUT/check-b2" public/roads/b2
+node scripts/roads/manifest.mjs --check
+```

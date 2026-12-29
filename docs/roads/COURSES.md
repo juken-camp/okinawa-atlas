@@ -99,3 +99,27 @@ SHOTS="$OUT/before" BASE="$OLD" node scripts/roads/capture.mjs
 PIN_VIEW="$OUT/before" PIN_DECK=1 SHOTS="$OUT/after" BASE="$NEW" node scripts/roads/capture.mjs
 PIN_VIEW="$OUT/after" SHOTS="$OUT/absolute" BASE="$OLD" node scripts/roads/capture.mjs
 ```
+
+### 海中道路の盛土の再検査
+
+上下線4経路は上と同じ。橋の間と両端の路肩は次の位置でも記録。通常・風景・左右・真上・復帰・側面と、車は9 m手前、徒歩は4 m手前から連続8枚。環境変数は上の例のうち `TRACE_IO` を外し、`FLANK=-51 HEIGHT_M=6 AIM=0` に変更。左右と回転、路面からの高さを固定した。橋の近くの落差は上の682、4357、4640 mでも再撮影。
+
+|経路|指定 m|
+|---|---|
+|causeway-car|339、652、2001|
+|causeway-car-rev|2863、416|
+|causeway-walk|1386|
+|causeway-walk-rev|1201、2122|
+|shore-uruma-car-rev|6528（開始6516、連続9枚、側面を除き TRACE_IO=1）|
+|shore-uruma-walk|615（開始608、連続11枚、側面なし）|
+
+```sh
+export COURSES=causeway-car,causeway-walk,causeway-car-rev,causeway-walk-rev
+for name in cross-bank branch-contact banks deck-grade route-space overlap contours
+do
+  node "scripts/roads/$name.mjs" > "$OUT/$name-after.jsonl"
+done
+python3 scripts/roads/contours.py "$OUT/dem" "$OUT/contours-before.jsonl" "$OUT/contours-after.jsonl" --fetch-gsi
+```
+
+前版にも同じ計測スクリプトを複製して使う。対向側は経路を別に探索し、測点12 mから終点の12 m手前まで1 mごとに法線と交わる対応点を探す。間隔7.8～14 m、進行方向のずれ15 cm以下。両端と中央の3点の高低差と欠測を別に数える。支えは100 mごと、半径56 m。見えている脇道の三角形の重心から実際の地形か下側の支持面までの間隔を測る。

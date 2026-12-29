@@ -220,6 +220,7 @@ export function junctions(
       walls,
       cuts,
       near,
+      mesh,
     );
     surface.geometry.dispose();
     surface.geometry = mesh;

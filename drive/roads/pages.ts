@@ -3,6 +3,7 @@ import index from "../../map-index.json";
 import paths from "./tiles.json" with { type: "json" };
 import { preparing } from "../drive-assets";
 import { readBores, type Bore } from "./bores.ts";
+import { formationCandidate } from "./formations.ts";
 import { readSpans, type Span } from "./spans.ts";
 import { BRIDGE, UNPAVED } from "../street-profile.ts";
 import type { Segment } from "./network.ts";
@@ -216,6 +217,17 @@ export function roadPages(
                 end: forward ? b[2] : a[2],
               };
             }
+          for (const span of spans)
+            for (const bank of span.banks ?? [])
+              bank.rows.forEach((i, k) => {
+                const a = bank.line[k][2],
+                  b = bank.line[k + 1][2];
+                links[i][8] = {
+                  bank,
+                  start: bank.end ? a : b,
+                  end: bank.end ? b : a,
+                };
+              });
           page.spans = spans;
           refresh();
         })
@@ -267,12 +279,13 @@ export function roadPages(
       }
       if (paths.b2.includes(id)) {
         // Retain only the lane bytes for the digest and references to
-        // bridge rows. A long drive can enter the bridge's approach well
+        // candidate rows. A long drive can enter a bridge approach well
         // after fetching its street tile. No second request for lanes.
+        const fill = paths.formations.includes(id);
         const chords: number[][] = new Array(rows.length),
           edges: Segment[] = [];
         for (let i = 0; i < rows.length; i++)
-          if (rows[i][5] & BRIDGE) {
+          if (rows[i][5] & BRIDGE || (fill && formationCandidate(rows[i]))) {
             chords[i] = rows[i];
             edges[i] = links[i];
           }

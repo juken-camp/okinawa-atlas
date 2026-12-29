@@ -17,7 +17,8 @@ h1 uses the local ground samples, streets, utility locations and directed
 coast segments. Low offshore rock elevations use GSI DEM10B.
 See scripts/roads/ground.mjs, scripts/roads/strand.mjs and scripts/roads/reefs.py.
 
-t1 と h1 は地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成。
+b2 の海中道路の盛土は国土地理院の DEM5A から推定した地形です（2026-12-29、scripts/roads/formation.py）。
+b2、t1、h1 は地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成。
 出典　国土地理院　https://maps.gsi.go.jp/development/demtile.html
 https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html
 t1 は坑口の外側から推定した高さ、h1 は徒歩網の周辺の地形の傾向と一部の岩礁の標高上限です。

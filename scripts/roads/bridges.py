@@ -178,6 +178,10 @@ def build(target):
             if way in ARCHES:
                 pages[name][-1]["arch"] = ARCHES[way]
         print(way, len(line)-1, round(d, 1), length, *sorted(refs))
+    if target is None:
+        return pages
+    from formation import register
+    register(pages)
     target.mkdir(exist_ok=True, parents=True)
     for name, records in pages.items():
         packet = [2, *sources[name], records]
