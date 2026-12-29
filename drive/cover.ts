@@ -28,6 +28,10 @@ export function coverPixels(src: Uint8Array) {
 export function habitat(code: number, coarse: number, detail: number) {
   if (code === 80) return 0;
   if (detail === 0) return 0;
+  // On sparse / bare ground a single coarse pixel can mix shallow
+  // green water, shadow and sand. Require finer evidence. Mapped woods
+  // and independently located crowns are handled by their own layers.
+  if (code === 60 && detail < 0) return 0;
   if (code === 40) return 3;
   if (code === 10 || code === 95) return 2;
   if (code === 20 || code === 30 || code === 90) return 1;

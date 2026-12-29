@@ -49,6 +49,13 @@ export const littoral = `
       float shoreRock=kinds.x;
       float shoreBank=kinds.y;
       float shoreSand=kinds.z;
+      // A tree line or alluvial flat can coincide with a coarse
+      // sand classification. Ask both the image and habitat before
+      // dimming it. Keep piers and roads independent of plant colours.
+      float foliage=smoothstep(.009,.08,excess)*gsi.a*
+             (1.-smoothstep(.145,.34,gsi.g));
+      float canopyEdge=foliage*max(field.r,.44*plants);
+      shoreSand*=1.-.83*canopyEdge;
       float dryMetres=max(-shoreM,0.);
       float bankMask=shoreBank*(1.-smoothstep(9.5,15.,dryMetres));
       float beachMask=shoreSand*(1.-smoothstep(5.,13.,dryMetres-5.*fineNoise-8.*fieldNoise));
@@ -73,6 +80,13 @@ export const shoreFinish = `
         vec3 embankment=vec3(.95,.922,.858)*(.114+grain*.68)*variance;
         embankment*=1.-.34*salt;
         vec3 coral=vec3(.985,.884,.702)*(.31+grain*.62)*variance;
+        // A beach classification says nothing about substrate brightness.
+        // Reuse broad variations of reflectance (wet sand, pale coral or
+        // darker tidal sediment). Keep the photographed surface out of the
+        // close-up grain and leave seawalls and boulders alone.
+        float softBank=(1.-smoothstep(.12,.49,dot(gsi.rgb,lum)))*smoothstep(.82,.99,gsi.a);
+        vec3 sediment=clamp(.65*gsi.rgb+vec3(.015,.012,.009),vec3(.041),vec3(.32));
+        coral=mix(coral,sediment*(.58+.99*grain)*variance,.84*softBank);
         vec3 rock=vec3(.97,.953,.872)*(.038+grain*grain*.42)*variance;
         vec3 finish=(bankMask*embankment+beachMask*coral+stoneMask*rock)/max(.001,drift);
         finish*=1.-.39*damp-.22*wet;
@@ -99,21 +113,39 @@ export const lagoonResponse = `
         seaSlope=(swell.xy*.31+(chop.xy*chopAxis)*.033)*(.84+.66*wet);
         float ebb=sin(windTime*1.47+fieldNoise*6.+swell.b*2.);
         float shelf=tideCoverage*(1.-smoothstep(0.,20.,shoreM));
-        float blue=smoothstep(.012,.09,gsi.b-gsi.r)*gsi.a;
-        // Sample local aerial colour only when it is compatible with water.
-        // Ignore building/boat pixels, and never infer bathymetry.
-        float shoal=clamp(.21+fieldNoise*.45+blue*(.48*gsi.g+.51)+.42*shelf,0.,1.);
-        vec3 lagoon=mix(vec3(.019,.095,.15),vec3(.018,.293,.325),shoal);
-        vec3 bottomColour=clamp(gsi.rgb,vec3(.009,.052,.104),vec3(.11,.36,.39));
-        waterColour=mix(lagoon,bottomColour,blue*.45);
+        // Ground colour only. Freeze neither wave crests nor sun glitter.
+        // The regional 8.6 m grid and a filtered local photograph are used
+        // for the broad diffuse hue (incl. estuaries and tidal flats).
+        vec4 seaPhoto=textureLod(aerial,vMapUv,.54);
+        if(coverage>.001){
+          vec4 closeWater=textureLod(detailPhoto,photoUV,2.72);
+          seaPhoto=mix(seaPhoto,closeWater,coverage*smoothstep(.65,.99,closeWater.a)*.52);
+        }
+        vec3 hue=seaPhoto.rgb;
+        float brightness=dot(hue,vec3(.28,.56,.16));
+        float cyan=smoothstep(.009,.102,hue.b-hue.r);
+        // Ignore missing subtiles, sun glare, white boats and deeply
+        // shadowed pixels. A blurred shoreline can include bright land.
+        float pigment=smoothstep(.72,.98,seaPhoto.a)*smoothstep(.006,.042,brightness)*
+                      (1.-smoothstep(.40,.68,brightness));
+        float distanceWeight=1.-.085*tideCoverage*(1.-smoothstep(.35,7.,shoreM));
+        float shoal=clamp(.18+fieldNoise*.45+cyan*(.3*hue.g+.39)*pigment+.35*shelf,0.,1.);
+        vec3 lagoon=mix(vec3(.019,.088,.14),vec3(.018,.286,.323),shoal);
+        vec3 reflected=clamp(hue,vec3(.009,.047,.054),vec3(.39,.51,.58));
+        // Neutral tonemapping lowers dark reds. Preserve their hue in
+        // unlit water; sunlight, reflected sky and waves are still dynamic.
+        vec3 tint=reflected*vec3(.812,.749,.712);
+        tint.r+=.009*(1.-smoothstep(.05,.19,hue.r));
+        waterColour=mix(lagoon,tint,pigment*distanceWeight*.955);
         float glint=clamp(swell.b*.085+chop.b*.041,-.034,.058);
-        waterColour*=1.+fieldNoise*.19+fineNoise*.064;
-        waterColour+=vec3(.49,.85,.89)*glint;
+        waterColour*=1.+fieldNoise*.093+fineNoise*.035;
+        waterColour+=vec3(.31,.51,.60)*glint;
         float runUp=abs(shoreM-.88-.31*ebb-.89*swell.b-.36*chop.b);
         float spray=1.-smoothstep(.028,.36+edgePixel,runUp);
         // Break the line against mapped sand. Suppress foam on quays.
         waterColour*=1.-.34*shoreBank*shelf*(1.-smoothstep(0.,3.6,shoreM));
-        float breaker=mix(.027,.38,max(mappedSand,shoreSand))+.21*shoreRock;
+        float breaker=mix(.014,.212,max(mappedSand,shoreSand))+.21*shoreRock;
+        breaker*=1.-.79*canopyEdge;
         waterColour+=spray*shelf*breaker*(1.-shoreBank)*
                     smoothstep(-.36,.3,.09+fineNoise+chop.b);
       }

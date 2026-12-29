@@ -9,9 +9,11 @@ import {
   photoCover,
 } from "./cover";
 import ortho from "../ortho.json";
+import colour from "./ground-colour.json";
 import { preparing } from "./drive-assets";
 
 const available = new Set(ortho);
+const zones: Record<string, number> = colour;
 // Local GSI tiles only. A city cell spans four z14 tiles per axis.
 // Use the alpha channel for coverage. No guessed imagery across missing tiles.
 export function landColour(x: number, z: number, refresh: () => void) {
@@ -55,28 +57,53 @@ export function landColour(x: number, z: number, refresh: () => void) {
       /* Continue with OSM and local GSI imagery. */
     }),
   );
-  const work: Promise<void>[] = [];
-  for (let i = 0; i < 4; i++)
-    for (let j = 0; j < 4; j++) {
-      const key = "14/" + (x / 32 + 14016 + i) + "/" + (z / 32 + 6944 + j);
-      if (!available.has(key)) continue;
-      const photo = new Image();
-      photo.src = "./ortho/" + key + ".jpg";
-      work.push(
-        photo.decode().then(() => {
-          if (alive) ctx.drawImage(photo, i * 256, j * 256, 256, 256);
-        }),
-      );
-    }
-  if (work.length)
-    preparing(Promise.allSettled(work)).then(() => {
-      if (alive) {
-        mask.coarse = photoCover(ctx.getImageData(0, 0, 1024, 1024).data);
-        landRevision++;
-        tex.needsUpdate = true;
-        refresh();
+  // A single local WebP for the district replaces up to 16 individual
+  // z14 requests. WorldCover and fine z17 stay independent.
+  const fill = (source: "region" | "local") => {
+    if (!alive) return;
+    mask.coarse = photoCover(ctx.getImageData(0, 0, 1024, 1024).data);
+    mask.source = source;
+    landRevision++;
+    tex.needsUpdate = true;
+    refresh();
+  };
+  const photos = async () => {
+    if (zones[key]) {
+      const atlas = new Image();
+      atlas.src = "./ground-colour/" + key + ".webp";
+      try {
+        await atlas.decode();
+        if (!alive) return;
+        if (atlas.naturalWidth === 1024 && atlas.naturalHeight === 1024) {
+          ctx.drawImage(atlas, 0, 0);
+          fill("region");
+          return;
+        }
+      } catch {
+        /* An offline or incomplete install can still have map tiles. */
       }
-    });
+    }
+    if (!alive) return;
+    const work: Promise<void>[] = [];
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 4; j++) {
+        const tile = "14/" + (x / 32 + 14016 + i) + "/" + (z / 32 + 6944 + j);
+        if (!available.has(tile)) continue;
+        const photo = new Image();
+        photo.src = "./ortho/" + tile + ".jpg";
+        work.push(
+          photo.decode().then(() => {
+            if (alive) ctx.drawImage(photo, i * 256, j * 256, 256, 256);
+          }),
+        );
+      }
+    if (
+      work.length &&
+      (await Promise.allSettled(work)).some((r) => r.status === "fulfilled")
+    )
+      fill("local");
+  };
+  preparing(photos());
   return {
     tex,
     surface,
@@ -90,12 +117,24 @@ export function landColour(x: number, z: number, refresh: () => void) {
 }
 
 // Resolve hierarchy locally, including negative map coordinates on other islands.
-type Field = { coarse?: Uint8Array; world?: Uint8Array };
+type Field = {
+  source?: "region" | "local";
+  coarse?: Uint8Array;
+  world?: Uint8Array;
+};
 const masks = new Map<string, Field>();
 let localGreen: Uint8Array | undefined;
 export let landRevision = 0;
 const fieldAt = (x: number, z: number) =>
   masks.get(Math.floor(x / 128) + ":" + Math.floor(z / 128));
+// A decoded district alone doesn't imply coverage at the camera: some
+// shore and inter-island districts have only one observed subtile.
+export function colourAt(x: number, z: number) {
+  const field = fieldAt(x, z);
+  return field?.source && field.coarse?.[coverCell(x, z)] !== 255
+    ? field.source
+    : "none";
+}
 export function coverAt(x: number, z: number) {
   return fieldAt(x, z)?.world?.[coverCell(x, z)] ?? 0;
 }

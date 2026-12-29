@@ -75,7 +75,13 @@ export const soilResponse = `
       float turfMix=smoothstep(.05,.85,vegetation)*(1.-strand);
       // Break up the soil swatch without shifting parcel boundaries.
       // Both frequencies are continuous at x/z district boundaries.
-      vec2 t=ground/5.52+vec2(.52,-.29)*fieldNoise;
+      // A single large-scale warp left a 5.52 m lattice visible on
+      // open land. A second, band-limited 2D phase offsets each patch.
+      // This reads the stationary slope channels, never the wave clock.
+      // One texel at mip 3 covers 5.75 m and 48 periods fit a district.
+      // Move the sampled grains, not the edges of mapped lots or roads.
+      vec2 phase=textureLod(islandField,zone*.375,3.).rg-.5;
+      vec2 t=ground/5.52+vec2(.52,-.29)*fieldNoise+mat2(.8,.6,-.6,.8)*phase*vec2(3.64,4.08);
       vec2 du=dFdx(t),dv=dFdy(t);
       vec3 worn=vec3(0.),bump=vec3(0.),macro=vec3(0.);
       soilLayer(0.,turfMix*(1.-scrub),vec2(.499),t,du,dv,worn,bump,macro);

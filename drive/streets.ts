@@ -18,7 +18,7 @@ import { appearance, district } from "./frontage";
 import { groundContact } from "./daylight";
 import { streetGrid } from "./verge";
 import { bounds, overlaps, supplement } from "./infill";
-import { landColour, streetPhoto, updateStreetPhoto, coverAt } from "./relief";
+import { landColour, streetPhoto, updateStreetPhoto, coverAt, colourAt } from "./relief";
 import { streetImage, preparing } from "./drive-assets";
 import { light as natural, night, wet } from "./light";
 import { swatch, groundTexture, soilTextures, soilSamples, soilResponse, soilNormals } from "./materials";
@@ -1126,7 +1126,10 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
     canvas.dataset.streetPhoto = String(
       updateStreetPhoto(cam.position.x, cam.position.z, tour, redraw),
     );
-    if (tour) canvas.dataset.worldCover = String(coverAt(cam.position.x, cam.position.z));
+    if (tour) {
+      canvas.dataset.worldCover = String(coverAt(cam.position.x, cam.position.z));
+      canvas.dataset.groundColour = colourAt(cam.position.x, cam.position.z);
+    }
     // First prepare the grid visible to this camera. Prop placement reads
     // those exact triangles once per neighbourhood rebuild, never per frame.
     if (tour) for (const b of loaded.values())

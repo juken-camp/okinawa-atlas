@@ -136,12 +136,26 @@ try {
     let roofRequests = 0;
     let holdShore = env.SHORE === "hold", shoreRequests = 0;
     const delayedShore = [];
+    let holdColour = env.TONE === "hold", colourRequests = 0, coarseRequests = 0;
+    const delayedColour = [];
     let cloudRequests = 0, rainChosen = false;
     let fixtureRequests = 0;
     let surveyRequests = 0,
       fieldRequests = 0;
     await p.route("**/*", (r) => {
       const url = new URL(r.request().url());
+      if (url.pathname.includes("/ground-colour/")) {
+        colourRequests++;
+        if (env.TONE === "none" || env.TONE === "local") return r.abort();
+        if (holdColour) {
+          delayedColour.push(r);
+          return;
+        }
+      }
+      if (url.pathname.includes("/ortho/14/")) {
+        coarseRequests++;
+        if (env.TONE === "none") return r.abort();
+      }
       if (url.pathname.endsWith("/shore-materials.bin")) {
         shoreRequests++;
         if (env.SHORE === "off") return r.abort();
@@ -319,6 +333,20 @@ try {
             const d = document.querySelector("#world canvas").dataset;
             return +d.distantCells > 0 && +d.distantSamples > 0;
           });
+        if (holdColour) {
+          assert.ok(delayedColour.length > 0);
+          assert.equal(await f.evaluate(() => document.querySelector("#world canvas").dataset.groundColour), "none");
+          holdColour = false;
+          await Promise.all(delayedColour.map(r => r.continue()));
+        }
+        if (env.TONE) {
+          assert.ok(colourRequests > 0, "loaded a regional colour atlas");
+          await f.waitForFunction(source =>
+            document.querySelector("#world canvas").dataset.groundColour === source,
+            env.TONE === "hold" ? "region" : env.TONE);
+          if (env.TONE === "hold" || env.TONE === "region") assert.equal(coarseRequests, 0);
+          if (env.TONE === "local") assert.ok(coarseRequests > 0);
+        }
         if (holdShore) {
           await f.waitForFunction(() => +document.querySelector("#world canvas").dataset.shore > 0);
           assert.equal(delayedShore.length, 1);
