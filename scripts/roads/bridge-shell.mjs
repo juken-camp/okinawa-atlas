@@ -10,7 +10,7 @@ import { shoreDistance } from "../../drive/roads/foreshore.ts";
 
 const mm = (v) => +v.toFixed(3);
 
-export function channelDecks(ctx, m, radius = 150) {
+export function channelDecks(ctx, m, radius = 150, bed = false) {
   const { scene, g } = ctx;
   const signed = shoreDistance(g.userData.deck);
   const rows = [];
@@ -48,7 +48,14 @@ export function channelDecks(ctx, m, radius = 150) {
       0,
       radius + 1,
     );
-    for (let d = 1; d < e.metres; d += 2) {
+    // The denser bank probe must include roads seemingly supported by
+    // a false ridge. Do not pre-filter those rays by the size of a gap.
+    const step = bed ? 1 : 2;
+    const joint = (p) =>
+      p.links.length === 2 &&
+      p.links.every((q) => q.bits & BRIDGE) &&
+      signed(p.x, p.z) > 0;
+    for (let d = step / 2; d < e.metres; d += step) {
       for (const f of [-0.35, 0, 0.35]) {
         const a = e.a.x + (e.dx * d + e.dz * f * e.width) / 69,
           b = e.a.z + (e.dz * d - e.dx * f * e.width) / 69;
@@ -63,7 +70,7 @@ export function channelDecks(ctx, m, radius = 150) {
         const y = arm(x, z);
         if (y == null || branches(x, z) > y + 0.003) continue;
         const soil = ground(x, z);
-        if (y - soil <= 0.5) continue;
+        if (!bed && y - soil <= 0.5) continue;
         const high = top?.(x, z);
         rows.push({
           length: mm(e.metres),
@@ -71,6 +78,10 @@ export function channelDecks(ctx, m, radius = 150) {
           f,
           y: mm(y),
           soil: mm(soil),
+          offshore: bed ? mm(signed(a, b)) : undefined,
+          inner: bed
+            ? (d <= 4.5 && joint(e.a)) || (e.metres - d <= 4.5 && joint(e.b))
+            : undefined,
           gap: mm(gap(x, z, y, soil)),
           rise: high == null ? null : mm(high - y),
         });
@@ -79,7 +90,22 @@ export function channelDecks(ctx, m, radius = 150) {
   }
   return rows;
 }
-export async function shellReport(c, m) {
+function bedReport(rows) {
+  function count(group) {
+    return {
+      n: group.length,
+      high: group.filter((q) => q.soil > 0.25).length,
+      peak: Math.max(0, ...group.map((q) => q.soil)),
+    };
+  }
+  return {
+    all: count(rows),
+    joints: count(rows.filter((q) => q.inner)),
+    deep: count(rows.filter((q) => q.offshore >= 3.5)),
+    far: count(rows.filter((q) => q.offshore >= 7.5)),
+  };
+}
+export async function shellReport(c, m, bed = false) {
   return inspectCourse(
     { ...c, metres: m },
     async (ctx) => {
@@ -93,6 +119,7 @@ export async function shellReport(c, m) {
         floor: rows.length ? Math.min(...rows.map((r) => r.gap)) : null,
         open: rows.filter((r) => r.gap > 0.27).length,
         poke: rows.filter((r) => r.rise > 0.003).length,
+        bed: bed ? bedReport(channelDecks(ctx, m, 150, true)) : undefined,
         rows: process.env.DETAIL ? rows : undefined,
       };
     },
@@ -102,4 +129,6 @@ export async function shellReport(c, m) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   for (const c of selected())
     for (const m of process.env.SITES?.split(",").map(Number) ?? [c.metres])
-      console.log(JSON.stringify(await shellReport(c, m)));
+      console.log(
+        JSON.stringify(await shellReport(c, m, process.env.BED === "1")),
+      );

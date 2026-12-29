@@ -177,30 +177,34 @@ function connectBeams(batch: Details, previous: number, id: number, n: number) {
 // Loft against both vertices of the finished strip, including crossfall
 // and skew at the landings. No assumed intermediate piers.
 export function channelSoffits(batch: Details, branches?: BufferGeometry) {
-  const ranges: number[] | undefined = branches?.userData.channelRanges;
-  if (!branches || !ranges) return 0;
+  const rows: number[][] | undefined = branches?.userData.channelRows;
+  if (!branches || !rows) return 0;
   const { position: p, carriage } = branches.attributes;
   let spans = 0;
-  for (let j = 0; j < ranges.length; j += 2) {
-    const a = ranges[j],
-      b = ranges[j + 1];
-    const w = Math.min(carriage.getZ(a), carriage.getZ(b));
-    const count = Math.max(1, Math.round((w * 2 - 0.6) / 2.2));
-    let low = Infinity;
-    for (let i = a; i <= b + 1; i++) low = Math.min(low, p.getY(i) * 69);
-    // A low causeway at sea level is not evidence of a raised deck.
+  for (const strip of rows) {
+    let w = Infinity,
+      low = Infinity;
+    for (const id of strip) {
+      const k = id < 0 ? ~id : id;
+      w = Math.min(w, carriage.getZ(k));
+      low = Math.min(low, p.getY(k) * 69, p.getY(k + 1) * 69);
+    }
     if (low < 0.5) continue;
+    const count = Math.max(1, Math.round((w * 2 - 0.6) / 2.2));
     let previous = -1;
-    for (let i = a; i <= b; i += 2) {
+    for (const row of strip) {
+      const k = row < 0 ? ~row : row,
+        i = row < 0 ? k + 1 : k,
+        j = row < 0 ? k : k + 1;
       const half = carriage.getZ(i);
       const profile = section(half + 0.16, count);
       const id = batch.position.length / 3;
       for (const [d, y, color] of profile) {
         const f = 0.5 + (0.5 * d) / half;
         batch.vertex(
-          (lerp(p.getX(i), p.getX(i + 1), f) - batch.ox) * 69,
-          lerp(p.getY(i), p.getY(i + 1), f) * 69 + y,
-          (lerp(p.getZ(i), p.getZ(i + 1), f) - batch.oz) * 69,
+          (lerp(p.getX(i), p.getX(j), f) - batch.ox) * 69,
+          lerp(p.getY(i), p.getY(j), f) * 69 + y,
+          (lerp(p.getZ(i), p.getZ(j), f) - batch.oz) * 69,
           color,
         );
       }

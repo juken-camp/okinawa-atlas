@@ -1,8 +1,9 @@
 import { MathUtils, type BufferGeometry } from "three";
-import { distanceSquared, type Graph } from "./network.ts";
+import { distanceSquared, type Graph, type Node } from "./network.ts";
 import { tide, orientShore, shoreSide, type CoastEdge } from "./tide.ts";
 import { BRIDGE } from "../street-profile.ts";
 const { clamp, lerp, smoothstep } = MathUtils;
+export const shoreAllowance = 1.85;
 type Deck = (t: number) => number;
 type Edge = CoastEdge;
 type Station = {
@@ -31,6 +32,7 @@ type Coast = {
     target?: number,
   ) => number;
   dirty?: boolean;
+  joints?: WeakSet<Node>;
 };
 const byRoad = new WeakMap<Deck, Coast>();
 const cell = (x: number, z: number) => Math.floor(x) * 65536 + Math.floor(z);
@@ -236,6 +238,7 @@ export function protectShore(
     }
   }
   c.dirty = true;
+  c.joints = undefined;
   c.claims = (x, z, d, h, cap) => {
     let limit = 9;
     let tide: number | undefined;
@@ -277,8 +280,9 @@ export function protectShore(
         if (h === undefined && e.bits & BRIDGE && (e.detail?.layer ?? 0) > 0) {
           const m = 69 * ((x - e.a.x) * e.dx + (z - e.a.z) * e.dz);
           if (
-            Math.min(m, e.metres - m) > 4.5 &&
-            (tide ??= c.tide.signed(x, z)) >= -1.85
+            (m > 4.5 || c.joints?.has(e.a)) &&
+            (e.metres - m > 4.5 || c.joints?.has(e.b)) &&
+            (tide ??= c.tide.signed(x, z)) >= -shoreAllowance
           )
             return false;
         }
@@ -339,6 +343,12 @@ export function protectShore(
     }
     return Math.min(weight, fixed);
   };
+}
+// The next terrain recut shares the verified internal nodes of the
+// finished deck. Never remove the footing at either real landing.
+export function openChannelJoints(deck: Deck, joints: Node[]) {
+  const c = byRoad.get(deck);
+  if (c) c.joints = new WeakSet(joints);
 }
 export function shoreTide(deck: Deck) {
   return byRoad.get(deck)?.tide;
