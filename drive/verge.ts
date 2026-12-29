@@ -3,7 +3,13 @@ import { earthworkFor } from "./roads/earthwork-field.ts";
 import { refineCoast } from "./roads/shore-patch.ts";
 import { registerRelief } from "./roads/land-depth.ts";
 import { streetPatch, terrainNormals } from "./roads/grid.ts";
-import { shoreTrim, coastalBank, coastChanged } from "./roads/foreshore.ts";
+import { waterline } from "./roads/waterline.ts";
+import {
+  shoreTide,
+  shoreTrim,
+  coastalBank,
+  coastChanged,
+} from "./roads/foreshore.ts";
 import { terrainOrder } from "./roads/visibility.ts";
 type Deck = (t: number) => number;
 const dependents = new WeakMap<Deck, Set<() => void>>();
@@ -144,10 +150,12 @@ function retain(
   points: Float32Array,
   trim: (reset: boolean) => void,
   previous: Float32Array,
-  patch: ReturnType<typeof refineCoast>,
+  patch: ReturnType<typeof refineCoast> | ReturnType<typeof waterline>,
+  rebuild?: () => boolean,
 ) {
   const v = g.getAttribute("position");
   const refresh = () => {
+    if (rebuild && shoreTide(deck) && rebuild()) return;
     // Reuse the distance scratch after construction. Comparing the
     // final cut also catches side streets or coastal claims that went
     // away, without dirtying every tile on every neighbourhood change.
@@ -181,7 +189,10 @@ function retain(
 }
 
 export function recut(deck: Deck) {
-  for (const refresh of dependents.get(deck) ?? []) refresh();
+  const active = dependents.get(deck);
+  // A late shore can replace one tile. Do not recut its fresh buffers
+  // a second time in this pass through the live set.
+  if (active) for (const refresh of [...active]) refresh();
 }
 
 // 138m base triangles can cut straight through the street on a slope.
@@ -213,7 +224,10 @@ export function streetGrid(
   const xs = axis(left, cx),
     zs = axis(top, cz);
   const field = earthworkFor(height);
-  const patch = field && refineCoast(xs, zs, left, top, field.rise);
+  const raised = field && refineCoast(xs, zs, left, top, field.rise);
+  const coast = !field && shoreTide(route.deck);
+  const patch =
+    raised || (coast ? waterline(xs, zs, left, top, cx, cz, coast) : undefined);
   const base = field?.base ?? height;
   const g = streetPatch(xs.length, zs.length, patch?.vertices, patch?.extra);
   const v = g.getAttribute("position"),
@@ -223,7 +237,7 @@ export function streetGrid(
       const x = xs[i],
         z = zs[j],
         k = j * xs.length + i;
-      v.setXYZ(k, x, base(left + x, top + z) + (patch?.deltas[k] ?? 0), z);
+      v.setXYZ(k, x, base(left + x, top + z) + (raised?.deltas[k] ?? 0), z);
       uv.setXY(k, x / 128, 1 - z / 128);
     }
   const { at, t, length, deck } = route;
@@ -277,13 +291,17 @@ export function streetGrid(
     );
   }
   const points = Float32Array.from(samples);
-  const trim = outside(g, deck, xs, zs, left, top, points, patch?.deltas);
+  const trim = outside(g, deck, xs, zs, left, top, points, raised?.deltas);
   trim(false);
   patch?.update(g, true);
   terrainOrder(g, xs, zs, left, top, cx, cz, deck, at(t), patch?.blocks);
   terrainNormals(g);
-  retain(g, deck, points, trim, distance, patch);
-  registerRelief(deck, g, left, top);
+  const replace = registerRelief(deck, g, left, top);
+  const onArrival =
+    replace && !field && !coast
+      ? () => replace(() => streetGrid(left, top, cx, cz, height, route))
+      : undefined;
+  retain(g, deck, points, trim, distance, patch, onArrival);
   return g;
 }
 

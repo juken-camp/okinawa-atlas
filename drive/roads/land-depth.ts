@@ -76,6 +76,20 @@ export function registerRelief(
   attached.set(tile, release);
   bindings.add(release);
   g.addEventListener("dispose", release);
+  // The first h1 page can arrive while the camera is stationary. A
+  // buffer that WebGL has already seen cannot grow in place. Use the
+  // usual grid constructor and keep the mesh, material and camera.
+  return (build: () => PlaneGeometry) => {
+    if (
+      tile.geometry !== g ||
+      attached.get(tile) !== release ||
+      owners.get(deck) !== owner
+    )
+      return false;
+    tile.geometry = build();
+    g.dispose();
+    return true;
+  };
 }
 
 export function roadRelief(scene: Scene) {

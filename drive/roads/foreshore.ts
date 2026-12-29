@@ -262,7 +262,7 @@ export function protectShore(
         if (h === undefined && e.bits & BRIDGE && (e.detail?.layer ?? 0) > 0) {
           const m = 69 * ((x - e.a.x) * e.dx + (z - e.a.z) * e.dz);
           if (
-            Math.min(m, e.metres - m) > 12 &&
+            Math.min(m, e.metres - m) > 4.5 &&
             (tide ??= c.tide.signed(x, z)) >= -1.85
           )
             return false;
@@ -324,6 +324,9 @@ export function protectShore(
     }
     return Math.min(weight, fixed);
   };
+}
+export function shoreTide(deck: Deck) {
+  return byRoad.get(deck)?.tide;
 }
 export function shoreDistance(deck: Deck) {
   return byRoad.get(deck)?.tide.signed;

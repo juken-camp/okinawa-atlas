@@ -140,8 +140,11 @@ export function tide(edges: Map<number, Edge[]>, guide: Set<number>) {
     // diagonal away, in addition to the 1/32-unit shore quantisation.
     // Finish the descent on land before that pixel. Claims preserve
     // roads, walls and utilities on both sides of the mapped waterline.
+    // Across a channel keep all dry vertices. The waterline splits
+    // the last diagonal at the mapped bank. Fading the wet vertex
+    // itself can lift a spike almost to the full height of the cliff.
     const amount =
-      (beach ? smoothstep(d, -11, -5.2) : smoothstep(d, 0, 3.6)) *
+      (beach ? smoothstep(d, -11, -5.2) : Number(d > 0)) *
       (1 - smoothstep(d, 190, 266));
     if (save) save[index] = amount;
     return amount;
@@ -177,6 +180,7 @@ export function tide(edges: Map<number, Edge[]>, guide: Set<number>) {
     return Number.isNaN(t) ? read(x, z, true, raw, cache.values, k) : t;
   }
   return {
+    edges,
     gridAmount,
     amount: (x: number, z: number, raw?: number) => read(x, z, true, raw),
     ocean,

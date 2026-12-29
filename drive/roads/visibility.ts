@@ -61,12 +61,17 @@ export function terrainOrder(
   const width = xs.length,
     index = g.index!,
     data = index.array;
+  // A narrow shoreline may touch a few hundred cells of a sixty
+  // thousand cell grid. Reject the ordinary cells with one byte before
+  // looking up a split, including when the camera changes direction.
+  const irregular = splits && new Uint8Array(width * zs.length);
+  if (irregular && splits) for (const k of splits.keys()) irregular[k] = 1;
   function fill(cols: number[], rows: number[], k: number) {
     for (let j = 0; j < rows.length; j++) {
       const n = rows[j] * width;
       for (let i = 0; i < cols.length; i++) {
         const a = n + cols[i];
-        const patch = splits?.get(a);
+        const patch = irregular?.[a] && splits?.get(a);
         if (patch) {
           for (let s = 0; s < patch.length; s++) data[k++] = patch[s];
           continue;
