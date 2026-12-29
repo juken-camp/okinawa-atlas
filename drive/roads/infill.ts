@@ -230,7 +230,10 @@ function walkRamp(
     [1, 0, 0xc8c3b6],
     [1, -0.19, 0x8d8576],
   ]);
-  batch.walks.push(end, m + Math.sign(mid[2] - m) * (run + 0.45), 2, 16);
+  // The walking ribbon uses the projected chainage, not the length
+  // of the oblique return. Interpolate it at the tucked slab edge.
+  const chain = m + (mid[2] - m) * ((run + 0.45) / (length * 69));
+  batch.walks.push(end, chain, 2, 16);
   batch.walkLandings.push({
     x: (ax - batch.ox) * 69,
     z: (az - batch.oz) * 69,

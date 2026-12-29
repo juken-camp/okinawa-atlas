@@ -9,6 +9,7 @@ import { installRays } from "./pixels.mjs";
 import { installRoots } from "./roots.mjs";
 import { installSpace } from "./space.mjs";
 import { installCosts } from "./costs.mjs";
+import { installMovingShapes } from "./moving-shapes.mjs";
 import { installProbe } from "./probe.mjs";
 
 const env = process.env;
@@ -130,6 +131,7 @@ async function capture(course) {
   });
   await p.addInitScript(installProbe, seed);
   if (env.COSTS) await p.addInitScript(installCosts);
+  if (env.WALKERS === "1") await p.addInitScript(installMovingShapes);
   if (env.SPACE) await p.addInitScript(installSpace);
   if (env.ROOTS) await p.addInitScript(installRoots);
   if (env.RAYS) await p.addInitScript(installRays);

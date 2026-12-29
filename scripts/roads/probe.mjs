@@ -239,6 +239,7 @@ export function installProbe(seed) {
           row.budget = state.budget;
           state.budget = null;
         }
+        if (window.walkerShapes) row.shapes = window.walkerShapes(scene);
         state.rows.push(row);
         if (state.record)
           state.images.push(c.toDataURL("image/jpeg", 0.94).split(",")[1]);

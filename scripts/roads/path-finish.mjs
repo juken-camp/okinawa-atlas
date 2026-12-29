@@ -74,13 +74,25 @@ export async function pavement(c, end, distance = 12) {
       // Compare in metres before repeating the tile. Include the bevel
       // separately when checking for a projecting foundation.
       let path, lower, size;
-      const { vergeM, uv: strip, markM, paving } = ctx.g.attributes;
+      const { vergeM, uv: strip, markM, paving, crossPaint } = ctx.g.attributes;
+      let X = 0,
+        Z = 0;
       const ribbon = ribbonFilter(ctx.g, (i, x, m, w, lip) => {
+        const u = crossPaint.getZ(i),
+          v = crossPaint.getW(i),
+          r2 = u * u + v * v;
+        const outside =
+          markM.getZ(i) % 4 >= 2 &&
+          r2 >= 1 &&
+          Math.abs(
+            (X - crossPaint.getX(i)) * v - (Z - crossPaint.getY(i)) * u,
+          ) *
+            69 >
+            r2;
         const mapped =
           vergeM.itemSize === 4 &&
           vergeM.getZ(i) !== 0 &&
-          !markM.getZ(i) &&
-          paving.getW(i) !== 4 &&
+          (paving.getW(i) !== 4 || outside) &&
           w < 2.6;
         const code = vergeM.getZ(i);
         path = mapped
@@ -117,6 +129,8 @@ export async function pavement(c, end, distance = 12) {
           const u = x - h * dz,
             v = z + h * dx;
           path = lower = undefined;
+          X = p.x + u / 69;
+          Z = p.z + v / 69;
           const top = route(u, v, ribbon);
           const base = under(u, v, bed);
           if (!Number.isFinite(top) || !Number.isFinite(base)) continue;

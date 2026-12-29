@@ -17,6 +17,7 @@ type PointOn<T> = {
 };
 type Field = {
   fills: Map<number, PointOn<Formation>>;
+  ramps: Map<number, PointOn<Formation>>;
   seen: Set<number>;
   stations: Map<number, Located>;
   ends: Map<number, Located>;
@@ -121,6 +122,7 @@ export function fitGrades(
   if (!field) {
     field = {
       fills: new Map(),
+      ramps: new Map(),
       seen: new Set(),
       stations: new Map(),
       ends: new Map(),
@@ -145,7 +147,12 @@ export function fitGrades(
       // by the same continuous alignment but keep it out of the bridge
       // stations, which control sidewalks, guardrails and structural cuts.
       for (const bank of s.banks ?? []) {
-        if (g.userData.walk)
+        if (g.userData.walk) {
+          // Walking edges of the access road are longer than the
+          // carriageway. Register both approaches for the slab finish
+          // but leave the grade through the junction alone.
+          for (const line of bank.entries ?? [])
+            project(g, bank, field.ramps, n, step, { line });
           for (const line of bank.paths ?? []) {
             const [i, j] = project(g, bank, field.fills, n, step, { line });
             if (i < j) {
@@ -153,6 +160,7 @@ export function fitGrades(
               last = Math.max(last, j);
             }
           }
+        }
         const [i, j] = project(g, bank, field.fills, n, step);
         if (i < j) {
           first = Math.min(first, i);
@@ -343,8 +351,18 @@ export function changedDeck(g: T.BufferGeometry, first: number, last: number) {
 // this side is constant on each line.
 export function pathAxis(g: T.BufferGeometry, s: Station, step: number) {
   if (s.span || s.width >= 2.6 || !g.userData.walk) return;
-  const points = fields.get(g)?.fills;
-  const a = points?.get(s.index);
+  const field = fields.get(g);
+  if (!field) return;
+  // Near a corner either projection may clamp to the exact endpoint.
+  // Prefer an interior point on the path, then the connected ramp.
+  const matched = (i: number) => {
+    const p = field.fills.get(i),
+      line = p?.path?.line;
+    if (p && line && p.m > line[0][2] && p.m < line[line.length - 1][2])
+      return p;
+    return field.ramps.get(i) ?? p;
+  };
+  const a = matched(s.index);
   if (!a?.path) return;
   const first = a.path.line[0],
     line = a.span.line;
@@ -355,9 +373,9 @@ export function pathAxis(g: T.BufferGeometry, s: Station, step: number) {
   const side = Math.sign((first[0] - x) * (Z - z) - (first[1] - z) * (X - x));
   if (!side) return;
   const dir = a.along ? 1 : -1;
-  const b = points?.get(s.index - 1);
+  const b = matched(s.index - 1);
   let rate = dir;
-  if (b?.path === a.path && b.along === a.along) {
+  if (b?.path && b.span === a.span && b.along === a.along) {
     const slope = (a.m - b.m) / step;
     if (Math.abs(slope - dir) < 0.18) rate = slope;
   }

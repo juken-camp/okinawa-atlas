@@ -75,9 +75,11 @@ export function roadMaterial(
  vec2 pathUV=vec2((uv.x-.5)*${roadSpan.toFixed(1)},uv.y);
  opening=junction;track=offsetM;laneWidth=roadWidth;lips=vergeM.xy;
  station=uv.y;basis=vec4(crossAxis,crossAxis*pathUV.x);sweep=sweepChange;grad=stationChange;
- // A measured walking line only uses this flat varying in the absence
- // of a crossing. Keep the actual crossing attribute and its code intact.
- stripes=markM.z==0.&&vergeM.z!=0.?vec4(vergeM.zw,uv.y,0.):crossPaint;
+ // The two shoulder materials and the lane paint class belong to
+ // vehicles. On matched footways reuse these flat components instead
+ // of occupying another varying. Negative z marks a path station.
+ if(vergeM.z!=0.&&roadWidth<2.6)finish.xyz=vec3(vergeM.zw,-1.-uv.y);
+ stripes=crossPaint;
  vMapUv=position.xz;${asphaltVertex}vAoMapUv=cover.x>0.?cover:vec2(0.,-cover.y);
  // Roughness shares the asphalt UV. Carry continuous shoulder widths
  // here without another pair of varyings on mobile. The surface class
@@ -133,11 +135,15 @@ export function roadMaterial(
  if(!foot)side-=bend*bend*1.27+shoulder;
  bool entry=mouth>.69;
  float edgeBlend=smoothstep(.14,.7,mouth);
- bool crossingPath=finish.w==4.;
+ bool bed=foot&&finish.z<0.;
+ // A crossing in the walking graph can include both approach slabs.
+ // End the blacktop at the marked road edge, never at a route sample.
+ bool returnSlab=bed&&code>=2.&&zebraUV.z>=1.&&abs(zebraUV.x)>zebraUV.z;
+ bool crossingPath=finish.w==4.&&!returnSlab;
  bool paving=(foot&&!crossingPath)||(!foot&&!entry&&side>=0.&&!shoulderOnly);
- bool onPath=foot&&paving&&profile.z==0.&&stripes.x!=0.;
+ bool onPath=bed&&paving;
  vec2 slabUV=pathUV/1.8;
- if(onPath)slabUV=vec2(sign(stripes.x)*pathUV.x,abs(stripes.x)-1.+(along-stripes.z)*stripes.y)/1.8;
+ if(onPath)slabUV=vec2(sign(finish.x)*pathUV.x,abs(finish.x)-1.+(along+finish.z+1.)*finish.y)/1.8;
  ${grainFinish}
  float lanes=floor(profile.x+.5);
  bool oneWay=profile.y>.5;
@@ -247,7 +253,7 @@ export function roadMaterial(
           vec3 surfaceN=grain;
           if(paving){
             surfaceN=texture2D(slabs,slabUV).xyz*2.-1.;
-            if(onPath)surfaceN.xy*=sign(stripes.xy);
+            if(onPath)surfaceN.xy*=sign(finish.xy);
             surfaceN.xy=mat2(rightAxis,vec2(-rightAxis.y,rightAxis.x))*surfaceN.xy;
           }
           surfaceN.xy*=normalScale*(1.-.50*wetness);

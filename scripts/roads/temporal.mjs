@@ -15,6 +15,10 @@ import { selected, plan, pathAt } from "./courses.mjs";
 import { surfaceAt } from "./contact.mjs";
 
 const dirs = process.argv.slice(2);
+const rays =
+  process.env.WALKERS === "1"
+    ? (await import("./walker-rays.mjs")).walkerRays
+    : null;
 if (!dirs.length) throw Error("Expected one or more capture directories");
 const read = (path) => JSON.parse(readFileSync(path));
 const summary = () => ({ deltas: [], pulses: 0, trials: 0, skips: 0 });
@@ -97,7 +101,7 @@ function reader(dir, pivot) {
         }
       return sum;
     }
-    return { m: r.metres, luma };
+    return { m: r.metres, luma, occluded: rays?.(r, camera) };
   });
   assert.equal(cursor, bytes.length, "JPEG size differs from WebGL buffer");
   function pointAt(x, z, m, side) {
@@ -117,6 +121,7 @@ function reader(dir, pivot) {
   return { frames, pinned: !!pinned, pointAt, metrics: summary() };
 }
 const pulses = [];
+const coverage = dirs.map(() => ({ body: summary(), open: summary() }));
 const totals = dirs.map(summary),
   detail = [];
 for (const c of selected()) {
@@ -178,12 +183,23 @@ for (const c of selected()) {
         runs.forEach((r, k) => {
           const [a, b, c] = values[k],
             s = r.metrics;
+          let band;
+          if (rays) {
+            const y = r.pointAt(x, z, m, offset);
+            const blocked = [i - 1, i, i + 1].some((j) =>
+              r.frames[j].occluded(x, z, y),
+            );
+            band = blocked ? coverage[k].body : coverage[k].open;
+            band.trials++;
+            band.deltas.push(Math.abs(b - a));
+          }
           s.deltas.push(Math.abs(b - a));
           if (
             (b - a) * (b - c) > 0 &&
             Math.min(Math.abs(b - a), Math.abs(b - c)) > 24
           ) {
             s.pulses++;
+            if (band) band.pulses++;
             if (process.env.DETAIL === "1") {
               const uv = [],
                 y = r.pointAt(x, z, m, offset);
@@ -193,6 +209,14 @@ for (const c of selected()) {
                 uv,
                 id: courseID,
                 run: k,
+                ...(band
+                  ? {
+                      body: band === coverage[k].body,
+                      footprint: uv.map((p, j) =>
+                        r.frames[i - 1 + j].occluded.edge(x, z, y, p),
+                      ),
+                    }
+                  : {}),
                 frame: i,
                 m,
                 lateral: +offset.toFixed(2),
@@ -216,6 +240,14 @@ console.log(
     {
       detail,
       totals: totals.map(summarize),
+      ...(rays
+        ? {
+            coverage: coverage.map((q) => ({
+              body: summarize(q.body),
+              open: summarize(q.open),
+            })),
+          }
+        : {}),
       ...(pulses.length ? { pulses } : {}),
     },
     null,
