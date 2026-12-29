@@ -1,0 +1,289 @@
+import * as T from "three";
+import type { Station } from "./openings.ts";
+import { otherEnd, type Link, type Node } from "./network.ts";
+import { BRIDGE } from "../street-profile.ts";
+import { setApproaches } from "../verge.ts";
+
+const { clamp, smoothstep, lerp } = T.MathUtils;
+type Height = (x: number, z: number) => number;
+type Grade = (
+  x: number,
+  z: number,
+  e: Link,
+  base: number,
+) => number | undefined;
+
+// Only the displayed roadway beyond a genuine trip end is affected.
+// Keep the HUD, camera samples, old destination and route graph immutable.
+// A change in the bridge bit at a shared abutment is a connection. Two
+// edges crossing in plan, and two arms of a dual road, are not.
+function trace(s: Station, e: Link, sign: number, reach: number) {
+  const front = (s.forward ? 1 : -1) * sign;
+  const to = front > 0 ? e.b : e.a;
+  const length = clamp(
+    ((to.x - s.x) * e.dx + (to.z - s.z) * e.dz) * front * 69,
+    0,
+    e.metres,
+  );
+  const enter = new Map<Node, number>([[to, length]]);
+  const segments = new Set<Link>([e]);
+  const queue = [to];
+  const ax = s.dx * sign,
+    az = s.dz * sign;
+  // Settle the shortest distance to each incident node. Bound work
+  // independently of a dense city graph and optional high-res pages.
+  for (let count = 0; queue.length && count < 120; count++) {
+    let k = 0;
+    for (let i = 1; i < queue.length; i++)
+      if (enter.get(queue[i])! < enter.get(queue[k])!) k = i;
+    const p = queue[k];
+    queue[k] = queue[queue.length - 1];
+    queue.pop();
+    const d = enter.get(p)!;
+    if (d > reach) break;
+    for (const edge of p.links) {
+      if (edge === e || edge.kind > 10 || edge.structure) continue;
+      const q = otherEnd(edge, p);
+      if (q === otherEnd(e, to)) continue;
+      const ahead = ((q.x - s.x) * ax + (q.z - s.z) * az) * 69;
+      if (ahead < -1.5) continue;
+      segments.add(edge);
+      const m = d + edge.metres;
+      if (m < (enter.get(q) ?? Infinity)) {
+        if (!enter.has(q)) queue.push(q);
+        enter.set(q, m);
+      }
+    }
+  }
+  // At a junction the shortest distance along a side arm grows in a
+  // different direction. Give the whole mouth one tangent plane, then
+  // rotate onto the grade of the outgoing side road over its own length.
+  const planes = new Map<
+    Node,
+    { d: number; x: number; z: number; w: number }
+  >();
+  for (const [p, d] of enter) {
+    if (p.links.length < 3 || d >= reach) continue;
+    let approach: Link | undefined;
+    for (const row of p.links) {
+      if (!segments.has(row)) continue;
+      if (
+        row === e ||
+        (enter.get(otherEnd(row, p)) ?? Infinity) + row.metres <= d + 0.001
+      ) {
+        if (!approach || approach.width < row.width) approach = row;
+      }
+    }
+    if (!approach) continue;
+    const k = approach.b === p ? 1 : -1;
+    planes.set(p, {
+      d,
+      x: approach.dx * k,
+      z: approach.dz * k,
+      w: Math.max(...p.links.map((q) => q.width)) * 0.5 + 2,
+    });
+  }
+  const along = (row: Link, x: number, z: number) => {
+    const u = ((x - row.a.x) * row.dx + (z - row.a.z) * row.dz) * 69;
+    if (row === e) return length - (front > 0 ? row.metres - u : u);
+    const m = clamp(u, 0, row.metres);
+    return Math.min(
+      (enter.get(row.a) ?? Infinity) + m,
+      (enter.get(row.b) ?? Infinity) + row.metres - m,
+    );
+  };
+  return {
+    segments,
+    along,
+    distance(row: Link, x: number, z: number) {
+      const d = along(row, x, z);
+      if (!planes.size) return d;
+      let level = d;
+      for (const p of [row.a, row.b]) {
+        const plane = planes.get(p);
+        if (!plane) continue;
+        const a = (x - p.x) * 69,
+          b = (z - p.z) * 69;
+        const u = Math.hypot(a, b);
+        const f = clamp((u - plane.w) / 19, 0, 1);
+        // Ease out. A symmetric ease accelerates the middle of the
+        // branch just as it rotates off the junction's tangent plane.
+        level = lerp(
+          plane.d + a * plane.x + b * plane.z,
+          level,
+          f * (1 + f * (1 - f)),
+        );
+      }
+      return level;
+    },
+  };
+}
+
+function extension(
+  s: Station,
+  prior: Station,
+  geo: T.BufferGeometry,
+  height: Height,
+  end: number,
+) {
+  const e = s.link;
+  if (!e || e.kind > 10 || e.structure) return;
+  const sign = end === 1 ? 1 : -1;
+  const p = geo.attributes.position;
+  const origin = p.getY(s.index * 2) * 69 - 0.018;
+  const slope = clamp(
+    ((p.getY(s.index * 2) - p.getY(prior.index * 2)) * 69) /
+      Math.abs(s.m - prior.m),
+    -0.096,
+    0.096,
+  );
+  const raw = height(s.x, s.z) * 69 + 0.06555;
+  const delta = Math.abs(raw - origin);
+  const ax = s.dx * sign,
+    az = s.dz * sign;
+  const far = height(s.x + (ax * 19) / 69, s.z + (az * 19) / 69) * 69 + 0.06555;
+  const left = height(
+    s.x + (ax * 19 + az * 3) / 69,
+    s.z + (az * 19 - ax * 3) / 69,
+  );
+  const right = height(
+    s.x + (ax * 19 - az * 3) / 69,
+    s.z + (az * 19 + ax * 3) / 69,
+  );
+  if (
+    delta < 0.16 &&
+    Math.abs(far - origin) < 1 &&
+    Math.abs(left - right) * 69 < 0.39 &&
+    !(e.bits & BRIDGE)
+  )
+    return;
+  const hillside = smoothstep(Math.abs(far - raw), 1.25, 2.05);
+  const reach = clamp(110 + delta * 14 + hillside * 168, 165, 450);
+  const { segments, distance, along } = trace(s, e, sign, reach);
+  // Integrate the outgoing grade for a short transition, then merge
+  // progressively onto the local terrain. The same curve reaches all
+  // arms at a junction, independent of the way they are digitised.
+  const target = (d: number, ground: number) => {
+    const tangent = Math.min(9, d);
+    const distance = tangent * (1 - tangent / 18);
+    const base = origin + slope * distance;
+    const limit = 0.111 * (d - distance);
+    const gap = ground * 69 - base;
+    // Ease in and out of the limiter. Don't compound a grade on a
+    // hillside by fading in the full elevation gain a second time.
+    const radius = Math.min(3.4, limit * 0.52);
+    const excess = clamp(Math.abs(gap) - limit + radius, 0, 2 * radius);
+    const value = radius
+      ? Math.min(Math.abs(gap), limit) -
+        Math.min(excess, 2 * radius - excess) ** 2 / (4 * radius)
+      : 0;
+    return lerp(
+      (base + Math.sign(gap) * value) / 69,
+      ground,
+      smoothstep(d, reach * 0.54, reach),
+    );
+  };
+  const grade: Grade = (x, z, row, base) => {
+    if (!segments.has(row)) return;
+    const m = distance(row, x, z);
+    if (m <= 0 || m >= reach) return;
+    // Roll is set by the road, not by the hillside under each tyre.
+    // Use the same centreline for the cut and the edge, allowing a
+    // small crossfall and blending back away from the trip.
+    const u = clamp(
+      ((x - row.a.x) * row.dx + (z - row.a.z) * row.dz) * 69,
+      0,
+      row.metres,
+    );
+    const middle =
+      height(row.a.x + (row.dx * u) / 69, row.a.z + (row.dz * u) / 69) +
+      0.00095;
+    const across = Math.abs((x - row.a.x) * row.dz - (z - row.a.z) * row.dx);
+    const roll = across * 0.025;
+    const level = lerp(
+      clamp(base, middle - roll, middle + roll),
+      base,
+      smoothstep(m, reach * 0.6, reach),
+    );
+    return target(m, level);
+  };
+  const cuts: number[] = [];
+  for (const row of segments) {
+    const offset = along(row, row.a.x, row.a.z);
+    const last = along(row, row.b.x, row.b.z);
+    // A very long way can run across the destination in either direction.
+    const a = Math.max(0, -offset, offset - reach);
+    const b = Math.min(
+      row.metres,
+      row.metres + last,
+      row.metres + reach - last,
+    );
+    if (b <= a) continue;
+    const n = Math.ceil((b - a) / 4);
+    for (let i = 0; i <= n; i++) {
+      const d = lerp(a, b, i / n),
+        x = row.a.x + (row.dx * d) / 69,
+        z = row.a.z + (row.dz * d) / 69;
+      const m = clamp(distance(row, x, z), 0, reach);
+      const y = target(m, height(x, z) + 0.00095);
+      cuts.push(x, z, y, i ? row.width : 0);
+    }
+  }
+  return { grade, cuts };
+}
+
+function opposite(s: Station) {
+  const pair = s.opposite;
+  if (!pair) return;
+  const { link, offset } = pair;
+  return {
+    ...s,
+    x: s.x + (s.nx * offset) / 69,
+    z: s.z + (s.nz * offset) / 69,
+    link,
+    forward: s.dx * link.dx + s.dz * link.dz >= 0,
+  };
+}
+
+export function continuation(
+  samples: Station[],
+  geo: T.BufferGeometry,
+  height: Height,
+) {
+  const paths: Grade[] = [];
+  const terrain: number[][] = [[], [], []];
+  const n = geo.attributes.position.count / 2 - 1;
+  if (samples.length > 1)
+    for (const end of [0, 1]) {
+      const s = end ? samples[samples.length - 1] : samples[0];
+      if (!s.link || s.index !== end * n) continue;
+      const prior = end ? samples[samples.length - 2] : samples[1];
+      const cuts = terrain[end];
+      for (const road of [s, opposite(s)]) {
+        if (!road) continue;
+        const path = extension(road, prior, geo, height, end);
+        if (!path) continue;
+        paths.push(path.grade);
+        for (const v of path.cuts) cuts.push(v);
+      }
+    }
+  const lane = terrain[2];
+  let last: Station | undefined;
+  for (const s of samples) {
+    const p = opposite(s);
+    if (p?.link) {
+      const y = geo.attributes.position.getY(p.index * 2) - 0.018 / 69;
+      const connected = last && Math.hypot(p.x - last.x, p.z - last.z) < 0.07;
+      lane.push(p.x, p.z, y, connected ? p.link.width : 0);
+    }
+    last = p;
+  }
+  setApproaches(geo.userData.deck, terrain);
+  if (!paths.length) return;
+  return (x: number, z: number, e: Link, y: number) => {
+    for (const grade of paths) {
+      const h = grade(x, z, e, y);
+      if (h !== undefined) return h;
+    }
+  };
+}

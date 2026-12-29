@@ -3,7 +3,11 @@ import type { Graph, Link } from "./network.ts";
 import type { Station } from "./openings.ts";
 import { flow } from "./placement.ts";
 
-type Gap = NonNullable<Station["median"]> & { flat: boolean };
+type Gap = NonNullable<Station["median"]> & {
+  flat: boolean;
+  link: Link;
+  offset: number;
+};
 const eligible = (e: Link) =>
   e.kind >= 6 &&
   e.kind <= 9 &&
@@ -71,7 +75,7 @@ function gap(s: Station, graph: Graph): Gap | undefined {
     if (d >= -1.3 && d <= dist + 1.3 && Math.abs(u * s.nz - v * s.nx) < 5.2)
       flat = true;
   }
-  return { side, inner, outer, flat };
+  return { side, inner, outer, flat, link: b, offset: dist * side };
 }
 
 // Require a persistent pair. Bound fluctuations caused by rounding of
@@ -111,6 +115,7 @@ export function fitDividers(
       mouths.add(Math.round(s.m / 2) * 3 + g.side);
       if (s.bits & BRIDGE) continue;
       s.pavedGap = g;
+      s.opposite = { link: g.link, offset: g.offset };
       if (g.flat) continue;
       const a = gaps[Math.max(k - 1, start)]!,
         b = gaps[Math.min(k + 1, i - 1)]!;

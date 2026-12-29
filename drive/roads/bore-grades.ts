@@ -69,7 +69,10 @@ export function boreGrades(
     const start = y[i],
       slope = (start - y[i - sign]) / step;
     const delta = Math.abs(start - data.relief[i] * 69);
-    const span = T.MathUtils.clamp(48 + delta * 18, 58, 520);
+    const span =
+      data.boreFit[i] === 2 && start > 0
+        ? T.MathUtils.clamp(30 + delta * 10, 52, 520)
+        : T.MathUtils.clamp(48 + delta * 18, 58, 520);
     const tangent = approaches.get(i) ?? 0;
     for (let k = 1; k * step < span; k++) {
       const j = i + sign * k;
@@ -95,7 +98,9 @@ export function boreGrades(
     ramp(i, 1);
   }
   for (const [i, q] of proposals) y[i] += q.sum / Math.max(1, q.weight);
-  // Enforce a two-sided grade bound starting at anchored stations.
+  // A grade bound can outlive the approach taper on long downhill runs.
+  // Track the part of the profile it actually changes, in either direction.
+  const limited = new Uint8Array(n + 1);
   for (const sign of [1, -1]) {
     let gap = 0;
     for (let i = sign === 1 ? a + 1 : b - 1; i >= 0 && i <= n; i += sign) {
@@ -105,7 +110,9 @@ export function boreGrades(
       }
       const cap = step * (0.087 + 0.058 * T.MathUtils.smoothstep(gap, 35, 140));
       const h = y[i - sign];
-      y[i] = T.MathUtils.clamp(y[i], h - cap, h + cap);
+      const clipped = T.MathUtils.clamp(y[i], h - cap, h + cap);
+      if (Math.abs(clipped - y[i]) > 1e-6) limited[i] = 1;
+      y[i] = clipped;
       gap += step;
     }
   }
@@ -113,7 +120,8 @@ export function boreGrades(
   // assessed cross sections, and never refilter the rest of the island.
   const copy = y.slice();
   for (let i = 0; i <= n; i++) {
-    if (!marks.has(i) && proposals.has(i) && i >= 2 && i + 2 <= n)
+    if (marks.has(i) || i < 2 || i + 2 > n) continue;
+    if (proposals.has(i) || limited[i] || limited[i - 1] || limited[i + 1])
       y[i] =
         (copy[i - 2] +
           2 * copy[i - 1] +

@@ -29,6 +29,7 @@ export type Station = Point & {
   shoulderL?: number;
   shoulderR?: number;
   median?: { side: number; inner: number; outer: number };
+  opposite?: { link: Link; offset: number };
   pavedGap?: { side: number; inner: number; outer: number };
   forward: boolean;
   vergeR: number;

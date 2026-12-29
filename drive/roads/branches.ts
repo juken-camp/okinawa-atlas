@@ -1,6 +1,7 @@
 import * as T from "three";
 import type { Graph, Link, Node, Segment } from "./network.ts";
 import { fittedPair, roadbed, uneven } from "./roadbed.ts";
+import { continuation } from "./continuation.ts";
 import { levelAt } from "./spans.ts";
 import type { Station } from "./openings.ts";
 import { BRIDGE, ONE_WAY, UNPAVED, laneCount } from "../street-profile.ts";
@@ -35,6 +36,7 @@ function surface(
   geo: T.BufferGeometry,
   height: (x: number, z: number) => number,
 ) {
+  const beyond = continuation(samples, geo, height);
   const grid = new Map<number, number[]>();
   const pos = geo.attributes.position;
   const swept = roadbed(geo, samples);
@@ -54,8 +56,9 @@ function surface(
   }
   return (x: number, z: number, e: Link) => {
     const ground = height(x, z) + 0.00095;
+    const next = beyond?.(x, z, e, ground);
     const group = grid.get(Math.floor(x * 2) * 65536 + Math.floor(z * 2));
-    if (!group) return { y: ground, gap: 2 };
+    if (!group) return { y: next ?? ground, gap: 2 };
     let index = -1,
       mix = 0,
       dist = 0.34 ** 2;
@@ -77,7 +80,7 @@ function surface(
         mix = f;
       }
     }
-    if (index < 0) return { y: ground, gap: 2 };
+    if (index < 0) return { y: next ?? ground, gap: 2 };
     const a = samples[index],
       b = samples[index + 1];
     const s = mix < 0.5 ? a : b;
@@ -87,12 +90,17 @@ function surface(
       mix,
     );
     const d = Math.sqrt(dist) * 69;
-    if (!sameLevel(s, e, x, z)) return { y: ground, gap: 2 };
+    if (!sameLevel(s, e, x, z)) return { y: next ?? ground, gap: 2 };
     const edge = s.width / 2;
+    const terminal =
+      (index === 0 && mix === 0) || (index === samples.length - 2 && mix === 1);
+    if (next !== undefined && terminal)
+      return { y: next, gap: Math.min(2, d - edge - 1) };
+    if (s.opposite?.link === e) return { y: h - 0.018 / 69, gap: 2 };
     return {
       y: T.MathUtils.lerp(
         ((d < 8.5 ? swept(index, x, z) : undefined) ?? h) - 0.018 / 69,
-        ground,
+        next ?? ground,
         T.MathUtils.smoothstep(d, edge + 2.6, 22),
       ),
       gap: Math.min(2, d - edge - 1),

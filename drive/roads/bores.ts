@@ -129,13 +129,21 @@ export function portalLevels(b: Bore, height: Height) {
     // without lifting a mouth into mid-air. Limit a cut in the approach.
     const datum = Math.min(a - l[0], z - r[0]);
     submerged = Math.max(l[0], r[0]) < -2 && Math.min(l[3], r[3]) >= 1.5;
-    const floor = submerged ? -9 : 0.14;
-    // With a large positive discrepancy the smoothed field contains
-    // part of the hillside. Allow shallow cover beyond the portal.
-    const shift = T.MathUtils.clamp(datum - 3, 0, Math.min(length * 0.006, 6));
-    const offset = submerged ? Math.min(datum, 0) : datum - shift;
-    y = Math.max(Math.min(floor, a), a - bound, l[0] + offset);
-    Y = Math.max(Math.min(floor, z), z - bound, r[0] + offset);
+    // Some coastal relief pixels underestimate the high mouth. With
+    // both independent approaches on land, a shared downward correction
+    // alone can push the other approach under the sea. Bound that cut
+    // against its own exterior data, leaving the undersea case intact.
+    const floor = (base: number, measured: number) =>
+      submerged ? -9 : Math.max(0.14, Math.min(4, base * 0.6, measured * 0.6));
+    // Permit a small fill on the lower side to reduce a much deeper
+    // cut at the opposite mouth. A DEM with a large shared bias is
+    // no reason to excavate both sides of a pass still further.
+    const difference = Math.abs(a - l[0] - (z - r[0]));
+    const offset = submerged
+      ? Math.min(datum, 0)
+      : datum + Math.min(1.25, difference * 0.5);
+    y = Math.max(Math.min(floor(a, l[0]), a), a - bound, l[0] + offset);
+    Y = Math.max(Math.min(floor(z, r[0]), z), z - bound, r[0] + offset);
   }
   // A low-confidence pair can still remove a mountain from the drive.
   // Avoid creating a cliff with a straight line over a short underpass.

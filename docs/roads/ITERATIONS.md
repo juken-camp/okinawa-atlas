@@ -769,3 +769,61 @@ COURSES=pass-ginama-walk STATION=659 START_M=653 node scripts/roads/capture.mjs
 COURSES=pass-takuji-walk STATION=47 START_M=43 node scripts/roads/capture.mjs
 COURSES=pass-takuji-walk STATION=420 START_M=412 node scripts/roads/capture.mjs
 ```
+
+## 27　目的地の先にも続く道と切土
+
+基準は26。到着直前に急な壁が現れた。於茂登では経路の末尾で路面と元の地形に24.62 mの差があり、すぐ先の橋属性の道が1 mで3.42 m上昇。古宇利は地形が反対に5.74 m低い。終点では案内が終わっても現地の道路は続く。[再現テスト](../../tests/roads/road-ends.test.mjs) で取付7件、植栽と左右のねじれ、後述の長距離の折れを各修正前に確認した。
+
+- `continuation.ts` で端点から先に同じ線分と共有節点をたどる。橋属性が切り替わる取付部を含め、別層の立体構造の資料がある区間には延長しない。両側に分かれた道路は方向の合う対を別に処理。最大120節点、地形差に応じて165〜450 m。先の接続や案内線を新設しない。
+- 出口の勾配を9 mかけて弱め、元の地形への戻りを制限。交差点の角は接線の面を共有してから枝の向きに合わせる。歩道と車線の情報を維持。`verge.ts` は最も近い路面に沿って地表を切り下げ、案内中の走行面を優先して再計算。更新ごとに前回の掘削を戻す。
+- 直線補間の案は下表の追加791区間で15%超が60か所、戻りを緩めた案でも19か所。元の地形が坑口に回り込んでいた。切土の上に樹木が残り、別の試作では並走するうみそらの道だけ横勾配109%に達した。両坑口の基準高と坑外への接続を[再推定](TUNNELS.md#高さの推定)。横勾配を抑えた上で別々の車道の路床も処理。手前の路肩を削る副作用は北部の狭い区間（`rail-narrow-car`）の検査で検出して修正した。
+
+| 対象 | 終端の接線上の1 m区間 | 勾配15%超 / 30%超 | 地面の突出2 cm超の点 | 周辺の三角形数 | 面の勾配21%超 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 開発15区間、両端 | 1,032 | 28 / 22 → 0 / 0 | 14 → 0 | 1,266 → 1,229 | 61 → 0 |
+| 坑口を含む8経路、両端 | 791 | 164 / 54 → 0 / 0 | 64 → 0 | 916 → 873 | 228 → 0 |
+
+追加経路には開発のタクジも含む。前者は両端から4 mの弦を外向きに延ばし、80 mまでの枝道三角形の上面を照合。路面のない点または横位置が半幅の93%を超えた点で終了。地面は切り直した三角形を読み、始点の0 mも数える。後者は端から0〜85 m、左右27 mに重心が入り平面投影0.01 m²以上の枝道の面。補間で分割数が変わる。タクジの19 mで最大44.38 → 10.73%、於茂登の69 mで390.33 → 13.00%。接線から外れたカーブの全長、交差する上下の道路それぞれの空間を保証する検査ではない。
+
+![於茂登の走行とタクジの到着直前](uphill.jpg)
+![海岸・橋と分離道路](headlands.jpg)
+
+393×852、晴天。上段と同じ経路、向き、レンズ、路面からの目の高さに合わせた。走行8コマずつ（うみそら北側の出発だけ12）。高さの推定が変わった5か所では `PIN_DECK=1` を使用。於茂登の静止画で絶対高は7.37 m変わる。古宇利と両方向のうみそらは絶対座標も同じ。於茂登25回149,140三角形は不変、タクジ16回146,087 → 146,097。逆方向のタクジ徒歩は描画39 → 40回。坑口の白い筋と上り坂の奥の黒い部分が残った。
+
+![途中案で浮いた植栽と変更後](tree-foot.jpg)
+
+`roots.mjs` で従来の `grove.webp` の板状の植栽の足元を復元。経路端の−25〜100 m、左右24 mで地表の三角形との差を検査。50 cmを超えて浮くものは補間を緩めた途中案でタクジ18/64、於茂登34/80、宜名真7/16。道路の `nearLane` で根が支えられない切土を自動植栽の候補から外すと0/42、0/46、0/2。法面の樹木は少なくなる。別のタクジ車と逆向き徒歩では同じ位置に約67 cmの浮きが残った。実在する木の調査ではない。
+
+```sh
+node scripts/roads/road-ends.mjs
+node scripts/roads/end-slopes.mjs
+export COURSES=tunnel,pass-takuji-car,pass-takuji-walk-rev,pass-ginama-car,pass-omoto-car,pass-iso-w-car,pass-umisora-n-car,pass-okita-car
+TRACE=1 node scripts/roads/road-ends.mjs
+TRACE=1 node scripts/roads/end-slopes.mjs
+unset COURSES
+node scripts/roads/tunnel-check.mjs
+node scripts/roads/tunnel-through.mjs
+# BASE、SHOTSは撮影ごとに指定。標高変更時は旧SHOTSをPIN_VIEWに指定して PIN_DECK=1 も使う
+export ROOTS=1 SPACE=1 SIDE=1 FRAMES=8
+COURSES=tunnel STATION=448 START_M=430 node scripts/roads/capture.mjs
+COURSES=pass-omoto-car STATION=1273 START_M=1246 node scripts/roads/capture.mjs
+COURSES=pass-ginama-car STATION=1126 START_M=1099 node scripts/roads/capture.mjs
+COURSES=kouri STATION=2264 START_M=2239 node scripts/roads/capture.mjs
+COURSES=pass-takuji-car STATION=466 START_M=438 node scripts/roads/capture.mjs
+COURSES=pass-umisora-n-car STATION=1237 START_M=1207 node scripts/roads/capture.mjs
+COURSES=pass-takuji-walk-rev STATION=8 START_M=0 node scripts/roads/capture.mjs
+COURSES=pass-okita-car STATION=2022 START_M=1996 node scripts/roads/capture.mjs
+COURSES=pass-umisora-n-car STATION=7 START_M=0 FRAMES=12 node scripts/roads/capture.mjs
+COURSES=pass-umisora-s-car STATION=1235 START_M=1212 node scripts/roads/capture.mjs
+```
+
+**長距離の再検査**　10経路48,032断面のうち、短くした坑外補間を越えてなお勾配制限が続く国頭村の海岸（新与那方面からの逆方向833.95〜835.45 m）に折れが4件再発。車と徒歩で同じ2地点ずつ。制限のかかった断面と前後1点も平滑化すると勾配の隣接差は逆方向最大7.52 → 3.76ポイント、全10経路の5ポイント超は0。14.5%に達する斜面は残る。再読31,553点の1 cm超のずれ0。坑内34経路14,985断面の11%超も0。下図は車14コマから4コマ。通常のカメラで位置差最大0.041 m、姿勢差0.00250 rad以下。42回234,718 → 234,747三角形。徒歩10コマは最大0.056 m、0.00338 rad以下。
+
+![国頭村で勾配制限の末尾を通過](envelope.jpg)
+
+```sh
+COURSES=coast-car-rev STATION=836 START_M=827 SPACE=1 SIDE=1 FRAMES=14 node scripts/roads/capture.mjs
+COURSES=coast-walk-rev STATION=836 START_M=831 SPACE=1 SIDE=1 FRAMES=10 node scripts/roads/capture.mjs
+```
+
+上記の勾配検査とは別に、`space.mjs` で車・人の断面を0.5 m間隔で検査した。名護大北の1,995.5〜2,000.5 mで枝道と11断面、国頭村の徒歩791.5〜799 mで道路設備と16断面が重なる。いずれも前後で同数。逆方向のタクジ徒歩では別の歩行者とも接触。次に描画の前後関係と実際の接触を分けて直す。

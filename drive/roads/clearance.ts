@@ -31,11 +31,19 @@ function foliage(x: number, z: number) {
 // corner of the largest canopy. Store each station just once.
 const cell = (x: number, z: number) =>
   Math.floor(x / 21) * 65536 + Math.floor(z / 21);
-type Space = { x: number; z: number; bore: number; travel: number };
+type Space = {
+  x: number;
+  z: number;
+  bore: number;
+  travel: number;
+  cut: boolean;
+};
 export function clearance(
   samples: Station[],
   walk: boolean,
   near: Graph["nearLane"],
+  bank?: (x: number, z: number) => boolean,
+  cut?: (s: Station) => boolean,
 ) {
   const cells = new Map<number, Space[]>();
   let tunnel = false;
@@ -51,6 +59,7 @@ export function clearance(
       x,
       z,
       bore,
+      cut: !bore && !!cut?.(s),
       travel: Math.abs(s.offset) + (walk ? 0.48 : 1.04),
     });
   }
@@ -58,10 +67,13 @@ export function clearance(
     if (near(a, b, r)) return true;
     const vegetation = r >= 1 && r < 2;
     if (!vegetation && !tunnel) return false;
+    if (vegetation && bank?.(a, b)) return true;
     const x = a * 69,
       z = b * 69,
       id = cell(x, z);
     const radius = vegetation ? foliage(x, z) : r;
+    let nearest = 18.5 ** 2,
+      steep = false;
     for (let i = -1; i <= 1; i++)
       for (let j = -1; j <= 1; j++) {
         const group = cells.get(id + i * 65536 + j);
@@ -69,6 +81,10 @@ export function clearance(
         for (const s of group) {
           if (!s.bore && !vegetation) continue;
           const d2 = (s.x - x) ** 2 + (s.z - z) ** 2;
+          if (vegetation && d2 < nearest) {
+            nearest = d2;
+            steep = s.cut;
+          }
           const reach = s.bore
             ? s.bore + radius * (vegetation && radius > 2.94 ? Math.SQRT2 : 1)
             : s.travel + radius;
@@ -76,6 +92,9 @@ export function clearance(
           if (d2 < reach * reach + 0.81) return true;
         }
       }
-    return false;
+    // Between the 10.35 m bed and its 16.56 m toe, a high cut can
+    // climb several metres between two adjacent 3.45 m soil samples.
+    // Keep decorative roots off that face including one half-cell.
+    return steep && nearest > 8.5 ** 2;
   };
 }

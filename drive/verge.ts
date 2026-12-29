@@ -2,12 +2,137 @@ import * as T from "three";
 type Deck = (t: number) => number;
 const dependents = new WeakMap<Deck, Set<() => void>>();
 
+// Local coordinates and grade samples for connected out-of-trip roads.
+// See continuation.ts. Don't hold onto a road graph or the height field.
+const ends = new WeakMap<Deck, number[][]>();
+export function setApproaches(deck: Deck, paths: number[][]) {
+  if (!deck) return;
+  const old = ends.get(deck);
+  if (!old && !paths.some((line) => line.length)) return;
+  if (
+    old &&
+    old.length === paths.length &&
+    paths.every(
+      (line, i) =>
+        old[i].length === line.length && line.every((x, j) => old[i][j] === x),
+    )
+  )
+    return;
+  if (paths.some((line) => line.length)) ends.set(deck, paths);
+  else ends.delete(deck);
+  recut(deck);
+}
+
+const shoulder = 3.28,
+  bank = 0.061;
+function lowerBound(axis: number[], x: number) {
+  let l = 0,
+    h = axis.length;
+  while (l < h) {
+    const m = (l + h) >> 1;
+    if (axis[m] < x) l = m + 1;
+    else h = m;
+  }
+  return l;
+}
+
+// Preserve the cut at the active road, then trim the height field under
+// its continuation. Record just the points changed by that second pass.
+function outside(
+  g: T.PlaneGeometry,
+  deck: Deck,
+  xs: number[],
+  zs: number[],
+  left: number,
+  top: number,
+  active: Float32Array,
+) {
+  const changed: number[] = [];
+  const v = g.getAttribute("position");
+  return (reset: boolean) => {
+    if (reset) {
+      for (let j = changed.length - 2; j >= 0; j -= 2)
+        v.setY(changed[j], changed[j + 1]);
+      changed.length = 0;
+      return;
+    }
+    const paths = ends.get(deck);
+    if (!paths) return;
+    // The lowest sample in a radius would dig a trench on an uphill
+    // grade and would depend on how many links crossed the grid cell.
+    const closest = new Map<
+      number,
+      { d: number; y: number; distance: number }
+    >();
+    for (const line of paths) {
+      for (let i = 4; i < line.length; i += 4) {
+        const width = line[i + 3];
+        if (!width) continue;
+        const x = line[i - 4] - left,
+          z = line[i - 3] - top;
+        const dx = line[i] - line[i - 4],
+          dz = line[i + 1] - line[i - 3];
+        const len = dx * dx + dz * dz || 1;
+        const span = (width * 0.5 + shoulder) / 69,
+          radius = span + bank;
+        const lastX = x + Math.max(0, dx) + radius,
+          lastZ = z + Math.max(0, dz) + radius;
+        if (
+          lastX < 0 ||
+          lastZ < 0 ||
+          x + Math.min(0, dx) > 128 + radius ||
+          z + Math.min(0, dz) > 128 + radius
+        )
+          continue;
+        const a = lowerBound(xs, x + Math.min(0, dx) - radius);
+        const b = lowerBound(zs, z + Math.min(0, dz) - radius);
+        for (let j = b; j < zs.length && zs[j] <= lastZ; j++)
+          for (let k = a; k < xs.length && xs[k] <= lastX; k++) {
+            const u = xs[k] - x,
+              w = zs[j] - z;
+            const f = T.MathUtils.clamp((u * dx + w * dz) / len, 0, 1);
+            const d2 = (u - f * dx) ** 2 + (w - f * dz) ** 2;
+            if (d2 >= radius * radius) continue;
+            const id = j * xs.length + k;
+            const score = Math.sqrt(d2) - span;
+            if ((closest.get(id)?.d ?? Infinity) <= score) continue;
+            const base = v.getY(id);
+            const y = T.MathUtils.lerp(line[i - 2], line[i + 2], f) - 0.00355;
+            if (y >= base) continue;
+            const h = T.MathUtils.lerp(
+              y,
+              base,
+              T.MathUtils.smoothstep(d2, span * span, radius * radius),
+            );
+            closest.set(id, { d: score, y: h, distance: d2 });
+          }
+      }
+    }
+    // A steep approach can double back beside the drive. Protect the
+    // ribbon where it is closer than the extension. Its shoulder and
+    // foundation were fitted to that grade before this second pass.
+    for (let i = 0; i < active.length; i += 4) {
+      const id = active[i];
+      if (active[i + 2] <= (closest.get(id)?.distance ?? -1))
+        closest.delete(id);
+    }
+    for (const [id, { y }] of closest) {
+      changed.push(id, v.getY(id));
+      v.setY(id, y);
+    }
+  };
+}
+
 // Heights can arrive after a tile was built, even while the player is
 // paused. Keep only the points in the cut, not a second terrain grid.
-function retain(g: T.PlaneGeometry, deck: Deck, list: number[]) {
-  if (!list.length) return;
-  const points = Float32Array.from(list);
+function retain(
+  g: T.PlaneGeometry,
+  deck: Deck,
+  points: Float32Array,
+  trim: (reset: boolean) => void,
+) {
   const refresh = () => {
+    trim(true);
     const v = g.getAttribute("position");
     for (let i = 0; i < points.length; i += 4) {
       const k = points[i],
@@ -15,6 +140,7 @@ function retain(g: T.PlaneGeometry, deck: Deck, list: number[]) {
         d = points[i + 2];
       v.setY(k, cut(ground, deck(points[i + 3]), d));
     }
+    trim(false);
     v.needsUpdate = true;
     g.computeVertexNormals();
     g.boundingBox = null;
@@ -73,16 +199,6 @@ export function streetGrid(
       v.setXYZ(k, x, height(left + x, top + z), z);
       uv.setXY(k, x / 128, 1 - z / 128);
     }
-  const first = (axis: number[], x: number) => {
-    let l = 0,
-      h = axis.length;
-    while (l < h) {
-      const m = (l + h) >> 1;
-      if (axis[m] < x) l = m + 1;
-      else h = m;
-    }
-    return l;
-  };
   const { at, t, length, deck } = route;
   // Select the closest point first. Repeatedly taking a lower height from
   // *every* sample in a 16 m radius used to dig a trench uphill. Project
@@ -104,8 +220,8 @@ export function streetGrid(
       dx = q.x - p.x,
       dz = q.z - p.z;
     const len2 = dx * dx + dz * dz || 1;
-    const a = first(xs, x + Math.min(0, dx) - radius);
-    const b = first(zs, z + Math.min(0, dz) - radius);
+    const a = lowerBound(xs, x + Math.min(0, dx) - radius);
+    const b = lowerBound(zs, z + Math.min(0, dz) - radius);
     const lastX = x + Math.max(0, dx) + radius;
     const lastZ = z + Math.max(0, dz) + radius;
     for (let j = b; j < zs.length && zs[j] <= lastZ; j++)
@@ -129,8 +245,11 @@ export function streetGrid(
     samples.push(i, v.getY(i), distance[i], fraction[i]);
     v.setY(i, cut(v.getY(i), level[i], distance[i]));
   }
+  const points = Float32Array.from(samples);
+  const trim = outside(g, deck, xs, zs, left, top, points);
+  trim(false);
   g.computeVertexNormals();
-  retain(g, deck, samples);
+  retain(g, deck, points, trim);
   return g;
 }
 
@@ -150,4 +269,89 @@ function cut(ground: number, deck: number, d2: number) {
 // The same cut for roots, wall footings and fences, in scene metres.
 export function roadGrade(level: number, near: { d: number; y: number }) {
   return cut(level / 69, near.y / 69, (near.d / 69) ** 2) * 69;
+}
+
+// The shared scenery generator places decorative vegetation beyond the
+// end of the current leg using the original, uncut terrain. Its caller
+// supplies the actual root coordinates to nearLane, but not to roadGrade.
+// Reserve only the bank where that placement would have no support.
+export function earthworkCut(
+  deck: Deck,
+  height: (x: number, z: number) => number,
+) {
+  const cell = (x: number, z: number) =>
+    Math.floor(x * 2) * 65536 + Math.floor(z * 2);
+  type Slice = {
+    x: number;
+    z: number;
+    dx: number;
+    dz: number;
+    len: number;
+    y: number;
+    h: number;
+    span: number;
+  };
+  let cells: Map<number, Slice[]> | undefined;
+  // Build lazily on the first vegetation query, once the roads and the
+  // terrain have been cut. Avoid scanning a path for each shrub.
+  function index(paths: number[][]) {
+    const map = new Map<number, Slice[]>();
+    for (const line of paths)
+      for (let i = 4; i < line.length; i += 4) {
+        const w = line[i + 3];
+        if (!w) continue;
+        const x = line[i - 4],
+          z = line[i - 3],
+          dx = line[i] - x,
+          dz = line[i + 1] - z,
+          span = (w * 0.5 + shoulder) / 69;
+        const slice = {
+          x,
+          z,
+          dx,
+          dz,
+          span,
+          len: dx * dx + dz * dz || 1,
+          y: line[i - 2],
+          h: line[i + 2],
+        };
+        const key = cell(x + dx * 0.5, z + dz * 0.5);
+        const list = map.get(key);
+        if (list) list.push(slice);
+        else map.set(key, [slice]);
+      }
+    return map;
+  }
+  return (x: number, z: number) => {
+    const paths = ends.get(deck);
+    if (!paths) return false;
+    cells ??= index(paths);
+    let level: number | undefined;
+    const id = cell(x, z);
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const group = cells.get(id + i * 65536 + j);
+        if (!group) continue;
+        for (const s of group) {
+          const u = x - s.x,
+            w = z - s.z;
+          const f = T.MathUtils.clamp((u * s.dx + w * s.dz) / s.len, 0, 1);
+          const d = (u - f * s.dx) ** 2 + (w - f * s.dz) ** 2;
+          if (d > (s.span + bank + 0.024) ** 2) continue;
+          level ??= height(x, z);
+          // Include half a terrain sample at the edges, where the coarse
+          // triangle can still be lower than the analytic cross section.
+          const weight =
+            1 -
+            T.MathUtils.smoothstep(
+              d,
+              (s.span + 0.019) ** 2,
+              (s.span + bank + 0.024) ** 2,
+            );
+          const pavement = T.MathUtils.lerp(s.y, s.h, f);
+          if ((level - pavement + 0.00235) * weight * 69 > 0.4) return true;
+        }
+      }
+    return false;
+  };
 }

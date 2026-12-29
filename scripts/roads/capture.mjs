@@ -5,6 +5,8 @@ import { chromium, webkit } from "playwright";
 import assert from "node:assert/strict";
 import { plan, selected, station } from "./courses.mjs";
 import { facadeTest } from "./facade-test.mjs";
+import { installRays } from "./pixels.mjs";
+import { installRoots } from "./roots.mjs";
 import { installSpace } from "./space.mjs";
 import { installProbe } from "./probe.mjs";
 
@@ -87,6 +89,8 @@ async function capture(course) {
   });
   await p.addInitScript(installProbe, seed);
   if (env.SPACE) await p.addInitScript(installSpace);
+  if (env.ROOTS) await p.addInitScript(installRoots);
+  if (env.RAYS) await p.addInitScript(installRays);
   if (env.TRACE_IO)
     await p.addInitScript(() => {
       if (window === parent) return;
@@ -260,6 +264,16 @@ async function capture(course) {
         ]),
     );
     save(dir + "/resources.json", transfer);
+    if (env.RAYS)
+      save(
+        dir + "/rays.json",
+        await f.evaluate(
+          (pts) => roadProbe.distances(pts),
+          JSON.parse(env.RAYS),
+        ),
+      );
+    if (env.ROOTS)
+      save(dir + "/roots.json", await f.evaluate(() => roadProbe.roots()));
     if (env.SPACE)
       save(dir + "/space.json", await f.evaluate(() => roadProbe.inspect()));
     if (env.TRACE_IO)

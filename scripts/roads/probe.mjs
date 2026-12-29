@@ -106,6 +106,11 @@ export function installProbe(seed) {
       }
       if (window.inspectRoadSpace)
         state.inspect = () => window.inspectRoadSpace(scene, main, camera);
+      if (window.roadDistances)
+        state.distances = (points) =>
+          window.roadDistances(scene, camera, points);
+      if (window.inspectRoadRoots)
+        state.roots = () => window.inspectRoadRoots(scene, camera);
       // Diagnostic only. Return the same wall segments used for free roam,
       // after the player's corridor has excluded buildings near the eye.
       state.buildings = () => {

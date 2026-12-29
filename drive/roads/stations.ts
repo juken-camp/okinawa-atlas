@@ -10,6 +10,7 @@ import { openings, type Station } from "./openings.ts";
 import { distanceSquared, type Graph } from "./network.ts";
 import { spanSection } from "./grades.ts";
 import { supports, avoidSupports, pinch, turnMargins } from "./supports.ts";
+import { earthworkCut } from "../verge.ts";
 import { clearance } from "./clearance.ts";
 import { source, AREA } from "./width.ts";
 import type { Area } from "../road-areas.ts";
@@ -349,6 +350,12 @@ export function describe(
     }
     a.needsUpdate = true;
   }
-  data.nearLane = clearance(samples, data.walk, graph.nearLane);
+  data.nearLane = clearance(
+    samples,
+    data.walk,
+    graph.nearLane,
+    earthworkCut(data.deck, height),
+    (s) => (height(s.x, s.z) - position.getY(s.index * 2)) * 69 > 1.8,
+  );
   return samples;
 }
