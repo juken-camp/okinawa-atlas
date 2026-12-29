@@ -60,6 +60,75 @@ export function inspectCourse(c, inspect, extra = {}) {
     ...extra,
   });
 }
+export function ribbonFilter(g) {
+  const { uv } = g.attributes;
+  return function visible(a, b, c, u, v, w) {
+    const lerp = (attr, get = "getX") =>
+      attr[get](a) * u + attr[get](b) * v + attr[get](c) * w;
+    let width = lerp(g.attributes.roadWidth),
+      stationShift = 0;
+    const gradient = g.attributes.stationChange;
+    let dx = (lerp(uv) - 0.5) * 16.8;
+    const { crossAxis: axis, sweepChange: d } = g.attributes;
+    if (axis && d) {
+      // Recover local metres from the same bilinear cell the fragment
+      // sees. Linear interpolation alone can miss a narrow inside verge.
+      const f = (k) => (uv.getX(k) - 0.5) * 16.8;
+      const mix = (key) =>
+        axis[key](a) * f(a) * u +
+        axis[key](b) * f(b) * v +
+        axis[key](c) * f(c) * w;
+      const px = mix("getX"),
+        pz = mix("getY");
+      let nx = lerp(axis),
+        nz = lerp(axis, "getY");
+      const x = d.getX(c),
+        z = d.getY(c),
+        sx = d.getZ(c),
+        sz = d.getW(c);
+      const A = z * sx - x * sz,
+        B = px * sz - pz * sx - x * nz + z * nx,
+        C = px * nz - pz * nx;
+      const s = MathUtils.clamp(
+        (-2 * C) /
+          Math.max(0.001, B + Math.sqrt(Math.max(0, B * B - 4 * A * C))),
+        -2,
+        2,
+      );
+      stationShift = s;
+      if (gradient) width += s * gradient.getY(c);
+      nx += s * sx;
+      nz += s * sz;
+      dx =
+        ((px - s * x) * nx + (pz - s * z) * nz) /
+        Math.max(0.001, nx * nx + nz * nz);
+    }
+    const flag = (i) => {
+      const value = g.attributes.streetInfo.getZ(i);
+      return value === 2 ? -1 : value;
+    };
+    const why = flag(a) * u + flag(b) * v + flag(c) * w;
+    const narrow = why > 0.5 || lerp(g.attributes.streetInfo, "getW") > 0.5;
+    const lip = g.attributes.vergeM
+      ? lerp(g.attributes.vergeM, dx < 0 ? "getX" : "getY") +
+        (gradient
+          ? stationShift * (dx < 0 ? gradient.getZ(c) : gradient.getW(c))
+          : 0)
+      : width < 2.6
+        ? 0.16
+        : narrow
+          ? g.userData.walk
+            ? 1.29
+            : 0.64
+          : width < 4.5 && !g.userData.walk && why > -0.5
+            ? 0.45
+            : 1.95;
+    if (process.env.TRACE && Math.abs(dx) > width / 2 + lip - 0.05)
+      console.error("edge", dx.toFixed(3), (width / 2 + lip).toFixed(3));
+    return Math.abs(dx) <= width / 2 + lip;
+  };
+}
+
 export function audit({
   c,
   g,
@@ -72,13 +141,7 @@ export function audit({
   requests,
   roads,
 }) {
-  const {
-    position: p,
-    roadWidth: w,
-    offsetM: offset,
-    uv,
-    junction,
-  } = g.attributes;
+  const { position: p, roadWidth: w, offsetM: offset, junction } = g.attributes;
   const count = p.count / 2 - 1,
     mid = t * length;
   const first = Math.max(0, Math.floor(((mid - 90) / length) * count));
@@ -145,71 +208,7 @@ export function audit({
     }
     return surfaces.get(id)(x, z);
   }
-  function visible(a, b, c, u, v, w) {
-    const lerp = (attr, get = "getX") =>
-      attr[get](a) * u + attr[get](b) * v + attr[get](c) * w;
-    let width = lerp(g.attributes.roadWidth),
-      stationShift = 0;
-    const gradient = g.attributes.stationChange;
-    let dx = (lerp(uv) - 0.5) * 16.8;
-    const { crossAxis: axis, sweepChange: d } = g.attributes;
-    if (axis && d) {
-      // Recover local metres from the same bilinear cell the fragment
-      // sees. Linear interpolation alone can miss a narrow inside verge.
-      const f = (k) => (uv.getX(k) - 0.5) * 16.8;
-      const mix = (key) =>
-        axis[key](a) * f(a) * u +
-        axis[key](b) * f(b) * v +
-        axis[key](c) * f(c) * w;
-      const px = mix("getX"),
-        pz = mix("getY");
-      let nx = lerp(axis),
-        nz = lerp(axis, "getY");
-      const x = d.getX(c),
-        z = d.getY(c),
-        sx = d.getZ(c),
-        sz = d.getW(c);
-      const A = z * sx - x * sz,
-        B = px * sz - pz * sx - x * nz + z * nx,
-        C = px * nz - pz * nx;
-      const s = MathUtils.clamp(
-        (-2 * C) /
-          Math.max(0.001, B + Math.sqrt(Math.max(0, B * B - 4 * A * C))),
-        -2,
-        2,
-      );
-      stationShift = s;
-      if (gradient) width += s * gradient.getY(c);
-      nx += s * sx;
-      nz += s * sz;
-      dx =
-        ((px - s * x) * nx + (pz - s * z) * nz) /
-        Math.max(0.001, nx * nx + nz * nz);
-    }
-    const flag = (i) => {
-      const value = g.attributes.streetInfo.getZ(i);
-      return value === 2 ? -1 : value;
-    };
-    const why = flag(a) * u + flag(b) * v + flag(c) * w;
-    const narrow = why > 0.5 || lerp(g.attributes.streetInfo, "getW") > 0.5;
-    const lip = g.attributes.vergeM
-      ? lerp(g.attributes.vergeM, dx < 0 ? "getX" : "getY") +
-        (gradient
-          ? stationShift * (dx < 0 ? gradient.getZ(c) : gradient.getW(c))
-          : 0)
-      : width < 2.6
-        ? 0.16
-        : narrow
-          ? g.userData.walk
-            ? 1.29
-            : 0.64
-          : width < 4.5 && !g.userData.walk && why > -0.5
-            ? 0.45
-            : 1.95;
-    if (process.env.TRACE && Math.abs(dx) > width / 2 + lip - 0.05)
-      console.error("edge", dx.toFixed(3), (width / 2 + lip).toFixed(3));
-    return Math.abs(dx) <= width / 2 + lip;
-  }
+  const visible = ribbonFilter(g);
   const lane = branch && surfaceAt(branch.geometry, origin.x, origin.z);
   for (let i = first; i <= last; i++) {
     const m = (i * length) / count,

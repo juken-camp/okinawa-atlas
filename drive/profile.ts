@@ -1,3 +1,4 @@
+import { cornerGrades } from "./roads/corner-grades.ts";
 import { MathUtils } from "three";
 // Estimate a continuous road deck from DEM samples. Suppress short terrain
 // spikes at retaining walls and bridges. Keep the surveyed XY centreline.
@@ -5,7 +6,7 @@ export function deck(points: number[], length: number) {
   const n = points.length / 6;
   const step = length / Math.max(1, n - 1);
   const h = Array.from({ length: n }, (_, i) => points[6 * i + 1]);
-  const profile = smoothProfile(h, step);
+  const profile = cornerGrades(points, smoothProfile(h, step), step);
   for (let i = 0; i < n; i++)
     points[6 * i + 1] = points[6 * i + 4] = profile[i];
   return (t: number) => {

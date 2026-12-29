@@ -131,6 +131,31 @@ function footway(g: T.BufferGeometry, s: Station, side: number) {
   };
 }
 
+// Never put the *inferred* raised portion of a kerb across the walking
+// line where the route steps on or off a pavement. Use a flush transition
+// to the existing footway top. This is not evidence of a marked crossing.
+// The line has been fitted for the entire window, not the current eye.
+function entries(run: Section[], side: number) {
+  for (const r of run) {
+    if (r.s.span) continue;
+    const gap = side * r.s.offset - r.inner;
+    if (gap >= -0.38 && gap <= 0.54) r.kerb = r.lift;
+  }
+  for (const dir of [-1, 1]) {
+    for (
+      let i = dir > 0 ? 1 : run.length - 2;
+      i >= 0 && i < run.length;
+      i += dir
+    ) {
+      const r = run[i],
+        p = run[i - dir];
+      if (r.s.span) continue;
+      const ramp = Math.abs(r.s.m - p.s.m) * 0.045;
+      r.kerb = Math.max(r.lift, Math.min(r.kerb, p.kerb + ramp));
+    }
+  }
+}
+
 function runs(
   g: T.BufferGeometry,
   samples: Station[],
@@ -159,6 +184,7 @@ function runs(
         row.lift = Math.min(row.lift, 0.009 + 0.044 * d);
         row.kerb = Math.min(row.kerb, 0.012 + 0.079 * d);
       }
+      if (g.userData.walk) entries(run, side);
       out.push(run);
     }
     run = [];

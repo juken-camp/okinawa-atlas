@@ -915,3 +915,52 @@ COURSES=itoman STATION=450 START_M=436 FRAMES=11 SPACE=1 SIDE=1 node scripts/roa
 COURSES=deck-slope-top-car STATION=118 START_M=107 FRAMES=10 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
 COURSES=deck-slope-top-car STATION=146 START_M=137 FRAMES=10 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
 ```
+
+## 30　高架下の急な曲がり、橋の柵と歩道の出入り
+
+比較元は `86af07057b34ef77dec679f0e284ecaa8b3d0f45`。西原町の高架下（北緯26.2180791度、東経127.7394795度）を往復。地理院「全国最新写真（シームレス）」ズーム18を進行方向に合わせて135 mと217 mの前後16 mで観察。直進する道路を離れて鋭く折れる場所と、坂で細い道が合流する場所を確認した。測線の方位は経路から算出した約174° → 303°と296° → 225°。写真の影や樹冠から段差や縦断は決められない。
+
+- 交差する枝道の分割を4段から12段に増やす試作は、行きの追加三角形が1,986 → 5,687。突出の最大値は7.39 → 4.69 cmで残り、採用せず。主帯の三角形自体を調べると、カーブの内側で断面間の水平距離が数cmになり、中心の勾配制限では足りなかった。
+- [corner-grades.ts](../../drive/roads/corner-grades.ts) で描画時と同じ単精度の2三角形から平面上の底辺と高さを測る。標高差には小さい方の距離を用いて両方向から上限を伝える。17.2%と1 mあたり2.4ポイントは模型の上限。中心の14.5%、左右同高、標本数、案内距離は維持。橋・トンネル等の別の縦断処理後も検査。
+- [placement.ts](../../drive/roads/placement.ts) は肩を含めた位置を実際の描画帯に制限し、急な曲がりを断面間9分割で調べる。柵のある橋で51 cm、一般道で30.5 cmの外縁の余裕を使い分ける。全線に同じ余裕を求めると八重山の交差点で車道内に0.63 m寄った。歩く目標を決めてから交差点の路肩を広げ、その有効幅で位置を制限すると既存の0.6 mの検査も通る。
+- [pavement.ts](../../drive/roads/pavement.ts) では推定縁石を横切る箇所だけ天端を歩道の高さまで落とし勾配を付ける。橋の断面、横断帯の2 cm、直線の標準天端15 cmは維持。歩行線に合わせた模型上の切り下げ。実際の切り下げや横断許可を示すものではない。
+
+[勾配と支持面の検査](../../scripts/roads/facet.mjs) は各注視点の前後106 m。直下と左右27 cmの3本を0.25 m刻みで投影する。幅を超えた部分はシェーダー同様に除外。重なる遠い側の肩を含む対照値も出す。帰りの最大高差は除外前だと1.635 → 0.919 m。歩道の上面や歩行者の頭の高さとの誤差ではない。
+
+| 検査 | 29 | 30 |
+| --- | ---: | ---: |
+| 往復570面の最大勾配 | 308.47% | 17.21% |
+| 21%超／40%超の面数 | 66／34 | 0／0 |
+| 往復5,088点で21%超／40%超の面に当たる点 | 181／53 | 0／0 |
+| 有効幅内に主帯なし（うち視点直下） | 812（3） | 0（0） |
+| 視点直下の路面と縦断の最大差、行き／帰り | 41.1／13.4 cm | 8.5／7.5 cm |
+| 立体交差71経路の身体と道路設備の交差、0.5 m刻み33,026断面 | 352 | 0 |
+| 同71経路の枝道が主帯より2 cm超高い点（うち案内線上） | 41（7） | 0（0） |
+| 枝道検査314,105点で主帯なし | 39 | 20 |
+
+最後の20点は幸地の車と徒歩の出発位置0〜0.25 m。主帯の端の外側で、枝道の有無は次節で別に検査。3.8 mより上の別層9,649点は除外。71経路と糸満の縦断12,194区間で14.51%超、5ポイント超の折れ、再訪10,782読出しの1 cm超の差はいずれも0。立体交差の上下間隔も639点で5.2 m以上を維持。
+
+![急な曲がりの通常視点と真上、徒歩の走行中](steep-corner.jpg)
+
+![橋の柵、名護の出入り、国頭村の歩道を通常再生](shoulders.jpg)
+
+Chromium、393×852、晴天、乱数20261228、歩速4.8 km/hの5倍、200 ms間隔。上2枚は通常再生。高架下は姿勢も変わる。坂の分岐の10コマでカメラ位置差は最大1.58 m、角度差は最大0.105 rad。柵2地点は最大0.24〜0.25 m横へ離れた。名護429.32 mは同一視点。道路と周辺物を合わせたブラウザの接触断面は開始時、坂の分岐11 → 1、橋の柵2地点71 → 5と99 → 2、名護11 → 0、国頭村18 → 2。残る通行人の板状の画像との交差を設備に含めない。
+
+
+![同じ平面位置と路面からの高さ、姿勢で交差点を通過](steep-pose.jpg)
+
+路面基準で固定した2地点×10コマは水平位置、路面からの高さ、レンズ、姿勢差0。絶対高は高架直下で最大0.46 m、坂の分岐で1.58 m変わった。手前の道路が帯状に浮く現象は消えた。左下の三角形の土と、電柱・架線の有無も確認。前者は内側の路肩の切れ、後者は道路の変化で共有側の設置候補が変わる。次は内側の幅と枝道の取り付け。名護・首里・国頭村の長い徒歩では窓の移動で同じ距離の歩行側が入れ替わる問題も調べる。
+
+```sh
+node --test tests/roads/{turns,clearance,pavements}.test.mjs
+COURSES=deck-bend-via-walk,deck-bend-via-walk-rev DETAIL=1 node scripts/roads/facet.mjs
+# 前節の71経路の route-space、overlap、deck-grade、level-check も再実行
+# 通常撮影後の比較用には旧版の撮影先を PIN_VIEW に設定し PIN_DECK=1
+COURSES=deck-bend-via-walk STATION=134 START_M=129 FRAMES=10 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
+COURSES=deck-bend-via-walk STATION=212 START_M=208 FRAMES=10 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
+COURSES=deck-bend-via-walk-rev STATION=76 START_M=70 FRAMES=10 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
+COURSES=deck-hill-top-walk STATION=119 START_M=104 FRAMES=11 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
+COURSES=deck-farm-top-walk STATION=99 START_M=88 FRAMES=11 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
+COURSES=nago STATION=429 START_M=424 FRAMES=10 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
+COURSES=coast-walk-rev STATION=795 START_M=789 FRAMES=11 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
+```

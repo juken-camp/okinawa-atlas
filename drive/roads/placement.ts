@@ -1,4 +1,4 @@
-import { ONE_WAY, laneCount, laneOffset } from "../street-profile.ts";
+import { BRIDGE, ONE_WAY, laneCount, laneOffset } from "../street-profile.ts";
 import type { Vector3 } from "three";
 import type { Station } from "./openings.ts";
 import { margin, pavingType, sideTypes } from "./width.ts";
@@ -70,11 +70,13 @@ export function walkingPositions(samples: Station[]) {
       const s = samples[i],
         lip = side > 0 ? s.vergeL : s.vergeR;
       const centre = side > 0 ? s.walkL : s.walkR;
-      s.offset =
-        side *
-        (centre === undefined
-          ? s.width * 0.5 + Math.min(0.93, lip * 0.56)
-          : Math.min(centre, s.width * 0.5 + Math.max(0, lip - 0.32)));
+      const half = s.width * 0.5;
+      const pavement = (side > 0 ? s.sideL : s.sideR) === 2;
+      const room = Math.max(0, lip - walkingRoom(s) - 0.012);
+      const target =
+        centre === undefined ? Math.min(0.93, lip * 0.56) : centre - half;
+      const inner = pavement && !s.span ? Math.min(0.54, room) : 0;
+      s.offset = side * (half + Math.min(room, Math.max(inner, target)));
     }
   }
 }
@@ -83,6 +85,10 @@ export function walkingPositions(samples: Station[]) {
 // the sweep normal still reflects the first one. Intersect the player's
 // lateral ray with the actual edge polyline on both sides of the bend.
 // Evaluate sub-steps too; the player interpolates its offset between pairs.
+// Reserve half the pedestrian body and the edge of the curb. Bridge
+// rails project inward from their outer line, even on an untagged shoulder.
+const walkingRoom = (s: Station) => (s.bits & BRIDGE ? 0.51 : 0.305);
+
 function fitView(
   samples: Station[],
   step: number,
@@ -116,10 +122,13 @@ function fitView(
   }
   const edge = (s: Station, side: number, outer: boolean) =>
     side *
-    (0.5 * s.width +
-      (walk
-        ? (side > 0 ? s.vergeL : s.vergeR) - 0.145
-        : (s.apron ?? 0) - (outer ? 0 : 0.78)));
+    Math.min(
+      (s.halfStrip ?? Infinity) - (walk ? 0.32 : outer ? 0.04 : 0.85),
+      0.5 * s.width +
+        (walk
+          ? (side > 0 ? s.vergeL : s.vergeR) - walkingRoom(s)
+          : (s.apron ?? 0) - (outer ? 0 : 0.78)),
+    );
   function limit(i: number, f: number) {
     const s = samples[i],
       q = samples[Math.min(samples.length - 1, i + 1)];
@@ -203,8 +212,12 @@ function fitView(
       continue;
     limit(i, 0);
     if (i + 1 < samples.length) {
-      limit(i, 1 / 3);
-      limit(i, 2 / 3);
+      if (Math.min(a.halfStrip ?? Infinity, q.halfStrip ?? Infinity) < 4.5) {
+        for (let j = 1; j < 9; j++) limit(i, j / 9);
+      } else {
+        limit(i, 1 / 3);
+        limit(i, 2 / 3);
+      }
     }
   }
 }
@@ -275,7 +288,8 @@ export function limitPosition(
       const bound = data.walk
         ? s.width < 2.6
           ? 0.32
-          : s.width * 0.5 + Math.max(0, (left ? s.vergeL : s.vergeR) - 0.14)
+          : s.width * 0.5 +
+            Math.max(0, (left ? s.vergeL : s.vergeR) - walkingRoom(s))
         : Math.max(0, s.width / 2 + (s.apron ?? 0) - 0.85);
       const trace = left
         ? data.traceLimits

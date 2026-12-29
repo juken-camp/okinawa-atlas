@@ -154,6 +154,7 @@ export function describe(
       m: n * step,
       dx: dir.x,
       dz: dir.z,
+      halfStrip: span * 34.5,
       nx: vx / span,
       nz: vz / span,
       link: e,
@@ -224,8 +225,8 @@ export function describe(
   // A vehicle may need the extra asphalt at an acute corner. A walker
   // should follow the continuous verge, not fan out into the mouth of
   // the intersection. Use the same final outline for both.
+  turnMargins(samples, data.source, step);
   if (!data.walk) {
-    turnMargins(samples, data.source, step);
     for (const s of samples) s.offset = carPosition(s);
   }
   if (data.walk) passageWalk(samples, step);
@@ -240,10 +241,7 @@ export function describe(
       ? () => avoidSupports(samples, passes, geo, at, length)
       : undefined,
   );
-  if (data.walk) {
-    passageWalk(samples, step);
-    turnMargins(samples, data.source, step);
-  }
+  if (data.walk) passageWalk(samples, step);
   const limits = wallLimits(samples, walls);
   data.openMargins = openMargins(
     samples,
