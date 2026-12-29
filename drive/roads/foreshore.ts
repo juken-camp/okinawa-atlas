@@ -1,6 +1,7 @@
 import { MathUtils, type BufferGeometry } from "three";
 import { distanceSquared, type Graph, type Node } from "./network.ts";
 import { tide, orientShore, shoreSide, type CoastEdge } from "./tide.ts";
+import type { ShoreSupport } from "./shore-fill.ts";
 import { BRIDGE } from "../street-profile.ts";
 const { clamp, lerp, smoothstep } = MathUtils;
 export const shoreAllowance = 1.85;
@@ -20,6 +21,7 @@ type CellMap<T> = Map<number, T[]>;
 type Formation = Edge & { y: number; gradient: number; width: number };
 type Coast = {
   formation?: CellMap<Formation>;
+  support?: ShoreSupport;
   grid: CellMap<Guide>;
   tide: ReturnType<typeof tide>;
   under: Uint8Array;
@@ -213,6 +215,7 @@ export function protectShore(
 ) {
   const c = byRoad.get(deck);
   if (!c) return;
+  c.support = undefined;
   const grid = c.tide.ocean;
   const guard: CellMap<Edge> = new Map();
   function add(x: number, z: number, u = 0, v = 0) {
@@ -279,6 +282,15 @@ export function protectShore(
         // elevated roads and the inland side of a coastal crossing.
         if (h === undefined && e.bits & BRIDGE && (e.detail?.layer ?? 0) > 0) {
           const m = 69 * ((x - e.a.x) * e.dx + (z - e.a.z) * e.dz);
+          // A measured bridge is one structure across consecutive source
+          // ways. Protect the two actual abutments in engineering metres,
+          // not each interior node where the centreline changes direction.
+          const b = e.structure;
+          if (b && (tide ??= c.tide.signed(x, z)) > 0) {
+            const at = lerp(b.start, b.end, clamp(m / e.metres, 0, 1));
+            const end = b.span.line[b.span.line.length - 1][2];
+            if (Math.min(at, end - at) > 4.5) return false;
+          }
           if (
             (m > 4.5 || c.joints?.has(e.a)) &&
             (e.metres - m > 4.5 || c.joints?.has(e.b)) &&
@@ -286,7 +298,21 @@ export function protectShore(
           )
             return false;
         }
-        limit = Math.min(limit, distance - e.width * 0.5);
+        const margin = distance - e.width * 0.5;
+        if (
+          h === undefined &&
+          margin >= -0.35 &&
+          margin < 2.2 &&
+          c.support &&
+          !(e.bits & BRIDGE) &&
+          !e.detail?.layer &&
+          !e.fill &&
+          !e.structure &&
+          (tide ??= c.tide.signed(x, z)) > 0.1 &&
+          c.support(e, x, z, margin)
+        )
+          return false;
+        limit = Math.min(limit, margin);
         elevated ||= !!(e.bits & BRIDGE) || !!e.detail?.layer;
       }
       return limit <= (elevated ? 3.8 : 1.5) && (elevated || h === undefined);
@@ -352,6 +378,10 @@ export function openChannelJoints(deck: Deck, joints: Node[]) {
 }
 export function shoreTide(deck: Deck) {
   return byRoad.get(deck)?.tide;
+}
+export function setShoreSupport(deck: Deck, test: ShoreSupport) {
+  const c = byRoad.get(deck);
+  if (c) c.support = test;
 }
 export function shoreDistance(deck: Deck) {
   return byRoad.get(deck)?.tide.signed;

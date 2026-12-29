@@ -22,6 +22,7 @@ import { soilTextures } from "./materials";
 import { paintShader } from "./roads/paint.ts";
 import { buildBranches } from "./roads/branches.ts";
 import { network, type Link } from "./roads/network.ts";
+import { shoreBanks } from "./roads/shore-fill.ts";
 import { protectShore } from "./roads/foreshore.ts";
 import { groundPlan } from "./roads/ground.ts";
 import { walkPlan } from "./roads/walk-plan.ts";
@@ -243,6 +244,7 @@ export function junctions(
       : overpasses(graph, samples, geo, height);
     lining.update(geo, at, length, station);
     levels?.shade();
+    const banks = shoreBanks(geo, samples, station);
     const cuts: number[][] = [];
     const margins = sides.length ? new Map<Link, number[]>() : undefined;
     const mesh = buildBranches(
@@ -269,6 +271,7 @@ export function junctions(
       cuts,
       near,
       mesh,
+      banks,
       margins ? { graph, areas, sides, margins } : undefined,
     );
     surface.geometry.dispose();

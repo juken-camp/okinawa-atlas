@@ -1,3 +1,4 @@
+import { channelColour } from "./shore-paint.ts";
 import { Mesh, PlaneGeometry, type Material, type Scene } from "three";
 import { groundWindow } from "./ground-window.ts";
 
@@ -36,6 +37,9 @@ export function registerRelief(
   const before = tile.onBeforeRender,
     after = tile.onAfterRender;
   const crop = groundWindow(g);
+  const unpaint = Array.isArray(tile.material)
+    ? undefined
+    : channelColour(g, tile.material);
   let restore: Material | undefined;
   const start: Mesh["onBeforeRender"] = (...args) => {
     before.apply(tile, args);
@@ -64,6 +68,7 @@ export function registerRelief(
     after.apply(tile, args);
   };
   const release = () => {
+    unpaint?.();
     finish();
     if (tile.onBeforeRender === start) tile.onBeforeRender = before;
     if (tile.onAfterRender === end) tile.onAfterRender = after;

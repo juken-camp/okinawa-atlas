@@ -1,5 +1,5 @@
 import { branchWalks, type MarginInput } from "./branch-walks.ts";
-import { shoreFill } from "./shore-fill.ts";
+import { shoreFill, type ShoreBanks } from "./shore-fill.ts";
 import { retainLots } from "./retaining.ts";
 import { guardFaces } from "./guards.ts";
 import { bridges } from "./bridges.ts";
@@ -379,6 +379,7 @@ export function roadDetails(
       cuts: number[][] = [],
       near: Iterable<Segment> = [],
       branches?: T.BufferGeometry,
+      banks: ShoreBanks = [],
       margins?: MarginInput,
     ) {
       const batch = new Details(x, z);
@@ -413,7 +414,7 @@ export function roadDetails(
       raised.geometry = steel.bake();
       raised.position.set(steel.ox, 0, steel.oz);
       raised.visible = steel.faces.length > 0;
-      geo.userData.shoreBanks = shoreFill(batch, geo, samples, station, y);
+      geo.userData.shoreBanks = shoreFill(batch, banks);
       geo.userData.medianBed = medianBed(batch, near);
       const shore = shoreDistance(geo.userData.deck);
       geo.userData.pathBeds = pathBeds(batch, near, height, shore, branches);

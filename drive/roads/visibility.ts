@@ -1,3 +1,4 @@
+import { shorePaint } from "./shore-paint.ts";
 import type { BufferAttribute, PlaneGeometry } from "three";
 type Focus = { x: number; z: number };
 type Deck = (t: number) => number;
@@ -56,6 +57,7 @@ export function terrainOrder(
   first: Focus,
   splits?: ReadonlyMap<number, readonly number[]>,
 ) {
+  shorePaint(g, deck, left, top, cx, cz);
   const x = splitAxis(xs, cx - left),
     z = splitAxis(zs, cz - top);
   const width = xs.length,

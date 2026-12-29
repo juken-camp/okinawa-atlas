@@ -2534,3 +2534,41 @@ COURSES=shore-itoman-car STATION=405 START_M=390 FOCUS_EAST=-40 FOCUS_SOUTH=39 F
 COURSES=shore-tomigusuku-walk STATION=1205 START_M=1200 FOCUS_EAST=-19 FOCUS_SOUTH=65 FLANK=71 ORBIT_DEG=165 HEIGHT_M=1.656 AIM=.25 node scripts/roads/capture.mjs
 # 桁下は糸満で FLANK=18 ORBIT_DEG=105 HEIGHT_M=1.1 FRAMES=0、左右なし。各別の SHOTS、後側は PIN_VIEW に前側を指定。
 ```
+
+## 78　橋の途中に残る土と護岸の接地
+
+**観察**　地理院の全国最新写真 z18 の 223759/111302 では、阿嘉大橋の中間は水路。橋の線分ごとに橋台を残すと途中の節点に土が盛り上がる。慶留間の別の水路では橋の下に舗装がもう一本見える。対岸の高さ約3.58 mの土も青い。北部の 224367/110911 では海沿いの道路と陸側の横道があり、曲線の道路端が海岸線より約2.57 m海に出る。航空写真から護岸の高さ・構造は決められない。
+
+**変更**　橋長を通して両端の4.5 mだけ橋台を保護する。海岸から離れると幅24 mの既存マスクが切れるので、道路地形にだけ海側6〜14 mで補間する係数を1頂点1バイト追加。土の高さ8〜25 cmで水面色を抑え、解放時に材質を戻す。追加の画像参照なし。北部は海側2.5 mまでしか護岸がなく、地盤の保護帯も海を引き上げていた。路肩下の最大隙間が1.277→4.957 mになった案、別の中部の起点付近で0.646→12.226 mになった案を撤回。道路中心が0.85 m以上陸側のとき1格子分まで護岸を延長し、同じ線を地形と壁で共有。両端7 mと横道、既知の橋・土工は残す。地理院写真への合わせ込みや地点条件はない。
+
+![阿嘉大橋と慶留間の水面を同じ位置から見る](shore-bed.jpg)
+
+![北部で護岸の根元と進行方向を確認](shore-bank-cut.jpg)
+
+**再測定**　実際のシーク位置から半径80 m、全方位。海側0.25 m以遠の頂点、3.5 m以遠の三角形重心、0.75〜3.5 mの内部標本のうち、高さ25 cm超を数える。地形の誤りの候補で、見えた画素数ではない。
+
+|経路と実際の距離|頂点|重心|内部|
+|---|---:|---:|---:|
+|北部 1279.868 m|6→0 / 556|4→0 / 1,018|182→0 / 837|
+|阿嘉大橋 4.969 m|4→0 / 423|5→0 / 770|65→0 / 841|
+
+北部の丸め前1280 mでは、描画する路肩端を二分探索し内側4 cm〜3.5 mの7本で直下を検査。364点中27 cm超が11→0、最大1.277→0.095 m。中部の起点丁度には0.646 mが1点残る。反復69の240地点を再走査すると、頂点72→8、重心118→6、内部846→188、1件以上の地点10→3。枝道下65 cm超は46→39点。後者は古宇利14点・沿岸徒歩の逆向き25点で、主路面による遮蔽や小橋を含む。壁の縦筋と遠岸の切り立つ土も残る。
+
+**実写との区別**　下記はブラウザ上の同一カメラ対、393×852、晴。各処理を個別に入れ、始点・目線・画角を照合。走行時の明滅は反復61と同じ路面の再投影。視野の外の水面や壁を含まない。
+
+|対象|静止対・描画回数合計・三角形合計|走行対・回数・三角形|明滅候補 / 試行|
+|---|---|---|---|
+|阿嘉大橋 Chromium|12・329→330・990,290→998,482|7・251・630,682|前後0 / 2,305|
+|慶留間 WebKit|7・86・347,197|5・60・284,436|前後0 / 927|
+|北部 Chromium|12・355・834,061→834,253|7・259・553,052→553,164|前後12 / 2,339|
+
+```sh
+export COSTS=1 SPACE=1 SIDE=1 BOTH_SIDES=1 FRAMES=7
+COURSES=shore-tokashiki-car STATION=5 START_M=1 FOCUS_EAST=-69 FOCUS_SOUTH=-35 FLANK=77 ORBIT_DEG=64.6 HEIGHT_M=1.449 AIM=.22 node scripts/roads/capture.mjs
+ENGINE=webkit COURSES=channel-geruma-walk STATION=210 START_M=203 FOCUS_EAST=26.8 FOCUS_SOUTH=46.9 FLANK=29 ORBIT_DEG=-150 HEIGHT_M=1.5 AIM=-.6 FRAMES=5 node scripts/roads/capture.mjs
+COURSES=shore-north-car STATION=1280 START_M=1265 FOCUS_EAST=36.73 FOCUS_SOUTH=41.42 FLANK=25 ORBIT_DEG=292 HEIGHT_M=2 AIM=-2.65 node scripts/roads/capture.mjs
+# 各別の SHOTS、後で PIN_VIEW に前を指定。桁下は20/5/-4/-5、根元は14/248/-2/-3.4とし、左右と連写を省く。
+RADIUS=80 COURSES=shore-north-car SITES=1279.868471241319 node scripts/roads/surface-water.mjs
+RADIUS=80 COURSES=shore-tokashiki-car SITES=4.968503015610332 node scripts/roads/surface-water.mjs
+node --test tests/roads/{span-shore,shore-bank,shore-paint}.test.mjs
+```
