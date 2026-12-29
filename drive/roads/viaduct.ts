@@ -3,6 +3,7 @@ import type { Graph, Link } from "./network.ts";
 import type { Station } from "./openings.ts";
 import type { Details } from "./details.ts";
 import { BRIDGE } from "../street-profile.ts";
+import { channelRails, channelSection } from "./channel-edge.ts";
 import { join } from "./branches.ts";
 const { lerp, smoothstep } = MathUtils;
 type Height = (x: number, z: number) => number;
@@ -172,6 +173,12 @@ function connectBeams(batch: Details, previous: number, id: number, n: number) {
   );
 }
 
+function channelEnd(batch: Details, first: number) {
+  beamEnd(batch, first, 0);
+  // Close the four vertices of the continuous tapered soffit.
+  batch.cap(first + 8, 4);
+}
+
 // The island DEM may put an entire channel at street level. A second
 // height sample would either erase this beam or cut through the asphalt.
 // Loft against both vertices of the finished strip, including crossfall
@@ -182,23 +189,22 @@ export function channelSoffits(batch: Details, branches?: BufferGeometry) {
   const { position: p, carriage } = branches.attributes;
   let spans = 0;
   for (const strip of rows) {
-    let w = Infinity,
-      low = Infinity;
+    let low = Infinity;
     for (const id of strip) {
       const k = id < 0 ? ~id : id;
-      w = Math.min(w, carriage.getZ(k));
       low = Math.min(low, p.getY(k) * 69, p.getY(k + 1) * 69);
     }
-    if (low < 0.5) continue;
-    const count = Math.max(1, Math.round((w * 2 - 0.6) / 2.2));
+    if (strip.length < 2 || low < 0.5) continue;
+    const sections: number[] = [];
     let previous = -1;
     for (const row of strip) {
       const k = row < 0 ? ~row : row,
         i = row < 0 ? k + 1 : k,
         j = row < 0 ? k : k + 1;
       const half = carriage.getZ(i);
-      const profile = section(half + 0.16, count);
+      const profile = channelSection(half + 0.16);
       const id = batch.position.length / 3;
+      sections.push(id);
       for (const [d, y, color] of profile) {
         const f = 0.5 + (0.5 * d) / half;
         batch.vertex(
@@ -209,10 +215,11 @@ export function channelSoffits(batch: Details, branches?: BufferGeometry) {
         );
       }
       if (previous >= 0) connectBeams(batch, previous, id, profile.length);
-      else beamEnd(batch, id, count);
+      else channelEnd(batch, id);
       previous = id;
     }
-    beamEnd(batch, previous, count);
+    channelEnd(batch, previous);
+    channelRails(batch, sections);
     spans++;
   }
   return spans;
