@@ -577,7 +577,26 @@ export function buildBranches(
   }
   if (groundFaces.length) g.userData.groundFaces = groundFaces;
   if (approachPins.size) g.userData.approachPins = approachPins;
-  if (fillRanges.length) g.userData.fillRanges = fillRanges;
+  if (fillRanges.length) {
+    g.userData.fillRanges = fillRanges;
+    // Only a shared at-grade node can anchor the edge of the crossing.
+    const access: number[] = [];
+    for (const n of graph.nodes.values()) {
+      if (
+        n.links.some((e) => !!e.fill) &&
+        n.links.some(
+          (e) =>
+            !e.fill &&
+            !e.structure &&
+            e.kind <= 10 &&
+            !e.detail?.layer &&
+            !(e.bits & BRIDGE),
+        )
+      )
+        access.push(n.x, n.z);
+    }
+    if (access.length) g.userData.bankAccess = access;
+  }
   g.userData.earthcuts = cuts.length / 8;
   g.userData.refined = refined;
   g.userData.extraTriangles = extraTriangles;

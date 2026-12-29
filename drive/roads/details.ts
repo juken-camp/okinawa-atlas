@@ -10,6 +10,7 @@ import * as T from "three";
 import type { Levels } from "./overpasses.ts";
 import { medianBed, pathBeds } from "./infill.ts";
 import { shoreDistance } from "./foreshore.ts";
+import { accessGround } from "./access-ground.ts";
 import { underfill } from "./underfill.ts";
 import type { Segment } from "./network.ts";
 import type { Station } from "./openings.ts";
@@ -33,6 +34,7 @@ export class Details {
   walks: number[] = [];
   banks: number[] = [];
   soil: number[] = [];
+  aprons: number[] = [];
   retaining: number[] = [];
   folded = -1;
   faces: number[] = [];
@@ -129,6 +131,11 @@ export class Details {
         uv[2 * index] = 0.35;
         uv[2 * index + 1] = 0.5;
       }
+    for (let j = 0; j < this.aprons.length; j += 2) {
+      const k = this.aprons[j] * 2;
+      uv[k] = this.aprons[j + 1];
+      uv[k + 1] = 0.5;
+    }
     for (const k of this.banks)
       for (let i = 0; i < 8; i++) {
         uv[2 * (k + i)] = [1, 0.49, 0.08, 0, 0, 0.08, 0.49, 1][i];
@@ -385,6 +392,12 @@ export function roadDetails(
         shoreDistance(geo.userData.deck),
       );
       geo.userData.underfill = underfill(batch, branches, height, cuts);
+      geo.userData.accessGround = accessGround(
+        batch,
+        branches,
+        height,
+        shoreDistance(geo.userData.deck),
+      );
       const begin = batch.position.length / 3;
       geo.userData.retaining = retainLots(
         batch,

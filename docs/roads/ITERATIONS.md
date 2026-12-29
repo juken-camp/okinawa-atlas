@@ -1724,3 +1724,27 @@ export COURSES=shore-uruma-walk STATION=850 START_M=845 FRAMES=8 SIDE=1 BOTH_SID
 BASE=http://127.0.0.1:4413/ SHOTS=/tmp/short node scripts/roads/capture.mjs
 BASE=http://127.0.0.1:4414/ PIN_VIEW=/tmp/short PIN_DECK=1 SHOTS=/tmp/path node scripts/roads/capture.mjs
 ```
+
+## 53　進入路で途切れる路肩
+
+**見つけ方**　[52と同じ850 mを駐車場側から](access-bed.jpg)。進行方向では分からないが、横断歩道の両脇に路盤の垂直な断面が見える。元の高さと盛土上端の差が大きく、歩道の記録が終わる位置が舗装の縁と一致しない。地理院 z18 の航空写真・地図で東の横断部のほか、海中道路の車往路1,950 m・徒歩復路2,275 m、うるま沿岸の歩道650 mの側道や路肩を確認。写真とベクトルで分岐の長さの異なる区間あり。推測で道路は延ばさない。
+
+**実装**　`branches.ts` で実在の盛土上の節点を共有する進入路を選ぶ。別の層と橋は除外。`access-ground.ts` は確定した外縁から局所地盤を作る。重なる路面があれば低い側を優先し、17 cm下げる。歩道と車道の支持を残しながら、路面から7.35 m、節点から26.6 m以内で元の地面に戻す。距離・起伏・土の質感は推定。格子間隔約1.44 mで移動時にも位置を共通にし、近景の既存バッチへ追加。岸に近づくと斜面を絞る。[西側の分岐](access-slope.jpg)では道路の下に露出した高い壁が斜面に変わった。
+
+**数値**　新しい `entry-contact` は場面を65 mごとに更新、半径42 mで取り付け12.5 m以内の舗装の左右の端を0.5 mごとに読み、25 cm刻みで外側を検査。灰色の土も路肩の支持に数え、歩道舗装があるかは別途検証する。前と同じ8経路、同じ接続の複数回の観測を含む。
+
+- 縁の5〜130 cm外側で40 cm超の落ち込み4,756→0 / 25,704点（最大5.149 m）。その外側で75 cm超3,195→0 / 12,852点。20 cm内側の22 cm超の被覆0→0 / 4,284点。850 mの外側近傍は51→0 / 132点、最大2.992 m。
+- 歩道194,373点、中央帯349,284点の落ち込み0、車と歩行の55,988点の貫通0、側道51,800面で21%超0。進入路の新規4試験は52で全て失敗、53で既存を含む対象27試験が通過。`npm run check` 通過。
+- Chromium 393×852、seed 20261228、晴れ。前記4地点で静止28組と走行26組、カメラ位置・角度・画角・経路位置の差0。走行26枚の呼び出し計432→432、三角形計4,800,433→4,898,817（+2.05%）。中央の白線にも、撮影中の歩行位置にも分岐を設けていない。
+- 徒歩650 mで、幅が急変する位置に色・高さの異なる歩道の端が重なる。850 mは横断部の両端に土が残る。独立歩道が直接本線を横断しないと、進入路の向こうの歩道が標高の照合から外れる。次の試験では実際の歩行線を通す。
+
+**本体アダプターの追試**　上記は単独版。任意の `EARTHWORK=1` を単独版27試験に一律適用すると5件失敗。地面より27 cm超上がる点が往復とも885→87、車往路で露出した進入路の面が33→10、b2配信失敗時に車・徒歩とも元の低い地形に戻らない。地盤自体を上げた場合の条件も別に確認した。歩道往復各885点で支持の欠落・貫通0、最大隙間6.48 cm。車往復12,318面に21%超0、元の試験の閾値は変更していない。ただし b2 だけ失われたときに粗い地形補正が地面と重なる不具合を追加試験で再現。共通地形案はまだ単独版に適用しない。
+
+```sh
+COURSES=shore-uruma-walk,shore-uruma-walk-rev,shore-uruma-car,shore-uruma-car-rev,causeway-car,causeway-walk,causeway-car-rev,causeway-walk-rev node scripts/roads/entry-contact.mjs > /tmp/entries.jsonl
+node --test tests/roads/{entry-contact,formation,bank-walk}.test.mjs
+export COURSES=causeway-car STATION=1950 START_M=1935 FRAMES=6 SIDE=1 BOTH_SIDES=1 SPACE=1
+export FOCUS_EAST=-21.4 FOCUS_SOUTH=15.5 ORBIT_DEG=328 FLANK=16 HEIGHT_M=13 AIM=0
+BASE=http://127.0.0.1:4414/ SHOTS=/tmp/wall node scripts/roads/capture.mjs
+BASE=http://127.0.0.1:4416/ PIN_VIEW=/tmp/wall SHOTS=/tmp/fields node scripts/roads/capture.mjs
+```

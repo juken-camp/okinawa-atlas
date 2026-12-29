@@ -10,7 +10,7 @@ import { levelAt } from "../../drive/roads/spans.ts";
 import { sameBank } from "../../drive/roads/formations.ts";
 const round = (x) => +x.toFixed(3);
 
-function gapProfile(ctx, m, footways) {
+export function roadSection(ctx, m) {
   const { g, height, length, scene, at } = ctx;
   const t = m / length,
     p = at(t);
@@ -18,7 +18,7 @@ function gapProfile(ctx, m, footways) {
     (o) => o.geometry?.attributes?.carriage,
   ).geometry;
   const arms = batch.userData.arms.map((a) => a.e).filter((e) => e.fill);
-  if (!arms.length) return [];
+  if (!arms.length) return;
   const route = surfaceAt(g, p.x, p.z, 0, 0, 60),
     visible = ribbonFilter(g);
   const side = surfaceAt(batch, p.x, p.z, 0, 0, 60);
@@ -51,7 +51,6 @@ function gapProfile(ctx, m, footways) {
     }
     return tiles.get(id)(x, z);
   }
-  const rows = [];
   function surface(x, z) {
     const ground = land(x, z);
     if (ground === undefined) throw Error("missing street grid");
@@ -62,6 +61,13 @@ function gapProfile(ctx, m, footways) {
       under(x, z) ?? -Infinity,
     );
   }
+  return { p, batch, arms, route, side, land, under, surface, visible };
+}
+function gapProfile(ctx, m, footways) {
+  const section = roadSection(ctx, m);
+  if (!section) return [];
+  const { p, arms, surface } = section;
+  const rows = [];
   if (footways) {
     // Sample perpendiculars to the recorded driving links. Intersect
     // the unaltered walkway segments, not the tessellated fill below.
