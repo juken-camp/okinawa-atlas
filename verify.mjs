@@ -1135,6 +1135,7 @@ import "./tests/settlements.test.mjs";
 import "./tests/island-surface.test.mjs";
 import "./tests/courtyard.test.mjs";
 import "./tests/street-guide.test.mjs";
+import "./tests/route-playback.test.mjs";
 import "./tests/route-steps.test.mjs";
 import "./tests/footing.test.mjs";
 import "./tests/enclosure.test.mjs";

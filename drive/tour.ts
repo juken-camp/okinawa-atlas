@@ -3,6 +3,7 @@ import { ambience } from "./ambience";
 import { bearings, steadyCamera, smoothReturn } from "./journey-camera";
 import { roadGeometry } from "./roads/ribbon.ts";
 import { tripMap } from "./trip-map";
+import { openingRate, rateLabel, routeDistance } from "./route-playback";
 import { stroll } from "./roam";
 import { eyeCorrection, localFloor } from "./walk-height.ts";
 import { assetsPending, dashboard } from "./drive-assets";
@@ -214,6 +215,7 @@ export function tour(
     terrain,
     () => {
       const resume = playing;
+      cancelSwitch();
       pause();
       return resume;
     },
@@ -221,6 +223,38 @@ export function tour(
       playing = true;
       last = 0;
       schedule();
+    },
+    (target) => {
+      if (!currentRoute) return "";
+      const l = currentRoute;
+      const blend = T.MathUtils.smootherstep(lift, 0, 1);
+      const { lane } = bearings(
+        l,
+        target,
+        car,
+        Number(car ? carSpeed : walkSpeed),
+        blend,
+      );
+      const { p, atIndex } = riderAt(
+        l,
+        target,
+        lane,
+        Number(speed.value) || (duration() || 1) / 60,
+        blend,
+      );
+      const here = unproject(p);
+      return street.preview(
+        here,
+        headingAt(l, target),
+        target === 1 ? "done" : car ? "car" : "walk",
+        district(here),
+        unproject(l.at(target)),
+        crossingAt(l, atIndex),
+      );
+    },
+    (target) => {
+      faceForward(false);
+      seekTo(target);
     },
   );
   const cam = new T.PerspectiveCamera(68, 1, 0.002, 12);
@@ -270,6 +304,52 @@ export function tour(
   let destinationGap = 0;
   let destination = "";
   let currentRoute: ReturnType<typeof prepare> | undefined;
+  // Route tangent is independent of free look, camera lift and zoom.
+  function headingAt(l: ReturnType<typeof prepare>, t: number) {
+    const delta = 2 / (l.length || 1);
+    const travel = l.at(t + delta).sub(l.at(t - delta));
+    return Math.atan2(travel.x, -travel.z);
+  }
+  // Administrative boundaries often run down the middle of a street.
+  // The map preview and the live guide must locate the observer on the
+  // same side, but match street names against the underlying route.
+  function riderAt(
+    l: ReturnType<typeof prepare>,
+    fraction: number,
+    dir: T.Vector3,
+    factor: number,
+    blend: number,
+  ) {
+    const p = l.at(fraction);
+    const widths = l.ribbon.geometry.getAttribute("roadWidth");
+    const atIndex = fraction * (widths.count / 2 - 1);
+    const offsets = l.ribbon.geometry.getAttribute("offsetM");
+    const sideMeters = city
+      ? car
+        ? 1.78
+        : 6.88
+      : T.MathUtils.lerp(
+          offsets.getX(Math.floor(atIndex) * 2),
+          offsets.getX(Math.ceil(atIndex) * 2),
+          atIndex % 1,
+        );
+    const stride = fraction * l.length * 4.25;
+    const sway =
+      !car && !reduced.matches ? (1 - blend) * Math.min(1, 1.8 / factor) : 0;
+    const side = sideMeters / 69 + 0.00048 * Math.sin(stride) * sway;
+    p.x += dir.z * side;
+    p.z -= dir.x * side;
+    return { p, atIndex, sideMeters, side, stride, sway, widths };
+  }
+  function crossingAt(l: ReturnType<typeof prepare>, atIndex: number) {
+    const data = l.ribbon.geometry.userData;
+    const idx = Math.round(atIndex);
+    return data.under[idx]
+      ? "tunnel"
+      : data.tags[idx] & BRIDGE
+        ? "bridge"
+        : undefined;
+  }
   function prepare(route: Route) {
     const points = route.path.map((p) => project(p.lon, p.lat));
     const lengths = [0];
@@ -412,7 +492,8 @@ export function tour(
   let streetTime = 0,
     previousProgress = 0;
   let city: District | undefined,
-    oldFactor = speed.value;
+    oldFactor = speed.value,
+    chosenRate = false;
   el("panorama").onclick = () => {
     const hide = panel.classList.toggle("panorama");
     el("panorama").textContent = hide ? "操作を表示" : "風景のみ";
@@ -497,6 +578,7 @@ export function tour(
     extra.hidden = !!city;
     if (!city) decor = scenery(scene, height, schedule);
     currentRoute = prepare(r);
+    if (!city && !chosenRate) speed.value = openingRate(duration());
     mini.start(currentRoute);
     street.reset();
     guideBar.hidden = true;
@@ -594,17 +676,19 @@ export function tour(
     el("view").textContent = high ? "目線" : "上空";
     schedule();
   };
-  seek.oninput = () => {
+  function seekTo(target: number) {
     cancelSwitch();
     street.reset();
     stabilize.reset();
-    progress = Number(seek.value) / 10000;
+    progress = T.MathUtils.clamp(target, 0, 1);
     previousProgress = progress;
     streetTime = progress * duration();
     last = 0;
     schedule();
-  };
+  }
+  seek.oninput = () => seekTo(Number(seek.value) / 10000);
   speed.onchange = () => {
+    if (!city) chosenRate = true;
     last = 0;
     schedule();
   };
@@ -647,7 +731,6 @@ export function tour(
           (Math.min(500, Math.max(0, now - last)) * factor) / 1000 / total,
       );
     fraction = progress;
-    const p = l.at(fraction);
     const dt = cameraTime ? T.MathUtils.clamp(now - cameraTime, 0, 180) : 0;
     cameraTime = now;
     const slide = (current: number, target: number, ms: number) =>
@@ -724,9 +807,13 @@ export function tour(
           l.ribbon.geometry,
           streetTime,
         );
-    const widths = l.ribbon.geometry.getAttribute("roadWidth");
-    const atIndex = fraction * (widths.count / 2 - 1);
-    const offsets = l.ribbon.geometry.getAttribute("offsetM");
+    const { p, atIndex, sideMeters, side, stride, sway, widths } = riderAt(
+      l,
+      fraction,
+      dir,
+      factor,
+      blend,
+    );
     const roadData = l.ribbon.geometry.userData;
     canvas.dataset.oncoming = String(roadData.oncoming ?? 0);
     canvas.dataset.compacts = String(roadData.compacts ?? 0);
@@ -741,23 +828,6 @@ export function tour(
     }
     canvas.dataset.reflectedTrees = String(roadData.reflectedTrees ?? 0);
     canvas.dataset.roadMetres = widths.getX(Math.round(atIndex) * 2).toFixed(2);
-    const sideMeters = city
-      ? car
-        ? 1.78
-        : 6.88
-      : T.MathUtils.lerp(
-          offsets.getX(Math.floor(atIndex) * 2),
-          offsets.getX(Math.ceil(atIndex) * 2),
-          atIndex % 1,
-        );
-    const stride = fraction * l.length * 4.25;
-    const sway =
-      mode === "walk" && !reduced.matches
-        ? (1 - blend) * Math.min(1, 1.8 / factor)
-        : 0;
-    const side = sideMeters / 69 + 0.00048 * Math.sin(stride) * sway;
-    p.x += dir.z * side;
-    p.z -= dir.x * side;
     const roadAt = (t: number) => {
       if (city) return city.profile(60 + 500 * t) / 69;
       const i = T.MathUtils.clamp(t, 0, 1) * (widths.count / 2 - 1);
@@ -821,7 +891,8 @@ export function tour(
       bank,
       "YXZ",
     );
-    let shelter = city || roam.active ? 0 : enclosureAt(l.ribbon.geometry, atIndex);
+    let shelter =
+      city || roam.active ? 0 : enclosureAt(l.ribbon.geometry, atIndex);
     if (roam.active) {
       roam.step(dt, heading + yaw, Number(walkSpeed), (point) => {
         if (city) return city.groundAt(point);
@@ -906,23 +977,12 @@ export function tour(
 
     const update = street.sample(
       here,
-      () => {
-        // Route tangent, independent of free look and camera lift.
-        const delta = 2 / (l.length || 1);
-        const travel = l.at(fraction + delta).sub(l.at(fraction - delta));
-        return Math.atan2(travel.x, -travel.z);
-      },
+      () => headingAt(l, fraction),
       roam.active ? "roam" : done ? "done" : mode,
       location,
       (meters) => unproject(l.at(fraction + meters / (l.length || 1))),
       l.length * (1 - fraction),
-      roam.active
-        ? undefined
-        : roadData.under[Math.round(atIndex)]
-          ? "tunnel"
-          : roadData.tags[Math.round(atIndex)] & BRIDGE
-            ? "bridge"
-            : undefined,
+      roam.active ? undefined : crossingAt(l, atIndex),
     );
     if (update) {
       guideBar.hidden = !update.address && !update.note;
@@ -1000,21 +1060,14 @@ export function tour(
             : "国際通りの歩道　500 m 実証区間"
           : (car ? "車" : "徒歩") + "　" + destination + " まで",
     );
-    label(
-      "remain",
-      "残り " +
-        (remaining >= 1000
-          ? (remaining / 1000).toFixed(2) + " km"
-          : Math.round(remaining) + " m"),
-    );
+    label("remain", "残り " + routeDistance(remaining));
     label(
       "clock",
       format(progress * total) +
         " / " +
         format(total) +
         "　" +
-        Number(factor.toFixed(1)) +
-        "倍",
+        rateLabel(factor),
     );
     const tick = Math.round(progress * 10000);
     if (seek.valueAsNumber !== tick) seek.valueAsNumber = tick;

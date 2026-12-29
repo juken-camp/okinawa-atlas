@@ -975,7 +975,7 @@ body.touring header,
 .mapHeader,.mapActions,.mapKeys{display:flex;align-items:center;gap:8px;padding:12px 15px}
 .mapHeader{justify-content:space-between}
 .mapHeader>div{min-width:0}
-#mapTitle{font-size:17px}
+#mapTitle{font-size:17px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere;word-break:keep-all;line-break:strict}
 #mapDescription{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#486073;margin-top:3px}
 .mapPane{flex:1;min-height:0;position:relative}
 #tripAtlas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
@@ -985,8 +985,33 @@ body.touring header,
 #mapPlus{border-bottom:1px solid #dfe9ed}
 .mapKeys{font-size:12px;justify-content:center;gap:12px;flex-wrap:wrap;padding:10px 4px 0}
 .mapKeys span::before{content:"";display:inline-block;width:15px;height:4px;vertical-align:middle;margin-right:4px;border-radius:6px;background:#78909f}
+.mapKeys #mapCurrent::before{width:12px;height:12px;background:#0252c4;border-radius:0;clip-path:polygon(50% 0,100% 100%,50% 78%,0 100%);transform:rotate(36deg)}
 .mapKeys #onward::before{background:#1265ea}
 .mapKeys span:last-child::before{width:9px;height:9px;background:#d4374b}
+.mapPicker {
+  margin:9px 12px 0;
+  padding:7px 12px 0;
+  border-radius:14px;
+  background:#f2f7fa;
+  color:#416071;
+}
+#pickSummary {display:flex;align-items:baseline;gap:6px;justify-content:center;font-size:13px}
+#pickTitle {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pickDistance {flex:none;font-size:12px;font-variant-numeric:tabular-nums}
+#pickDistance:empty {display:none}
+#tripMap.picked .mapPicker {background:#e4f6f2;color:#006561}
+#tripMap.picked #pickSummary {justify-content:space-between}
+#tripMap.picked #pickTitle {font-weight:700}
+#tripMap.picked #pickTitle::before {
+  content:"";display:inline-block;vertical-align:-1px;
+  width:5px;height:5px;border-radius:50%;background:white;
+  border:4px solid #006862;margin-right:6px;
+}
+#tripMap #mapProgress {
+  display:block;width:100%;height:34px;margin:0;
+  cursor:pointer;accent-color:#007375;touch-action:pan-y;
+}
+#mapProgress:focus-visible {outline:2px solid #007375;outline-offset:-2px;border-radius:9px}
 .mapActions{padding:10px}
 .mapActions button{flex:1;white-space:nowrap}
 #tripMap button[aria-pressed=true]{color:#006464;background:#d8f3ef;box-shadow:inset 0 0 0 1px #00767b}
@@ -997,6 +1022,18 @@ body.touring header,
  .mapHeader,.mapActions{padding:4px 10px}
  .mapKeys{padding:4px 0 0}
  #tripMap small{margin-bottom:2px}
+ .mapPicker {display:flex;align-items:center;gap:10px;margin:3px 10px 0;padding:0 9px}
+ #pickSummary {min-width:0;flex:1;justify-content:start;font-size:12px}
+ #tripMap #mapProgress {width:36%}
+ #mapDescription {display:none}
+ #mapContext,#mapTitle {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+@media(max-width:360px) {
+ #tripMap .mapActions {gap:5px;padding:8px}
+ #mapTitle{font-size:15px}
+ .mapKeys{font-size:11px;gap:8px}
+ #tripMap .mapActions button {padding:0 4px;font-size:13px}
+ .mapPicker {margin:7px 8px 0;padding:6px 8px 0}
 }
 @media(max-height:520px) and (min-width:540px){
  #tour #stroll{top:auto;left:auto;right:110px;bottom:14px;transform:none}

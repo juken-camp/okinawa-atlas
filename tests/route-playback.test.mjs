@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  openingRate,
+  rateLabel,
+  routeDistance,
+  tapStation,
+} from "../drive/route-playback.ts";
+import { guide } from "../drive/street-guide.ts";
+
+function polyline(pairs) {
+  const points = pairs.map(([x, z]) => ({ x, z }));
+  const lengths = [0];
+  for (let i = 1; i < points.length; i++)
+    lengths.push(
+      lengths.at(-1) +
+        Math.hypot(
+          points[i].x - points[i - 1].x,
+          points[i].z - points[i - 1].z,
+        ),
+    );
+  return { points, lengths, size: lengths.at(-1) };
+}
+test("経路の頂点間にも移動できる。縮尺と指先の距離、重複する端点を考慮", () => {
+  const line = polyline([
+    [-7, 6],
+    [-3, 6],
+    [-3, 6],
+    [-3, 12],
+  ]);
+  assert.equal(tapStation(line, { x: -6, z: 6.2 }, 40, 1, 13), 0.1);
+  assert.equal(tapStation(line, { x: -6, z: 6.2 }, 100, 1, 13), undefined);
+  assert.equal(tapStation(line, { x: -6, z: 6.2 }, 100, 1, 24), 0.1);
+  assert.equal(tapStation(line, { x: -2.8, z: 9 }, 100, 0, 24), 0.7);
+  assert.equal(tapStation(line, { x: -7.2, z: 6 }, 100, 0.5, 24), 0);
+  assert.equal(tapStation(line, { x: -3, z: 12.2 }, 100, 0.5, 24), 1);
+  assert.equal(
+    tapStation(
+      polyline([
+        [0, 1],
+        [0, 1],
+      ]),
+      { x: 0, z: 1 },
+      1,
+      0,
+      20,
+    ),
+    undefined,
+  );
+});
+test("一つの地点を二度通る経路は再生位置に近い方を選ぶ。近くを並走する別の区間とは区別", () => {
+  const line = polyline([
+    [0, 0],
+    [10, 0],
+    [0, 0],
+  ]);
+  assert.equal(tapStation(line, { x: 5, z: 0 }, 10, 0.09, 16), 0.25);
+  assert.equal(tapStation(line, { x: 5, z: 0 }, 10, 0.91, 16), 0.75);
+  const parallel = polyline([
+    [0, 0],
+    [10, 0],
+    [10, 1],
+    [0, 1],
+  ]);
+  assert.ok(tapStation(parallel, { x: 5, z: 0.95 }, 10, 0, 16) > 0.7);
+  const crossing = polyline([
+    [-10, -10],
+    [10, 10],
+    [10, -10],
+    [-10, 10],
+  ]);
+  assert.ok(tapStation(crossing, { x: 0, z: 0 }, 110, 1, 15) > 0.75);
+  assert.ok(tapStation(crossing, { x: 0, z: 0 }, 110, 0, 15) < 0.25);
+});
+test("短い街区の初期速度を抑える。全体を1分で再生しても倍率が0にならない", () => {
+  for (const [n, factor] of [
+    [1, "1"],
+    [35, "1"],
+    [36, "2"],
+    [89.9, "2"],
+    [90, "5"],
+    [3600, "5"],
+  ])
+    assert.equal(openingRate(n), factor);
+  assert.equal(rateLabel(1 / 60), "0.02倍");
+  assert.equal(rateLabel(0.001), "0.01倍未満");
+  assert.equal(rateLabel(5), "5倍");
+  assert.equal(routeDistance(86.75), "87 m");
+  assert.equal(routeDistance(3281), "3.28 km");
+});
+test("地図上の移動先を調べても現在地の案内を変えず、別方向の道路名を表示しない", () => {
+  const street = guide();
+  const start = { lon: 127.1, lat: 26.1 },
+    target = { lon: 127.11, lat: 26.1 };
+  street.areas([
+    [
+      "町",
+      "一区",
+      [
+        [
+          127109000, 26099000, 127111000, 26099000, 127111000, 26101000,
+          127109000, 26101000,
+        ],
+      ],
+    ],
+  ]);
+  street.roads([["東西線", [127109000, 26100000, 127111000, 26100000]]]);
+  const station = () =>
+    street.sample(
+      start,
+      () => 0,
+      "car",
+      "出発地",
+      () => start,
+      520,
+    );
+  const current = station();
+  assert.equal(current.address, "出発地");
+  assert.equal(
+    street.preview(target, Math.PI / 2, "car", "町", target),
+    "町 一区 ・ 東西線",
+  );
+  assert.equal(street.preview(target, 0, "car", "町", target), "町 一区");
+  const eye = { ...target, lat: target.lat + 0.000014 };
+  street.areas([
+    [
+      "町",
+      "二区",
+      [
+        [
+          127109000, 26099999, 127111000, 26099999, 127111000, 26100009,
+          127109000, 26100009,
+        ],
+      ],
+    ],
+  ]);
+  assert.equal(
+    street.preview(target, Math.PI / 2, "car", "一区", target),
+    "町 二区 ・ 東西線",
+  );
+  assert.equal(
+    street.preview(eye, Math.PI / 2, "car", "一区", target),
+    "一区 ・ 東西線",
+  );
+  assert.equal(station().address, "出発地");
+  street.preview(target, Math.PI / 2, "car", "町", target);
+  assert.equal(station(), undefined);
+});

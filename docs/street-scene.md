@@ -290,3 +290,19 @@ export BASE=http://127.0.0.1:4173/
 CLOUDS=check SHELTER=check WEATHER=sun,rain,sunset,night SHOTS=shots/sky node scripts/scene-gallery.mjs 1c:800 2w:5100 3c:1850 4w:6200 7c:1700 0c:5000
 CLOUDS=check GLASS=1 MOTION=1 WIDTH=393 HEIGHT=852 HUD=1 WEATHER=sun,rain SHOTS=shots/glass node scripts/scene-gallery.mjs 1c:800
 ```
+
+## 経路マップから好きな場所を見る
+
+- 目線または上空から、左上のミニマップか地名欄を開く。開いている間、映像は停止する。経路の線をタップ・クリック、または地図の下のつまみを動かす。出発からの経路距離と移動先の地名を確認し、再生中なら「ここから再生」、停止中なら「ここを見る」、終点なら「終点を見る」を押す。「現在位置」で選択を戻し、×・Esc・枠外で元の状態に戻る。
+- 地図は矢印キーで移動する。つまみにフォーカスすると矢印キーで約10 m、シフトと併用で約100 m、Home / End で両端、Enter で確定する。タップは指が7 CSS px以内しか移動せず、ピンチもしなかった場合に限る。徒歩と車で同じ投影を使用。交差点で線が重なる時は再生位置に近い方を優先する。上層・下層の取り違えや往復の重複区間はつまみで調整できる。
+- 画面上の線分に射影した後、再生時と共通の車線・歩道の横ずれを加えて地名を得る。道路の中央が町境の時は特に注意する。車の道路名は元の経路の中心と向きを照合する。選択中は現在の案内の履歴や3Dカメラを動かさない。選択のための追加通信、再探索、位置情報の送信はない。
+- 車・徒歩の初回の倍率は所要時間が36秒未満なら等速、90秒未満なら２倍、それ以上は５倍にする。極端に短い経路を除いて最初に18秒ほどは操作の余裕ができる。国際通りの実証コースは従来の等速。手動で選んだ倍率や「全体を1分」は移動手段の変更後も優先する。倍速は推定の所要時間や経路を変えない。
+- 戻る、タップ、ドラッグ、キーボード、停止したまま移動、終点、再生再開までを実ブラウザで検証できる。`DPR=2` では那覇市の町境も再検査する。地図を描いたピクセルから線を探し、テスト用の特別な経路座標を本体に加えない。
+
+```sh
+export BASE=http://127.0.0.1:4173/
+DPR=2 SHOTS=shots/map-pick node scripts/scene-picker.mjs 0c
+WIDTH=320 HEIGHT=568 CHANGE=1 SHOTS=shots/map-pick-small node scripts/scene-picker.mjs 1c
+WIDTH=1366 HEIGHT=800 SHOTS=shots/map-pick-foot node scripts/scene-picker.mjs 2w
+TRIPS='{"s":["26.6032674, 128.0230192","26.6039203, 128.0223681"]}' RATE=1 SHOTS=shots/map-short node scripts/scene-picker.mjs sc
+```

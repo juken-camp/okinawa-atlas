@@ -171,6 +171,56 @@ export function guide() {
   let nearby: ReturnType<typeof sights> | undefined;
   let structures:
     Record<keyof StructureNames, ReturnType<typeof streets>> | undefined;
+  function addressAt(
+    p: Coord,
+    heading: number,
+    mode: string,
+    fallback: string,
+    route: Coord,
+    crossing?: Crossing,
+  ) {
+    const dx = Math.sin(heading),
+      dy = Math.cos(heading);
+    const town = locate?.(p);
+    const locality = town ? town.city + " " + town.name : fallback;
+    // The simulator's eyes are offset from the recorded path by a whole
+    // lane. A wider matching radius would pick up frontage roads. Use the
+    // *route*, retaining actual eye position for the town and left/right.
+    const origin = mode === "car" ? route : p;
+    const street =
+      mode === "roam" ? "" : road?.(origin, dx, dy, mode === "walk");
+    // Require both the correct level (bridge vs tunnel) and a centreline
+    // match. An alternate street name is not a surveyed structure name.
+    const name =
+      crossing && mode !== "roam" && mode !== "done"
+        ? structures?.[crossing](origin, dx, dy, false)
+        : "";
+    const alias =
+      crossing && mode === "car" && !name && !locality
+        ? structures?.alias(origin, dx, dy, false)
+        : "";
+    const roadText =
+      alias && street && !street.includes(alias)
+        ? street + "（" + alias + "）"
+        : street || alias;
+    const address = [locality, name || roadText].filter(Boolean).join(" ・ ");
+    const fallbackType =
+      crossing === "tunnel"
+        ? "トンネル内"
+        : crossing === "bridge"
+          ? "橋の上"
+          : "";
+    return {
+      town,
+      locality,
+      street,
+      name,
+      dx,
+      dy,
+      address:
+        address || (mode === "done" || mode === "roam" ? "" : fallbackType),
+    };
+  }
   let priorCrossing: Crossing | undefined;
   let prev: Coord | undefined,
     previousMode = "";
@@ -198,6 +248,18 @@ export function guide() {
       nearby = sights(data);
       prev = undefined;
     },
+    // A tentative station on the map must not update the moving
+    // observer or the hysteresis of the roadside commentary.
+    preview(
+      p: Coord,
+      heading: number,
+      mode: string,
+      fallback: string,
+      route: Coord,
+      crossing?: Crossing,
+    ) {
+      return addressAt(p, heading, mode, fallback, route, crossing).address;
+    },
     sample(
       p: Coord,
       direction: () => number,
@@ -220,31 +282,14 @@ export function guide() {
       previousMode = mode;
       priorCrossing = crossing;
       const heading = direction();
-      const dx = Math.sin(heading),
-        dy = Math.cos(heading);
-      const town = locate?.(p);
-      const locality = town ? town.city + " " + town.name : fallback;
-      // The simulator's eyes are offset from the recorded path by a whole
-      // lane. A wider matching radius would pick up frontage roads. Use the
-      // *route*, retaining actual eye position for the town and left/right.
-      const origin = mode === "car" ? forward(0) : p;
-      const street =
-        mode === "roam" ? "" : road?.(origin, dx, dy, mode === "walk");
-      // Require both the correct level (bridge vs tunnel) and a centreline
-      // match. An alternate street name is not a surveyed structure name.
-      const name =
-        crossing && mode !== "roam" && mode !== "done"
-          ? structures?.[crossing](origin, dx, dy, false)
-          : "";
-      const alias =
-        crossing && mode === "car" && !name && !locality
-          ? structures?.alias(origin, dx, dy, false)
-          : "";
-      const roadText =
-        alias && street && !street.includes(alias)
-          ? street + "（" + alias + "）"
-          : street || alias;
-      const address = [locality, name || roadText].filter(Boolean).join(" ・ ");
+      const { town, locality, street, name, dx, dy, address } = addressAt(
+        p,
+        heading,
+        mode,
+        fallback,
+        mode === "car" ? forward(0) : p,
+        crossing,
+      );
       const compass = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"][
         (Math.round((heading * 4) / Math.PI) + 8) % 8
       ];
@@ -312,13 +357,7 @@ export function guide() {
           }
         }
       }
-      const fallbackType =
-        crossing === "tunnel"
-          ? "トンネル内"
-          : crossing === "bridge"
-            ? "橋の上"
-            : "";
-      return { address: address || fallbackType, note: note || "", compass };
+      return { address, note: note || "", compass };
     },
   };
 }

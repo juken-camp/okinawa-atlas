@@ -10,8 +10,9 @@ import {
   transform,
   type Location2,
 } from "./inset-view";
+import { tapStation, routeDistance, type Track } from "./route-playback";
 
-type Section = { points: Location2[]; lengths: number[]; size: number };
+type Section = Track & { length: number; at(fraction: number): Location2 };
 type Position = {
   at: Location2;
   heading: number;
@@ -45,6 +46,8 @@ export function tripMap(
   terrain: HTMLImageElement[],
   pause: () => boolean,
   resume: () => void,
+  describe: (target: number) => string,
+  jump: (target: number) => void,
 ) {
   const trigger = el("mini"),
     small = trigger.querySelector("canvas")!;
@@ -52,13 +55,19 @@ export function tripMap(
   modal.id = "tripMap";
   modal.setAttribute("aria-labelledby", "mapTitle");
   modal.innerHTML = `<div class="mapHeader"><div><strong id="mapTitle">経路マップ</strong><span id="mapContext"></span><span id="mapDescription"></span></div><button id="closeTripMap" aria-label="地図を閉じる" autofocus>✕</button></div>
- <div class="mapPane"><canvas id="tripAtlas" aria-label="北が上の経路地図。ドラッグまたは矢印キーで移動" tabindex="0"></canvas>
+ <div class="mapPane"><canvas id="tripAtlas" aria-label="北が上の経路地図。ドラッグまたは矢印キーで移動。経路の線か下のスライダーで移動先を選択" tabindex="0"></canvas>
  <div class="mapZoom"><button id="mapPlus" aria-label="地図を拡大">＋</button><button id="mapMinus" aria-label="地図を縮小">−</button></div></div>
- <div class="mapKeys"><span>通過済み</span><span id="onward">これから</span><span>目的地</span></div>
+ <div class="mapKeys"><span id="mapCurrent">再生位置</span><span>通過済み</span><span id="onward">これから</span><span>目的地</span></div>
+ <div class="mapPicker">
+   <div id="pickSummary"><span id="pickTitle"></span><b id="pickDistance"></b></div>
+   <input type="range" id="mapProgress" aria-label="経路上の移動先" min="0" max="10000" step="1">
+ </div>
  <div class="mapActions"><button id="mapHere">現在位置</button><button id="mapEntire">全経路</button><button id="mapReturn"></button></div>
  <small>試験版 ・ 運転案内不可<br>© OpenStreetMap contributors ・ 国土地理院 ・ PLATEAU</small>`;
   document.body.append(modal);
   const large = el("tripAtlas") as HTMLCanvasElement;
+  const picker = el("mapProgress") as HTMLInputElement;
+  let selected: number | undefined;
   let route: Section | undefined,
     state: Position | undefined,
     overview: Sheet,
@@ -266,6 +275,10 @@ export function tripMap(
       [0, h - 34, full ? 95 : 38, h],
       [w - 52, full ? h / 2 - 58 : h - 26, w, full ? h / 2 + 58 : h],
     ];
+    const target =
+      full && selected !== undefined ? screen(l.at(selected)) : undefined;
+    if (target)
+      avoid.push([target.x - 16, target.y - 16, target.x + 16, target.y + 16]);
     const pins: { x: number; y: number; col: string; title: string }[] = [];
     function pin(p: Location2, col: string, title: string) {
       const { x, y } = screen(p);
@@ -370,6 +383,11 @@ export function tripMap(
     ctx.fill();
     stroke("white", 2.2);
     ctx.restore();
+    if (target) {
+      dot(target.x, target.y, 19, "#00686235");
+      dot(target.x, target.y, 11, "#006862", 2.6);
+      dot(target.x, target.y, 4, "#fff");
+    }
     ctx.save();
     ctx.translate(16, 16);
     dot(0, 0, 10.5, "#073752ed", 1.3);
@@ -423,10 +441,80 @@ export function tripMap(
       },
       "here",
     );
+  function preview(target?: number, snap = false) {
+    if (!state || !route) return;
+    selected = target;
+    el("mapHere").setAttribute(
+      "aria-pressed",
+      String(mode === "here" && target === undefined),
+    );
+    const at = target ?? state.fraction;
+    const distance = routeDistance(route.length * at);
+    const picked = target !== undefined;
+    picker.valueAsNumber = Math.round(at * 10000);
+    const hint = picked
+      ? describe(at) || "経路上の地点"
+      : "経路をタップして移動先を選択";
+    const detail = picked ? "出発から " + distance : "";
+    el("pickTitle").textContent = hint;
+    el("pickDistance").textContent = detail;
+    picker.setAttribute(
+      "aria-valuetext",
+      picked ? hint + "、" + detail : "現在位置、出発から " + distance,
+    );
+    modal.classList.toggle("picked", picked);
+    el("mapReturn").textContent = picked
+      ? at === 1
+        ? "終点を見る"
+        : playing
+          ? "ここから再生"
+          : "ここを見る"
+      : playing
+        ? "再生に戻る"
+        : "地図を閉じる";
+    if (picked) {
+      const point = route.at(at);
+      if (
+        snap &&
+        mode !== "all" &&
+        (Math.abs(point.x - view.x) * view.scale > large.clientWidth * 0.32 ||
+          Math.abs(point.z - view.z) * view.scale > large.clientHeight * 0.34)
+      ) {
+        set({ x: point.x, z: point.z, scale: view.scale });
+        return;
+      }
+    }
+    redraw();
+  }
+  picker.oninput = () => preview(picker.valueAsNumber / 10000, true);
+  picker.onkeydown = (e) => {
+    if (!route) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      closeMap(true);
+      return;
+    }
+    const sign = ["ArrowUp", "ArrowRight"].includes(e.key)
+      ? 1
+      : ["ArrowDown", "ArrowLeft"].includes(e.key)
+        ? -1
+        : 0;
+    if (!sign) return;
+    e.preventDefault();
+    const delta = Math.max(
+      1,
+      Math.round((10000 * (e.shiftKey ? 100 : 10)) / (route.length || 1)),
+    );
+    picker.valueAsNumber = Math.max(
+      0,
+      Math.min(10000, picker.valueAsNumber + sign * delta),
+    );
+    preview(picker.valueAsNumber / 10000, true);
+  };
   trigger.onclick = () => {
     if (!state) return;
     playing = pause();
-    el("mapReturn").textContent = playing ? "再生に戻る" : "地図を閉じる";
+    preview();
     el("mapTitle").textContent = el("guideAddress").textContent || "経路マップ";
     const context = el("guideNote").textContent;
     const direction = el("guideHeading").textContent;
@@ -443,14 +531,20 @@ export function tripMap(
     e.preventDefault();
     closeMap();
   };
-  function closeMap() {
+  function closeMap(confirm = false) {
+    if (!modal.open) return;
+    const target = confirm ? selected : undefined;
     fingers.clear();
+    tap = undefined;
+    selected = undefined;
     modal.close();
-    if (playing && !document.hidden) resume();
+    if (target !== undefined) jump(target);
+    if (playing && !document.hidden && target !== 1) resume();
     playing = false;
     redraw();
   }
-  el("closeTripMap").onclick = el("mapReturn").onclick = closeMap;
+  el("closeTripMap").onclick = () => closeMap();
+  el("mapReturn").onclick = () => closeMap(true);
   modal.addEventListener("click", (e) => {
     if (
       e.target === modal &&
@@ -463,18 +557,26 @@ export function tripMap(
     )
       closeMap();
   });
-  el("mapHere").onclick = here;
+  el("mapHere").onclick = () => {
+    preview();
+    here();
+  };
   el("mapEntire").onclick = () => set(overview, "all");
   function zoom(factor: number) {
     const scale = Math.min(220, view.scale * factor);
     if (scale <= overview.scale) set(overview, "all");
-    else set({ ...view, scale });
+    else if (route && selected !== undefined) {
+      const p = route.at(selected);
+      set({ x: p.x, z: p.z, scale });
+    } else set({ ...view, scale });
   }
   el("mapPlus").onclick = () => zoom(2);
   el("mapMinus").onclick = () => zoom(0.5);
   const fingers = new Map<number, { x: number; y: number }>();
+  let tap: { x: number; y: number } | undefined;
   large.onpointerdown = (e) => {
-    if (fingers.size >= 2) return;
+    if (fingers.size >= 2 || e.button !== 0) return;
+    tap = fingers.size ? undefined : { x: e.clientX, y: e.clientY };
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     large.setPointerCapture(e.pointerId);
   };
@@ -488,6 +590,12 @@ export function tripMap(
   large.onpointermove = (e) => {
     const finger = fingers.get(e.pointerId);
     if (!finger) return;
+    // A finger can drift a few pixels during a tap. Once a drag or
+    // pinch starts, neither release is allowed to select a station.
+    if (tap) {
+      if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 7) return;
+      tap = undefined;
+    }
     const other = Array.from(fingers.values()).find((pt) => pt !== finger);
     if (!other) pan(e.clientX - finger.x, e.clientY - finger.y);
     else {
@@ -516,8 +624,27 @@ export function tripMap(
     finger.x = e.clientX;
     finger.y = e.clientY;
   };
-  large.onlostpointercapture = (e) => {
-    fingers.delete(e.pointerId);
+  large.onpointerup = (e) => {
+    if (!fingers.delete(e.pointerId) || !tap || !state || !route) return;
+    const down = tap;
+    tap = undefined;
+    if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 7) return;
+    const rect = large.getBoundingClientRect();
+    const pointer = {
+      x: view.x + (e.clientX - rect.left - rect.width / 2) / view.scale,
+      z: view.z + (e.clientY - rect.top - rect.height / 2) / view.scale,
+    };
+    const target = tapStation(
+      route,
+      pointer,
+      view.scale,
+      selected ?? state.fraction,
+      e.pointerType === "mouse" ? 13 : 24,
+    );
+    preview(target);
+  };
+  large.onpointercancel = large.onlostpointercapture = (e) => {
+    if (fingers.delete(e.pointerId)) tap = undefined;
   };
   large.onkeydown = (e) => {
     if (!e.key.startsWith("Arrow")) return;
@@ -561,6 +688,8 @@ export function tripMap(
     },
     stop() {
       playing = false;
+      tap = undefined;
+      selected = undefined;
       fingers.clear();
       if (modal.open) modal.close();
       revision++;
