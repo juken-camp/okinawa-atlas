@@ -1938,3 +1938,31 @@ node scripts/roads/paint-image.mjs kouri /tmp/k
 # 北谷の追加走行
 COURSES=chatan STATION=180 START_M=180 FRAMES=10 CLEAR_MOTION=1 QUICK=1 SHOTS=/tmp/b node scripts/roads/capture.mjs
 ```
+
+## 59　コンクリートの車道と歩道を分ける
+
+**資料と不具合**　[地図の材質と地理院の航空写真](SOURCES.md#車道のコンクリート2026-12-29)を照合。石嶺の市道と宮古島の橋は地図にコンクリートと2車線の記録あり。石嶺で114 m、宮古島で16 m、始終点を入れ替え、各々で車・徒歩を検索した。一般車の経路の記録がある道路を選択。写真に現れない目地割りや白線の位置は確定できない。
+
+- [車・走行](concrete-car.jpg)と[徒歩・雨](concrete-foot.jpg)。旧版は経路に沿った面に歩道の石板を写し、白線と側溝の上まで覆った。周囲のメッシュには同じ情報を渡さず、同じ線分でも舗装が異なった。石嶺で経路168 / 169標本・周囲10線分、宮古島37 / 37標本・1線分に記録があるのに、周囲の頂点参照の不一致が各方向・各手段で246と72。再現試験を2件失敗させた。
+- `road.ts` で車道と歩道を分けた。横断する独立歩道や未舗装路は対象外。`branches.ts` は地図由来の無標示指定等を保持したまま材質を同じ属性に収め、`junctions.ts` から同じ `concrete.ts` を通す。両方向・車と徒歩の不一致合計は1,272→0。補足のない道路には新たに貼らない。
+- 同じ5 m四方を繰り返す[初案と修正](concrete-joint.jpg)。57と同じ検査でWebKitの反転時に乾燥3画素で輝度差8超。全てタイル切替の縦一列にあった。向きと位相の違う2点を混ぜ、境目では内側の標本へ移行する。濡らす前の自己相関ピークは初案→採用でChromium 0.747→0.066、WebKit 0.748→0.064。開始距離、逆方向、脇道、原点移動による差8超は両方で0。細部の標準偏差はChromium 4.46→4.48。
+- 2車線以上で中央・横方向に細い目地を推定。幅14・18 mm、横方向の間隔は破線に合わせた8 mの演出。道路と同じ縮尺で対称にし、白線を後から重ねた。目地を消して安定するのを防ぐため、無標示2車線の別検査で境目の明暗も確認。各ブラウザ30枚、目地と隣接部の輝度差最小は横6.2、中央3.4。両ブラウザで色差検査と併せて通過。
+
+**画像判定**　Chromium、393×852、晴れ、正面の案内線なし。10 cm間隔で中心と左右24 cmの輝度を比べる。中心が両脇の平均より32超明るい点の数。これは破線の読み取りやすさを示す補助指標。
+
+|道路|車 往路|車 復路|徒歩 往路|徒歩 復路|
+|---|---:|---:|---:|---:|
+|石嶺|0→94 / 189|0→105 / 190|0→39 / 88|7→10 / 94（遮り）|
+|宮古島|0→111 / 189|0→108 / 189|0→76 / 130|0→64 / 129|
+
+[石嶺の復路を歩くとき](concrete-occluded.jpg)は、同じ場所に車や歩行者があり、正面の値は白線の検出に使えない。横向きで車道・歩道と縁石を確認。往路は54と59（破線・骨材の改良も含む）、復路は58と59。80組の静止と56組の移動で姿勢・画角・距離一致。移動中は計1,410回、10,313,921三角形のまま。静止は1,891→1,890回、14,645,022→14,636,830三角形。復路4起動で転送+649 Bずつ。既存の2テクスチャを共有。4往路でシェーダーの有効サンプラー数は経路13、脇道10。地表材質の追加演算は材質に応じて分岐する。実機の処理時間は未検証。
+
+```sh
+node --test tests/roads/{concrete,dash-phase,asphalt-frame}.test.mjs
+CEMENT=1 node scripts/roads/finish-check.mjs /tmp/slab
+CEMENT=2 WEBKIT=1 node scripts/roads/finish-check.mjs /tmp/joins
+# COURSES は pave-{ishimine,miyako}-{car,walk} と各末尾の -rev
+COURSES=pave-ishimine-car,pave-miyako-car WEATHER=sunset,rain,night FRAMES=7 SPACE=1 SIDE=1 BOTH_SIDES=1 FLANK=12 HEIGHT_M=10 AIM=2 SHOTS=/tmp/resurface node scripts/roads/capture.mjs
+# 徒歩は WEATHER=rain。比較先では元のフォルダを PIN_VIEW で指定
+FINISH=1 node scripts/roads/paint-image.mjs pave-ishimine-car /tmp/old /tmp/resurface
+```

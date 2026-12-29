@@ -8,6 +8,8 @@ import {
   occlusion,
 } from "./roads/asphalt.ts";
 import { acrossShader } from "./roads/sections.ts";
+import { concrete } from "./roads/concrete.ts";
+import { soilTextures } from "./materials";
 import { paintShader } from "./roads/paint.ts";
 import { roadSpan } from "./street-profile";
 import { reflections } from "./skyline";
@@ -54,7 +56,7 @@ export function roadMaterial(
     blockOrigin = asphaltFrame(m, paintScale);
   m.onBeforeCompile = (s) => {
     reflections(s, redraw);
-    Object.assign(s.uniforms, {
+    Object.assign(s.uniforms, soilTextures(redraw), {
       wet,
       blockOrigin,
       paintScale,
@@ -93,7 +95,7 @@ export function roadMaterial(
       vary +
       acrossShader +
       paintShader +
-      "uniform float guide,overhead,wet,paintScale;uniform bool walking;uniform sampler2D stone,slabs,pores;\n" +
+      "uniform float guide,overhead,wet,paintScale;uniform bool walking;uniform sampler2D stone,slabs,pores,soilColour,soilNormal;\n" +
       s.fragmentShader
         // Reuse the spare UV pair rather than exceed the interpolator
         // budget on a mobile GPU. The ARM map follows the normal map.
@@ -145,6 +147,8 @@ export function roadMaterial(
  bool oneWay=profile.y>.5;
  float n=(lanes>.5?min(lanes,4.):(oneWay&&sizeM.y<5.?1.:2.));
  float lateral=pathUV.x;
+ bool castRoad=mod(finish.w,64.)==1.&&!paving&&!softRoad;
+ ${concrete}
  ${wheelWear}
  road*=1.-.26*(1.-smoothstep(0.,.47,abs(side)))*scuff*(1.-edgeBlend);
  vec3 roadBase=road;
@@ -193,7 +197,7 @@ export function roadMaterial(
     }
     road=mix(road,channel,gutter);
  }
- if(paving||finish.w==1.){
+ if(paving){
    road=texture2D(stone,slabUV).rgb*vec3(1.12,1.18,1.21);
    if(!foot&&side>=0.){
      if(surface==4.)road=roadBase*1.18;
@@ -225,7 +229,7 @@ export function roadMaterial(
  float roadWet=wet*(1.-vAoMapUv.x*(1.-vAoMapUv.y*.71));
  float edgeFraction=x/max(.1,edge);
  ${asphaltResponse}
- if(paving||finish.w==1.){
+ if(paving){
    vec3 stoneARM=texture2D(pores,slabUV).rgb;
    roughnessFactor=mix(stoneARM.g,.52,roadWet);
    coverAO=stoneARM.r;
@@ -245,7 +249,7 @@ export function roadMaterial(
           `
           vec2 rightAxis=normalize(basis.xy);
           vec3 surfaceN=grain;
-          if(paving||finish.w==1.){
+          if(paving){
             surfaceN=texture2D(slabs,slabUV).xyz*2.-1.;
             surfaceN.xy=mat2(rightAxis,vec2(-rightAxis.y,rightAxis.x))*surfaceN.xy;
           }

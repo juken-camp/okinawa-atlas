@@ -14,6 +14,7 @@ export async function sample({
   z,
   weather,
   recenter = false,
+  cement = 0,
   samples = 0,
 }) {
   const renderer = new T.WebGLRenderer({ preserveDrawingBuffer: true });
@@ -66,14 +67,20 @@ export async function sample({
       "markings",
       new T.BufferAttribute(new Float32Array(n * 4), 4),
     );
+    // For the two-lane slab check use the same joint 2.5 m before
+    // the patch centre, independent of which end was used as station 0.
+    const seam = cement === 2;
+    const shift = seam ? (2.5 * sign - 9 - lead) % 8 : 0;
     for (let i = 0; i < n; i++) {
       a.uv.setY(i, a.uv.getY(i) + lead);
       a.roadWidth.setX(i, 12);
-      a.streetInfo.setXYZW(i, 1, 1, 0, 0);
-      a.markM.setXYZW(i, -90, -90, 0, 8);
+      a.streetInfo.setXYZW(i, seam ? 2 : 1, 1, 0, 0);
+      a.markM.setXYZW(i, -90, -90, 0, 8 + 32 * Math.round(1024 * shift));
       a.junction.setXY(i, 1, 1);
-      a.carriage.setXYZW(i, (i % 2 ? 1 : -1) * 8.4, a.uv.getY(i), 6, 0);
-      a.markings.setXYZW(i, 1, 8, 0, 0);
+      a.carriage.setXYZW(i, (i % 2 ? 1 : -1) * 8.4, a.uv.getY(i) + shift, 6, 0);
+      a.markings.setXYZW(i, seam ? 2 : 1, 8, 0, seam ? 5 : cement ? 4 : 0);
+      if (seam) a.paving.setZ(i, 1);
+      if (cement) a.paving.setW(i, 1);
     }
     routes[name] = new T.Mesh(geom, road.m);
   }
@@ -164,6 +171,29 @@ export async function sample({
       delta.sort((a, b) => a - b);
       diff.p95 = delta[Math.ceil(delta.length * 0.95) - 1];
       diff.pixels = delta.filter((v) => v > 8).length;
+      if (cement === 2) {
+        // The two seams meet 2.5 m behind the centre. Check that
+        // direction invariance was not obtained by omitting them.
+        const seamContrast = (axis, row) => {
+          function stripe(i) {
+            let s = 0;
+            for (let k = 0; k < size; k++)
+              s += y[row ? i * size + k : k * size + i];
+            return s / size;
+          }
+          const base =
+            (stripe(axis - 4) +
+              stripe(axis - 3) +
+              stripe(axis + 2) +
+              stripe(axis + 3)) *
+            0.25;
+          return base - 0.5 * (stripe(axis - 1) + stripe(axis));
+        };
+        diff.transverse = seamContrast(Math.round((size * 2) / 9), true);
+        diff.centre = seamContrast(size / 2, false);
+        if (diff.transverse < 3 || diff.centre < 1.5)
+          throw Error("missing slab joint");
+      }
       result[w + "-" + name] = {
         mean,
         sd,

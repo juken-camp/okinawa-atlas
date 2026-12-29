@@ -17,6 +17,8 @@ import { fitGrades } from "./roads/grades.ts";
 import { tunnels } from "./roads/tunnels.ts";
 import { roadDetails } from "./roads/details.ts";
 import { roadSurvey } from "./road-areas.ts";
+import { concrete } from "./roads/concrete.ts";
+import { soilTextures } from "./materials";
 import { paintShader } from "./roads/paint.ts";
 import { buildBranches } from "./roads/branches.ts";
 import { network } from "./roads/network.ts";
@@ -102,6 +104,7 @@ export function junctions(
   const blockOrigin = asphaltFrame(sideRoad);
   sideRoad.onBeforeCompile = (s) => {
     reflections(s, redraw);
+    Object.assign(s.uniforms, soilTextures(redraw));
     s.uniforms.wet = wet;
     s.uniforms.blockOrigin = blockOrigin;
     s.vertexShader =
@@ -114,7 +117,7 @@ export function junctions(
       );
     s.fragmentShader =
       paintShader +
-      "uniform float wet;flat varying vec4 paintBits,stripes;varying vec4 strip;varying vec2 worldPt;\n" +
+      "uniform sampler2D soilColour,soilNormal;uniform float wet;flat varying vec4 paintBits,stripes;varying vec4 strip;varying vec2 worldPt;\n" +
       s.fragmentShader
         .replace(
           "#include <map_fragment>",
@@ -124,12 +127,15 @@ export function junctions(
         float gap=smoothstep(.14,1.25,strip.w);
         float n=paintBits.x>.5?min(paintBits.x,4.):(abs(paintBits.y)>7.&&edge<2.5?1.:2.);
         float lateral=strip.x;
+        vec2 pixel=clamp(fwidth(strip.xy),vec2(.002),vec2(6.));
+        float lanes=paintBits.x, stripeM=strip.y;
+        bool castRoad=paintBits.w>=4.&&mod(paintBits.z,2.)<.5;
+        ${concrete}
         ${wheelWear}
         float grit=scuff;
         vec3 base=road;
         float halfRoad=edge;
-        vec2 pixel=clamp(fwidth(strip.xy),vec2(.002),vec2(6.));
-        float paint=lines(strip.x,strip.y,halfRoad,paintBits.x,paintBits.y,paintBits.w,.34,pixel);
+        float paint=lines(strip.x,strip.y,halfRoad,paintBits.x,paintBits.y,mod(paintBits.w,4.),.34,pixel);
         vec3 enamel=vec3(.78,.76,.69);
         float code=floor(paintBits.z*.5);
         vec3 zebraUV=crossingUV(stripes,worldPt);

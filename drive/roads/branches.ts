@@ -430,7 +430,7 @@ export function buildBranches(
           lanes,
           flow,
           soil + 2 * (cross?.code ?? 0),
-          e.detail?.paint ?? 0,
+          (e.detail?.paint ?? 0) + 4 * (e.detail?.concrete ?? 0),
         );
         if (cross) crosses.push(cross.x, cross.z, cross.u, cross.v);
         else crosses.push(0, 0, 0, 0);

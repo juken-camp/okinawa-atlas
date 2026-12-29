@@ -205,3 +205,9 @@ Python に Pillow と、島の標高画像を読む ImageMagick を使用。取�
 ## 破線の連続位置（2026-12-29）
 
 `drive/roads/paint-index.json` は基点の `public/lanes`（© OpenStreetMap contributors、ODbL）だけから生成。対象は同じ車線数で方向の近い舗装路の線分列。1/128単位の端点で追跡し、区画を出入りする列の開始行（符号で向き）、元の行列の照合値、8 m周期の描画ずれ（1/1024 m刻み）を格納。欠測や列の変更ではその区画の線分列の端から始める。地図にない規制を示す情報や実測した塗装位置は含めない。`node scripts/roads/paint-seams.mjs --write` で再生成、同コマンドの引数なしで照合。基点と同じ出典・ライセンス。
+
+## 車道のコンクリート（2026-12-29）
+
+- 材質を選ぶ条件は既存の道路補足 v2 の `surface=concrete` 系（`pack.py` がコロンより前を参照）。参照した OpenStreetMap の地物は [那覇市の市道石嶺福祉センター線](https://www.openstreetmap.org/way/124867855) と [宮古島市の橋](https://www.openstreetmap.org/way/165924827)。双方に車線数2の記録あり。使用した属性はこの作業で配布済みの対応表から読み、最新の個別地物から直接上書きしない。OSMは入力であり外部正解には使わない。
+- 国土地理院の航空写真 z18 を同じ進行方向で切り出して照合。石嶺は98、114、130 m、宮古島は3、19、35 m地点。石嶺は樹木・影と薄灰色の面、宮古島の橋は水に挟まれた明るい帯と横方向の暗い筋が見える。細かい舗装の種類、白線の種類・位置、目地の距離は写真から確定できない。補足なしでこの写真を使って材質を選ばない。
+- 基点の地表素材 `street/soil.webp` と `street/soil-normal.webp` の同じ区画にある [Concrete Floor Damaged 01](https://polyhaven.com/a/concrete_floor_damaged_01)。[本体クレジット](../../public/kokusai/credits.txt)と[CC0](https://polyhaven.com/license)、提供元の公称寸法 5,000×5,000 mm を確認。既存の縮小・統合画像で明度、法線、粗さを参照し、色と濡れを演出する。舗装の劣化状況や目地割りは現地の記録ではない。追加の画像配布なし。

@@ -44,7 +44,7 @@ try {
         contentType: "text/html",
         body: "<!doctype html><title>surface test</title>",
       });
-    if (/^\/(kokusai\/)?[a-z0-9_-]+\.webp$/i.test(path))
+    if (/^\/((kokusai|street)\/)?[a-z0-9_-]+\.webp$/i.test(path))
       return r.fulfill({
         contentType: "image/webp",
         body: readFileSync("public" + path),
@@ -63,6 +63,7 @@ try {
   ]) {
     if (process.env.PATCH_SAMPLES && name !== "urban") continue;
     const data = await page.evaluate((v) => window.SurfaceTest.sample(v), {
+      cement: Number(process.env.CEMENT || 0),
       size: 288,
       samples: Number(process.env.PATCH_SAMPLES || 0),
       x,
