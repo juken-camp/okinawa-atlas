@@ -1019,6 +1019,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
   }
   let lastCell = "";
   let lastBlock: unknown;
+  let blockRevision = 0;
   function neighborhood(cam: T.Camera, active: boolean) {
     const x = Math.floor(cam.position.x / 4),
       z = Math.floor(cam.position.z / 4);
@@ -1028,6 +1029,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
       ? x + ":" + z + ":" + (more ? extra.version : "off")
       : "off";
     const blocked = cam.userData.blocked;
+    const nextRevision = blocked?.update?.() ?? 0;
     if (blocked !== lastBlock) {
       lastBlock = blocked;
       for (const m of batches.values()) {
@@ -1037,7 +1039,30 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
       }
       batches.clear();
       lastCell = "";
+    } else if (blockRevision !== nextRevision) {
+      // A lane survey may have arrived after the block itself. Keep the
+      // shared mesh until its particular exclusion list actually changes.
+      for (const [id, mesh] of batches) {
+        const { x, z } = mesh.position;
+        const included = mesh.userData.footprints;
+        let index = 0;
+        for (const row of mesh.userData.parcels) {
+          if (blocked(row, x, z)) continue;
+          if (row !== included[index++]) {
+            index = -1;
+            break;
+          }
+        }
+        if (index === included.length) continue;
+        mesh.removeFromParent();
+        mesh.geometry.dispose();
+        mesh.material.dispose();
+        batches.delete(id);
+        lastCell = "";
+      }
+      if (more) lastCell = "";
     }
+    blockRevision = nextRevision;
     if (center === lastCell) return;
     lastCell = center;
     revision++;
@@ -1146,6 +1171,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
           mesh.position.set(u * 128, 0, v * 128);
           mesh.onAfterRender = submitted;
           mesh.userData.lots = local.lots;
+          mesh.userData.parcels = local.rows;
           batches.set(id, mesh);
           scene.add(mesh);
         }

@@ -1171,4 +1171,5 @@ import "./tests/gallery.test.mjs";
 import "./tests/entry-light.test.mjs";
 import "./tests/parking-layout.test.mjs";
 import "./tests/structure-use.test.mjs";
+import "./tests/sightline.test.mjs";
 import "./tests/park-fleet.test.mjs";

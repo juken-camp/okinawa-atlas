@@ -1,6 +1,6 @@
 import { enclosureAt } from "./enclosure";
 import { ambience } from "./ambience";
-import { bearings, steadyCamera, smoothReturn } from "./journey-camera";
+import { bearings, cameraPath, steadyCamera, smoothReturn } from "./journey-camera";
 import { roadGeometry } from "./roads/ribbon.ts";
 import { tripMap } from "./trip-map";
 import { openingRate, rateLabel, routeDistance } from "./route-playback";
@@ -13,7 +13,7 @@ type District = Awaited<ReturnType<typeof districtScene>>;
 import { maneuvers, guidance } from "./guidance";
 import { sky, wet } from "./light";
 import { instruments, movable } from "./cockpit";
-import { corridor } from "./clearance";
+import { sightline } from "./sightline";
 import { roadMaterial } from "./road";
 import { loadShoreMarks } from "../shore-marks.ts";
 import { points, loadPlaces, schoolPoint } from "../explore.ts";
@@ -371,23 +371,7 @@ export function tour(
   }
   function prepare(route: Route) {
     const points = route.path.map((p) => project(p.lon, p.lat));
-    const lengths = [0];
-    for (let i = 1; i < points.length; i++)
-      lengths.push(lengths[i - 1] + points[i].distanceTo(points[i - 1]));
-    const size = lengths[lengths.length - 1];
-    function at(t: number) {
-      const d = T.MathUtils.clamp(t, 0, 1) * size;
-      let lo = 0,
-        hi = points.length - 1;
-      while (hi - lo > 1) {
-        const mid = (hi + lo) >> 1;
-        if (lengths[mid] < d) lo = mid;
-        else hi = mid;
-      }
-      return points[lo]
-        .clone()
-        .lerp(points[hi], (d - lengths[lo]) / (lengths[hi] - lengths[lo] || 1));
-    }
+    const { lengths, size, at } = cameraPath(points);
     // Follow the actual polyline, sampling the terrain between junctions.
     const walking = !car;
     const g = roadGeometry(at, route.length, walking, height);
@@ -405,7 +389,7 @@ export function tour(
       road,
       length: route.length,
       turns: maneuvers(at, route.length),
-      blocked: corridor(at, route.length, walking ? 5.85 / 69 : undefined),
+      blocked: sightline(at, route.length, walking, g, lengths),
     };
   }
   let box = new T.Box3();

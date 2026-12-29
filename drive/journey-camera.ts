@@ -3,8 +3,32 @@ import { MathUtils, Vector3 } from "three";
 type Path = { at: (fraction: number) => Vector3; length: number };
 const limit = MathUtils.clamp;
 const mix = MathUtils.lerp;
+export const laneReach = 1.56;
 export const wrap = (radians: number) =>
   Math.atan2(Math.sin(radians), Math.cos(radians));
+
+// Projected distance along the actual polyline, shared by playback,
+// live street labels, the building clearance test and offline QA.
+export function cameraPath(points: Vector3[]) {
+  const lengths = [0];
+  for (let i = 1; i < points.length; i++)
+    lengths.push(lengths[i - 1] + points[i].distanceTo(points[i - 1]));
+  const size = lengths[lengths.length - 1];
+  function at(t: number) {
+    const d = MathUtils.clamp(t, 0, 1) * size;
+    let lo = 0,
+      hi = points.length - 1;
+    while (hi - lo > 1) {
+      const mid = (hi + lo) >> 1;
+      if (lengths[mid] < d) lo = mid;
+      else hi = mid;
+    }
+    return points[lo]
+      .clone()
+      .lerp(points[hi], (d - lengths[lo]) / (lengths[hi] - lengths[lo] || 1));
+  }
+  return { lengths, size, at };
+}
 
 // In a bend the driver's eyes lead the vehicle. Keep the lane position
 // local and the look direction separate, including the last metres of a
@@ -23,7 +47,7 @@ export function bearings(
     );
     return v.setY(0).normalize();
   };
-  const lane = tangent(1.56, 1.56);
+  const lane = tangent(laneReach, laneReach);
   const near = tangent(car ? 2.4 : 1.76, car ? 3.34 : 2.44);
   const ahead = car
     ? limit(speed * 0.185 + 3.3, 5.5, 14.5)
