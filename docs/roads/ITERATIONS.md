@@ -2238,3 +2238,30 @@ COURSES="$MAIN,$AUX" PROFILE="$PRE/profile.jsonl" node scripts/roads/surface-wat
 node scripts/roads/shore-report.mjs "$PRE/water.jsonl" "$OUT/water.jsonl"
 node --test tests/roads/{waterline,tide,shore*}.test.mjs
 ```
+
+## 70　遠くの案内矢印の明滅
+
+[静止した4区間](guide-still.jpg)・[歩行中の3コマ](guide-shuri.jpg)・[同じ矢印の画素を5倍で比較](guide-detail.png)
+
+**再現**　首里の徒歩、経路上の3,423.1645 mの矢印。手前約18 mを歩くと、投影の厚みが0.51、0.59、0.70画素に変わる。案内線の白い山形を画素中心だけで二値判定していた。青い部分との明度差が122.39、3.47、124.53とほぼ消えて戻る。色と位置はそのまま、`drive/roads/paint.ts` の積分近似を斜めの0.329 mの帯と横幅0.78 m（上空2.2 m）にも適用。`road.ts` では分岐で破棄する前に微分し、7 m周期の折り返しで幅を取り違えないようにした。画素に対して極端に細くなる場合は元の面積比4.7%に収束。案内のON/OFF、経路端の条件は維持。首里の同じ3コマは50.41、50.96、65.60。近くの矢印は白く、遠くは白い筋が淡く連続する。
+
+**画面での測定**　晴れ・393×852、各10コマ。Chromiumは反復67と反復68＋この差分、WebKitは反復68にこの差分を入れる前後。反復69の海岸変更は含まない。同一カメラ、到達距離、描画解像度。描画バッファは可変、上の拡大は250×542の各原画から64×24を切り出した。案内の中心を記録した位置と姿勢で再投影し、変化前に上下が青い点を固定。縦3画素の最大明度と同じ列の上下の青の平均との差を測る。前後両方のコマと24階調を超える差がある局所極値を数えた。JPEGによる近似で、傾いた視点や建物等が隠す場所には使わない。
+
+|環境・コース|連続3コマの組|明滅 前→後|うち描画解像度一定の組|同 明滅 前→後|
+|---|---:|---:|---:|---:|
+|Chromium 首里・久米島・国道58号・八重山|75|11→0|38|5→0|
+|WebKit 久米島・国道58号|30|3→0|15|2→0|
+
+Chromiumで厚み0.8画素以下の80点のうち明度差8未満は51→0、90超は27→0。2.5〜8画素の近く18点の最小値117.52→121.59。両環境で青い部分が失われた標本0。6静止・60移動で視点差0。移動の描画合計2,230回・7,371,165三角形は同じ。通常の路面検査は案内を除外しており、Chromium 21 / 17,584、WebKit 2 / 8,573が前後同じ。
+
+**シェーダーの試験**　両エンジンのWebGL 2で0.025〜7 m/画素の18段階、位相は各64通り。旧式は1画素未満の矢印のピークの最大振れ幅が1。変更後は中央0.1098、横27 cmで0.1059、幅方向0.0784と上空0.0980。最近のピークは1、平均の塗布長の誤差は各1.5 mm以下。これは全位相での平均で、各画素単独の誤差ではない。横方向は幅の端から4画素外まで含める。実GPU速度は未測定。
+
+```sh
+# BASE、SHOTS をそれぞれ用意し、後は PIN_VIEW に先の撮影先を指定
+COURSES=shuri,kume-school,route58,yaeyama FRAMES=10 QUICK=1 COSTS=1 node scripts/roads/capture.mjs
+ENGINE=webkit COURSES=route58,kume-school FRAMES=10 QUICK=1 COSTS=1 node scripts/roads/capture.mjs
+# ImageMagick 7 と上記の同じ環境の撮影一組を使う
+DETAIL=1 node scripts/roads/arrow-image.mjs shuri "$PRE" "$POST"
+node scripts/roads/guide-check.mjs
+WEBKIT=1 node scripts/roads/guide-check.mjs
+```

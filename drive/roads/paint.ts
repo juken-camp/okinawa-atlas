@@ -14,6 +14,18 @@ float ink(float d,float halfSize,float pixel) {
  float w=p*mix(1.23,.68,smoothstep(.34,1.40,halfSize/p));
  return smoothstep(-w,w,d+halfSize)-smoothstep(-w,w,d-halfSize);
 }
+// The navigation chevrons occupy 4.7% of a 7 m period, even if a
+// whole mark fits between two screen rows. Measure the slanted band
+// in metres before wrapping it, including any sideways guide movement.
+float chevron(float along,float offset,float overhead) {
+ float dist=abs(offset);
+ float s=along+1.155*dist-.1645;
+ vec2 footprint=clamp(fwidth(vec2(offset,s)),vec2(.002),vec2(6.));
+ float axis=ink(dist,mix(.39,1.1,overhead),footprint.x);
+ float d=mod(s+3.5,7.)-3.5;
+ float stripe=ink(d,.1645,min(2.6,footprint.y));
+ return axis*mix(stripe,.047,smoothstep(2.1,4.5,footprint.y));
+}
 float bars(float s,float period,float halfSize,float pixel){
  float r=mod(s+.5*period,period)-.5*period;
  return mix(band(r,halfSize,pixel),2.*halfSize/period,smoothstep(.42,1.,pixel/period));

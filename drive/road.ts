@@ -127,6 +127,7 @@ export function roadMaterial(
  vec2 zebraPixel=clamp(fwidth(zebraUV.xy),vec2(.002),vec2(6.));
  float face=dot(stripes.zw,vec2(-basis.y,basis.x))>=0.?1.:-1.;
  float crossing=code>=2.?face*zebraUV.y:along-mark.z;
+ float arrow=chevron(along,pathUV.x-sizeM.x,overhead);
  if(side>lip)discard;
  float mouth=pathUV.x<0.?opening.x:opening.y;
  // Let the kerb roll away from the road as it meets the intersecting street.
@@ -284,14 +285,13 @@ export function roadMaterial(
     outgoingLight=mix(outgoingLight,mix(shade,outgoingLight,windowLight),vAoMapUv.x*(1.-overhead));
  }
  float dist=abs(pathUV.x-sizeM.x);
- float arrow=fract(along/7.+dist*.165);
  float width=mix(.085,.59,overhead);
  // Extra pavement can continue along the same tag beyond a route end.
  // It never extends the active navigation guide.
  float onRoute=along>=0.&&finish.w<64.?guide:0.;
  float route=1.-smoothstep(width,width+aa,dist);
  outgoingLight=mix(outgoingLight,vec3(.015,.237,.98),onRoute*route*.90);
- if(dist<mix(.39,1.1,overhead)&&arrow<.047)outgoingLight=mix(outgoingLight,vec3(.96),onRoute);
+ outgoingLight=mix(outgoingLight,vec3(.96),onRoute*arrow);
  #include <opaque_fragment>
  `,
         );
