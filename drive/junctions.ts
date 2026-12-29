@@ -170,8 +170,8 @@ export function junctions(
       pages.around(p.x, p.z, !!geo.userData.walk);
     pages.prime(geo, length);
     const waiting = geo.userData.reliefStatus === "loading";
-    if (!waiting) fitGrades(geo, length, spans, bores, height);
     const graph = network(withinReach);
+    if (!waiting) fitGrades(geo, length, spans, bores, height, graph);
     const walls = scene.children
       .map(buildingWalls)
       .filter((p) => p !== undefined);
@@ -219,6 +219,7 @@ export function junctions(
       levels,
       walls,
       cuts,
+      near,
     );
     surface.geometry.dispose();
     surface.geometry = mesh;

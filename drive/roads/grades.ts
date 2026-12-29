@@ -5,8 +5,14 @@ import type { Station } from "./openings.ts";
 import { locate, levelAt, type Located, type Span } from "./spans.ts";
 import { recut } from "../verge.ts";
 import { BRIDGE } from "../street-profile.ts";
+import type { Graph } from "./network.ts";
+import { landingAt, landingGrade } from "./landings.ts";
 
-type Field = { seen: Set<number>; stations: Map<number, Located> };
+type Field = {
+  seen: Set<number>;
+  stations: Map<number, Located>;
+  ends: Map<number, Located>;
+};
 const fields = new WeakMap<T.BufferGeometry, Field>();
 
 // Work once on the whole overlap, not the moving draw window. In particular
@@ -93,12 +99,13 @@ export function fitGrades(
   spans: Span[],
   bores: Bore[] = [],
   height?: (x: number, z: number) => number,
+  graph?: Graph,
 ) {
   const refit = height && boreGrades(g, length, bores, height);
   if (!spans.length && !refit) return;
   let field = fields.get(g);
   if (!field) {
-    field = { seen: new Set(), stations: new Map() };
+    field = { seen: new Set(), stations: new Map(), ends: new Map() };
     fields.set(g, field);
   }
   const p = g.attributes.position as T.BufferAttribute;
@@ -108,14 +115,28 @@ export function fitGrades(
     last = refit ? n : 0;
   const marks = field.stations;
   for (const s of spans) {
-    if (field.seen.has(s.way)) continue;
-    field.seen.add(s.way);
-    const [a, b] = project(g, s, field, n, step);
-    if (a >= b) continue;
-    first = Math.min(first, a);
-    last = Math.max(last, b);
+    if (!field.seen.has(s.way)) {
+      field.seen.add(s.way);
+      const [a, b] = project(g, s, field, n, step);
+      if (a < b) {
+        first = Math.min(first, a);
+        last = Math.max(last, b);
+      }
+    }
+    // The profile packet can arrive before the incident street. Retry
+    // the endpoint check on graph changes without rescanning the route.
+    if (graph)
+      for (const i of [0, n]) {
+        if (marks.has(i)) continue;
+        const anchor = landingAt(g, s, graph, i, step);
+        if (!anchor) continue;
+        field.ends.set(i, anchor);
+        marks.set(i, anchor);
+        first = Math.min(first, i);
+        last = Math.max(last, i);
+      }
   }
-  if (first >= last) return;
+  if (first > last || (!marks.size && !refit)) return;
   const initial = (i: number) =>
     g.userData.boreBase?.[Math.max(0, Math.min(n, i))] ??
     g.userData.initialDeck(Math.max(0, Math.min(1, i / n))) * 69;
@@ -140,7 +161,17 @@ export function fitGrades(
       // truncate this curve rather than forcing an early drop to sea level.
       let y = p.getY(2 * end) * 69;
       const startY = y;
-      const rise = y - p.getY(2 * (end - sign)) * 69;
+      const joint = field.ends.get(end);
+      const rise = joint
+        ? ((y - levelAt(joint.span, joint.m + (joint.m === 0 ? 3 : -3))) *
+            step) /
+          3
+        : y - p.getY(2 * (end - sign)) * 69;
+      if (joint) {
+        if (sign !== (end ? -1 : 1)) continue;
+        if (landingGrade(g, end, step, y, rise, initial, marks, write))
+          continue;
+      }
       const count = Math.ceil(
         T.MathUtils.clamp(15 * Math.abs(y - initial(end)), 78, 435) / step,
       );
@@ -167,7 +198,8 @@ export function fitGrades(
         if (t === 1 && y === base) break;
       }
     }
-  g.userData.bridgeCount = marks.size;
+  g.userData.landings = field.ends.size;
+  g.userData.bridgeCount = marks.size - field.ends.size;
   g.userData.gradeRevision = (g.userData.gradeRevision ?? 0) + 1;
   changedDeck(g, first, last);
 }
@@ -189,10 +221,30 @@ export function changedDeck(g: T.BufferGeometry, first: number, last: number) {
   recut(g.userData.deck);
 }
 
+export function bearing(g: T.BufferGeometry, index: number) {
+  return fields.get(g)?.ends.get(index);
+}
+
+// Elsewhere a side street is recessed beneath the active road to avoid
+// two coincident markings. There is no active ribbon beyond a bearing.
+export function backgroundDeck(g: T.BufferGeometry, span: Span, m: number) {
+  let recess = 0.105;
+  const ends = fields.get(g)?.ends;
+  if (ends)
+    for (const tip of ends.values()) {
+      if (span.way !== tip.span.way) continue;
+      const t = T.MathUtils.smoothstep(Math.abs(tip.m - m), 0, 11);
+      recess = Math.min(recess, T.MathUtils.lerp(0.012, 0.105, t));
+    }
+  return (levelAt(span, m) - recess) / 69;
+}
+
 // Keep physical side widths in the direction of travel. Expansion
 // joints, railings, and the walking offset all share this section.
 export function spanSection(g: T.BufferGeometry, s: Station) {
-  const p = fields.get(g)?.stations.get(s.index);
+  const field = fields.get(g);
+  if (field?.ends.has(s.index)) return;
+  const p = field?.stations.get(s.index);
   if (!p || !(s.bits & BRIDGE)) return;
   const [width, l, r, a, b] = p.span.section;
   s.span = p;

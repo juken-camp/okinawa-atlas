@@ -5,6 +5,7 @@ import { recut } from "../verge.ts";
 import { corridor } from "./corridor.ts";
 import { registerShore } from "./foreshore.ts";
 import { changedDeck } from "./grades.ts";
+import { cacheApproaches } from "./landings.ts";
 
 type Node = { x: number; z: number; y: number };
 const key = (x: number, z: number) => x * 65536 + z;
@@ -312,6 +313,7 @@ function apply(
       MathUtils.smoothstep(Math.min(i, last - i) * step, 34, 120);
     if (strength[i] && delta) any = true;
   }
+  cacheApproaches(g, step, base, shift);
   const delta = any && restoreShape(shift, step, strength);
   if (!delta || !delta.some((v) => Math.abs(v) > 0.001)) {
     if (coastal) recut(g.userData.deck);

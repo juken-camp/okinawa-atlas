@@ -90,3 +90,16 @@ export function shoreRoutes() {
   }
   return out;
 }
+
+// End a journey on the dry side of the expansion joint, in both
+// directions, without including a second point on the bridge.
+export function landingRoutes() {
+  return shoreRoutes()
+    .filter((c) => /^shore-(uruma|tokashiki)-/.test(c.id))
+    .map((c) => ({
+      ...c,
+      id: c.id + "-rev",
+      from: c.to,
+      to: c.from,
+    }));
+}

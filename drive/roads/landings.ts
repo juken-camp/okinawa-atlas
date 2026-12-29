@@ -1,0 +1,208 @@
+import { MathUtils, type BufferGeometry } from "three";
+import { maxGradeStep, easeCrests } from "./corner-grades.ts";
+import type { Graph, Link, Node } from "./network.ts";
+import { levelAt, type Span, type Located } from "./spans.ts";
+import { BRIDGE } from "../street-profile.ts";
+
+// The routed line can terminate exactly on the approach side of the
+// bearing. Requiring a *second* sample on the structure would leave
+// the whole approach on the raw DEM. Never do this at an interior
+// crossing, on a parallel road, or for a supposed continuation across
+// an unconnected gap.
+function incident(p: Node, span: Span, m: number, x: number, z: number) {
+  const inside = p.links.find(
+    (e) =>
+      e.structure?.span.way === span.way &&
+      (e.a === p ? e.structure.start : e.structure.end) === m,
+  );
+  if (!inside) return false;
+  const matches = (e: Link, sign: number) => {
+    const toward = (e.a === p ? 1 : -1) * sign;
+    return (x * e.dx + z * e.dz) * toward > 0.88;
+  };
+  if (!matches(inside, -1)) return false;
+  return p.links.some(
+    (e) =>
+      e !== inside &&
+      e.kind <= 10 &&
+      !(e.bits & BRIDGE) &&
+      !e.structure &&
+      !e.detail?.layer &&
+      matches(e, 1),
+  );
+}
+export function landingAt(
+  g: BufferGeometry,
+  span: Span,
+  graph: Graph,
+  index: number,
+  step: number,
+): Located | undefined {
+  const v = g.attributes.position,
+    n = v.count / 2 - 1;
+  if (n < 2 || (index !== 0 && index !== n)) return;
+  const x = (i: number) => (v.getX(i * 2) + v.getX(i * 2 + 1)) * 0.5;
+  const z = (i: number) => (v.getZ(i * 2) + v.getZ(i * 2 + 1)) * 0.5;
+  const at = x(index),
+    az = z(index);
+  for (const tip of [span.line[0], span.line[span.line.length - 1]]) {
+    const [u, w, m] = tip;
+    if (Math.hypot(at - u / 128, az - w / 128) * 69 > 0.68) continue;
+    const k = Math.min(n, Math.max(1, Math.round(4.5 / step)));
+    const j = index ? index - k : k;
+    const dx = x(j) - at,
+      dz = z(j) - az,
+      d = Math.hypot(dx, dz);
+    if (!d) continue;
+    for (const e of graph.links.values()) {
+      if (e.structure?.span.way !== span.way) continue;
+      const p =
+        e.structure.start === m ? e.a : e.structure.end === m ? e.b : undefined;
+      if (!p || p.x !== u / 128 || p.z !== w / 128) continue;
+      if (incident(p, span, m, dx / d, dz / d))
+        return { span, m, along: (m === 0) === (index === n) };
+    }
+  }
+}
+
+// The active ribbon stops at the joint. Carry its terrain clearance
+// beneath the first few spans even when the coarse island DEM extends
+// the headland out to sea. Never fill a valley or modify a parallel link.
+export function bridgeCut(cuts: number[], { span, m }: Located) {
+  const [w, l, r, p, q] = span.section;
+  const width = w + 2 * Math.max(l + p, r + q);
+  const { line } = span,
+    direction = m === 0 ? 1 : -1;
+  let i = m === 0 ? 0 : line.length - 1;
+  function add(x: number, z: number, chain: number, size: number) {
+    // A narrow seat at the bearing, then clearance under the girder.
+    const drop = 0.09 + 2.2 * MathUtils.smoothstep(Math.abs(chain - m), 1, 10);
+    cuts.push(x / 128, z / 128, (levelAt(span, chain) - drop) / 69, size);
+  }
+  add(...line[i], 0);
+  for (i += direction; i >= 0 && i < line.length; i += direction) {
+    const [x, z, s] = line[i - direction],
+      [u, v, t] = line[i];
+    const stop = m + direction * Math.min(190, Math.abs(t - m));
+    const count = Math.max(1, Math.ceil(Math.abs(stop - s) / 4));
+    for (let k = 1; k <= count; k++) {
+      const chain = MathUtils.lerp(s, stop, k / count);
+      const a = (chain - s) / (t - s);
+      add(MathUtils.lerp(x, u, a), MathUtils.lerp(z, v, a), chain, width);
+    }
+    if (Math.abs(t - m) >= 190) break;
+  }
+}
+
+const reach = 540;
+const samples = new WeakMap<BufferGeometry, Float32Array[]>();
+// Keep only the two short ends, not the tile data. A sample near a
+// bridge is protected from an ordinary ground adjustment, but can still
+// describe the landward trend once the actual bearing is identified.
+export function cacheApproaches(
+  g: BufferGeometry,
+  step: number,
+  base: Float64Array,
+  shift: Float64Array,
+) {
+  const n = base.length - 1,
+    size = Math.min(n, Math.ceil(reach / step)) + 1;
+  samples.set(
+    g,
+    [0, n].map((end) =>
+      Float32Array.from({ length: size }, (_, i) => {
+        const j = end ? end - i : i;
+        return base[j] * 69 + shift[j];
+      }),
+    ),
+  );
+}
+export function landingGrade(
+  g: BufferGeometry,
+  end: number,
+  step: number,
+  start: number,
+  rise: number,
+  initial: (i: number) => number,
+  marks: Map<number, Located>,
+  write: (i: number, y: number) => void,
+) {
+  const road = samples.get(g)?.[end ? 1 : 0];
+  if (!road) return false;
+  const dir = end ? -1 : 1;
+  const { lerp, clamp, smoothstep } = MathUtils;
+  const pos = g.attributes.position.array;
+  const anchors = [start],
+    caps = [0];
+  const tangent = rise / step;
+  // Hold the tangent at the expansion joint. Settle towards the local
+  // plane progressively, then converge on the original deck upstream.
+  for (let k = 1; k < road.length; k++) {
+    const i = end + dir * k;
+    if (marks.has(i)) break;
+    const m = k * step,
+      base = initial(i);
+    const grade = start + tangent * 64 * Math.tanh(m / 64);
+    const value = clamp(road[k], base - 20, base + 6);
+    const recovery = smoothstep(m, 260, reach - 40);
+    const amount = smoothstep(m, 9, grade > value ? 205 : 94);
+    const target = lerp(lerp(grade, value, amount), base, recovery);
+    anchors.push(target);
+    caps.push(maxGradeStep(pos, step, dir > 0 ? i : i + 1) * 69);
+  }
+  let last = anchors.length - 1;
+  if (last < 2) return false;
+  // Respect the inner triangle of each bend even where the projected
+  // centreline is long. Ease into tight caps from both directions.
+  for (let k = 2; k <= last; k++)
+    caps[k] = Math.min(caps[k], caps[k - 1] + step * 0.024);
+  for (let k = last - 1; k > 0; k--)
+    caps[k] = Math.min(caps[k], caps[k + 1] + step * 0.024);
+  for (let k = 1; k <= last; k++)
+    anchors[k] = clamp(
+      anchors[k],
+      anchors[k - 1] - caps[k],
+      anchors[k - 1] + caps[k],
+    );
+  // The sampled survey is finite. The ground can still be climbing at
+  // the grade limit at its far end. Keep following the old profile until
+  // it is reachable continuously, without extending the survey itself.
+  const n = g.attributes.position.count / 2 - 1;
+  let matches = 0;
+  for (let k = last + 1; k <= n; k++) {
+    const i = end + dir * k;
+    if (marks.has(i)) break;
+    // Six 2.4 point changes span nearly the entire grade budget.
+    // Anticipate the next tight bend when extending beyond the cache.
+    let cap = caps[k - 1] + step * 0.024;
+    for (let j = 0; j <= 6 && j + k <= n; j++) {
+      const index = dir > 0 ? i + j : i - j + 1;
+      cap = Math.min(
+        cap,
+        maxGradeStep(pos, step, index) * 69 + j * step * 0.024,
+      );
+    }
+    const target = initial(i);
+    const h = clamp(target, anchors[k - 1] - cap, anchors[k - 1] + cap);
+    caps.push(cap);
+    anchors.push(h);
+    last = k;
+    matches = Math.abs(h - target) < 1e-5 ? matches + 1 : 0;
+    if (matches >= 12) break;
+  }
+  // Blend away slope corners inside the envelope. Keep both anchors.
+  for (let pass = 0; pass < 5; pass++) {
+    const prev = anchors.slice();
+    for (let k = 1; k < last; k++) {
+      const v = (prev[k - 1] + 2 * prev[k] + prev[k + 1]) / 4;
+      anchors[k] = clamp(
+        v,
+        Math.max(anchors[k - 1] - caps[k], anchors[k + 1] - caps[k + 1]),
+        Math.min(anchors[k - 1] + caps[k], anchors[k + 1] + caps[k + 1]),
+      );
+    }
+  }
+  const eased = easeCrests(anchors, caps, step, 1);
+  for (let k = 1; k <= last; k++) write(end + dir * k, eased[k]);
+  return true;
+}

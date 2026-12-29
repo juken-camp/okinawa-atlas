@@ -3,6 +3,9 @@ import type { Pickets } from "./pickets.ts";
 import type { Station } from "./openings.ts";
 import { levelAt, type Span } from "./spans.ts";
 import { raisedArch } from "./steel.ts";
+import { bearing } from "./grades.ts";
+import type { BufferGeometry } from "three";
+import type { Segment } from "./network.ts";
 
 type Frame = SectionPoint & { m: number; top: number };
 export type Alignment = (m: number) => Frame;
@@ -187,6 +190,151 @@ function underArch(b: Details, span: Span, at: Alignment, r: number) {
   return depth;
 }
 
+// A trip ending on land and a mapped bridge seldom have identical
+// sample positions or tangent. Fit a short expansion joint in metres
+// between the two cross sections. Only run on a confirmed shared node,
+// including the small wedge on the outside of a skew bearing.
+function joint(
+  b: Details,
+  g: BufferGeometry,
+  s: Station,
+  off: Map<number, unknown>,
+) {
+  const point = bearing(g, s.index);
+  if (!point || !off.has(point.span.way)) return;
+  const { span, m, along } = point;
+  const at = alignment(span);
+  const dir = m === 0 ? 1 : -1;
+  const f = at(m),
+    bridge = at(m + dir * 0.22);
+  const land = {
+    x: s.x,
+    z: s.z,
+    nx: along ? s.nx : -s.nx,
+    nz: along ? s.nz : -s.nz,
+  };
+  const [width, l, r, p, q] = span.section;
+  const left = width / 2 + l,
+    right = width / 2 + r;
+  const skew = Math.abs(f.nx * land.nz - f.nz * land.nx);
+  const distance = Math.hypot(f.x - s.x, f.z - s.z) * 69;
+  const length = 0.17 + distance + skew * Math.max(left + p, right + q);
+  const gradient = (at(m + dir * 2).top - f.top) * 0.5;
+  function shoe(
+    start: number,
+    end: number,
+    y0: number,
+    y1: number,
+    colour: number,
+  ) {
+    function cross(h: number): Profile {
+      return [
+        [start, -0.174, 0x686e70],
+        [start, h, colour],
+        [end, h, colour],
+        [end, -0.174, 0x686e70],
+      ];
+    }
+    const a = b.row(land, f.top - gradient * length, cross(y0), -dir * length);
+    const v = b.row(bridge, bridge.top, cross(y1));
+    b.strip(a, v, 4);
+    b.cap(a, 4);
+    b.cap(v, 4);
+  }
+  shoe(-right, left, -0.008, -0.007, 0x545853);
+  for (const side of [-1, 1]) {
+    const walk = side > 0 ? p : q;
+    if (!walk) continue;
+    const inner = side > 0 ? left : right;
+    const lift =
+      g.userData.footLift?.(
+        s.m,
+        (along ? side : -side) * (inner + walk * 0.5),
+      ) ?? 0;
+    shoe(side * inner, side * (inner + walk), lift + 0.003, 0.02, 0x8a8e88);
+  }
+}
+
+// Continue the slab across both shoulders, using the measured
+// asymmetric footways. Background asphalt is recessed away from joints.
+function externalDeck(
+  span: Span,
+  b: Details,
+  slats: Pickets,
+  at: Alignment,
+  knots: number[],
+) {
+  const [road, l, r, walkL, walkR] = span.section;
+  const left = road * 0.5 + l,
+    right = road * 0.5 + r;
+  const profile: Profile = [
+    [-right - walkR, -0.49, 0x656c6f],
+    [-right - walkR, -0.16, 0x8e9593],
+    [left + walkL, -0.16, 0x8e9593],
+    [left + walkL, -0.49, 0x656c6f],
+  ];
+  loft(b, at, knots, () => profile);
+  for (const sign of [-1, 1]) {
+    const d = sign > 0 ? left : right,
+      walk = sign > 0 ? walkL : walkR;
+    const edge = d + walk,
+      r = edge + 0.03,
+      y = walk ? 0.017 : -0.105;
+    const section = (p: Profile) =>
+      loft(b, at, knots, () => p.map(([x, h, c]) => [x * sign, h, c]));
+    if (walk) {
+      const first = b.position.length / 3;
+      for (let i = 0; i < knots.length; i++) {
+        const s = at(knots[i]);
+        b.walks.push(first + 5 * i, s.m, walk);
+        slats.edge(s, b.ox, b.oz, s.top + y, sign * r, i === 0);
+      }
+      section([
+        [d, -0.185, 0x757977],
+        [d, y - 0.036, 0xa3a49f],
+        [d + 0.045, y, 0xb5b6b0],
+        [edge, y, 0xaaaead],
+        [edge, -0.185, 0x848986],
+      ]);
+    }
+    section([
+      [r - 0.13, -0.465, 0x696e6b],
+      [r - 0.13, y + 0.163, 0xafafa7],
+      [r - 0.087, y + 0.201, 0xd0d0ca],
+      [r + 0.124, y + 0.201, 0xbfc2be],
+      [r + 0.159, y + 0.16, 0x8d9495],
+      [r + 0.159, -0.465, 0x6c7376],
+    ]);
+    for (const h of [y + 0.49, y + (walk ? 1.14 : 0.99)]) {
+      section([
+        [r - 0.065, h - 0.058, 0x707b7d],
+        [r - 0.065, h + 0.044, 0xacb6b9],
+        [r + 0.065, h + 0.044, 0xb0babc],
+        [r + 0.065, h - 0.058, 0x889297],
+      ]);
+    }
+    const pitch = walk ? 2 : 2.5;
+    for (
+      let m = Math.ceil(knots[0] / pitch) * pitch;
+      m < knots[knots.length - 1];
+      m += pitch
+    ) {
+      const s = at(m);
+      b.post(
+        s,
+        s.top + y + 0.188,
+        sign * r,
+        0,
+        0.106,
+        0.119,
+        walk ? 0.96 : 0.82,
+        0x717c7f,
+        0xabafb0,
+      );
+    }
+  }
+}
+
 function render(
   span: Span,
   b: Details,
@@ -194,6 +342,7 @@ function render(
   slats: Pickets,
   from: number,
   to: number,
+  offRoute = false,
 ) {
   const at = alignment(span);
   const [road, l, h, p, q] = span.section;
@@ -252,6 +401,8 @@ function render(
         [r + w - 0.27, y, 0x656c6f],
       ];
     });
+  if (offRoute && boundaries.length > 1)
+    externalDeck(span, b, slats, at, boundaries);
   // Even a trip starting exactly on the first expansion joint must have
   // something beneath the end of the deck. Bury the foot below terrain.
   for (const dir of [1, -1]) {
@@ -332,6 +483,8 @@ export function bridges(
   slats: Pickets,
   samples: Station[],
   station: number,
+  near: Iterable<Segment> = [],
+  geo?: BufferGeometry,
 ) {
   const ranges = new Map<number, { span: Span; from: number; to: number }>();
   for (const s of samples) {
@@ -343,7 +496,25 @@ export function bridges(
       range.to = Math.max(range.to, m);
     } else ranges.set(span.way, { span, from: m, to: m });
   }
+  // The public side-road batch also draws mapped bridges beyond the
+  // trip. Use only its visible rows, coalesced by source way, and never
+  // duplicate the railings or deck of the player's own bridge.
+  const off = new Map<number, { span: Span; from: number; to: number }>();
+  for (const row of near) {
+    const edge = row[7];
+    if (!edge || ranges.has(edge.span.way) || row[0] > 10) continue;
+    const { span, start, end } = edge;
+    const r = off.get(span.way) ?? { span, from: Infinity, to: -Infinity };
+    r.from = Math.min(r.from, start, end);
+    r.to = Math.max(r.to, start, end);
+    off.set(span.way, r);
+  }
+  if (geo?.userData.landings && off.size)
+    for (const s of samples)
+      if (s.m >= station - 470 && s.m <= station + 620) joint(b, geo, s, off);
   let count = 0;
+  for (const { span, from, to } of off.values())
+    count += render(span, b, steel, slats, from, to, true);
   for (const { span, from, to } of ranges.values())
     count += render(span, b, steel, slats, from, to);
   return count;

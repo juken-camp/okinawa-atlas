@@ -92,7 +92,7 @@ export function pickets(scene: T.Scene) {
       idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
     },
     edge(
-      s: Station,
+      s: Pick<Station, "x" | "z" | "nx" | "nz" | "span" | "m">,
       ox: number,
       oz: number,
       y: number,

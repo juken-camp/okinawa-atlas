@@ -1,4 +1,6 @@
 import * as T from "three";
+import { bearing } from "./grades.ts";
+import { bridgeCut } from "./landings.ts";
 import type { Station } from "./openings.ts";
 import { otherEnd, type Link, type Node } from "./network.ts";
 import { BRIDGE } from "../street-profile.ts";
@@ -255,7 +257,13 @@ export function continuation(
   if (samples.length > 1)
     for (const end of [0, 1]) {
       const s = end ? samples[samples.length - 1] : samples[0];
-      if (!s.link || s.index !== end * n) continue;
+      if (s.index !== end * n) continue;
+      const joint = bearing(geo, s.index);
+      if (joint) {
+        bridgeCut(terrain[end], joint);
+        continue;
+      }
+      if (!s.link) continue;
       const prior = end ? samples[samples.length - 2] : samples[1];
       const cuts = terrain[end];
       for (const road of [s, opposite(s)]) {

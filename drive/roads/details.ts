@@ -8,6 +8,7 @@ import { pickets } from "./pickets.ts";
 import { simplifyRails } from "./chords.ts";
 import * as T from "three";
 import type { Levels } from "./overpasses.ts";
+import type { Segment } from "./network.ts";
 import type { Station } from "./openings.ts";
 import { groundContact } from "../daylight";
 import { wet } from "../light";
@@ -25,6 +26,8 @@ export class Details {
   tint: number[] = [];
   // Start vertex and station of each concrete kerb section.
   kerbs: number[] = [];
+  // Five profile vertices on a bridge walk, with geographic chainage.
+  walks: number[] = [];
   banks: number[] = [];
   retaining: number[] = [];
   folded = -1;
@@ -54,15 +57,10 @@ export class Details {
       this.faces.push(a + j, b + j, a + j + 1, a + j + 1, b + j, b + j + 1);
   }
   cap(a: number, n: number) {
-    for (let i = 0; i < n / 2 - 1; i++)
-      this.faces.push(
-        a + i,
-        a + i + 1,
-        a + n - i - 1,
-        a + i + 1,
-        a + n - i - 2,
-        a + n - i - 1,
-      );
+    for (let l = a, r = a + n - 1; r - l >= 2; l++, r--) {
+      this.faces.push(l, l + 1, r);
+      if (r - l > 2) this.faces.push(l + 1, r - 1, r);
+    }
   }
   // A short prism aligned to the local route tangent. Vertical faces
   // remain plumb on a hill. The top and base may use different tints.
@@ -111,6 +109,15 @@ export class Details {
           );
         }
         uv[k + 2 * j + 1] = v;
+      }
+    }
+    for (let i = 0; i < this.walks.length; i += 3) {
+      const first = this.walks[i],
+        m = this.walks[i + 1],
+        width = this.walks[i + 2];
+      for (let j = 0; j < 5; j++) {
+        uv[2 * (first + j)] = m;
+        uv[2 * (first + j) + 1] = 8 + (j < 2 ? 0 : j === 2 ? 0.045 : width);
       }
     }
     for (const k of this.banks)
@@ -223,7 +230,25 @@ export function roadDetails(
         `#include <roughnessmap_fragment>
        // Fine aggregate and 60 cm joints only along the raised face.
        vec2 px=fwidth(kerbUV);
-       if(kerbUV.y>.96){
+       if(kerbUV.y>7.5){
+          // Washed aggregate and transverse saw cuts on the continuation
+          // of a footway. No image-space pattern, even on a steep span.
+          vec2 deckUV=kerbUV-vec2(0.,8.);
+          float edge=deckUV.y;
+          float seam=abs(fract(deckUV.x/1.8+.5)-.5)*1.8;
+          float w=max(.001,px.x);
+          float grout=min(1.,.013/w)*clamp(.5+(.0065-seam)/w,0.,1.);
+          float panel=granular(vec2(floor(deckUV.x/1.8),11.))-.5;
+          float fleck=granular(floor(deckUV*104.))-.5;
+          float scale=max(px.x,px.y);
+          float grain=fleck*(1.-smoothstep(.005,.021,scale));
+          float mark=granular(floor(deckUV*14.))-.5;
+          float foot=mark*(1.-smoothstep(.027,.13,scale));
+          float lip=smoothstep(.02,.068,edge)*(1.-smoothstep(.068,.235,edge));
+          diffuseColor.rgb*=vec3(.96,.974,.953)*(.85+.14*panel+.36*grain+.106*foot)
+            *(1.-.27*lip)*(1.-.58*grout);
+          roughnessFactor=.87+.14*grain-.08*lip;
+       }else if(kerbUV.y>.96){
           float m=kerbUV.x;
           float seam=abs(fract(m/.60+.5)-.5)*.60;
           float w=max(.001,px.x);
@@ -308,6 +333,7 @@ export function roadDetails(
       levels?: Levels,
       lots: number[][] = [],
       cuts: number[][] = [],
+      near: Iterable<Segment> = [],
     ) {
       const batch = new Details(x, z);
       const y = (s: Station) => 69 * geo.attributes.position.getY(2 * s.index);
@@ -327,7 +353,15 @@ export function roadDetails(
       );
       const steel = new Details(x, z);
       levels?.structure(steel);
-      geo.userData.piers = bridges(batch, steel, slats, samples, station);
+      geo.userData.piers = bridges(
+        batch,
+        steel,
+        slats,
+        samples,
+        station,
+        near,
+        geo,
+      );
       raised.geometry.dispose();
       raised.geometry = steel.bake();
       raised.position.set(steel.ox, 0, steel.oz);

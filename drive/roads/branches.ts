@@ -6,7 +6,7 @@ import type { Graph, Link, Node, Segment } from "./network.ts";
 import { fittedPair, roadbed, uneven } from "./roadbed.ts";
 import type { Levels } from "./overpasses.ts";
 import { continuation } from "./continuation.ts";
-import { levelAt } from "./spans.ts";
+import { backgroundDeck } from "./grades.ts";
 import type { Station } from "./openings.ts";
 import { BRIDGE, ONE_WAY, UNPAVED, laneCount } from "../street-profile.ts";
 
@@ -304,13 +304,12 @@ export function buildBranches(
         // complete long background strip onto the surface of the sea.
         const span = e.structure;
         const deck = span
-          ? (levelAt(
+          ? backgroundDeck(
+              geo,
               span.span,
               span.start +
                 (span.end - span.start) * Math.max(0, Math.min(1, m / metres)),
-            ) -
-              0.105) /
-            69
+            )
           : y;
         vertices.push(x, deck, z);
         strips.push(
