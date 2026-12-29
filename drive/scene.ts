@@ -1,4 +1,5 @@
 import "./stage.css";
+import { cabinView, cabinReady } from "./cabin.ts";
 import { streetHorizon } from "./middle-distance.ts";
 import { landscape } from "./distant-terrain.ts";
 import { frameBudget } from "./frame-budget.ts";
@@ -159,7 +160,12 @@ async function run(ride: Ride) {
       if (!painted) inform("rendering");
       terrain.visible = !player.city && !Number(canvas.dataset.tiles);
       try {
+        cabinView.drivers = cabinView.parked = 0;
         renderer.render(scene, eye);
+        const cabins = cabinReady.value
+          ? `${cabinView.drivers}/${cabinView.parked}`
+          : "off";
+        if (canvas.dataset.cabins !== cabins) canvas.dataset.cabins = cabins;
       } finally {
         clip.restore();
       }

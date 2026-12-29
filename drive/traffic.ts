@@ -162,9 +162,11 @@ export function traffic(scene: T.Scene, redraw: () => void) {
           .set(x, h, z)
           .applyEuler(obj.rotation)
           .multiplyScalar(1 / 69);
-        obj.position.x += px;
+        // The soft shadow and the fallback have their own instance batches.
+        if (!mesh.count) mesh.position.set(Math.round(px), 0, Math.round(pz));
+        obj.position.x += px - mesh.position.x;
         obj.position.y += py;
-        obj.position.z += pz;
+        obj.position.z += pz - mesh.position.z;
         obj.rotation.x += tilt;
         obj.scale.set(w / 69, H / 69, d / 69);
         obj.updateMatrix();

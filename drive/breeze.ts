@@ -14,7 +14,16 @@ export function nextGust(seconds: number, rain: boolean) {
 type Branch = "palm" | "leaf" | "hedge";
 const prepared = new WeakSet<T.Material>();
 
-export function breeze(mesh: T.InstancedMesh, kind: Branch) {
+export function breeze(
+  mesh: T.InstancedMesh,
+  kind: Branch,
+  recentered = false,
+) {
+  // The leaf hue and wind phase stay anchored when retiling changes the
+  // local origin. Pilot meshes already have their own metre coordinates.
+  const base = recentered
+    ? "(instanceMatrix[3].xz+modelMatrix[3].xz)"
+    : "instanceMatrix[3].xz";
   const original = mesh.material as T.MeshStandardMaterial;
   const leaves = kind === "leaf";
   // A crown can cover the same pixel many times. These nonmetallic
@@ -51,7 +60,7 @@ export function breeze(mesh: T.InstancedMesh, kind: Branch) {
   function attach(material: T.Material) {
     const key = material.customProgramCacheKey();
     const previous = material.onBeforeCompile.bind(material);
-    material.customProgramCacheKey = () => key + "-breeze-" + kind;
+    material.customProgramCacheKey = () => key + "-breeze-" + kind + (recentered ? "-local" : "");
     material.onBeforeCompile = (s, renderer) => {
       previous(s, renderer);
       Object.assign(s.uniforms, { windSpan: range, windTime: windClock, gust });
@@ -62,7 +71,7 @@ export function breeze(mesh: T.InstancedMesh, kind: Branch) {
           `#include <begin_vertex>
         #ifdef USE_INSTANCING
           float k=smoothstep(${kind === "palm" ? ".52" : ".02"},1.,(position.y-windSpan.x)*windSpan.y);
-          float seed=dot(instanceMatrix[3].xz,vec2(.6311,.4136));
+          float seed=dot(${base},vec2(.6311,.4136));
           float a=windTime*1.36+seed;
           float flutter=sin(1.74*a+12.*position.z*windSpan.y);
           float b=k*windSpan.z*gust;
@@ -105,7 +114,7 @@ export function breeze(mesh: T.InstancedMesh, kind: Branch) {
           leafTint=vec2(0.,.5);
           radialLeaf=vec4(0.);
           #ifdef USE_INSTANCING
-            leafTint.x=sin(dot(instanceMatrix[3].xz,vec2(179.,117.)));
+            leafTint.x=sin(dot(${base},vec2(179.,117.)));
             leafTint.y=clamp((position.y-windSpan.x)*windSpan.y,0.,1.);
             vec3 centreOut=(position-leafPivot)*leafScale;
             float rim=clamp(length(centreOut),0.,1.);

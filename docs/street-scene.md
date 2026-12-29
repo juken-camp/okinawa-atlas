@@ -587,3 +587,24 @@ TRIPS='{"a":["26.163624,127.772037","26.164421,127.772259"]}' \
   SHOTS=shots/canopy node scripts/scene-gallery.mjs aw:3441,4400
 python scripts/canopy-check.py shots/canopy
 ```
+
+## 車の窓と座席、離島の車輪
+
+石垣市新川、名護市大西、宮古島市平良の近接通過で確認する。車種や走行は演出。実在の人、交通や車両の記録は使用しない。学校周辺の写真（`public/schools/02.jpg`、`37.jpg`、`38.jpg`、`50.jpg`）を参照し、窓が一枚の青い板に見えず、見る位置で柱と手前の座席が重なり、後席の透過が弱まるかを比べた。
+
+- `scripts/cabin.py` は既存の CC0 MakeHuman 歩行者2人の上半身を着座姿勢にし、座席、ヘッドレスト、右ハンドル、計器盤の遮蔽を Blender の BVH で頂点色に焼く。ガラスの実寸は軽・ハッチ・タクシーの GLB ごとに合わせた。走行車は前輪に合わせて手とハンドル、小さな角度で顔が動く。駐車車両は座席だけ。外観から推定した車内で、車種の正確な図面ではない。
+- `street/cabins.bin` は34,533バイト、街の初期表示を待たせない。失敗時も既存の車体と着色ガラスは残る。車内は走行時2,703三角形、駐車時1,284三角形。車種・走行/駐車別にまとめ、最も近い車内も画面上の直径21px未満なら描かない。19〜38mで透過を弱める。`data-cabins` は視錐台判定後に描画パスへ出した走行/駐車の台数。別の物体で隠れたピクセルの可視性までは示さない。
+- 地図の1単位は約69m。石垣では単精度の絶対座標の刻みが3cmを超える。車輪、窓枠、灯具、樹木はパーツ共通の原点を取り、インスタンスには差分を格納する。車体の頂点を単精度に丸める試験は描画計算の誤差を調べるもので、実際の測量精度ではない。
+- 通信を保留しても車体が出ること、再開後に停止中の視点に着座者が現れること、失敗時の不透明な窓、手とハンドルの距離、車体移動後のホイールの抜けを確認する。車内は通常ルート用で、別の検証用シーンの車には適用しない。
+
+```sh
+blender --background --factory-startup -t 2 --python-exit-code 1 -P scripts/cabin.py
+node --test tests/cabin.test.mjs tests/emitters.test.mjs
+export TRIPS='{"h":["24.345343,124.153401","24.344754,124.154048"]}'
+ENGINE=webkit PROBE=1 CABINS=required PAN=-5 WEATHER=sun,rain,night \
+  SHOTS=shots/cabins node scripts/scene-gallery.mjs hw:3041,3044,3054 5w:5494,5496
+for state in hold off; do
+  ENGINE=webkit PROBE=1 CABINS=$state PAN=-5 SHOTS=shots/cabins-$state \
+    node scripts/scene-gallery.mjs hw:3044
+done
+```

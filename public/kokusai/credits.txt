@@ -38,6 +38,8 @@ https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.
 HM08 body, asian-male-young / asian-female-young targets, young_asian skin maps,
 low-poly eyes, brown material, eyebrow001, eyelashes01, short01, short04, bob01, ponytail01, male_casualsuit03/06,
 female_casualsuit01/02 and shoes02/05/06. Fitted and decimated with Blender.
+street/cabins.bin は上記の2体を着座姿勢に再編集。右ハンドル車の座席、
+乗員の姿勢・操舵、窓の着色は演出で、実在の車両や運転者の記録ではありません。
 Copyright holders at release include Data Collection AB, Joel Palmius and Jonas Hauquier.
 歩行者は架空の人物です。歩行の動き、人数、衣服の色や配置は演出です。
 

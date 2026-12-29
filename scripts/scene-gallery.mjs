@@ -139,11 +139,21 @@ try {
     let holdColour = env.TONE === "hold", colourRequests = 0, coarseRequests = 0;
     const delayedColour = [];
     let cloudRequests = 0, rainChosen = false;
+    let cabinRequests = 0, holdCabins = env.CABINS === "hold";
+    const lateCabins = [];
     let fixtureRequests = 0;
     let surveyRequests = 0,
       fieldRequests = 0;
     await p.route("**/*", (r) => {
       const url = new URL(r.request().url());
+      if (url.pathname.endsWith("/street/cabins.bin")) {
+        cabinRequests++;
+        if (env.CABINS === "off") return r.abort();
+        if (holdCabins) {
+          lateCabins.push(r);
+          return;
+        }
+      }
       if (url.pathname.includes("/ground-colour/")) {
         colourRequests++;
         if (env.TONE === "none" || env.TONE === "local") return r.abort();
@@ -289,6 +299,7 @@ try {
     }
     for (const pos of stops.split(",")) {
       for (const weather of (env.WEATHER || "sun").split(",")) {
+        const name = id + "-" + pos + "-" + weather;
         if (weather === "rain") rainChosen = true;
         await f.evaluate(
           ({ pos, weather, pan }) => {
@@ -347,6 +358,14 @@ try {
           if (env.TONE === "hold" || env.TONE === "region") assert.equal(coarseRequests, 0);
           if (env.TONE === "local") assert.ok(coarseRequests > 0);
         }
+        if (holdCabins) {
+          assert.equal(lateCabins.length, 1);
+          assert.equal(await f.evaluate(() => document.querySelector("#world canvas").dataset.cabins), "off");
+          await p.screenshot({ path: dir + "/" + name + "-held.jpg", quality: 95 });
+          holdCabins = false;
+          await lateCabins[0].continue();
+          await f.waitForFunction(() => parseInt(document.querySelector("#world canvas").dataset.cabins) > 0);
+        }
         if (holdShore) {
           await f.waitForFunction(() => +document.querySelector("#world canvas").dataset.shore > 0);
           assert.equal(delayedShore.length, 1);
@@ -397,7 +416,6 @@ try {
               +document.querySelector("#world canvas").dataset
                 .regionalBuildings > 0,
           );
-        const name = id + "-" + pos + "-" + weather;
         if (env.FIXTURES === "required")
           await f.waitForFunction(
             () => {
@@ -447,6 +465,12 @@ try {
           stats: { ...document.querySelector("#world canvas").dataset },
         }));
         const sample = { name, engine: engine.name(), width, height, ...data };
+        if (env.CABINS) {
+          console.log("Cabins", name, cabinRequests, sample.stats.cabins);
+          assert.equal(cabinRequests, 1);
+          if (env.CABINS === "off") assert.equal(sample.stats.cabins, "off");
+          if (env.CABINS === "required") assert.ok(parseInt(sample.stats.cabins) > 0, name+" no visible driver");
+        }
         if (env.OPAQUE) {
           sample.buffer = await f.evaluate(() => {
             const gl = document.querySelector("#world canvas").getContext("webgl2");

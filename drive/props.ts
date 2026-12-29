@@ -1,3 +1,12 @@
+import {
+  cabinPart,
+  compartments,
+  hasCabin,
+  loadCabins,
+  cabinReady,
+  type Fleet,
+} from "./cabin.ts";
+import { glassTrees } from "./window-grove.ts";
 import { shadeModel } from "./block-light.ts";
 import { reflectedSky, skyOffset, skyUv } from "./sun";
 import { breeze } from "./breeze";
@@ -8,28 +17,31 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { light, night, wet } from "./light";
 import { registerLens } from "./emitters";
 import { silhouettes, attachSilhouette } from "./silhouette.ts";
-import { modelParts, type Part } from "./model-parts.ts";
+import { localPosition, modelParts, type Part } from "./model-parts.ts";
 const models = new Map<string, Promise<Part[]>>();
-// Use the same sky texture as the dome. Only the glass fragments sample it.
-// Model-space metres keep the simulated cabin aligned with each Blender mesh
-// even after gltfpack quantisation and instancing.
-function windscreen(
-  mesh: T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>,
-  refresh: () => void,
-) {
+// A single tinted front surface. The cabin, its seats and driver are in
+// the opaque pass. The reflective layer shares the street's sky, building
+// field and near trees. No second camera and no copy of the framebuffer.
+function windscreen(mesh: Part["mesh"], refresh: () => void, name: Fleet) {
   const material = mesh.material;
   const model = mesh.matrixWorld.clone();
-  material.roughness = 0.1;
-  material.envMapIntensity = 1.15;
+  material.transparent = true;
+  material.metalness = 0.08;
+  material.color.setHex(0x152428);
+  material.roughness = 0.15;
+  material.envMapIntensity = 0.77;
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       glassModel: { value: model },
       glassSky: reflectedSky,
       glassTint: light,
+      cabinReady,
       skyOffset,
       wet,
+      middlePost: { value: compartments[name].pillar },
     });
     reflections(s, refresh);
+    glassTrees(s);
     s.vertexShader =
       "uniform mat4 glassModel; varying vec3 cabin;\n" +
       s.vertexShader.replace(
@@ -37,7 +49,7 @@ function windscreen(
         "#include <begin_vertex>\ncabin=(glassModel*vec4(position,1.)).xyz;",
       );
     s.fragmentShader =
-      "uniform sampler2D glassSky; uniform vec3 glassTint; uniform float wet; varying vec3 cabin;\n" +
+      "uniform sampler2D glassSky; uniform vec3 glassTint; uniform float wet, middlePost; uniform bool cabinReady; varying vec3 cabin;\n" +
       s.fragmentShader
         .replace("#include <common>", "#include <common>\n" + skyUv)
         .replace(
@@ -45,21 +57,25 @@ function windscreen(
           `
      vec3 viewRay=normalize(vViewPosition);
      vec3 ray=inverseTransformDirection(reflect(-viewRay,normal),viewMatrix);
-     vec2 skyUV=domeUV(ray);
-     vec3 clouds=textureLod(glassSky,skyUV,1.).rgb;
+     vec3 clouds=textureLod(glassSky,domeUV(ray),1.).rgb;
      float angle=pow(1.-clamp(dot(normal,viewRay),0.,1.),4.);
-     float cabH=smoothstep(.86,1.77,cabin.y);
-     float head=1.-smoothstep(.008,.059,max(abs(abs(cabin.x)-.34)-.096,abs(cabin.y-1.29)-.081));
-     float seat=1.-smoothstep(.008,.066,max(abs(abs(cabin.x)-.34)-.199,cabin.y-1.138));
-     float dash=1.-smoothstep(1.024,1.08,cabin.y-.042*cabin.x);
-     float shade=1.-smoothstep(.005,.04,max(abs(cabin.x)-.12,abs(cabin.y-1.53)-.037));
-     float mask=1.-max(max(.33*head,.38*seat),max(.65*shade,.47*dash))*smoothstep(.48,.95,-cabin.z);
-     float glint=mix(.11,.30,cabH)+.19*angle;
-     clouds=mix(clouds,vec3(.31,.45,.56),.37);
-     clouds+=vec3(.07,.093,.11)*(1.-smoothstep(.015,.086,abs(cabin.y-1.395+.29*cabin.x)));
-     outgoingLight*=mask;
-     outgoingLight+=cityReflection(vViewPosition,ray,mix(vec3(.056,.09,.12),clouds,smoothstep(-.08,.26,ray.y)))*
-       glassTint*glassTint*glint*(1.-.65*wet)*(.77+.23*mask);
+     float back=smoothstep(middlePost-.026,middlePost+.036,cabin.z);
+     float metres=length(vViewPosition)*69.;
+     vec3 road=mix(vec3(.081,.079,.075),vec3(.211,.22,.203),smoothstep(-.35,.02,ray.y));
+     vec3 horizon=mix(road,clouds,smoothstep(-.055,.108,ray.y));
+     float stopAt;
+     vec3 view=traceBuildings(vViewPosition,ray,horizon,stopAt);
+     if(metres<27. && treeCount>0.){
+       vec3 plants=reflectedPlants(-vViewPosition,ray,stopAt,view);
+       view=mix(plants,view,smoothstep(18.,27.,metres));
+     }
+     // Automotive privacy glass transmits less behind the B-pillar.
+     // A low tint at the front permits true parallax at the driver's eye.
+     float transmission=mix(.49,.151,back)*(1.-angle*.72);
+     transmission*=1.-smoothstep(19.,38.,metres);
+     diffuseColor.a=cabinReady?1.-transmission:1.;
+     float glint=mix(.094,.062,back)+.315*angle;
+     outgoingLight+=view*glassTint*glassTint*glint*(1.+wet*.45);
      #include <opaque_fragment>
     `,
         );
@@ -133,7 +149,8 @@ function load(name: string, refresh: () => void) {
                 : 30;
           part.lod = attachSilhouette(mesh.geometry, levels, threshold);
           if (mesh.material.name === "Paint") lacquer(mesh, refresh);
-          if (mesh.material.name === "Smoked glass") windscreen(mesh, refresh);
+          if (mesh.material.name === "Smoked glass" && hasCabin(name))
+            windscreen(mesh, refresh, name);
         }
         for (const { mesh } of parts)
           if (!mesh.material.name.endsWith("leaves")) shadeModel(mesh.material);
@@ -156,31 +173,47 @@ export function props(
     steering?: boolean;
   }[] = [];
   let alive = true;
+  function add({ mesh, base, hub, steering, lod }: Part) {
+    const inst = new T.InstancedMesh(
+      mesh.geometry,
+      mesh.material,
+      steering ? 24 : 12,
+    );
+    const lightName = inst.material.name;
+    if (parked && (lightName === "Headlight" || lightName === "Tail")) {
+      // The GLB cache is shared with cars on the move.
+      inst.material = inst.material.clone();
+      inst.material.emissiveIntensity = 0;
+      unlit.push(inst.material);
+    } else if (!parked) registerLens(inst, base, lightName);
+    if (name.endsWith("tree") && inst.material.name.endsWith("leaves"))
+      breeze(inst, "leaf", true);
+    if (lightName === "Smoked glass") inst.renderOrder = 14;
+    inst.frustumCulled = false;
+    inst.castShadow = true;
+    inst.receiveShadow = true;
+    lod?.(inst);
+    inst.count = 0;
+    parts.push({ inst, base, hub, steering });
+    group.add(inst);
+  }
+  // A late optional interior must neither hold up the street nor leave
+  // moving vehicles drawn by the emergency box model. Parked groups rebuild
+  // on refresh; traffic repopulates on the next frame, even when paused.
+  const cabin = hasCabin(name) ? loadCabins() : undefined;
   preparing(load(name, refresh))
     .then((rows) => {
       if (!alive) return;
-      for (const { mesh, base, hub, steering, lod } of rows) {
-        const inst = new T.InstancedMesh(
-          mesh.geometry,
-          mesh.material,
-          steering ? 24 : 12,
-        );
-        const lightName = inst.material.name;
-        if (parked && (lightName === "Headlight" || lightName === "Tail")) {
-          // The GLB cache is shared with cars on the move.
-          inst.material = inst.material.clone();
-          inst.material.emissiveIntensity = 0;
-          unlit.push(inst.material);
-        } else if (!parked) registerLens(inst, base, lightName);
-        if (name.endsWith("tree") && inst.material.name.endsWith("leaves"))
-          breeze(inst, "leaf");
-        lod?.(inst);
-        inst.frustumCulled = false;
-        inst.castShadow = true;
-        inst.receiveShadow = true;
-        inst.count = 0;
-        parts.push({ inst, base, hub, steering });
-        group.add(inst);
+      rows.forEach(add);
+      const glass = rows.find(
+        (row) => row.mesh.material.name === "Smoked glass",
+      );
+      if (glass && hasCabin(name)) {
+        void cabin?.then((data) => {
+          if (!alive || !data) return;
+          add(cabinPart(name, glass, parked, data));
+          refresh();
+        });
       }
       refresh();
     })
@@ -228,7 +261,7 @@ export function props(
         parts[0].inst.count >= parts[0].inst.instanceMatrix.count
       )
         return false;
-      transform.position.set(x, y, z);
+      localPosition(parts, transform.position, x, y, z);
       transform.rotation.set(pitch, yaw, roll, "YXZ");
       transform.scale.setScalar(h / 69);
       transform.updateMatrix();
@@ -247,6 +280,17 @@ export function props(
       for (const { inst, base, hub, steering } of parts) {
         if (inst.material.name === "Paint") {
           inst.setColorAt(inst.count, tint.setHex(paint));
+          inst.instanceColor!.needsUpdate = true;
+        }
+        if (inst.material.name === "Upholstery") {
+          inst.setColorAt(
+            inst.count,
+            tint.setRGB(
+              parked ? 0 : T.MathUtils.clamp(wheelAngle * 1.63, -0.55, 0.55),
+              0,
+              0,
+            ),
+          );
           inst.instanceColor!.needsUpdate = true;
         }
         m.copy(transform.matrix);
