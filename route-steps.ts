@@ -1,3 +1,4 @@
+import { districtName } from "./district-name.ts";
 import type { Coord, Route } from "./foot.ts";
 import { separation } from "./commute.ts";
 import { maneuvers } from "./drive/guidance.ts";
@@ -140,7 +141,7 @@ export function describeSteps(c: StepChoice, sources: Sources) {
     const point = (m: number) => pointAt(leg.path, s, m);
     const len = row.end - row.start;
     const here = sources.area?.(point(row.start + Math.min(12, len * 0.5)));
-    if (here) row.area = here.city + " " + here.name;
+    if (here) row.area = here.city + " " + districtName(here);
     const names: string[] = [];
     if (sources.street)
       for (const f of [0.18, 0.5, 0.82]) {

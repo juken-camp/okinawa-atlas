@@ -1,3 +1,4 @@
+import { districtName } from "./district-name.ts";
 import {loadShoreMarks,type ShoreMark} from "./shore-marks.ts";
 import type {StopRecord,PlaceRecord} from "./school-access.ts"
 import {regionalCategory} from "./search-region.ts";
@@ -223,10 +224,13 @@ export function loadPlaceDistricts(){
 // Statistical areas of facility representatives are useful for identifying
 // branches of the same chain. They are never presented as house numbers.
 export function placeDistrict(p:Point){
+ return labelDistrict(p,false)
+}
+function labelDistrict(p:Point,raw:boolean){
  const city=district(p);
  const t=labels?.(p);
  if(!t || city&&t.city!==city)return city || (p.vicinity ? p.vicinity+"周辺" : "");
- return t.city+" "+t.name;
+ return t.city+" "+(raw?t.name:districtName(t));
 }
 
 const simple = (s:string) => normalize(s).replace(/[・･,、.]/g,"").replace(/\s+/g," ")
@@ -274,7 +278,7 @@ function nameBuilder() {
       }
       return
     }
-    const zone=placeDistrict(p), city=district(p)||zone.split(" ")[0].replace(/周辺$/,"")
+    const zone=labelDistrict(p,true), city=district(p)||zone.split(" ")[0].replace(/周辺$/,"")
     let area=areas.get(zone)
     if(!area) {
       const key=simple(city),place=simple(zone).replaceAll(" ","")

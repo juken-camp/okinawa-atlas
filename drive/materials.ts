@@ -63,9 +63,10 @@ export const soilResponse = `
       // scale. At walking range blend that with scanned microstructure.
       // The map is split on multiples of 8832 m, each UV period divides it.
       float openLand=activity*(1.-max(asphalt,boundary));
-      float wildWeight=max(wood,max(grass,field.b));
+      float wildWeight=max(max(wood,max(grass,field.b)),growBed*edgeCover);
       float vegetation=openLand*smoothstep(.14,.69,wildWeight);
       float loose=openLand*max(field.a,smoothstep(.035,.096,gsi.r-gsi.b)*gsi.a);
+      loose=max(loose,growBed*openLand);
       float undergrowth=max(wood,field.b);
       // Even faint colour variation in a JPEG used to trigger a full
       // concrete-to-gravel change. Keep changes in the normal, albedo
@@ -92,6 +93,7 @@ export const soilResponse = `
       // aggregate. Tint the wear, keeping the mix in linear colour space.
       vec3 paving=vec3(dot(worn,vec3(.29,.55,.16)))*vec3(1.63,1.64,1.66);
       vec3 grit=mix(paving,worn*vec3(.94,.97,1.04),loose);
+      grit*=mix(vec3(1.),vec3(.82,.55,.39),growBed);
       vec3 naturalBed=mix(grit,worn*vec3(.61,.87,.56),vegetation);
       float nearGround=1.-smoothstep(28.,147.,depth);
       float coverStrength=openLand*(.36+.42*nearGround);

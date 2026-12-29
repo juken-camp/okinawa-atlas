@@ -1,3 +1,4 @@
+import { structure } from "./structure-use.ts";
 import * as T from "three";
 import { streetImage } from "./drive-assets";
 
@@ -29,7 +30,7 @@ export function bakeSkyline(
   ctx.clearRect(-104, -104, 208, 208);
   for (const { ring, b, y } of sites) {
     const top = Math.round(y - center.value.y + 96);
-    const floor = Math.round(y - b[0] - center.value.y + 96);
+    const floor = Math.round(y - (structure(b)?.height??b[0]) - center.value.y + 96);
     const tint = (Math.imul(b[1], 733) ^ Math.imul(b[2], 371)) & 255;
     ctx.fillStyle = "rgb(" + top + "," + floor + "," + tint + ")";
     ctx.beginPath();

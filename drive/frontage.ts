@@ -1,3 +1,4 @@
+import { attachStructures } from "./structure-use.ts";
 import { districtFinishes } from "./roof-finish.ts";
 import { readSettlement } from "./settlements.ts";
 import surveyIndex from "./settlements.json" with { type: "json" };
@@ -14,6 +15,7 @@ export function markSurvey(key: string, rows: number[][]) {
   const count = audit[key as keyof typeof audit]?.rows ?? 0;
   if (rows.length < count) return;
   for (let i = 0; i < count; i++) plateau.add(rows[i]);
+  attachStructures(key, rows, count);
 }
 const schoolArea = new WeakSet<number[]>();
 const regional = new WeakMap<number[], number>();

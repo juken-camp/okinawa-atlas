@@ -474,6 +474,18 @@ try {
           stats: { ...document.querySelector("#world canvas").dataset },
         }));
         const sample = { name, engine: engine.name(), width, height, ...data };
+        if (env.STRUCTURES) {
+          const numbers = sample.stats.structures.split("/").map(Number);
+          assert.equal(numbers.length, 5);
+          assert.ok(numbers.every(n => Number.isInteger(n) && n >= 0));
+          const [total, film, tank, inferredBays, assumedUse] = numbers;
+          console.log("Uses", name, sample.stats.structures);
+          assert.ok(total >= film + tank && film >= inferredBays && inferredBays >= assumedUse);
+          if (env.STRUCTURES === "required") assert.ok(total > 0, name + " no tagged shells");
+          if (env.STRUCTURES === "tank") assert.ok(tank > 0, name + " no storage tanks");
+          if (env.STRUCTURES === "horticulture") assert.ok(film > 0, name + " no greenhouse");
+          if (env.STRUCTURES === "inference") assert.ok(assumedUse > 0, name + " no inferred use");
+        }
         if(env.LOTS || env.FLEET) {
           console.log("Lots",name,lots,fleet,sample.stats.lotPlans,sample.stats.parked,sample.stats.parkBackground);
           assert.equal(lots,1);

@@ -17,7 +17,7 @@ const finishes = new WeakMap<number[], Finish>();
 export function roofFinish(b: number[]) {
   return finishes.get(b);
 }
-function fingerprint(rows: number[][]) {
+export function fingerprint(rows: number[][]) {
   let value = 2166136261;
   for (const b of rows) {
     value = Math.imul(value ^ b.length, 16777619);

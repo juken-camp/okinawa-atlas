@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { guide, streets } from "../drive/street-guide.ts";
+import { districtName } from "../district-name.ts";
+import { guide, streets, towns } from "../drive/street-guide.ts";
 
 const read = (name) =>
   JSON.parse(gunzipSync(readFileSync("public/guide-" + name + ".bin")));
@@ -203,4 +204,53 @@ test("近い目印を距離で絞り、道路名や海を隔てた町名とは�
   assert.equal(show(127.7984), "");
   g.roads([["海岸通り", [127799000, 26100000, 127801000, 26100000]]]);
   assert.equal(show(), "海岸通り");
+});
+
+test("町名を原データのまま照合し、小地域の継ぎ目は画面だけで区切る", () => {
+  const census = read("towns");
+  const address = JSON.parse(
+    gunzipSync(readFileSync("public/addresses/index.bin")),
+  ).towns;
+  const registered = new Set(address.map(([city, name]) => city + " " + name));
+  const changed = new Set();
+  for (const [city, name] of census) {
+    const caption = districtName({ city, name });
+    if (caption === name) continue;
+    const main = caption.split("（")[0];
+    assert.ok(registered.has(city + " " + main), city + " " + main);
+    const sub = caption.includes("（")
+      ? caption.slice(main.length + 1, -1)
+      : main.split("字").at(-1);
+    assert.equal(name, main + sub);
+    changed.add(city + " " + name);
+  }
+  assert.equal(changed.size, 63);
+  const p = { lat: 26.1930259, lon: 127.7513905 };
+  assert.deepEqual(towns(census)(p), {
+    city: "南城市",
+    name: "大里字嶺井嶺井",
+  });
+  const g = guide();
+  g.areas(census);
+  assert.equal(g.preview(p, 0, "walk", "", p), "南城市 大里字嶺井");
+  assert.equal(
+    g.sample(
+      p,
+      () => 0,
+      "walk",
+      "",
+      () => p,
+      0,
+    ).address,
+    "南城市 大里字嶺井",
+  );
+  for (const [city, name, expected] of [
+    ["南城市", "大里字嶺井嶺井団地", "大里字嶺井（嶺井団地）"],
+    ["南城市", "大里字大里", "大里字大里"],
+    ["宮古島市", "伊良部字伊良部", "伊良部字伊良部"],
+    ["糸満市", "字糸満新島区", "字糸満（新島区）"],
+    ["金武町", "字金武金武区", "字金武（金武区）"],
+    ["他市", "字金武金武区", "字金武金武区"],
+  ])
+    assert.equal(districtName({ city, name }), expected);
 });

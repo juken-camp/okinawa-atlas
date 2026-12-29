@@ -123,6 +123,7 @@ export function bakeContact(
   stop?: (x: number, z: number, yaw: number, seed: number) => boolean,
   capacity = 0,
   previous?: ParkFrame,
+  beds: readonly T.Vector2[][] = [],
 ) {
   if (!contact.value) {
     const c = document.createElement("canvas");
@@ -140,6 +141,25 @@ export function bakeContact(
   ctx.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.width / 2);
   ctx.fillStyle = "white";
   ctx.fillRect(-extent / 2, -extent / 2, extent, extent);
+  // Cyan encodes the transition to unsealed soil at a greenhouse base.
+  // Plot it first. Driveways, actual parking and the right of way win.
+  // Draw all rings as a single path, including contiguous blocks.
+  if (beds.length) {
+    ctx.save();
+    ctx.beginPath();
+    for (const ring of beds) {
+      ctx.moveTo(ring[0].x, ring[0].y);
+      for (let i = 1; i < ring.length; i++) ctx.lineTo(ring[i].x, ring[i].y);
+      ctx.closePath();
+    }
+    ctx.lineJoin = "round";
+    for (const width of [10, 7, 5, 3, 1.5]) {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = width > 7 ? "#f5ffff" : width > 3 ? "#e9ffff" : "#ceffff";
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   const surveyed = drawSurvey(ctx, areas, ox, oz);
   const candidates: Bay[] = [];
   const detail: number[][] = [];

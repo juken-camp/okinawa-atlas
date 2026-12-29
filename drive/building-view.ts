@@ -124,6 +124,11 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
       photo = 0,
       mapped = 0,
       estimated = 0;
+    let works = 0,
+      films = 0,
+      vessels = 0,
+      striped = 0,
+      inferred = 0;
     eye = depth = both = 0;
     for (let k = 0; k < rows.length; k++) {
       const f = flags[k] & 3;
@@ -141,6 +146,11 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
         if (row.roofFlags & 1) photo++;
         if (row.roofFlags & 2) mapped++;
         if (row.roofFlags & 4) estimated++;
+        if (row.roofFlags & 8) works++;
+        if (row.roofFlags & 16) films++;
+        if (row.roofFlags & 32) vessels++;
+        if (row.roofFlags & 64) striped++;
+        if (row.roofFlags & 128) inferred++;
       }
     }
     let a = 0,
@@ -170,6 +180,11 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
     mesh.userData.roofPhoto = photo;
     mesh.userData.roofMapped = mapped;
     mesh.userData.roofEstimated = estimated;
+    mesh.userData.structures = works;
+    mesh.userData.greenhouses = films;
+    mesh.userData.tanks = vessels;
+    mesh.userData.bayPhotos = striped;
+    mesh.userData.inferredStructures = inferred;
     stream.clearUpdateRanges();
     if (c) {
       stream.addUpdateRange(0, c);

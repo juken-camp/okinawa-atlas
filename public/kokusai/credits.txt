@@ -213,3 +213,12 @@ https://github.com/juken-camp/okinawa-atlas/tree/main/public/roof-finish
 室外機は Monsta3D 作 Exterior Aircon Unit の外装・格子・配管の部分をBlenderで再加工。
 Poly Haven、CC0　https://polyhaven.com/a/exterior_aircon_unit
 https://polyhaven.com/license
+
+【農業・工業施設など】
+温室、倉庫、貯蔵タンクなどの用途は © OpenStreetMap contributors の記録を加工。用途2,790棟を収録し、別の4棟は写真から温室と推定。
+出典　国土地理院　全国最新写真（シームレス）を加工して屋根色や連棟数を推定。
+https://maps.gsi.go.jp/development/ichiran.html#seamlessphoto
+撮影時期と現況は異なる場合があります。棟高の一部、外壁、設備、植生や明かりは演出です。
+行政区域の照合には国土交通省「国土数値情報（行政区域データ）」を加工して使用。
+用途の付加データ　ODbL 1.0　https://www.openstreetmap.org/copyright
+https://github.com/juken-camp/okinawa-atlas/blob/main/drive/structure-uses.json

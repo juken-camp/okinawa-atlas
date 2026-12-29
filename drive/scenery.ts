@@ -513,7 +513,9 @@ export function scenery(
               roadLights++;
             }
           }
-          if (kind === "bridge" || edge.reserved || away > 125) continue;
+          // Keep real trees, rows and fixtures. Skip only the ornamental
+          // pavement pots and tree beds next to groups of growing houses.
+          if (kind === "bridge" || edge.reserved || edge.cultivated || away > 125) continue;
           if (plan.bed && away < 82) {
             const a = x + sx * 0.016,
               b = z + sz * 0.016;

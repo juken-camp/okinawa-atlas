@@ -1,3 +1,4 @@
+import { farmGroup, structure } from "./structure-use.ts";
 import { hedgeSites } from "./shrub-sites.ts";
 import { understory } from "./understory.ts";
 import { crownBase } from "./enclosure.ts";
@@ -232,6 +233,7 @@ export function neighbourhood(
   const terrain = nearPlots(refresh);
   let localPlots: ReturnType<typeof terrain.update> | undefined;
   let noFixtures: ReturnType<typeof protectedLand> | undefined;
+  let cultivation: T.Vector2[][] = [];
   let localBuildings: { u: number; v: number }[] = [];
   const lampsNear: { u: number; v: number }[] = [];
 
@@ -438,6 +440,7 @@ export function neighbourhood(
       const used = new Set();
       const entries: Entrance[] = [];
       const porches: EntryLight[] = [];
+      const beds: T.Vector2[][] = [];
       const shelves: Parameters<typeof yard.shelf>[0][] = [];
       let retail: ReturnType<typeof arcade> | undefined;
       const limit = innerWidth < 800 ? 78 : 103;
@@ -474,10 +477,12 @@ export function neighbourhood(
             ),
           );
         const sign = T.ShapeUtils.isClockWise(ring) ? -1 : 1;
-        const roof = ground(ring[0].x, ring[0].y) + shellHeight(b[0]);
+        const use=structure(b);
+        if (use?.kind === 1) beds.push(ring);
+        const roof = ground(ring[0].x, ring[0].y) + (use?.height??shellHeight(b[0]));
         const seed = buildingSeed(b);
         const face = appearance(b, seed);
-        const porch = entryLight(ring, sign, face, seed, shellHeight(b[0]));
+        const porch = !use && entryLight(ring, sign, face, seed, shellHeight(b[0]));
         if (porch) porches.push(porch);
         sites.push({
           ring,
@@ -511,6 +516,7 @@ export function neighbourhood(
             longestEdge = i;
           }
           walls.push(a.x, a.y, c.x, c.y);
+          if(use)continue;
           if (width < 3.2 || width > 65) continue;
           const x = (a.x + c.x) * 0.5,
             z = (a.y + c.y) * 0.5;
@@ -699,7 +705,14 @@ export function neighbourhood(
       const parcels = terrain.update(ox, oz, localRows);
       localPlots = parcels;
       noFixtures = reserved;
-      localBuildings = sites.map((s) => ({ u: s.ring[0].x, v: s.ring[0].y }));
+      // Several contiguous plastic roofs can look like a dense urban
+      // block to the streetscape pass. Do not count them as houses.
+      cultivation = beds;
+      localBuildings = sites.filter(s => {
+        const use=structure(s.b);
+        return !use || (use.kind!==1 && use.kind!==5);
+      }).map((s) => ({ u: s.ring[0].x, v: s.ring[0].y }));
+      canvas.dataset.glasshouses=String(beds.length);
       lampsNear.length = 0;
       for (const [kind, u, v] of localRows)
         if (
@@ -960,7 +973,7 @@ export function neighbourhood(
       for (const { ring, y, b } of sites.sort((a, b) => a.d - b.d)) {
         if (rooftops >= (innerWidth < 800 ? 16 : 30)) break;
         const seed = (Math.imul(b[1], 733) ^ Math.imul(b[2], 371)) >>> 0;
-        if ((roofFinish(b)?.form ?? 0) >= 2) continue;
+        if (structure(b)||(roofFinish(b)?.form ?? 0) >= 2) continue;
         const site = roofSite(ring, b[0], seed);
         if (!site) continue;
         if (
@@ -1054,6 +1067,7 @@ export function neighbourhood(
         },
         fleet?.capacity,
         parkingFrame,
+        beds,
       );
       parkingFrame = frame;
       canvas.dataset.parkInlay = String(inlay);
@@ -1185,7 +1199,9 @@ export function neighbourhood(
           if (id % 3 === 1 || (p.w < 2.6 && side === dir)) return;
           if (
             !admit(id, style, station, m, () =>
-              footfall(p, habitat, homes, fronts),
+              !fronts && homes < 4 && farmGroup(cultivation,p.x,p.z)
+                ? 0.035
+                : footfall(p, habitat, homes, fronts),
             )
           )
             return;
@@ -1282,12 +1298,14 @@ export function neighbourhood(
       for (const point of localBuildings)
         if ((point.u - u) ** 2 + (point.v - v) ** 2 < 48 ** 2 && ++density >= 4)
           break;
+      const plot =
+        localPlots?.at(u + dx * 6, v + dz * 6) ||
+        localPlots?.at(u + dx * 12, v + dz * 12) ||
+        0;
       return {
         density,
-        plot:
-          localPlots?.at(u + dx * 6, v + dz * 6) ||
-          localPlots?.at(u + dx * 12, v + dz * 12) ||
-          0,
+        plot,
+        cultivated: !plot && density < 3 && farmGroup(cultivation, u + 5 * dx, v + 5 * dz),
         sea: localPlots?.water(u, v),
         lamp: lampsNear.some((p) => (p.u - u) ** 2 + (p.v - v) ** 2 < 18 ** 2),
         reserved:

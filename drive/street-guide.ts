@@ -1,3 +1,4 @@
+import { districtName } from "../district-name.ts";
 import type { ShoreMark } from "../shore-marks.ts";
 import type { Coord } from "../foot.ts";
 import type { Point } from "../explore.ts";
@@ -205,7 +206,7 @@ export function guide() {
     const dx = Math.sin(heading),
       dy = Math.cos(heading);
     const town = locate?.(p);
-    const locality = town ? town.city + " " + town.name : fallback;
+    const locality = town ? town.city + " " + districtName(town) : fallback;
     // The simulator's eyes are offset from the recorded path by a whole
     // lane. A wider matching radius would pick up frontage roads. Use the
     // *route*, retaining actual eye position for the town and left/right.
@@ -351,7 +352,7 @@ export function guide() {
         note =
           "この先は" +
           (next.city === town.city ? "" : next.city + " ") +
-          next.name;
+          districtName(next);
       }
       // Administrative polygons stop at the shore. Only describe land
       // actually reached ahead on this route. Never assign a nearest town
@@ -363,7 +364,7 @@ export function guide() {
           if (meters > remaining) break;
           const area = locate(forward(meters));
           if (area) {
-            note = "約" + meters + " m先は" + area.city + " " + area.name;
+            note = "約" + meters + " m先は" + area.city + " " + districtName(area);
             break;
           }
         }
@@ -392,7 +393,7 @@ export function guide() {
               meters +
               " m先は" +
               (area.city === town.city ? "" : area.city + " ") +
-              area.name;
+              districtName(area);
             break;
           }
         }

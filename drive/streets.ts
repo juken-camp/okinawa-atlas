@@ -1,3 +1,6 @@
+import { structure } from "./structure-use.ts"
+import { workMaterial } from "./work-material.ts"
+import { workShell } from "./work-shell.ts"
 import { readLand, type LandLevel } from "./land-contact";
 import { terrainView } from "./terrain-view";
 import { reflectedSky, skyOffset, skyUv } from "./sun";
@@ -266,6 +269,22 @@ function city(
         finish[(variant >>> 6) % finish.length],
       );
     }
+    const work=tour?structure(b):undefined;
+    if (work) {
+      const levels=shape.map(v=>height(left+v.x,top+v.y))
+      const model=workShell(work,shape,levels,longestEdge,style.edge,variant,observed,(x,y,z,c,u,v,id)=>{
+        push(x,y,z,c)
+        uv.push(u,v,id)
+      })
+      for(let j=0;j<shape.length;j++){
+        const a=shape[j],d=shape[(j+1)%shape.length]
+        walls.push(a.x+left,a.y+top,d.x+left,d.y+top)
+      }
+      const flags=(work.tint||observed?.photo?1:0)|(model.rise?(work.pitched?2:4):0)|8|
+         (work.kind===1?16:work.kind===4?32:0)|(work.measuredBays?64:0)|(work.inferredUse?128:0)
+      shells.push(shellRange(vertices,first,left,top,false,false,trim,false,flags))
+      continue
+    }
     if(pitch && observed) {
       emitPitch(pitch,observed,shape,high,roof,(x,y,z,c,u,v,id)=>{
         push(x,y,z,c);
@@ -480,7 +499,7 @@ function city(
         float glassMask=0.;
         vec2 ridgeSlope=vec2(0.);
         float roofGloss=0.;
-        ${galleryShader}${roofFinishShader}if(facade.z< -1.5) {
+        ${workMaterial}${galleryShader}${roofFinishShader}if(facade.z< -1.5) {
           vec2 metre=facade.xy;
           float id=abs(facade.z);
           vec2 stainUV=metre*.078+fract(id*vec2(.681,.224));
@@ -819,6 +838,13 @@ function block(
       float fade=1.-smoothstep(.32,.5,max(abs(contactUV.x-.5),abs(contactUV.y-.5)));
       float asphalt=clamp((lot.r-lot.g)/max(.13,lot.r),0.,1.)*fade;
       float stripe=clamp((lot.b-lot.g)/max(.13,lot.r),0.,1.)*fade;
+      // A soft soil transition only at existing greenhouse foundations.
+      // Existing mapped water, paved lots and rights of way take priority.
+      float growBed=clamp((lot.g-lot.r)*6.5/max(.13,lot.g),0.,1.)*fade*activity;
+      growBed*=(1.-sealed*within)*(1.-wood)*(1.-garden*within)*(1.-asphalt);
+      float edgeCover=clamp(.32+.62*plants+.81*fieldNoise+.65*fineNoise,.04,.94);
+      vec3 tilth=mix(earth*vec3(.67,.52,.41),turf*vec3(.85,.92,.61),edgeCover);
+      groundColor=mix(groundColor,tilth*soilPatch,growBed);
       // Keep weathered parking paint legible through the sub-pixel mask
       // on a phone. Both the wear and paint are confined to parking areas.
       groundColor=mix(groundColor,street*1.055,asphalt);
@@ -963,6 +989,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
   // The low-resolution map layer is hidden at street level. Count only the
   // detailed neighborhood meshes Three actually submits for the current eye.
   let gallerySubmitted = 0;
+  let works=0, films=0, vessels=0, striped=0, assumedWorks=0;
   let photoSubmitted=0, recordedSubmitted=0, estimatedSubmitted=0;
   let triangles = 0, schoolSubmitted = 0, plateauSubmitted = 0, regionalSubmitted = 0;
   function submitted(this: T.Mesh, _renderer: T.WebGLRenderer, _scene: T.Scene,
@@ -971,6 +998,11 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
     plateauSubmitted += this.userData.plateauCount ?? 0;
     regionalSubmitted += this.userData.regionalCount ?? 0;
     gallerySubmitted += this.userData.galleryStoreys ?? 0;
+    works+=this.userData.structures??0;
+    films+=this.userData.greenhouses??0;
+    vessels+=this.userData.tanks??0;
+    striped+=this.userData.bayPhotos??0;
+    assumedWorks+=this.userData.inferredStructures??0;
     photoSubmitted += this.userData.roofPhoto ?? 0;
     recordedSubmitted += this.userData.roofMapped ?? 0;
     estimatedSubmitted += this.userData.roofEstimated ?? 0;
@@ -1166,6 +1198,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
     plateauSubmitted = 0;
     regionalSubmitted = 0;
     gallerySubmitted = 0;
+    works=films=vessels=striped=assumedWorks=0;
     photoSubmitted = recordedSubmitted = estimatedSubmitted = 0;
     canvas.dataset.streetPhoto = String(
       updateStreetPhoto(cam.position.x, cam.position.z, tour, redraw),
@@ -1341,6 +1374,8 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
       const plateau = String(plateauSubmitted);
       if (canvas.dataset.plateauBuildings !== plateau) canvas.dataset.plateauBuildings = plateau;
       if (canvas.dataset.galleryStoreys !== String(gallerySubmitted)) canvas.dataset.galleryStoreys = String(gallerySubmitted);
+      const observedUses=[works,films,vessels,striped,assumedWorks].join("/");
+      if(canvas.dataset.structures!==observedUses) canvas.dataset.structures=observedUses;
       if(canvas.dataset.roofPhoto!==String(photoSubmitted)) canvas.dataset.roofPhoto=String(photoSubmitted);
       if(canvas.dataset.roofMapped!==String(recordedSubmitted)) canvas.dataset.roofMapped=String(recordedSubmitted);
       if(canvas.dataset.roofEstimated!==String(estimatedSubmitted)) canvas.dataset.roofEstimated=String(estimatedSubmitted);
