@@ -368,3 +368,28 @@ TRIPS="$TRIPS" FIXTURES=off node scripts/scene-gallery.mjs aw:4095
 ```
 
 各記録の `furnitureCandidates` は近距離の候補。`drinkCabinets`、`mailBoxes`、`parkSeats` は各3Dモデルの採用数、`knownHeadings` はそのうち登録方位を使った数。カメラの画角外や建物の背後を含むので、実際の写りは出力画像で検査する。
+
+## 屋根の形と色
+
+実景の参考は[野甫島の住宅](https://commons.wikimedia.org/wiki/File:House_and_concrete_block_wall_in_Noho_Island_202603.jpg)、[津堅島の通り](https://commons.wikimedia.org/wiki/File:Street_in_Tsuken_Island_202311.jpg)、[東村高江の共同売店](https://commons.wikimedia.org/wiki/File:Takae_Community_Store_at_Higashi_202506.jpg)、[瓦屋根の民家](https://commons.wikimedia.org/wiki/File:House_in_Henaji.jpg)。写真は転載していない。沖縄の住宅を一律の赤い屋根にせず、灰白色の陸屋根・軒下の日陰・棟に沿う瓦と目地を区別する。地上から見て階数と軒下の窓が保たれ、斜面の足元に別の窓や黒い隙間が反復しないこと、上空から見て屋根の各面の方向と影が違うことを確認する。
+
+- `blocks`、`frontage` の補足分、`settlements` 計431,645件を調査。PLATEAUを除きOSMの元の頂点列・開始点と完全に合う記録を照合。498件が一致し、屋根形状394件、屋根色17件、外壁色56件。項目に重なりあり。近隣の棟に情報を転写しない。
+- 地理院の全国最新写真（シームレス）を事前に加工。既存のタイルと追加260枚のうち参照した2,224枚の記録を残した。ズーム18〜15の順で、外周から1.31画素か約1.35mの大きい方を除き、12画素以上を確保。強い影、白飛び、植生、パネルや別棟の混在が疑われるものは落とす。登録色を優先し、写真の中央値を減彩・明度補正した代表色は69,152棟（赤系545棟）。うちPLATEAUは26,868棟に屋根色だけを追加。国際通りの写真付き実証モデルは別扱い。撮影時期、視差、倒れ込みや影の影響が残るため色や屋根の種類の実測値ではない。
+- 単純な矩形で寸法が収まり、向きが矛盾しないときだけ、OSMに記録された形から52棟に勾配を付ける。これとは別に赤系が面内75%以上、ズーム17以上、22画素以上、高さ10m以下で長軸の両側の明るさが異なる等の条件を満たし、既知の形・屋根材・屋根階数がない72棟は推定。棟の位置・傾斜・軒の出は模型上の推定。元の外形・階数・最高点を保つ。三角形ごとに軒方向を基準に素材を配置し、雨・視距離に応じて反射と凹凸を調整する。傾斜した屋根に陸屋根用タンクは載せない。
+- 配布は88区画・69,421棟、計305,035バイト（最大89,769バイト）。`roof-finish/<区画>.bin` はgzip圧縮したJSON配列 `[1, 区画名, blocks群, frontage補足群, settlements群]`。群はnullまたは `[元の件数, 列照合値, [棟の添字, 屋根色, 属性, 外壁色, ...]]`。色はsRGBの24ビット整数、未指定は−1。属性の下位3ビットは順に未登録0、陸屋根1、寄棟2、切妻3、方形4、その他5、推定の傾斜6。次の3ビットは瓦調、金属調、短辺方向の棟。上位は参照した写真のズーム、0は写真を不使用。区画名・件数・列を検査し、欠測時は既存表現を継続。遅着時も棟は再登録しない。再生時は同一サイトの必要区画だけを取得する。
+- `roofPhoto`、`roofMapped`、`roofEstimated` は、視錐台内の棟でThreeが実際に描画に渡した写真色・記録に基づく傾斜・推定の傾斜の数。遮蔽や最終的に見える画素数は加味しない。`scripts/roof-finish-audit.json` に入力・出力のSHA-256を記録。OSMの原版、地理院タイルの更新による差は確認してから反映。
+
+再現はNode.js 24、Python、osmium、Pillow、NumPy、Shapely 2.1を使用。入力用のCACHEと出力用の空のOUTPUTを分ける。処理後は `OUTPUT/*.bin` を `public/roof-finish`、`index.json` を `drive/roof-finish.json`、`audit.json` を `scripts/roof-finish-audit.json` に配置し、再生成差分を検査する。
+
+```sh
+python scripts/roof-tags.py kyushu-261217.osm.pbf CACHE
+python scripts/roof_photos.py CACHE --download
+python scripts/roof-observations.py CACHE OUTPUT
+node --test tests/roof-finish.test.mjs tests/street-guide.test.mjs
+export BASE=http://127.0.0.1:4173/ PAN=-5
+export TRIPS='{"a":["26.163624,127.772037","26.164421,127.772259"],"h":["24.345343,124.153401","24.344754,124.154048"],"n":["26.176741,127.291869","26.177197,127.291107"]}'
+ROOFS=mapped AERIAL=1 node scripts/scene-gallery.mjs aw:3441
+ROOFS=estimated node scripts/scene-gallery.mjs nw:3043
+ROOFS=hold node scripts/scene-gallery.mjs hw:3054
+ROOFS=off node scripts/scene-gallery.mjs hw:3054
+```

@@ -131,12 +131,23 @@ try {
     });
     let paused = env.SURVEY === "hold";
     const held = [];
+    let waitForRoofs = env.ROOFS === "hold";
+    const pendingRoofs = [];
+    let roofRequests = 0;
     let cloudRequests = 0, rainChosen = false;
     let fixtureRequests = 0;
     let surveyRequests = 0,
       fieldRequests = 0;
     await p.route("**/*", (r) => {
       const url = new URL(r.request().url());
+      if (url.pathname.includes("/roof-finish/")) {
+        roofRequests++;
+        if (env.ROOFS === "off") return r.abort();
+        if (waitForRoofs) {
+          pendingRoofs.push(r);
+          return;
+        }
+      }
       if (/\/overcast(?:-pmrem\.bin|\.webp)$/.test(url.pathname)) {
         ++cloudRequests;
         if (env.CLOUDS === "off") return r.abort();
@@ -293,6 +304,18 @@ try {
             const d = document.querySelector("#world canvas").dataset;
             return +d.distantCells > 0 && +d.distantSamples > 0;
           });
+        if (waitForRoofs) {
+          assert.ok(pendingRoofs.length > 0);
+          assert.equal(await f.evaluate(() =>
+            +document.querySelector("#world canvas").dataset.roofPhoto), 0);
+          waitForRoofs = false;
+          await Promise.all(pendingRoofs.map(r => r.continue()));
+        }
+        if (env.ROOFS && env.ROOFS !== "off")
+          await f.waitForFunction((property) =>
+            +document.querySelector("#world canvas").dataset[property] > 0,
+            env.ROOFS === "mapped" ? "roofMapped" :
+              env.ROOFS === "estimated" ? "roofEstimated" : "roofPhoto");
         if (paused) {
           assert.ok(
             held.length > 0,
@@ -586,6 +609,11 @@ try {
           assert.equal(+s.drinkCabinets + +s.parkSeats + +s.mailBoxes > 0,
             env.FIXTURES === "required");
           if (env.FIXTURES === "off") assert.equal(+s.furnitureCandidates, 0);
+        }
+        if (env.ROOFS === "off") {
+          assert.ok(roofRequests > 0);
+          for (const k of ["roofPhoto", "roofMapped", "roofEstimated"])
+            assert.equal(+data.stats[k], 0);
         }
         if (env.SURVEY === "off") {
           assert.ok(surveyRequests > 0);

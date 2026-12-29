@@ -221,11 +221,20 @@ export function guide() {
         address || (mode === "done" || mode === "roam" ? "" : fallbackType),
     };
   }
+  // The compass follows the same town as the visible address. The coarser
+  // municipality grid can disagree close to a border. Never change the live
+  // reading when the user only previews another point on the route.
+  let municipality: string | undefined, previousFallback: string | undefined;
   let priorCrossing: Crossing | undefined;
   let prev: Coord | undefined,
     previousMode = "";
   return {
+    get municipality() {
+      return municipality;
+    },
     reset() {
+      municipality = undefined;
+      previousFallback = undefined;
       prev = undefined;
     },
     areas(data: Town[]) {
@@ -273,6 +282,7 @@ export function guide() {
         prev &&
         previousMode === mode &&
         priorCrossing === crossing &&
+        previousFallback === fallback &&
         Math.hypot((prev.lon - p.lon) * 1e5, (prev.lat - p.lat) * 111000) <
           (mode === "walk" ? 2 : 4)
       )
@@ -290,6 +300,8 @@ export function guide() {
         mode === "car" ? forward(0) : p,
         crossing,
       );
+      municipality = town?.city ?? fallback;
+      previousFallback = fallback;
       const compass = ["北", "北東", "東", "南東", "南", "南西", "西", "北西"][
         (Math.round((heading * 4) / Math.PI) + 8) % 8
       ];

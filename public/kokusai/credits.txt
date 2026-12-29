@@ -188,3 +188,13 @@ https://www.openstreetmap.org/copyright　加工内容とデータ https://okina
 ベンチの木材は Kirill Sannikov 作 Painted Wooden Bench の色と法線の素材をBlenderで再加工。
 Poly Haven、CC0　https://polyhaven.com/a/painted_wooden_bench
 https://polyhaven.com/license
+
+【屋根・外壁】
+出典　国土地理院　全国最新写真（シームレス）を加工して屋根の代表色と一部の屋根の傾斜の有無を推定。
+https://maps.gsi.go.jp/development/ichiran.html#seamlessphoto
+記録された建物の輪郭・屋根や外壁の属性の一部は © OpenStreetMap contributors。
+https://www.openstreetmap.org/copyright
+屋根の補助データは ODbL 1.0 で公開。区画・配列の一覧、加工手順と配布ファイル
+https://github.com/juken-camp/okinawa-atlas/blob/main/docs/street-scene.md
+https://github.com/juken-camp/okinawa-atlas/tree/main/public/roof-finish
+地理院の個々の写真は撮影日・条件が異なります。色・勾配・表面の凹凸・経年変化・基礎などは推定を含みます。

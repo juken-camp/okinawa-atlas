@@ -1,3 +1,4 @@
+import { districtFinishes } from "./roof-finish.ts";
 import { readSettlement } from "./settlements.ts";
 import surveyIndex from "./settlements.json" with { type: "json" };
 import audit from "../scripts/plateau-audit.json" with { type: "json" };
@@ -71,13 +72,17 @@ export function combine(rows: number[][], data?: Frontage) {
 // ready, late data can update its own cells, never stall or replace a scene.
 export async function district(
   key: string,
-  later?: (rows: number[][]) => void,
+  later?: (rows: number[][], finishOnly?: boolean) => void,
 ) {
   let ready = false;
   let early: number[][] = [];
+  const finish = districtFinishes(key, (rows) => {
+    if (ready) later?.(rows, true);
+  });
   const more = extraSurvey(key)
     .catch(() => [])
     .then((rows) => {
+      if (rows.length) finish.add(2, rows);
       if (ready && rows.length) later?.(rows);
       else early = rows;
     });
@@ -92,11 +97,14 @@ export async function district(
     load("blocks"),
     load("frontage").catch(() => undefined),
   ]);
-  if (!later) await more;
-  ready = true;
+  if (!later) await Promise.all([more, finish.ready]);
   markSurvey(key, base);
+  const rows = combine(base, data);
+  finish.add(0, base);
+  if (rows !== base) finish.add(1, data[1]);
+  ready = true;
   return {
-    rows: combine(base, data).concat(early),
+    rows: rows.concat(early),
     lots: (data?.[3] || []) as number[][],
   };
 }

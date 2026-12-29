@@ -110,3 +110,34 @@ test("交差する橋とトンネルを区別し、隣の車道・歩行中・�
   test.reset();
   assert.equal(run("tunnel", "car", 0).address, "トンネル内");
 });
+
+test("大宜味村津波の境界では住所と方位の町名を同期し、移動先の下見で書き換えない", () => {
+  const here = { lon: 128.08484274, lat: 26.63602368 };
+  const town = guide();
+  const at = (mode, fallback = "名護市") =>
+    town.sample(
+      here,
+      () => 0,
+      mode,
+      fallback,
+      () => here,
+      86,
+    );
+  assert.equal(at("walk", "").address, "");
+  assert.equal(at("walk").address, "名護市");
+  assert.equal(town.municipality, "名護市");
+  town.areas(read("towns"));
+  assert.equal(at("walk").address, "大宜味村 字津波");
+  assert.equal(town.municipality, "大宜味村");
+  const there = { lat: 26.213, lon: 127.68 };
+  assert.ok(
+    town.preview(there, 0, "walk", "那覇市", there).startsWith("那覇市"),
+  );
+  assert.equal(town.municipality, "大宜味村");
+  for (const mode of ["roam", "car", "done"]) {
+    assert.ok(at(mode).address.startsWith("大宜味村"));
+    assert.equal(town.municipality, "大宜味村");
+  }
+  town.reset();
+  assert.equal(town.municipality, undefined);
+});

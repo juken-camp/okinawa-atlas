@@ -997,7 +997,7 @@ export function tour(
       "tripCompass",
       (l.ribbon.geometry.userData.under[Math.round(atIndex)]
         ? "トンネル"
-        : location || "") +
+        : street.municipality ?? location) +
         "　" +
         ["北", "北東", "東", "南東", "南", "南西", "西", "北西"][
           Math.round(bearing / 45) % 8

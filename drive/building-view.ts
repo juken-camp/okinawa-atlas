@@ -10,6 +10,7 @@ export type Shell = {
   plateau: boolean;
   school: boolean;
   regional: boolean;
+  roofFlags: number;
   trim: number[];
   detailCount: number;
 };
@@ -22,6 +23,7 @@ export function shellRange(
   school: boolean,
   trim: number[] = [],
   regional = false,
+  roofFlags = 0,
 ): Shell {
   const bounds = new T.Box3();
   const v = new T.Vector3();
@@ -37,6 +39,7 @@ export function shellRange(
     plateau,
     school,
     regional,
+    roofFlags,
     trim,
     detailCount,
   };
@@ -113,7 +116,10 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
     }
     let plateau = 0,
       school = 0,
-      regional = 0;
+      regional = 0,
+      photo = 0,
+      mapped = 0,
+      estimated = 0;
     eye = depth = both = 0;
     for (let k = 0; k < rows.length; k++) {
       const f = flags[k] & 3;
@@ -127,6 +133,9 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
         if (row.plateau) plateau++;
         if (row.school) school++;
         if (row.regional) regional++;
+        if (row.roofFlags & 1) photo++;
+        if (row.roofFlags & 2) mapped++;
+        if (row.roofFlags & 4) estimated++;
       }
     }
     let a = 0,
@@ -152,6 +161,9 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
     mesh.userData.plateauCount = plateau;
     mesh.userData.schoolCount = school;
     mesh.userData.regionalCount = regional;
+    mesh.userData.roofPhoto = photo;
+    mesh.userData.roofMapped = mapped;
+    mesh.userData.roofEstimated = estimated;
     stream.clearUpdateRanges();
     if (c) {
       stream.addUpdateRange(0, c);

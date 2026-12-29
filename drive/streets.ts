@@ -10,6 +10,9 @@ import {glassTrees} from "./window-grove";
 import { packed } from "../locality.ts";
 import { windowBays } from "./facade-shader";
 import { buildingSeed, elevation, shellHeight } from "./elevations";
+import { roofFinish } from "./roof-finish";
+import { emitPitch, roofPlan } from "./roof-pitch";
+import { roofFinishShader } from "./roof-shader";
 import { appearance, district } from "./frontage";
 import { groundContact } from "./daylight";
 import { streetGrid } from "./verge";
@@ -206,10 +209,12 @@ function city(
       shape.push(new T.Vector2(b[i] / 128, b[i + 1] / 128));
     const anchor = shape[0],
       ground = height(left + anchor.x, top + anchor.y);
+    const observed = tour ? roofFinish(b) : undefined;
+    const pitch = observed && roofPlan(b,observed);
     const high =
       ground +
       (tour
-        ? shellHeight(b[0]) / 69
+        ? (shellHeight(b[0])-(pitch?.rise??0)) / 69
         : 0.18 + Math.min(120, b[0]) * 0.06);
     const variant = buildingSeed(b);
     const style = appearance(b, variant);
@@ -235,7 +240,7 @@ function city(
         "#fff8eb", "#f2f3ef", "#fbe7d7", "#fbfaf4", "#e8f1f0",
         "#efe4ce", "#ebebea", "#ffe7c6", "#fafaf2", "#e8e5d6"
       ];
-      light.set(palette[variant % palette.length]);
+      light.set(observed && observed.wall >= 0 ? observed.wall : palette[variant % palette.length]);
       shade.copy(light).multiplyScalar(0.73);
       // Weathered concrete, waterproof membranes and occasional oxide finishes.
       const finish = [
@@ -249,12 +254,18 @@ function city(
         "#bdc6c2",
       ];
       roof.set(
-        b[0] < 10 && variant % 11 === 0
-          ? "#b16c4d"
-          : finish[(variant >>> 6) % finish.length],
+        observed && observed.paint >= 0 ? observed.paint :
+        observed?.tiles ? "#bd714a" :
+        pitch ? (observed?.metal ? "#839399" : "#858984") :
+        finish[(variant >>> 6) % finish.length],
       );
     }
-    for (const tri of T.ShapeUtils.triangulateShape(shape, [])) {
+    if(pitch && observed) {
+      emitPitch(pitch,observed,shape,high,roof,(x,y,z,c,u,v,id)=>{
+        push(x,y,z,c);
+        uv.push(u,v,id);
+      });
+    } else for (const tri of T.ShapeUtils.triangulateShape(shape, [])) {
       for (const n of tri) {
         push(shape[n].x, high, shape[n].y, roof);
         if (tour) {
@@ -286,7 +297,7 @@ function city(
         walls.push(a.x + left, a.y + top, d.x + left, d.y + top);
         const length = a.distanceTo(d)*69;
         const { layout, span, stories, id: panel, projection, slabStep, piers } =
-          elevation(style,variant,j,length,(high-ground)*69);
+          elevation(style,variant,j,length,shellHeight(b[0]));
         if (b[0] >= 4.2 && length > 4.7) {
           // Only these inferred projections are optional at a distance.
           trim.push(vertices.length/3);
@@ -302,7 +313,7 @@ function city(
             // geometry buffer/shadow pass as the footprint, no extra draws.
             const columns = Math.min(6,span*(layout===6?2:1));
             const w = (layout===6?.135:balcony?.22:.285)/length;
-            const cap = high+.0038;
+            const cap = pitch ? high : high+.0038;
             const depth = layout===3?.66:.95;
             for(let i=0;i<=columns;i++){
               if(i>0&&i<columns&&span>6)continue;
@@ -322,12 +333,13 @@ function city(
           }
           for (
             let floor = 1;
-            floor <= stories;
+            floor <= stories-(pitch?1:0);
             floor += slabStep
           ) {
             const sill = ground + ((high - ground) * floor) / stories;
             const lip =
               sill + (floor === stories ? 0.0038 : balcony ? 0.0031 : 0.0022);
+            const bandStart = vertices.length / 3 + 6;
             for (const [v, y] of [
               [a, sill],
               [d, sill],
@@ -343,7 +355,9 @@ function city(
               [f, lip],
             ] as const) {
               push(v.x, y, v.y, y === sill ? shade : light);
-              uv.push((v.x+v.y)*14.,(y+(v===a||v===d?0:.005))*14.,-1);
+              if (floor === stories && vertices.length / 3 > bandStart)
+                uv.push(v === e ? 0 : length, y === sill ? 0 : 1, -45);
+              else uv.push((v.x+v.y)*14.,(y+(v===a||v===d?0:.005))*14.,-1);
             }
           }
           trim.push(vertices.length/3);
@@ -386,7 +400,10 @@ function city(
       push(d.x, high, d.y, col);
       push(d.x, bottom, d.y, col);
     }
-    if(tour) shells.push(shellRange(vertices,first,left,top,style.plateau,style.schoolArea,trim,!!style.regional));
+    if(tour) {
+      const flags=(observed?.photo?1:0) | (pitch ? (observed?.form===6 ? 4 : 2) : 0);
+      shells.push(shellRange(vertices,first,left,top,style.plateau,style.schoolArea,trim,!!style.regional,flags));
+    }
   }
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
@@ -443,7 +460,7 @@ function city(
         vec3 minerals=texture2D(mineral,vNormalMapUv).rgb;
         vec3 aging=texture2D(concrete,vNormalMapUv).rgb;
         float glassMask=0.;
-        if(facade.z< -1.5) {
+        ${roofFinishShader}if(facade.z< -1.5) {
           vec2 metre=facade.xy;
           float id=abs(facade.z);
           vec2 stainUV=metre*.078+fract(id*vec2(.681,.224));
@@ -626,14 +643,14 @@ function city(
             "#include <roughnessmap_fragment>",
             `#include <roughnessmap_fragment>
         roughnessFactor=mix(clamp(minerals.g,.62,.98)-.19*rainGloss,.15,glassMask);
-        if(facade.z< -1.5)roughnessFactor=mix(roughnessFactor,.31,rainGloss);
+        if(facade.z< -1.5)roughnessFactor=mix(roughnessFactor-roofGloss,.31,rainGloss);
 `,
           )
           .replace(
             "#include <normal_fragment_maps>",
             `
         vec3 grain=texture2D(normalMap,vNormalMapUv).xyz*2.-1.;
-        grain.xy*=normalScale*(1.-glassMask);
+        grain.xy=grain.xy*normalScale*(1.-glassMask)+ridgeSlope;
         normal=normalize(tbn*grain);`,
           );
     };
@@ -886,12 +903,16 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
   const added = new Map<string, ReturnType<typeof city>>();
   // The low-resolution map layer is hidden at street level. Count only the
   // detailed neighborhood meshes Three actually submits for the current eye.
+  let photoSubmitted=0, recordedSubmitted=0, estimatedSubmitted=0;
   let triangles = 0, schoolSubmitted = 0, plateauSubmitted = 0, regionalSubmitted = 0;
   function submitted(this: T.Mesh, _renderer: T.WebGLRenderer, _scene: T.Scene,
     _camera: T.Camera, geometry: T.BufferGeometry) {
     schoolSubmitted += this.userData.schoolCount ?? 0;
     plateauSubmitted += this.userData.plateauCount ?? 0;
     regionalSubmitted += this.userData.regionalCount ?? 0;
+    photoSubmitted += this.userData.roofPhoto ?? 0;
+    recordedSubmitted += this.userData.roofMapped ?? 0;
+    estimatedSubmitted += this.userData.roofEstimated ?? 0;
     triangles += Math.min(geometry.drawRange.count,geometry.index?.count ?? geometry.getAttribute("position").count) / 3;
   }
   let revision = 0;
@@ -980,12 +1001,12 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
               if (!cells.has(id)) cells.set(id, { rows: [], lots: [] });
               return cells.get(id)!;
             }
-            function later(rows:number[][]) {
+            function later(rows:number[][], finishOnly=false) {
               if (detail.get(key) !== cells) return;
               const touched = new Set<string>();
               for (const b of rows) {
                 const id = idAt(b[1], b[2]);
-                cell(id).rows.push(b);
+                if(!finishOnly) cell(id).rows.push(b);
                 touched.add(id);
               }
               for (const id of touched) {
@@ -1083,6 +1104,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
     schoolSubmitted = 0;
     plateauSubmitted = 0;
     regionalSubmitted = 0;
+    photoSubmitted = recordedSubmitted = estimatedSubmitted = 0;
     canvas.dataset.streetPhoto = String(
       updateStreetPhoto(cam.position.x, cam.position.z, tour, redraw),
     );
@@ -1246,6 +1268,9 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
       if (canvas.dataset.schoolBuildings !== buildings) canvas.dataset.schoolBuildings = buildings;
       const plateau = String(plateauSubmitted);
       if (canvas.dataset.plateauBuildings !== plateau) canvas.dataset.plateauBuildings = plateau;
+      if(canvas.dataset.roofPhoto!==String(photoSubmitted)) canvas.dataset.roofPhoto=String(photoSubmitted);
+      if(canvas.dataset.roofMapped!==String(recordedSubmitted)) canvas.dataset.roofMapped=String(recordedSubmitted);
+      if(canvas.dataset.roofEstimated!==String(estimatedSubmitted)) canvas.dataset.roofEstimated=String(estimatedSubmitted);
       const regional = String(regionalSubmitted);
       if (canvas.dataset.regionalBuildings !== regional) canvas.dataset.regionalBuildings = regional;
       const count = String(triangles);

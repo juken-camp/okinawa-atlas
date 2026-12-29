@@ -7,6 +7,7 @@ import { walkingLine } from "./walk-flow.ts";
 import { walkingRoom } from "./walk-yield.ts";
 import { routeStyle } from "./flow";
 import { supportSurface } from "./footing.ts";
+import { roadGrade } from "./verge";
 import { walkLift } from "./walk-height.ts";
 import { bridgeRails } from "./bridge";
 import { footTraffic, footfall, passOffset } from "./street-life";
@@ -21,6 +22,8 @@ import { gardens } from "./courtyard";
 import { gardenBed, type Entrance, type Survey } from "./setback";
 import { appearance } from "./frontage";
 import { buildingSeed, shellHeight } from "./elevations";
+import { roofFinish } from "./roof-finish";
+import { roofPlan } from "./roof-pitch";
 import { roofSite } from "./rooftop";
 import { bakeContact } from "./daylight";
 import { coverAt, landRevision } from "./relief";
@@ -391,6 +394,10 @@ export function neighbourhood(
         }
         return { ...p, d: Math.sqrt(distance) };
       }
+      // The ground around a stop can be lowered relative to the DEM.
+      // Only fit street-facing details to it. The original roof datum stays put.
+      const frontGround = (x:number,z:number,q=nearest(x,z)) =>
+        q.under ? ground(x,z) : roadGrade(ground(x,z),q);
       const nearby = (shops ?? []).filter(
         (p) => Math.abs(p.x - ox) < 170 && Math.abs(p.z - oz) < 170,
       );
@@ -477,7 +484,7 @@ export function neighbourhood(
             }),
           );
           if (clear < 0.47) continue;
-          edge = { x, z, w, angle: Math.atan2(nx, nz), clear, y: ground(x, z) };
+          edge = { x, z, w, angle: Math.atan2(nx, nz), clear, y: frontGround(x, z, q) };
           best = score;
         }
         if (!edge) continue;
@@ -490,7 +497,7 @@ export function neighbourhood(
           z - S * u + C * k,
         ];
         const hash = Math.abs(Math.imul(b[1], 733) ^ Math.imul(b[2], 371));
-        const top = roof - y;
+        const top = roof - y - (roofPlan(b)?.rise ?? 0);
         const poi = nearby
           .map((p) => ({
             p,
@@ -499,8 +506,8 @@ export function neighbourhood(
           .filter(({ d }) => d < Math.min(15, w * 0.5 + 5) ** 2)
           .sort((a, b) => a.d - b.d)[0]?.p;
         const slope = Math.abs(
-          ground(x + C * w * 0.5, z - S * w * 0.5) -
-            ground(x - C * w * 0.5, z + S * w * 0.5),
+          frontGround(x + C * w * 0.5, z - S * w * 0.5) -
+            frontGround(x - C * w * 0.5, z + S * w * 0.5),
         );
         if (
           poi &&
@@ -519,7 +526,7 @@ export function neighbourhood(
             night,
             (...args) => fruit?.arrange(...args),
             boundary,
-            (s, x) => ground(x, -s) - 0.13,
+            (s, x) => frontGround(x, -s) - 0.13,
             (paper ??= lanternPaper()),
           );
           const types =
@@ -823,7 +830,7 @@ export function neighbourhood(
       // Outside all measured footprints and mapped property uses. Check
       // *after* trees, utilities and plot walls so those always take precedence.
       const test: Survey = {
-        ground,
+        ground: frontGround,
         occupied: blocked,
         nearest,
         excluded: (x, z) =>
@@ -856,6 +863,7 @@ export function neighbourhood(
       for (const { ring, y, b } of sites.sort((a, b) => a.d - b.d)) {
         if (rooftops >= (innerWidth < 800 ? 16 : 30)) break;
         const seed = (Math.imul(b[1], 733) ^ Math.imul(b[2], 371)) >>> 0;
+        if ((roofFinish(b)?.form ?? 0) >= 2) continue;
         const site = roofSite(ring, b[0], seed);
         if (!site) continue;
         if (
