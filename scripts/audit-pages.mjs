@@ -35,7 +35,7 @@ const player=read("drive.html")
 assert.match(player,/<meta name="robots" content="noindex">/)
 assert.match(player,/name="referrer" content="no-referrer"/)
 for(const [,name] of player.matchAll(/(?:src|href)="(\.\/assets\/[^"]+)"/g))local(name)
-for(const file of ["drive.html","drive-preview.jpg","guide-towns.bin","guide-roads.bin","guide-structures.bin","guide-shores.bin","kokusai/credits.txt","martini-LICENSE.txt","kokusai/city.bin","kokusai/walkers.bin","kokusai/walker-shadows.bin","sky-pmrem.bin","overcast-pmrem.bin","overcast.webp","dash.webp","street/refreshments.webp","trip-sky.webp","power.json","shores.bin","shore-materials.bin","tree.glb","lamp.glb"])local(file)
+for(const file of ["address-labels.bin","drive.html","drive-preview.jpg","guide-towns.bin","guide-roads.bin","guide-structures.bin","guide-shores.bin","kokusai/credits.txt","martini-LICENSE.txt","kokusai/city.bin","kokusai/walkers.bin","kokusai/walker-shadows.bin","sky-pmrem.bin","overcast-pmrem.bin","overcast.webp","dash.webp","street/refreshments.webp","trip-sky.webp","power.json","shores.bin","shore-materials.bin","tree.glb","lamp.glb"])local(file)
 for(const dir of ["blocks","lanes","frontage","plots","wayside","land","tran"]){
  const keys=dir==="tran"?roadSurfaces:tripTiles
  const files=keys.map(k=>k+".bin").sort()

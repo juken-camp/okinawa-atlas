@@ -22,6 +22,24 @@
 3. 35市町村1,144町字の一部、住居表示230,496件、地番1,574,015件。久米島町・渡名喜村は使用できる番地座標がなく、南大東村・北大東村・多良間村・与那国町は現在の経路範囲外。番地の候補がない場所では、既存の町名代表点や施設、ピンを活用する。
 4. 出力の `index.bin` と18個の圧縮ファイルを検査し、同一世代を一緒に `public/addresses/` へ反映する。地域の異なる町を小さなファイルに分散し、文字や座標をリクエストに載せない。住所を含む過去の検索履歴は保存しない。
 
+### 貼り付け住所・郵便番号・ローマ字
+
+「住所・施設」「場所から場所」「高校への通学」「３Ｄドライブ」の場所欄で共用する。日本語は `日本、〒900-0021 沖縄県那覇市泉崎１丁目１−１`、英字は `1-1-1 Izumizaki, Naha` または `1 Chōme-1-1 Izumizaki, Naha, Okinawa 900-0021, Japan` のように入力する。英字は町名と市町村をコンマで区切る。郡名は省略可。建物名や部屋番号は省く。`Mihama, Chatan` や `〒906-0012` のように町名や郵便番号だけで探した場合は、その地域の代表点を示す。入口や住所を確定する機能ではない。
+
+- 番地は上の同じ座標を参照する。市町村名、郡、丁目、番号の種類を区別し、収録した町域の郵便番号が付く場合は町名との一致も確認する。`〒907-0002 真栄里1` は石垣市、`〒901-0362 真栄里1` は糸満市。事業所等の個別番号は収録していない。`〒900-8585` だけでは位置を出さず、後ろに番地があれば住所部分を調べる。文字や位置を検索サービスに送らない。
+- `public/address-labels.bin` は36市町村の761町域と郵便番号743件を収録した9,434バイトの追加辞書。番地のある1,144町字・丁目のうち、1,041件は上記v2のローマ字、86件は日本郵便の表記、17件は読み仮名からの転写。複数のつづりがある場合は別名も含める。郵便番号は[日本郵便のローマ字データ](https://www.post.japanpost.jp/service/search/zipcode/download/roman-zip.html)の2026年11月9日更新版から、同じ市町村・町名の対応が一意なものだけを加工した。[配布条件](https://www.post.japanpost.jp/zipcode/dl/readme_ro.html)を確認。全住所やすべてのつづりを網羅していない。
+- `addresses.json` は[Geolonia v1](https://github.com/geolonia/japanese-addresses)（CC BY 4.0）の小字を保持し、重複と無名地点を整理した1,259地点に、v2の7地点と計算による2地点を補足。追加9地点は[CODH 国勢調査町丁・字等別境界データセット](https://geoshape.ex.nii.ac.jp/ka/)（令和2年国勢調査、CC BY 4.0）と照合し、宮古島市伊良部字佐和田・長浜では同じ町域の内側にある点を計算した。統計上の町域、住所の町字、郵便の配達区域は完全には一致しない。
+- 番地データと同じ世代の市町村メタデータが必要。`--download` で不足分を取得し、2回目は保存したファイルのみ利用。v1もローカルで再現する場合は `scripts/addresses.py` に `--cache` で `ja.json` と各市町村のJSONが入ったディレクトリを指定する。下のZIPの当該版のSHA-256は `21bcdd0557e07202f4a65a9aef22daf1f9b74a98be6121b28f9675b7c82fc9a7`。更新で件数や市町村データが変われば対応表と候補の差分を確認する。
+
+```sh
+curl -fSL https://www.post.japanpost.jp/service/search/zipcode/download/roman/KEN_ALL_ROME.zip -o /tmp/KEN_ALL_ROME.zip
+python scripts/address-labels.py /tmp/okinawa-address /tmp/KEN_ALL_ROME.zip --download --dest /tmp/check-labels.bin
+python scripts/addresses.py --v2-cache /tmp/okinawa-address
+python scripts/address-labels.py /tmp/okinawa-address /tmp/KEN_ALL_ROME.zip
+node --test tests/places.test.mjs tests/address-labels.test.mjs
+ONLY=driveAddresses ADDR_TRIP=1 WIDTHS=393 node browser.mjs
+```
+
 ## 施設
 
 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) の地物、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。元資料は既存の道路・施設と同じ [Geofabrik Kyushu](https://download.geofabrik.de/asia/japan/kyushu.html) 2026年12月17日分。本プロジェクトによる抽出・標準化・圧縮。派生データベースも同ライセンスで[配布](https://okinawa-map.jp/destinations.bin)。

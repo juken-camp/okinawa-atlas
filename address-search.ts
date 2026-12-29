@@ -1,3 +1,11 @@
+import {
+  parseLabel,
+  tidyAddress,
+  labelAreas,
+  townPoints,
+  type Labels,
+  type Query,
+} from "./address-labels.ts";
 import type { Point } from "./explore.ts";
 import { packed } from "./locality.ts";
 import { areaOf } from "./map-state.ts";
@@ -16,10 +24,10 @@ type Town = [
   size: number,
 ];
 type Index = { parts: string[]; towns: Town[] };
-type Query = { key: string; chome?: number; tail: number[] };
 export type AddressMatches = {
   points: Point[];
   fallback?: string;
+  exclusive?: boolean;
   message?: string;
 };
 
@@ -36,7 +44,18 @@ const normalize = (s: string) =>
     .replace(/大字|字/g, "");
 
 export function parseAddress(input: string): Query | undefined {
-  const cleaned = normalize(input)
+  if (!input || input.length > 200) return;
+  const text = tidyAddress(input);
+  const label = parseLabel(text);
+  if (label) return label;
+  const post = /^〒?\s*(\d{3})-?(\d{4})[\s,]*(?=[ぁ-んァ-ヶ一-龠])/.exec(text);
+  // Let Japanese street addresses with an Okinawa-specific 8xxx
+  // organisation suffix through without requiring the postal table.
+  const zip =
+    post && !(post[2].startsWith("8") && /^90[0-7]$/.test(post[1]))
+      ? post[1] + post[2]
+      : undefined;
+  const cleaned = normalize(post ? text.slice(post[0].length) : text)
     .replace(
       /([一二三四五六七八九十])丁目/g,
       (_, n) => digits.indexOf(n) + "丁目",
@@ -48,18 +67,37 @@ export function parseAddress(input: string): Query | undefined {
     /^([^0-9]{1,42}?)(?:(\d{1,2})丁目-?)?(\d{1,6}(?:-\d{1,6}){0,3})$/.exec(
       cleaned,
     );
-  if (!m) return;
+  if (!m) {
+    const area = zip && /^([^0-9]{1,42}?)(?:(\d{1,2})丁目)?$/.exec(cleaned);
+    return area && (!area[2] || +area[2])
+      ? { key: area[1], chome: area[2] ? +area[2] : undefined, tail: [], zip }
+      : undefined;
+  }
   const tail = m[3].split("-").map(Number);
   if (tail.includes(0) || (m[2] && !Number(m[2]))) return;
-  return { key: m[1], chome: m[2] ? +m[2] : undefined, tail };
+  return { key: m[1], chome: m[2] ? +m[2] : undefined, tail, zip };
+}
+
+function matchesName(t: Town, q: Query) {
+  const [city, area, kana] = t;
+  if (q.city && city !== q.city) return;
+  const key =
+    q.key.startsWith(city) && q.key !== city ? q.key.slice(city.length) : q.key;
+  if (normalize(area) !== key) {
+    const reading = normalize(kana);
+    // The second アザ in チネンアザアザマ is part of 安座真.
+    if (
+      reading !== key &&
+      !(area.includes("字") && reading.replace("あざ", "") === key)
+    )
+      return;
+  }
+  return true;
 }
 
 function numbers(t: Town, q: Query) {
-  const [city, area, kana, chome] = t;
-  const key =
-    q.key.startsWith(city) && q.key !== city ? q.key.slice(city.length) : q.key;
-  if (normalize(area) !== key && normalize(kana).replace(/あざ/g, "") !== key)
-    return;
+  if (!matchesName(t, q)) return;
+  const chome = t[3];
   if (q.chome && chome !== q.chome) return;
   if (chome && !q.chome && chome !== q.tail[0]) return;
   if (!chome && q.chome) return;
@@ -134,9 +172,16 @@ async function fetchPart(id: string) {
 export function addressBook(
   loadIndex = () => packed<Index>("addresses/index"),
   loadPart = fetchPart,
+  loadLabels = () => packed<Labels>("address-labels"),
 ) {
+  let labels: Promise<Labels> | undefined;
   let index: Promise<Index> | undefined;
   const recent = new Map<string, Promise<Uint8Array>>();
+  const getIndex = () =>
+    (index ??= loadIndex().catch((err) => {
+      index = undefined;
+      throw err;
+    }));
   function get(id: string) {
     let part = recent.get(id);
     if (!part) {
@@ -150,15 +195,83 @@ export function addressBook(
     return part;
   }
   return async function lookup(q: Query): Promise<AddressMatches> {
-    const { parts, towns } = await (index ??= loadIndex().catch((err) => {
-      index = undefined;
-      throw err;
-    }));
+    // Organisation codes cannot override a street. For neighbourhood
+    // codes, check both languages against the same list of postal areas.
+    let areas: string[] | undefined;
+    if (q.city || q.zip) {
+      const table = await (labels ??= loadLabels().catch((err) => {
+        labels = undefined;
+        throw err;
+      }));
+      // A postcode can constrain the municipality even for a name like
+      // 真栄里, which occurs in both Ishigaki and Itoman.
+      const postal = q.zip
+        ? labelAreas(table, { key: "", tail: [], zip: q.zip })
+        : [];
+      if (q.zip && !postal.length && !(q.city && q.zip[3] === "8")) {
+        return {
+          points: [],
+          message:
+            "町域の郵便番号が見つかりません。番号を外し、住所や施設名で検索してください。",
+        };
+      }
+      if (q.city) {
+        areas = labelAreas(table, q);
+        if (areas.length !== 1) {
+          if (!q.tail.length && !q.zip) return { points: [] }; // e.g. an English POI
+          return {
+            points: [],
+            message: "町名・市町村名のつづりを確認してください。",
+          };
+        }
+        if (postal.length && !postal.includes(areas[0])) areas = [];
+      } else {
+        areas = q.key ? labelAreas(table, q) : postal;
+        if (!areas.length && /[ぁ-ん]/.test(q.key)) {
+          const { towns } = await getIndex();
+          areas = [
+            ...new Set(
+              towns.flatMap((t) => {
+                const name = t[0] + normalize(t[1]);
+                return postal.includes(name) && matchesName(t, q) ? [name] : [];
+              }),
+            ),
+          ];
+        }
+      }
+      if (!areas.length)
+        return {
+          points: [],
+          message: "郵便番号と町名が一致しません。住所をご確認ください。",
+        };
+      if (!q.tail.length) {
+        const points = townPoints(areas, q.chome);
+        return {
+          points,
+          message: points.length
+            ? "町名・丁目の代表点を表示。番地や入口は地図でご確認ください。"
+            : "該当する丁目が見つかりません。地図で位置を指定できます。",
+        };
+      }
+      if (areas.length !== 1)
+        return {
+          points: [],
+          message: "郵便番号に複数の町域が含まれます。町名を追加してください。",
+        };
+      q = { ...q, key: areas[0] };
+    }
+    const { parts, towns } = await getIndex();
     const matches = towns.flatMap((t) => {
       const tail = numbers(t, q);
       return tail ? [{ t, tail }] : [];
     });
-    if (!matches.length) return { points: [] };
+    if (!matches.length)
+      return areas
+        ? {
+            points: townPoints(areas, q.chome),
+            message: "番地が見つかりません。地図で位置を指定できます。",
+          }
+        : { points: [] };
     if (matches.length > 4)
       return {
         points: [],
@@ -179,7 +292,7 @@ export function addressBook(
       ? { points }
       : {
           points,
-          fallback,
+          fallback: areas ? undefined : fallback,
           message: "該当する番地がありません。地図で位置を指定できます。",
         };
   };
@@ -216,19 +329,24 @@ export function addressInput(
       state = { points: [] };
       const q = parseAddress(key);
       if (q) {
-        state.message = "番地を確認中…";
+        const exclusive = !!(q.zip || (q.city && q.tail.length));
+        state.exclusive = exclusive;
+        state.message = q.tail.length ? "番地を確認中…" : "町名を確認中…";
         timer = window.setTimeout(async () => {
           if (!input.isConnected || input.value.trim() !== key) return;
           const result = await lookup(q).catch(() => ({
             points: [],
-            message: "番地を取得できません。地図でも指定できます。",
+            message: "住所を取得できません。地図でも指定できます。",
           }));
           if (
             token === generation &&
             input.isConnected &&
             input.value.trim() === key
           ) {
-            state = result;
+            state = {
+              ...result,
+              exclusive: exclusive || !!(q.city && result.points.length),
+            };
             render(state);
           }
         }, 145);

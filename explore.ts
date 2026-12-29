@@ -3,7 +3,7 @@ import type {StopRecord,PlaceRecord} from "./school-access.ts"
 import {regionalCategory} from "./search-region.ts";
 import {areaOf} from "./map-state.ts"
 import education from "./education.json" with {type:"json"};
-import addresses from "./addresses.json" with {type:"json"};
+import {neighbourhoods} from "./address-labels.ts";
 
 import {decodePlaceDistricts,type PlaceDistricts} from "./place-areas.ts";
 import { district, loadDistricts, packed } from "./locality.ts";
@@ -164,13 +164,10 @@ const addressKey = (s: string) =>
       /([一二三四五六七八九十])丁目/g,
       (_, n) => String("〇一二三四五六七八九十".indexOf(n)) + "丁目",
     )
-    .replace(/(\d+)(?:丁目|[-ー－]\d.*)$/, "$1丁目");
-const towns = addresses.map(([name, lon, lat]) => ({
-  name: String(name),
-  key: addressKey(String(name)),
-  lon: Number(lon),
-  lat: Number(lat),
-  kind: "住所",
+    .replace(/(\d+)(?:丁目|(?:[-ー－]\d+){1,3})$/, "$1丁目");
+const towns = neighbourhoods.map(point => ({
+  ...point,
+  key: addressKey(point.name),
 }));
 type PlaceName = { p: Point; name: string; words: string; area: string; city: string; aliases: string; primary: boolean; shoreKind?: string };
 const aliases: Record<string,string> = {

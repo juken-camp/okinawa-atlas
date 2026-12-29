@@ -52,12 +52,22 @@ export function searchAt(
       display(places, note);
     });
   }
-  const redraw = addressInput(input, ({ points, message, fallback }) => {
+  const redraw = addressInput(input, (result) => {
+    const { points, message, fallback, exclusive } = result;
     const q = input.value.trim();
     // A coordinate is already a point. Do not promote an unrelated POI
     // while slow local address and district files finish loading.
     const pin = coordinateSearch(q);
     if (pin) return deliver(q, pin.points, pin.note);
+    // A postal code or pasted international address must not fuzzy-match
+    // unrelated POIs, even before the address index has arrived.
+    if (exclusive) {
+      const exact =
+        points.length === 1 && ["住居表示", "地番"].includes(points[0].kind);
+      const places =
+        campuses && exact ? includeCampuses(points[0].name, points) : points;
+      return deliver(q, places.slice(0, 24), message ?? "");
+    }
     // An optional catalogue, shared by the address, route and 3D dialogs.
     // Only the two fixed files are requested, never a location or a query.
     const service = amenityQuery(q);
