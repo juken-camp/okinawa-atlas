@@ -66,7 +66,10 @@ export function junctions(
     transparent: true,
     depthWrite: true,
     polygonOffset: true,
-    polygonOffsetFactor: 1,
+    // A slope offset of one pixel pushed the asphalt behind its own
+    // slab in oblique views. Keep a single depth unit on coplanar
+    // fragments. The active ribbon is drawn later at renderOrder 10.
+    polygonOffsetFactor: 0,
     polygonOffsetUnits: 1,
     side: T.DoubleSide,
     forceSinglePass: true,

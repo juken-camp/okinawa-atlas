@@ -1110,3 +1110,35 @@ COURSES=itoman STATION=611 START_M=563 FRAMES=12 SPACE=1 SIDE=1 FLANK=26 HEIGHT_
 COURSES=itoman STATION=1010 START_M=978 FRAMES=12 SPACE=1 SIDE=1 FLANK=26 HEIGHT_M=14 AIM=-2 node scripts/roads/capture.mjs
 COURSES=itoman STATION=1072 START_M=1035 FRAMES=12 SPACE=1 SIDE=1 FLANK=26 HEIGHT_M=14 AIM=-2 node scripts/roads/capture.mjs
 ```
+
+## 35　高架を斜めから見た時の舗装抜け
+
+糸満や急な折り返しで、横から見た上の道に四角い灰色の穴が並んだ。継ぎ目の重なりだけでは説明できない。横道の材質に付けていた傾き1画素分の深度補正を疑い、斜面の車と市街の徒歩の実カメラで先に失敗を再現（2件）。`junctions.ts` で傾き成分だけを外し、同じ深さには1単位の補正を残した。走行帯、深度書き込み、描画距離はそのまま。
+
+|斜め視点|舗装が床版より手前の標本|傾き1で奥に消える候補|傾き0|
+|---|---:|---:|---:|
+|坂 133 m|83,077|11,941|0|
+|市街 113 m|8,785|2,526|0|
+|折れ 184 m|43,535|16,751|0|
+|糸満 492 m|28,236|3,081|0|
+|糸満 611 m|35,015|75|0|
+
+5視点計198,648点で傾き成分1、0.1、0.04、0の順に34,374、42、16、0。前後面の三角形を実際に投影して24 bitの深度バッファ2枚で画素中央を比較した推定値。地形、建物、半透明、アンチエイリアスを含む最終画素の実測とは区別する。
+
+最初の4視点は昼のChromium 393×852、画角83°で静止・移動9枚ずつ再撮影。カメラ位置・回転の差0。床版の上に車道が戻り、路上目線では上を通る梁が残る。人物などと重なる候補も含む前後の接触数は各回同じ。副作用として同じ高さに重なる舗装のちらつきと青い案内を再確認。北谷、石垣、糸満、宮古、名護、58号、首里、八重山の昼9枚ずつ、案内の青の領域は各列で増減0。路面上の同一点を3フレームに再投影した急な明暗反転は41/16,914 → 41/16,914、輝度差P95は9.10 → 9.10。影、人、JPEGも含む代理指標。型・専用224件成功。次は同じ切土でも海側で壁状にせり上がる地形を検査する。
+
+[坂の車](slab-depth.jpg) ・ [市街の徒歩](slab-town.jpg) ・ [折り返し](slab-bend.jpg)。各列は側方、通常、移動中の順。上が変更前。
+
+```sh
+node --test tests/roads/slab-depth.test.mjs
+# BASE、SHOTSを各版のものに設定。後の版は PIN_VIEW に前の SHOTS を渡す
+COURSES=deck-slope-base-car STATION=133 START_M=98 FRAMES=9 SPACE=1 SIDE=1 FLANK=53 HEIGHT_M=29 AIM=15 node scripts/roads/capture.mjs
+COURSES=deck-slope-base-car node scripts/roads/slab-depth.mjs "$SHOTS" 1 .1 .04 0
+# 他の側方は STATION START_M FLANK HEIGHT_M AIM の順
+# deck-town-base-walk 113 105 65 20 12
+# deck-bend-via-walk 184 178 84 26 10
+# itoman 492 / 611 は反復34参照
+COURSES=chatan,ishigaki,itoman,miyako,nago,route58,shuri,yaeyama QUICK=1 SPACE=1 FRAMES=9 node scripts/roads/capture.mjs
+python3 scripts/roads/guide-area.py "$OLD" "$NEW"
+COURSES=chatan,ishigaki,itoman,miyako,nago,route58,shuri,yaeyama node scripts/roads/temporal.mjs "$OLD" "$NEW"
+```
