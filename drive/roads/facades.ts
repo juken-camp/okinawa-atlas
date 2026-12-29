@@ -1,3 +1,4 @@
+import { front, narrow, type Fronts } from "./side-location.ts";
 import type { Link } from "./network.ts";
 import type { BufferGeometry, Object3D } from "three";
 import { BRIDGE, laneCount } from "../street-profile.ts";
@@ -250,6 +251,7 @@ export function branchMargins(
   segments: Iterable<Link>,
   samples: Station[],
   walls: number[][],
+  fronts?: Fronts,
 ) {
   const widths = new Map<Link, number>();
   if (!walls.length) return widths;
@@ -257,10 +259,9 @@ export function branchMargins(
   const cells = new Map<number, Link[]>();
   const cell = (x: number) => Math.floor(x * 3);
   for (const e of segments) {
+    const alley = fronts && narrow(e);
     if (
-      e.kind < 4 ||
-      e.kind > 6 ||
-      e.metres > 52 ||
+      (!alley && (e.kind < 4 || e.kind > 6 || e.metres > 52)) ||
       e.bits & BRIDGE ||
       e.structure ||
       laneCount(e.bits) > 1 ||
@@ -270,7 +271,7 @@ export function branchMargins(
       active.has(e)
     )
       continue;
-    const r = (e.width * 0.5 + 0.46) / 69;
+    const r = (alley ? 4.7 : e.width * 0.5 + 0.46) / 69;
     const xmin = cell(Math.min(e.a.x, e.b.x) - r),
       xmax = cell(Math.max(e.a.x, e.b.x) + r);
     const zmin = cell(Math.min(e.a.z, e.b.z) - r),
@@ -321,11 +322,16 @@ export function branchMargins(
             }
             const u = a * e.dz - b * e.dx,
               v = dx * e.dz - dz * e.dx;
+            if (fronts && narrow(e)) {
+              front(fronts, e, s, t, u, v);
+              if (e.kind === 3) continue;
+            }
             const l = u + lo * v,
               r = u + hi * v;
             if (l * r <= 0) continue;
             const gap = Math.min(Math.abs(l), Math.abs(r));
             if (gap < 0.72) continue;
+            if (e.metres > 52) continue;
             const width = Math.max(2.92, 2 * (gap - 0.41));
             if (width < (widths.get(e) ?? e.width)) widths.set(e, width);
           }

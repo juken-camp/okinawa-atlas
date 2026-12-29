@@ -52,7 +52,7 @@ function inputs(p) {
   return { sides, areas };
 }
 // Across > 0 faces the left shoulder when looking out from the junction.
-function transect(p, dx, dz) {
+export function transect(p, dx, dz) {
   return (a, b, u, v, parallel = 0.75) => {
     const w = dx * u + dz * v;
     if (w * w < parallel * (u * u + v * v) || Math.abs(w) < 1e-10) return;
@@ -73,7 +73,7 @@ function mapped(cut, sides) {
   }
   return { left, right };
 }
-function reference(cut, lines, scale) {
+export function reference(cut, lines, scale) {
   const axes = [],
     edges = [];
   for (const { level, ftCode, orgGILvl, rnkWidth, xy } of lines) {
@@ -149,7 +149,7 @@ function follow(node, arm) {
 }
 // The surveyed path may meet a simulated facade. Record the first wall hit
 // on either side. Do not use this to prove that a real building is present.
-function corridor(ctx, node) {
+export function corridor(ctx, node) {
   const lines = [];
   for (const obj of ctx.scene.children) {
     const { footprints, walkWalls: w } = obj.userData;

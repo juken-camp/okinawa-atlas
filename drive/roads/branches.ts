@@ -1,6 +1,7 @@
 import { stationSearch } from "./station-search.ts";
 import { paintStart } from "./paint-phase.ts";
 import * as T from "three";
+import { passage, type Fronts } from "./side-location.ts";
 import { branchMargins } from "./facades.ts";
 import { setApproaches } from "../verge.ts";
 import { easeBranches, FREE, FIXED, STRUCTURE } from "./branch-grades.ts";
@@ -257,11 +258,20 @@ export function buildBranches(
     }
     lastSide = d.side;
   }
-  const widths = branchMargins(graph.links.values(), samples, walls);
+  const fronts: Fronts = new Map();
+  const widths = branchMargins(graph.links.values(), samples, walls, fronts);
+  geo.userData.sideOffsets = 0;
   geo.userData.sideTapers = widths.size;
   // Keep graph references only for the offline seam audit, never on a ride.
   const arms = geo.userData.trackArms
-    ? ([] as { e: Link; first: number; last: number; a: number; b: number }[])
+    ? ([] as {
+        e: Link;
+        first: number;
+        last: number;
+        a: number;
+        b: number;
+        outset: boolean;
+      }[])
     : undefined;
   const mouths = new Map<Node, number[]>();
   const cells = new Map<number, [number, number]>();
@@ -342,7 +352,12 @@ export function buildBranches(
     const lanes = laneCount(bits);
     const flow = one ? (e.detail?.reverse ? -8 : 8) : (e.detail?.forward ?? 0);
     const detail = refine(e);
-    const count = Math.ceil(metres / 7.2);
+    const fit =
+      fronts.has(e) && !graph.paint.along(e, 0) && !graph.paint.along(e, metres)
+        ? passage(e, fronts.get(e), widths.get(e))
+        : undefined;
+    if (fit) geo.userData.sideOffsets++;
+    const count = Math.ceil(metres / (fit ? 2.35 : 7.2));
     let previous = -1,
       leadEnd = first,
       tailStart = first;
@@ -361,11 +376,15 @@ export function buildBranches(
     for (let i = 0; i <= count; i++) {
       const f = i / count;
       const m = f * (metres + start.extend + end.extend) - start.extend;
-      const px = a.x + (dx * m) / 69,
-        pz = a.z + (dz * m) / 69;
-      const ox = T.MathUtils.lerp(start.x, end.x, f) / 69;
-      const oz = T.MathUtils.lerp(start.z, end.z, f) / 69;
-      const w = T.MathUtils.lerp(start.w, end.w, f);
+      const change = fit?.at(m) ?? 0;
+      const off = fit?.trim ? 0 : change;
+      const px = a.x + (dx * m + dz * off) / 69,
+        pz = a.z + (dz * m - dx * off) / 69;
+      const raw = T.MathUtils.lerp(start.w, end.w, f);
+      const w = fit?.trim ? Math.max(Math.min(raw, 1.5), raw - change) : raw;
+      const scale = w === raw ? 1 : w / raw;
+      const ox = (T.MathUtils.lerp(start.x, end.x, f) * scale) / 69;
+      const oz = (T.MathUtils.lerp(start.z, end.z, f) * scale) / 69;
       const k = vertices.length / 3;
       // Like the ribbon, both triangles use the flat attribute at the
       // end of the interval. Select the paint nearest its midpoint.
@@ -476,7 +495,14 @@ export function buildBranches(
         Number(driven.has(e)),
       );
     }
-    arms?.push({ e, first, last: idx.length, a: a0, b: previous });
+    arms?.push({
+      e,
+      first,
+      last: idx.length,
+      a: a0,
+      b: previous,
+      outset: !!fit,
+    });
   }
   let crossingSpans = 0;
   // Reuse the branch batch and its material. The road ribbon is still
