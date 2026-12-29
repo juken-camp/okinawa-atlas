@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url";
 import { PerspectiveCamera, Vector3 } from "three";
 import { streetGrid } from "../../drive/verge.ts";
 import { shoreDistance } from "../../drive/roads/foreshore.ts";
+import { shoreContact } from "./shore-contact.mjs";
 import { selected } from "./courses.mjs";
 import { inspectCourse } from "./geometry.mjs";
 
@@ -98,17 +99,37 @@ if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
 ) {
+  const dir = process.argv[2];
+  const { SITES, PROFILE, RADIUS } = process.env;
+  if ([dir, SITES, PROFILE].filter(Boolean).length !== 1)
+    throw Error(
+      "Supply a capture directory, SITES or a shore-profile JSONL via PROFILE",
+    );
+  const radius = Number(RADIUS ?? (PROFILE ? 80 : 120));
+  if (!(radius > 0 && radius <= 300))
+    throw Error("Radius in metres, up to 300");
+  // Re-use stations chosen on the original shore, without consulting
+  // today's rendered heights. Include all the preselected road regions.
+  const surveys = new Map();
+  if (PROFILE) {
+    for (const line of readFileSync(PROFILE, "utf8").trim().split("\n")) {
+      const { id, rows } = JSON.parse(line);
+      const values = [];
+      for (const { m } of rows)
+        if (!values.length || m - values.at(-1) >= 85) values.push(m);
+      surveys.set(id, values);
+    }
+  }
   for (const c of selected()) {
-    const dir = process.argv[2];
-    if (!dir && !process.env.SITES)
-      throw Error("Supply a capture directory or SITES");
+    const sites = PROFILE ? surveys.get(c.id) : SITES?.split(",");
+    if (PROFILE && !sites?.length) continue;
     const stats =
       dir && JSON.parse(readFileSync(dir + "/" + c.id + "/stats.json"));
     const views = stats
       ? (process.env.VIEWS ?? "left")
           .split(",")
           .map((k) => [k, stats.views[k] ?? stats.rows[Number(k)]])
-      : process.env.SITES.split(",").map((r) => [r, null]);
+      : sites.map((r) => [r, null]);
     await inspectCourse(
       { ...c, metres: views[0][1]?.metres ?? Number(views[0][0]) },
       async (ctx) => {
@@ -117,7 +138,13 @@ if (
           const m = pose?.metres ?? Number(view);
           await ctx.update(m / ctx.length);
           console.log(
-            JSON.stringify({ id: c.id, m, view, ...waterFaces(ctx, m, pose) }),
+            JSON.stringify({
+              id: c.id,
+              m,
+              view,
+              ...waterFaces(ctx, m, pose, radius),
+              ...(PROFILE ? shoreContact(ctx, m / ctx.length, radius) : {}),
+            }),
           );
         }
       },

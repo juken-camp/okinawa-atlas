@@ -2218,3 +2218,23 @@ COURSES=shore-central-walk SITES=50 node scripts/roads/bridge-shell.mjs
 COURSES=shore-central-car SITES=25 node scripts/roads/bridge-shell.mjs
 node --test tests/roads/{bridge-shell,flyover-join,overpasses,branch-foundation,shore-water}.test.mjs
 ```
+
+## 69　建物の手前に立ち上がる海
+
+[久米島東岸105 m、左と側面](wall-toe.jpg)／[左を向いて走る](wall-turn.jpg)
+
+反復67で沖に残った点は道から横に44 m、標高1.378 m。対岸の建物の保護半径が水路にかかっていた。国土地理院の全国最新写真 z18（東34.97、北26.71 mを中心に2026-12-29確認）で、水路と陸上の建物を照合。建物の階数・高さはここでは決めない。画面の左に出る水の斜面は直交測線1本よりも大きく、半径80 mで頂点最高6.30 m。この断面で壁に一番近い点は汀線の陸側約3.57 m、問題の頂点から4.65 m離れている。
+
+**変更**　外壁からの保護幅を一律に減らす試作では、汀線に接する糸満の低い壁際まで削った。壁上の最近点が陸側2.25 mより内側、地面の頂点が水上、両者の距離も2.25 mを超えたときだけ、反復67の分割した岸に支持を残し水上の高さを解放する。岸を判別できない場合、電柱、道路の保護は維持。
+
+**測定**　反復66の断面を経路ごとに最初の1本から85 m以上離して順に選び、半径80 mの全方位で反復67の実際の三角形の検査を実行。久米島東105 mでは高さ25 cm超が頂点8 / 269、重心6 / 421、内部146 / 1,177から全て0。同じ東岸の26断面の沖763点の最高は1.378→0 m。全240地点では頂点80→72 / 118,782、重心124→118 / 215,458、内部992→846 / 219,965。重複を含む。11地点のうち10地点で未解決。内訳は石垣西・北部の車道、古宇利・渡嘉敷の橋、中部の枝道、糸満の壁付近。道路と海岸線が重なる場合や橋の下も含むので、見える斜面と仮定して一括で削れない。
+
+同じ240地点の壁4,293点、枝路25,670点に新たな支持の欠落なし。壁の下5 cmを超えて地面が離れる53点は前後とも支持あり。枝路下65 cm以内に支持が見つからない46点は前後同じ。久米島の前後静止8枚、正面・側方移動14枚で姿勢・視点・距離・画角の差0、移動時合計409回・998,121三角形、正面路面の明滅候補0 / 2,344組は同じ。建物の真下の崖の高さは粗い標高の制約が残る。
+
+反復68の撮影条件で `COURSES=shore-kume-e-car STATION=105 START_M=85 FOCUS_EAST=34.97 FOCUS_SOUTH=-26.71 ORBIT_DEG=-20 FLANK=24 HEIGHT_M=1.5 AIM=-4`。反復66の `MAIN` と `AUX`、修正前の `profile.jsonl` を使用。
+
+```sh
+COURSES="$MAIN,$AUX" PROFILE="$PRE/profile.jsonl" node scripts/roads/surface-water.mjs > "$OUT/water.jsonl"
+node scripts/roads/shore-report.mjs "$PRE/water.jsonl" "$OUT/water.jsonl"
+node --test tests/roads/{waterline,tide,shore*}.test.mjs
+```

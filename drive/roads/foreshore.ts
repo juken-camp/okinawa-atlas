@@ -238,19 +238,34 @@ export function protectShore(
   c.dirty = true;
   c.claims = (x, z, d, h, cap) => {
     let limit = 9;
+    let tide: number | undefined;
     const list = guard.get(cell(x, z));
     if (list)
       for (const e of list) {
         const a = x - e.x,
           b = z - e.z;
         const t = clamp((a * e.u + b * e.v) / e.len, 0, 1);
-        limit = Math.min(limit, Math.hypot(a - t * e.u, b - t * e.v) * 69);
+        const gap = Math.hypot(a - t * e.u, b - t * e.v) * 69;
+        // Across a real water boundary the last shared ground edge is
+        // split at the toe. The broad land buffer need not push a wet
+        // vertex up to a building on the opposite bank. Keep full
+        // support for utilities, walls touching water and uncertain ends.
+        if (
+          h === undefined &&
+          gap < 8.7 &&
+          gap > 2.25 &&
+          (e.u !== 0 || e.v !== 0) &&
+          (tide ??= c.tide.signed(x, z)) > 0
+        ) {
+          const shore = c.tide.signed(e.x + t * e.u, e.z + t * e.v);
+          if (Number.isFinite(shore) && shore < -2.25) continue;
+        }
+        limit = Math.min(limit, gap);
         if (limit <= 3.8) return 0;
       }
     const fixed = smoothstep(limit, 3.8, 8.7);
     limit = 9;
     let elevated = false;
-    let tide: number | undefined;
     graph.nearLane(x, z, 9, (e) => {
       const distance = Math.sqrt(distanceSquared(x, z, e));
       // The road that initiated the cut is already held at its own

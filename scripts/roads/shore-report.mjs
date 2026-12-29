@@ -90,6 +90,18 @@ function contacts(ref, data) {
     }
     groups[k] = { observed, outside, above, added, unmatched };
   }
+  if (data.every((r) => r.vertices && r.centres && r.strip)) {
+    groups.sites = data.length;
+    for (const name of ["vertices", "centres", "strip"]) {
+      const values = data.map((r) => r[name]);
+      groups[name] = {
+        n: values.reduce((s, q) => s + q.n, 0),
+        high: values.reduce((s, q) => s + q.high, 0),
+        sites: values.filter((q) => q.high > 0).length,
+        peak: Math.max(...values.map((q) => q.peak)),
+      };
+    }
+  }
   const open = data.every((r) => r.open) ? data.flatMap((r) => r.open) : null;
   return {
     ...groups,
