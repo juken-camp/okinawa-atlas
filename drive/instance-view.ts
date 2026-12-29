@@ -6,12 +6,25 @@ import * as T from "three";
 type Batch = ReturnType<typeof staging>;
 function staging(mesh: T.InstancedMesh) {
   const size = mesh.instanceMatrix.count;
+  // Explicit opt-in for a per-instance stream on private geometry.
+  // Shared geometries and attributes with divisors > 1 cannot be
+  // compacted in place for two different views.
+  const field =
+    mesh.userData.instanceField &&
+    mesh.geometry.getAttribute(mesh.userData.instanceField);
+  const extra =
+    field instanceof T.InstancedBufferAttribute &&
+    field.meshPerAttribute === 1 &&
+    field.count >= size
+      ? { attribute: field, copy: field.array.slice() as typeof field.array }
+      : undefined;
   const saved = {
     mesh,
     count: mesh.count,
     casts: mesh.castShadow,
     eye: 0,
     depth: 0,
+    extra,
     matrices: new Float32Array(16 * size) as Float32Array,
     colors: new Float32Array(3 * size) as Float32Array,
     poses: new Float32Array(0) as Float32Array,
@@ -39,6 +52,11 @@ function exchange(b: Batch) {
   if (c) {
     [c.array, b.colors] = [b.colors, c.array as Float32Array];
     c.needsUpdate = true;
+  }
+  if (b.extra) {
+    const { attribute } = b.extra;
+    [attribute.array, b.extra.copy] = [b.extra.copy, attribute.array];
+    attribute.needsUpdate = true;
   }
   const t = mesh.morphTexture;
   if (t) {
@@ -168,6 +186,12 @@ export function instanceView() {
         if (mesh.instanceColor)
           for (let j = 0; j < 3; j++)
             b.colors[out * 3 + j] = mesh.instanceColor.array[i * 3 + j];
+        if (b.extra) {
+          const { attribute, copy } = b.extra;
+          const w = attribute.itemSize;
+          for (let j = 0; j < w; j++)
+            copy[out * w + j] = attribute.array[i * w + j];
+        }
         if (morph)
           for (let j = 0; j < morph.width; j++)
             b.poses[out * morph.width + j] = morph.data[i * morph.width + j];

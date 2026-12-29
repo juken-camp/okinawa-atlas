@@ -32,7 +32,7 @@ try {
       viewport: { width, height },
       isMobile: width < 700,
       hasTouch: width < 700,
-      reducedMotion: "reduce",
+      reducedMotion: env.MOTION ? "no-preference" : "reduce",
     });
     p.setDefaultTimeout(95000);
     if (env.STROLL || env.PROBE) await p.addInitScript(recordEye);
@@ -87,6 +87,10 @@ try {
         };
       });
     if (env.SHELTER) await p.addInitScript(recordWeather);
+    if (env.CLOUDS || env.GLASS) {
+      const { watchClouds, fingerprints } = await import("./cloud-probe.mjs");
+      await p.addInitScript(watchClouds, fingerprints());
+    }
     if (env.MEASURE)
       await p.addInitScript(() => {
         if (!window.WebGL2RenderingContext) return;
@@ -121,15 +125,21 @@ try {
     });
     p.on("console", (e) => {
       if (e.type() === "error") console.error(e.text().slice(0, 700));
-      if (e.type() === "error" && /shader|invalid|webgl/i.test(e.text()))
+      if ((e.type() === "error" && /shader|invalid|webgl/i.test(e.text())) ||
+          /WebGL: (INVALID_|OUT_OF_MEMORY|CONTEXT_LOST)/.test(e.text()))
         errors.push(e.text().slice(0, 850));
     });
     let paused = env.SURVEY === "hold";
     const held = [];
+    let cloudRequests = 0, rainChosen = false;
     let surveyRequests = 0,
       fieldRequests = 0;
     await p.route("**/*", (r) => {
       const url = new URL(r.request().url());
+      if (/\/overcast(?:-pmrem\.bin|\.webp)$/.test(url.pathname)) {
+        ++cloudRequests;
+        if (env.CLOUDS === "off") return r.abort();
+      }
       if (url.origin !== new URL(base).origin) return r.abort();
       if (
         env.CROWNS === "off" &&
@@ -205,6 +215,10 @@ try {
     await f.evaluate((hud) => {
       const e = (id) => document.getElementById(id);
       if (e("play").textContent === "一時停止") e("play").click();
+      if (e("play").textContent === "再び") {
+        e("seek").value = "0";
+        e("seek").dispatchEvent(new Event("input"));
+      }
       if (e("tour").classList.contains("panorama") === hud)
         e("panorama").click();
     }, Boolean(env.HUD));
@@ -230,6 +244,7 @@ try {
     }
     for (const pos of stops.split(",")) {
       for (const weather of (env.WEATHER || "sun").split(",")) {
+        if (weather === "rain") rainChosen = true;
         await f.evaluate(
           ({ pos, weather, pan }) => {
             const e = (id) => document.getElementById(id);
@@ -315,6 +330,13 @@ try {
             undefined,
             { timeout: 12000 },
           );
+        if (env.CLOUDS === "check") {
+          await f.waitForFunction(
+            (key) => window.__clouds?.["envMap/" + key] && window.__clouds["map/" + key],
+            weather === "rain" ? "overcast" : "sky",
+            { timeout: 18000 },
+          );
+        }
         const data = await f.evaluate(() => ({
           address: document.querySelector("#guideAddress").textContent,
           note: document.querySelector("#guideNote").textContent,
@@ -327,9 +349,29 @@ try {
           eye: window.__strollEye,
           sky: window.__sky,
           atmosphere: window.__weather,
+          clouds: window.__clouds,
           stats: { ...document.querySelector("#world canvas").dataset },
         }));
         const sample = { name, engine: engine.name(), width, height, ...data };
+        if (env.CLOUDS) {
+          console.log("Lighting", name, cloudRequests, sample.clouds);
+          const wet = weather === "rain";
+          if (wet) assert.ok(cloudRequests >= 2);
+          if (!rainChosen) assert.equal(cloudRequests, 0);
+          if (env.CLOUDS === "check") {
+            const kind = wet ? "overcast" : "sky";
+            for (const slot of ["envMap", "map"])
+              assert.ok(sample.clouds[slot+"/"+kind] > 0, name+" "+slot);
+            for (const slot of Object.keys(sample.clouds)) {
+              if (slot.includes("/")) assert.ok(slot.endsWith("/"+kind), name+" retained "+slot);
+            }
+            const glass = wet && id[1] === "c" && env.HUD && !+env.PAN && !env.AERIAL;
+            const copies = sample.clouds.copies || 0;
+            if (!glass || +data.stats.shelter >= 0.86) assert.equal(copies, 0, name + " stray glass");
+            else if (+data.stats.shelter < 0.75) assert.equal(copies, 1, name + " glass");
+            else assert.ok(copies <= 1, name + " portal glass");
+          }
+        }
         if (env.SHELTER)
           console.log("Portals", name, sample.stats.shelter, sample.atmosphere);
         if (env.SKY === "required") {
@@ -507,6 +549,12 @@ try {
         assert.equal(data.station, pos);
         assert.deepEqual(errors, []);
       }
+    }
+    if (env.GLASS) {
+      assert.ok(env.HUD && !env.AERIAL && !env.PAN && id[1] === "c");
+      const { checkWindscreen } = await import("./cloud-probe.mjs");
+      await checkWindscreen(p, f);
+      assert.deepEqual(errors, []);
     }
     await p.close();
   }

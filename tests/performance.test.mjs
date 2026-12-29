@@ -191,3 +191,57 @@ test("実GLBと軽量な影の対応を検査。欠損・不正番号・別モ�
     assert.ok(depth/original<.51,file);
   }
 });
+
+test("壁の左右・灯具までの距離はカメラと影の両方で同じ面を追う", () => {
+  const scene = new T.Scene();
+  const g = new T.BoxGeometry(1, 1, 1);
+  const walls = new T.InstancedMesh(g, new T.MeshBasicMaterial(), 72);
+  const coords = new T.InstancedBufferAttribute(new Float32Array(72 * 2), 2);
+  const original = coords.array;
+  walls.userData.instanceField = "fixtureAxis";
+  g.setAttribute("fixtureAxis", coords);
+  walls.count = 72;
+  walls.frustumCulled = false;
+  walls.castShadow = true;
+  const matrix = new T.Matrix4();
+  for (let i = 0; i < 72; i++) {
+    // Interleave visible surfaces, shadow-only casters and culled surfaces.
+    walls.setMatrixAt(i, matrix.makeTranslation(i % 3 === 0 ? 120 : 0, 0, -i));
+    coords.setXY(i, 2*i, i%2 ? 4.5 : -4.5);
+  }
+  const sun = new T.DirectionalLight();
+  sun.position.set(0, 10, -51);
+  sun.target.position.set(0, 0, -51);
+  scene.add(walls, sun, sun.target);
+  scene.updateMatrixWorld(true);
+  const cam = new T.PerspectiveCamera(70, 1, 4, 40);
+  cam.updateMatrixWorld();
+  const check = () => {
+    assert.ok(walls.count > 1 && walls.count < 72);
+    for (let k = 0; k < walls.count; k++) {
+      walls.getMatrixAt(k, matrix);
+      const station = -matrix.elements[14];
+      assert.equal(coords.getX(k), 2 * station);
+      assert.equal(coords.getY(k), station % 2 ? 4.5 : -4.5);
+    }
+  };
+  const clip = instanceView();
+  for (const shadow of [false, true, false]) {
+    sun.castShadow = shadow;
+    clip.start(scene, cam, sun, 540);
+    try {
+      check();
+      if (shadow) {
+        walls.onBeforeShadow();
+        check();
+        walls.onAfterShadow();
+        check();
+      }
+    } finally {
+      clip.restore();
+    }
+    assert.equal(walls.count,72);
+    assert.equal(coords.array, original);
+    assert.equal(coords.getX(33),66);
+  }
+});

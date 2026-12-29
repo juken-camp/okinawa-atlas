@@ -274,3 +274,19 @@ export TRIPS='{"u":["26.6032674,128.0230192","26.6059341,128.019326"],"v":["26.8
 PROBE=1 SHELTER=check WEATHER=rain SHOTS=shots/tunnels node scripts/scene-gallery.mjs uc:0,900,1450,5900,9600,1450,0 uw:8750 vw:6000,4000 zc:6300
 PASSAGE=1 node scripts/scene-audio.mjs
 ```
+
+## 雨の日の空、ガラスと雨粒
+
+- 晴天の青空を雨天用に暗くする方法では、雲の暗い部分が残って車や窓に晴れた空が映る。雨用に [Greg Zaal の Kloofendal Overcast Pure Sky](https://polyhaven.com/a/kloofendal_overcast_puresky)（Poly Haven、CC0）を選び、空のパノラマと環境反射を同一の HDR から作成した。撮影地は沖縄ではない。下半球の地面の反射は推定。天候はユーザーが選ぶ演出で現在の気象を表すものではない。
+- 2K HDR の MD5 は `26462123fc5ce757a331553d05e4db37`。ImageMagick、Playwright と Chromium で下記の前処理を行う。表示中に HDR の取得や PMREM の計算は行わない。追加配信は雨を選択した時の 266,230 B と 23,486 B。切替時に遅れて返った旧データを適用せず、読めない場合は代替色と直前の照明を利用する。
+- 比較用の実写は [沖縄のバス後方](https://commons.wikimedia.org/wiki/File:Back_of_a_bus_in_Okinawa_2015.jpg) と [那覇空港駅付近](https://commons.wikimedia.org/wiki/File:Yui_Rail,_Naha-k%C5%ABk%C5%8D_Station_(Okinawa).jpg)。雨雲の下でも空が明るく、地表には陰影が残ることを参考にした。撮影位置・露出が異なるため、明るさの完全一致は求めない。アプリやリポジトリに写真を収録していない。
+- 雨は 34 × 13 × 34 m の空間を循環する 450 粒。地表基準の位置と落下速度を頂点で計算。カメラを回した時に雨まで一緒に回らず、一時停止・動きを減らす設定では風と落下が止まる。屋根と上空で減衰する。風と重力、撥水は演出。
+- 車内正面だけ、描画済みの街を GPU 内で１回コピーし、端を中心に水滴を通して周囲の色が屈折する。計器と文字は屈折させない。街を再描画せず、濡れていない時・徒歩・視線変更中・上空・風景のみ・坑内はコピーしない。雨を止めると専用のバッファを破棄する。
+- 検証では `CLOUDS=check` で読み込み前後の実際の WebGL の描画命令に結び付いたテクスチャを識別する。`GLASS=1` は走行と停止、カメラ上下、横を向いて戻る、風景のみ、画面回転、天候切り替えを自動操作。`MOTION=1` を外すと動きを減らす設定で確認できる。`CLOUDS=off` で雨天用の２ファイルの欠損も試せる。
+
+```sh
+node scripts/drive-light.mjs public/overcast-pmrem.bin /path/to/kloofendal_overcast_puresky_2k.hdr public/overcast.webp
+export BASE=http://127.0.0.1:4173/
+CLOUDS=check SHELTER=check WEATHER=sun,rain,sunset,night SHOTS=shots/sky node scripts/scene-gallery.mjs 1c:800 2w:5100 3c:1850 4w:6200 7c:1700 0c:5000
+CLOUDS=check GLASS=1 MOTION=1 WIDTH=393 HEIGHT=852 HUD=1 WEATHER=sun,rain SHOTS=shots/glass node scripts/scene-gallery.mjs 1c:800
+```

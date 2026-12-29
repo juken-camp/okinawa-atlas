@@ -171,3 +171,9 @@ https://registry.opendata.aws/dataforgood-fb-forests/
 https://creativecommons.org/licenses/by/4.0/
 樹冠高の予測値を加工し、対応する地表の範囲に絞って小区画の高さ・密度・樹冠の偏りに集約しています。
 個々の木の現在の位置・高さを測量したものではありません。樹種・樹形や植栽の間隔は推定です。
+
+雨天の空と反射光には Greg Zaal の Kloofendal Overcast Pure Sky を使用。
+Poly Haven、CC0　https://polyhaven.com/a/kloofendal_overcast_puresky
+https://polyhaven.com/license
+明るさと色を調整し、下半球の反射光を補い、Three.js で事前計算したものです。
+沖縄の空の実測や現在の天気を示すものではありません。

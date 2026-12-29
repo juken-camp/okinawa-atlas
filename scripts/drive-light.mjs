@@ -5,6 +5,15 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { strict as assert } from "node:assert";
 
+// Optional rain preset. The source is never downloaded by a visitor.
+// node scripts/drive-light.mjs public/overcast-pmrem.bin SOURCE.hdr public/overcast.webp
+const rain = process.argv[3]
+  ? (await import("./overcast.mjs")).bakeShower(
+      process.argv[3],
+      process.argv[4],
+    )
+  : null;
+
 const browser = await chromium.launch({
   executablePath:
     process.env.CHROME ||
@@ -26,6 +35,8 @@ try {
         contentType: "text/html",
         body: '<script type="importmap">{"imports":{"three":"/three.module.js"}}</script>',
       });
+    if (rain && file === "cloud.bin")
+      return r.fulfill({ contentType: "application/octet-stream", body: rain });
     if (!Object.hasOwn(files, file)) return r.abort();
     return r.fulfill({
       body: readFileSync(files[file]),
@@ -35,11 +46,24 @@ try {
     });
   });
   await p.goto("http://localhost/");
-  const bytes = await p.evaluate(async () => {
+  const bytes = await p.evaluate(async (rainy) => {
     const T = await import("three");
     const { HDRLoader } = await import("/HDRLoader.js");
     const renderer = new T.WebGLRenderer();
-    const original = await new HDRLoader().loadAsync("/sky.hdr");
+    let original;
+    if (rainy) {
+      const pixels = await (await fetch("/cloud.bin")).arrayBuffer();
+      original = new T.DataTexture(
+        new Uint16Array(pixels),
+        1024,
+        512,
+        T.RGBAFormat,
+        T.HalfFloatType,
+      );
+      original.colorSpace = T.LinearSRGBColorSpace;
+      original.flipY = true;
+      original.minFilter = original.magFilter = T.LinearFilter;
+    } else original = await new HDRLoader().loadAsync("/sky.hdr");
     // The sun is represented by our shadow-casting directional light.
     // Preserve the HDR cloud highlights for reflections without baking a
     // second, unshadowed sun into every rough surface.
@@ -48,7 +72,7 @@ try {
       const peak = T.DataUtils.fromHalfFloat(
         Math.max(pixels[i], pixels[i + 1], pixels[i + 2]),
       );
-      const stop = 1.37 * Math.min(1, 21 / Math.max(1, peak));
+      const stop = rainy ? 1 : 1.37 * Math.min(1, 21 / Math.max(1, peak));
       for (let c = 0; c < 3; c++)
         pixels[i + c] = T.DataUtils.toHalfFloat(
           T.DataUtils.fromHalfFloat(pixels[i + c]) * stop,
@@ -93,7 +117,7 @@ try {
     for (let i = 0; i < encoded.length; i += 8192)
       pieces.push(String.fromCharCode(...encoded.subarray(i, i + 8192)));
     return btoa(pieces.join(""));
-  });
+  }, !!rain);
   const raw = Buffer.from(bytes, "base64");
   assert.equal(raw.length, 384 * 512 * 6);
   const gzip = gzipSync(raw, { level: 9 });

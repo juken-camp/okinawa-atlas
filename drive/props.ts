@@ -1,8 +1,8 @@
 import { shadeModel } from "./block-light.ts";
-import { skyOffset, skyUv } from "./sun";
+import { reflectedSky, skyOffset, skyUv } from "./sun";
 import { breeze } from "./breeze";
 import { reflections } from "./skyline";
-import { preparing, streetImage } from "./drive-assets";
+import { preparing } from "./drive-assets";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { light, night, wet } from "./light";
@@ -18,14 +18,13 @@ function windscreen(
   refresh: () => void,
 ) {
   const material = mesh.material;
-  const sky = streetImage("trip-sky.webp", "#87d9fc", refresh);
   const model = mesh.matrixWorld.clone();
   material.roughness = 0.1;
   material.envMapIntensity = 1.15;
   material.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       glassModel: { value: model },
-      glassSky: { value: sky },
+      glassSky: reflectedSky,
       glassTint: light,
       skyOffset,
       wet,

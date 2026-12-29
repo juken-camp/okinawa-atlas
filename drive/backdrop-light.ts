@@ -102,6 +102,7 @@ export function backdropLight(boxes: T.InstancedMesh, refresh: () => void) {
       2,
     );
     boxes.geometry.setAttribute("fixtureAxis", a);
+    boxes.userData.instanceField = "fixtureAxis";
     return a;
   }
   return (metres: number, halfSpan: number) => {

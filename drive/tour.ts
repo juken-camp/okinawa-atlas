@@ -5,7 +5,7 @@ import { roadGeometry } from "./roads/ribbon.ts";
 import { tripMap } from "./trip-map";
 import { stroll } from "./roam";
 import { eyeCorrection, localFloor } from "./walk-height.ts";
-import { assetsPending, streetImage, dashboard } from "./drive-assets";
+import { assetsPending, dashboard } from "./drive-assets";
 import type { districtScene } from "./kokusai";
 type District = Awaited<ReturnType<typeof districtScene>>;
 import { maneuvers, guidance } from "./guidance";
@@ -553,12 +553,6 @@ export function tour(
     document.body.classList.add("touring");
     scene.fog = new T.Fog(0xd9f3ff, 1.1, 8);
     scene.background = new T.Color(0xc7eeff);
-    if (!dome.material.map) {
-      const texture = streetImage("trip-sky.webp", "#87d9fc", schedule);
-      texture.wrapS = T.RepeatWrapping;
-      texture.colorSpace = T.SRGBColorSpace;
-      dome.material.map = texture;
-    }
     scene.add(dome);
     lighting.start(!!city);
     if (city)
@@ -868,6 +862,7 @@ export function tour(
       dir,
       T.MathUtils.clamp(rise / 0.23, -0.19, 0.19),
       shelter,
+      !yaw && !tilt && !panel.classList.contains("panorama"),
     );
     const shade = shelter.toFixed(3);
     if (canvas.dataset.shelter !== shade) canvas.dataset.shelter = shade;

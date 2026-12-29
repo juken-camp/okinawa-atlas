@@ -44,19 +44,29 @@ export function decodeSky(data: Uint8Array) {
   return texture;
 }
 
-let pending: Promise<DataTexture> | undefined;
-export function readSky() {
-  return (pending ??= fetch("./sky-pmrem.bin")
+const pending = new Map<boolean, Promise<DataTexture>>();
+
+// A wet sky has its own low-frequency irradiance and glossy highlights.
+// Default routes never fetch this optional second probe.
+export function readSky(shower = false) {
+  const cached = pending.get(shower);
+  if (cached) return cached;
+  const asset = shower ? "./overcast-pmrem.bin" : "./sky-pmrem.bin";
+  const task = fetch(asset)
     .then(async (response) => {
       if (!response.ok || !response.body)
         throw Error("Reflection map unavailable");
       const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
-      return decodeSky(
+      const texture = decodeSky(
         new Uint8Array(await new Response(stream).arrayBuffer()),
       );
+      if (shower) texture.name = "Overcast reflections";
+      return texture;
     })
     .catch((e) => {
-      pending = undefined;
+      pending.delete(shower);
       throw e;
-    }));
+    });
+  pending.set(shower, task);
+  return task;
 }

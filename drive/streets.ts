@@ -1,5 +1,5 @@
 import { terrainView } from "./terrain-view";
-import { skyOffset, skyUv } from "./sun";
+import { reflectedSky, skyOffset, skyUv } from "./sun";
 import { buildingView, shellRange, type Shell } from "./building-view";
 import { patchSamples, cropColour, lagoonResponse } from "./island-surface";
 import { shoreRange } from "./coast";
@@ -176,7 +176,6 @@ function raster(features: Features, size: number) {
 }
 let doors: T.Texture | undefined;
 let concrete: T.Texture, plasterNormals: T.Texture, mineral: T.Texture;
-let skyMap: T.Texture | undefined;
 let facadeMap: T.Texture | undefined;
 // Batched walls and triangulated roofs. Heights in the vector source include estimates.
 function city(
@@ -418,7 +417,7 @@ function city(
       shader.uniforms.mineral = { value: mineral };
       shader.uniforms.concrete = { value: concrete };
       shader.uniforms.atlas = { value: facadeMap };
-      shader.uniforms.glazing = { value: skyMap };
+      shader.uniforms.glazing = reflectedSky;
       shader.uniforms.skyOffset = skyOffset;
       shader.uniforms.rainGloss = wet;
       Object.assign(shader.uniforms, streetPhoto);
@@ -947,7 +946,8 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
         );
         for (const tile of [concrete, plasterNormals, mineral])
           tile.wrapS = tile.wrapT = T.RepeatWrapping;
-        skyMap = streetImage("trip-sky.webp", "#87d9fc", redraw);
+        // The map's aerial building layer runs without a drive or dome.
+        reflectedSky.value ??= streetImage("trip-sky.webp", "#87d9fc", redraw);
         doors = streetImage("entrances.webp", "#acafa9", redraw);
         doors.colorSpace = T.SRGBColorSpace;
         doors.anisotropy = 4;

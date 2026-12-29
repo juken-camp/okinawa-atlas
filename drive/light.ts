@@ -2,9 +2,11 @@ import { portalLight } from "./enclosure";
 import { nightLights } from "./emitters";
 import { nextGust } from "./breeze";
 import * as T from "three";
-import { lightGrid, skyOffset, skyUv, sunDirection } from "./sun";
+import { lightGrid, reflectedSky, skyOffset, skyUv, sunDirection } from "./sun";
 import { readSky } from "./environment.ts";
-import { preparing } from "./drive-assets.ts";
+import { preparing, streetImage } from "./drive-assets.ts";
+import { shower } from "./shower";
+import { wetGlass } from "./windshield";
 export const light = { value: new T.Vector3(1, 1, 1) },
   wet = { value: 0 },
   night = { value: 0 };
@@ -23,27 +25,15 @@ export function sky(
   const bounce = new T.HemisphereLight(0xe6efff, 0xf0be91, 0);
   dome.material.toneMapped = false;
   const mode = document.querySelector("#weather") as HTMLSelectElement;
-  const rainGeometry = new T.BufferGeometry();
-  const drops = new Float32Array(450 * 6);
-  for (let i = 0; i < drops.length; i += 6) {
-    const x = Math.random() - 0.5,
-      y = Math.random() * 0.45,
-      z = Math.random() - 0.5;
-    drops.set([x, y, z, x + 0.0006, y + 0.012, z], i);
+  const { rain, update: precipitation } = shower();
+  const look = new T.Vector3();
+  let glass: ReturnType<typeof wetGlass> | undefined;
+  function dryGlass() {
+    if (!glass) return;
+    scene.remove(glass.mesh);
+    glass.dispose();
+    glass = undefined;
   }
-  const attribute = new T.BufferAttribute(drops, 3);
-  rainGeometry.setAttribute("position", attribute);
-  const rain = new T.LineSegments(
-    rainGeometry,
-    new T.LineBasicMaterial({
-      color: 0xe6f5ff,
-      transparent: true,
-      opacity: 0.45,
-      depthWrite: false,
-    }),
-  );
-  rain.renderOrder = 13;
-  rain.frustumCulled = false;
   // Scene distances here are in 69 m units. Inverse distance from the
   // camera would clip skin and shirts to pure white within a few metres.
   // A finite beam on the grille faces the route even during free look.
@@ -98,7 +88,9 @@ export function sky(
    float toward=max(0.,dot(r,sunlight));
    float glare=pow(toward,4.);
    outgoingLight=mix(outgoingLight,vec3(.705,.815,.898),(.59+.12*glare)*midday*exp(-abs(r.y)*9.));
-   outgoingLight=mix(outgoingLight,vec3(.22,.28,.35)*(.38+cloud),wet);
+   // The wet preset already contains a radiance-compressed overcast
+   // panorama. A pale band softens the horizon into the rain haze.
+   outgoingLight=mix(outgoingLight,vec3(.72,.78,.81),wet*(.53+.13*glare)*exp(-abs(r.y)*8.));
    outgoingLight=mix(outgoingLight,vec3(.91,.33,.123)*(.51+cloud),band*dusk*.45);
    // Soft tropical haze, with a silver lining around bright cloud edges.
    float sun=length(r-sunlight);
@@ -110,8 +102,33 @@ export function sky(
         );
   };
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  let street = false, openDensity = 0;
-  const air = new T.Color(), interior = new T.Color(0x414956);
+  let street = false,
+    openDensity = 0;
+  const air = new T.Color(),
+    interior = new T.Color(0x414956);
+  // Ignore stale image or probe completions when switching rapidly.
+  // The dome, glazing and vehicle glass share one texture slot.
+  let generation = 0;
+  function illumination(overcast: boolean) {
+    const id = ++generation;
+    const surface = overcast
+      ? streetImage("overcast.webp", "#c4ced2", redraw)
+      : streetImage("trip-sky.webp", "#87d9fc", redraw);
+    surface.wrapS = T.RepeatWrapping;
+    dome.material.map = surface;
+    reflectedSky.value = surface;
+    preparing(
+      readSky(overcast)
+        .then((texture) => {
+          if (!active || generation !== id) return;
+          scene.environment = texture;
+          redraw();
+        })
+        .catch(() => {
+          // Keep the last available probe or the base ambient light.
+        }),
+    );
+  }
   function apply() {
     const w = mode.value;
     dusk.value = +(w === "sunset");
@@ -120,7 +137,10 @@ export function sky(
     sunlight.value.copy(sunDirection(street, !!dusk.value));
     const meridian = -Math.atan2(sunlight.value.z, sunlight.value.x);
     skyOffset.value.set(meridian / (2 * Math.PI), dusk.value ? 0 : 0.5);
-    scene.environmentRotation.y = meridian + 2 * Math.PI * 0.0952;
+    scene.environmentRotation.y =
+      meridian + (wet.value ? 0 : 2 * Math.PI * 0.0952);
+    illumination(!!wet.value);
+    if (!wet.value) dryGlass();
     const sunset = w === "sunset",
       dark = night.value,
       r = wet.value;
@@ -130,19 +150,19 @@ export function sky(
         : sunset
           ? [1, 0.72, 0.57]
           : r
-            ? [0.57, 0.66, 0.75]
+            ? [0.78, 0.82, 0.86]
             : [1, 1, 1]) as [number, number, number]),
     );
-    ambient.intensity = dark ? 0.56 : r ? 1.35 : sunset ? 1.45 : 2.03;
-    ambient.color.set(dark ? 0x789ce3 : r ? 0xb3c8da : 0xfffaff);
+    ambient.intensity = dark ? 0.56 : r ? 0.52 : sunset ? 1.45 : 2.03;
+    ambient.color.set(dark ? 0x789ce3 : r ? 0xd4e0ed : 0xfffaff);
     sun.castShadow = !dark && !r;
     sun.color.set(sunset ? 0xffa65d : dark ? 0xbcd9ff : 0xfffaea);
-    sun.intensity = dark ? 0.28 : r ? 0.42 : sunset ? 2.3 : 1.55;
+    sun.intensity = dark ? 0.28 : r ? 0.32 : sunset ? 2.3 : 1.55;
     dome.material.color.set(
-      dark ? 0x112245 : sunset ? 0xffaf87 : r ? 0x8b99a9 : 0xffffff,
+      dark ? 0x112245 : sunset ? 0xffaf87 : r ? 0xeff5ff : 0xffffff,
     );
     scene.fog = new T.FogExp2(
-      dark ? 0x162642 : r ? 0x96aabc : sunset ? 0xf6c395 : 0xc4dbeb,
+      dark ? 0x162642 : r ? 0xbecbd5 : sunset ? 0xf6c395 : 0xc4dbeb,
       street
         ? r
           ? 0.55
@@ -161,8 +181,9 @@ export function sky(
     );
     openDensity = scene.fog.density;
     air.copy(scene.fog.color);
-    scene.environmentIntensity = dark ? 0.12 : r ? 0.45 : sunset ? 0.65 : 0.9;
-    bounce.intensity = dark ? 0 : r ? 0.19 : sunset ? 0.39 : 0.59;
+    scene.environmentIntensity = dark ? 0.12 : r ? 0.51 : sunset ? 0.65 : 0.9;
+    bounce.intensity = dark ? 0 : r ? 0.24 : sunset ? 0.39 : 0.59;
+    bounce.groundColor.set(r ? 0xb1b9ba : 0xf0be91);
     if (!dark && !r) {
       ambient.color.set(0xcbd9f3);
       ambient.intensity = sunset ? 0.32 : 0.21;
@@ -170,7 +191,6 @@ export function sky(
       sun.intensity = sunset ? 3.47 : 4.03;
     }
 
-    rain.visible = !!r;
     redraw();
   }
   mode.onchange = apply;
@@ -187,33 +207,23 @@ export function sky(
       sun.shadow.camera.updateProjectionMatrix();
       active = true;
       scene.add(bounce, sun.target, beams, beams.target, rain);
-      // Leave the daylight fill in place when this optional asset is absent.
-      preparing(
-        readSky()
-          .then((texture) => {
-            if (active) {
-              scene.environment = texture;
-              redraw();
-            }
-          })
-          .catch(() => {}),
-      );
       apply();
     },
     frame(
       cam: T.Camera,
       now: number,
       playing: boolean,
-      high: boolean,
+      _high: boolean, // Fade with the actual camera lift, even when reversing mid-flight.
       lift: number,
       deck: number,
       driving: boolean,
       travel: T.Vector3,
       grade: number,
       shelter = 0,
+      dashboard = false,
     ) {
       const p = cam.position,
-        dir = cam.getWorldDirection(new T.Vector3());
+        dir = cam.getWorldDirection(look);
       // Keep the shadow budget on the visible street instead of behind us.
       // Keep the light frustum on the road as the eye climbs 114 metres.
       // Expand the same depth texture, preserving the ground-level texel size.
@@ -245,20 +255,18 @@ export function sky(
       beams.position.y = deck + 0.016;
       beams.target.position.copy(beams.position).add(travel);
       beams.target.position.y = beams.position.y + grade - 0.027;
-      rain.position.copy(p);
-      rain.position.y -= 0.16;
-      rain.material.opacity = 0.45 * exposure.drops;
-      rain.visible = !!wet.value && !high && rain.material.opacity > 0.001;
-      if (playing && !still.matches && prev)
-        nextGust(Math.min(0.1, (now - prev) / 1000), !!wet.value);
-      if (playing && rain.visible) {
-        const d = Math.min(0.1, (now - prev) / 1000) * 0.28;
-        for (let i = 1; i < drops.length; i += 6) {
-          drops[i] = (drops[i] + 0.45 - d) % 0.45;
-          drops[i + 3] = drops[i] + 0.012;
-        }
-        attribute.needsUpdate = true;
+      const dt =
+        playing && !still.matches && prev
+          ? Math.max(0, Math.min(0.1, (now - prev) / 1000))
+          : 0;
+      if (dt) nextGust(dt, !!wet.value);
+      precipitation(p, deck, wet.value * exposure.drops, dt);
+      const onGlass = driving && dashboard ? wet.value * exposure.drops : 0;
+      if (onGlass && !glass) {
+        glass = wetGlass();
+        scene.add(glass.mesh);
       }
+      glass?.update(onGlass, dt);
       prev = now;
       if (night.value && !streetSources && !street) {
         streetSources = nightLights(scene);
@@ -268,6 +276,8 @@ export function sky(
     },
     stop() {
       active = false;
+      ++generation;
+      dryGlass();
       streetSources?.dispose();
       streetSources = undefined;
       scene.remove(bounce, rain, sun.target, beams, beams.target);
