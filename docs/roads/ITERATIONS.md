@@ -964,3 +964,26 @@ COURSES=deck-farm-top-walk STATION=99 START_M=88 FRAMES=11 SPACE=1 SIDE=1 node s
 COURSES=nago STATION=429 START_M=424 FRAMES=10 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
 COURSES=coast-walk-rev STATION=795 START_M=789 FRAMES=11 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
 ```
+
+## 31　歩道の内角と脇道の高さ
+
+第30版 `4daab19` と比較。西原町では歩道が右方向の分岐を過ぎても直進している。前節の分岐の映像で左下（393×852の点30,675など）が茶色く落ち込む。描画の三角形を逆投影すると、路面の有効幅で切り取られた先に約3.47 m先の盛土の側面が見える。s1の歩道線は連続しているが、曲がり始めた断面は道路の法線から傾き、中心までの照合が交差点の手前で途絶えた。
+
+- 道路の法線で再照合するだけでは、幅の急変を抑える処理で改善が0.23 mにとどまった。すみ切りを広く取りすぎる案は出口側も動かした。[round-turns.ts](../../drive/roads/round-turns.ts) では同じノードの曲がりで外側に開口があり、内側に歩道の裏付けがある場合に限定。両端の縁を結ぶ線まで、内側のへこみを埋める。壁と並走車線、帯の実幅で制限し、PLATEAU外形、車道幅、歩行位置は変更しない。新たな歩道や縁石の存在は推定しない。
+- 地理院ベクトルタイル実験の道路縁（ズーム16、2201、地図情報レベル2500）との片方向最近距離。215〜224 mの左側6断面の中央値0.841 → 0.460 m、P95（この母数では最大）2.285 → 0.840 m。両端は同じ。方向が急変するため主指標の直交断面とは別集計。小標本で、資料の年次差や位置精度より細かい一致を主張しない。
+- 国頭村（北緯26.831067度、東経128.246530度）の地理院全国最新写真ズーム18では左側から接続する道と、前後の路肩を確認。車道が直線・一定勾配でも枝道の奥は高く、7 m単位で張る大きい三角形が歩道上で突き出した。[branches.ts](../../drive/roads/branches.ts) の接地範囲を路肩までとし、広い歩道の開口は [roadbed.ts](../../drive/roads/roadbed.ts) の分割候補に追加。奥行10,056〜10,078 m、左3.5〜6.75 mを0.25 m格子で検査。重なる452点のうち2 cm超の突出93 → 0、最大22.15 cm → 0、12 cm超の落ち込み0のまま。周辺追加三角形18 → 42。枝道の塗装や排水の切れ目も歩道幅に応じて遠ざかる。
+
+![西原町の左下、国頭村の進路上を同じ視点で比較](verge-returns.jpg)
+
+前節と同じ端末条件。通常再生の行き帰り各10コマと海岸13コマ、位置・絶対高・向きの差はいずれも0。国頭村の青い誘導が手前からつながり、ブラウザでの枝道と身体の交差は開始・終了時とも3 → 0。幸地の出発直後は車10点・徒歩10点とも道路の延長上にあり、高低差は最大2.08 cm・2.42 cm。前節の71経路で再発なし。国頭村は同じ経路の先から戻ると右側に変わり、接触を検出しない。次に読込範囲の違いで歩行位置が変わる問題を直す。
+
+```sh
+node --test tests/roads/{returns,branches,margins}.test.mjs
+COURSES=deck-kochi-base-car,deck-kochi-base-walk node scripts/roads/overlap.mjs
+# 前節の STATION=212,76 と、下記を版別の出力先へ
+COURSES=coast-walk-rev STATION=10051 START_M=10059 FRAMES=13 SPACE=1 SIDE=1 node scripts/roads/capture.mjs
+COURSES=coast-walk-rev STATION=10067 FETCH_GSI=1 node scripts/roads/reference.mjs "$COAST"
+COURSES=coast-walk-rev STATION=10067 node scripts/roads/transects.mjs "$COAST" "$OUT"
+COURSES=deck-bend-via-walk STATION=217 FETCH_GSI=1 node scripts/roads/reference.mjs "$BEND"
+COURSES=deck-bend-via-walk FIRST=215 LAST=224 DETAIL=1 node scripts/roads/nearest-edge.mjs "$BEND" "$BEFORE" "$AFTER"
+```

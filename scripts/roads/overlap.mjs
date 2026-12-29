@@ -19,6 +19,8 @@ export function overlaps({ g, length, at, size, scene, c, t }, radius = 112) {
     id: c.id,
     n: 0,
     missing: 0,
+    carried: 0,
+    edgeGap: 0,
     high: 0,
     above: 0,
     over: 0,
@@ -52,6 +54,12 @@ export function overlaps({ g, length, at, size, scene, c, t }, radius = 112) {
       report.n++;
       if (h == null) {
         report.missing++;
+        const extension = roof(x, z);
+        if (extension !== undefined) {
+          const gap = Math.abs(extension - 69 * g.userData.deck(f));
+          if (gap <= 0.14) report.carried++;
+          report.edgeGap = Math.max(report.edgeGap, gap);
+        }
         report.firstMissing ??= m;
         report.lastMissing = m;
         report.toEnd = length - m;

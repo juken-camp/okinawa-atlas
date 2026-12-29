@@ -41,7 +41,8 @@ export function roadbed(geo: BufferGeometry, samples: Station[]) {
 }
 
 // Limit extra samples to road edges crossing a change of gradient or a
-// turn on a slope. Straight, level streets retain their original strips.
+// turn on a slope, or a wide sidewalk at a junction on sloping terrain.
+// Only actual midpoint/quarter-point errors produce additional geometry.
 export function uneven(geo: BufferGeometry, samples: Station[]) {
   const p = geo.attributes.position;
   const cells = new Map<number, Station[]>();
@@ -58,6 +59,7 @@ export function uneven(geo: BufferGeometry, samples: Station[]) {
         samples[i - 1].nz * samples[i + 1].nx,
     );
     if (
+      Math.max(q.left * q.vergeL, q.right * q.vergeR) < 1.5 &&
       Math.abs(e - d) < 0.0035 &&
       Math.max(Math.abs(e), Math.abs(d)) * turn < 0.0018
     )

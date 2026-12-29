@@ -1,4 +1,5 @@
 import * as T from "three";
+import { roundTurns } from "./round-turns.ts";
 import {
   laneCount,
   ONE_WAY,
@@ -251,6 +252,9 @@ export function describe(
     limits,
     step,
   );
+  data.cornerEvidence = sides.length
+    ? roundTurns(samples, data.source, step, graph, limits)
+    : 0;
   fitFacades(samples, geo, step, limits);
   const first = Math.max(0, Math.floor((t * length - 482) / step));
   const last = Math.min(count, Math.ceil((t * length + 632) / step));

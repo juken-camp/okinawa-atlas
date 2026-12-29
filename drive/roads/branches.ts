@@ -104,6 +104,12 @@ function surface(
         : T.MathUtils.smoothstep(Math.abs(h - pass) * 69, 0.9, 2.1);
     if (separate === 1) return { y: ground, gap: 2 };
     const edge = s.width / 2;
+    const left = (x - s.x) * s.nx + (z - s.z) * s.nz > 0;
+    const lip = left ? s.vergeL : s.vergeR;
+    // Follow the whole paved approach where the shoulder/footway is
+    // wider than the kerb allowance. A branch can otherwise rise into
+    // the walking line well before its centre reaches the intersection.
+    const apron = Math.min(8.4, edge + Math.max(1, lip));
     const terminal =
       (index === 0 && mix === 0) || (index === samples.length - 2 && mix === 1);
     if (next !== undefined && terminal)
@@ -115,10 +121,14 @@ function surface(
         next ?? ground,
         Math.max(
           separate,
-          T.MathUtils.smoothstep(d, edge + (pass === undefined ? 2.6 : 6), 22),
+          T.MathUtils.smoothstep(
+            d,
+            Math.max(apron + 0.54, edge + (pass === undefined ? 2.6 : 6)),
+            22,
+          ),
         ),
       ),
-      gap: Math.min(2, d - edge - 1),
+      gap: Math.min(2, d - apron),
     };
   };
 }
