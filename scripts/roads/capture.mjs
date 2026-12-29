@@ -64,6 +64,14 @@ async function capture(course) {
     assert.equal(pin.point.seek, point.seek);
     assert.equal(pin.length, trip.route.length);
     assert.ok(pin.rows.length >= frames);
+    // Reuse the actual look control's relative yaw during a short
+    // recorded walk. Keep the original trajectory, pitch and timing.
+    if (env.LOOK_FRAMES) {
+      assert.ok(["left", "right"].includes(env.LOOK_FRAMES));
+      const yaw =
+        pin.views[env.LOOK_FRAMES].euler[1] - pin.views.clear.euler[1];
+      for (const r of pin.rows) r.euler[1] += yaw;
+    }
   }
   const dir = out + "/" + course.id;
   if (env.RESUME && existsSync(dir + "/stats.json")) return;

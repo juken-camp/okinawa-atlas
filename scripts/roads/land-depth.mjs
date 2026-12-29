@@ -9,12 +9,17 @@ import {
   MeshStandardMaterial,
   PlaneGeometry,
 } from "three";
-import { inspectCourse } from "./geometry.mjs";
+import { inspectCourse, ribbonFilter } from "./geometry.mjs";
 import { selected } from "./courses.mjs";
 import { streetGrid } from "../../drive/verge.ts";
+import { BRIDGE } from "../../drive/street-profile.ts";
 import { raster } from "./slab-depth.mjs";
 const scale = 2 ** 24 - 1;
-export function landDepth({ scene, at, length, g, height }, pose) {
+export function landDepth(
+  { scene, at, length, g, height },
+  pose,
+  underRim = !!process.env.UNDER_RIM,
+) {
   const { deck } = g.userData,
     t = pose.metres / length;
   const [w, h] = pose.buffer;
@@ -28,7 +33,7 @@ export function landDepth({ scene, at, length, g, height }, pose) {
   const grids = [];
   const plot = new Uint32Array(w * h).fill(scale);
   const mask = plot.slice();
-  const add = (out, mesh) => {
+  const add = (out, mesh, front = true) => {
     const m = mesh.material;
     const view = raster(
       mesh,
@@ -37,7 +42,7 @@ export function landDepth({ scene, at, length, g, height }, pose) {
       h,
       m.polygonOffset ? m.polygonOffsetFactor : 0,
       m.polygonOffset ? m.polygonOffsetUnits : 0,
-      true,
+      front,
     ).biased;
     for (let i = 0; i < out.length; i++) out[i] = Math.min(out[i], view[i]);
     return view;
@@ -76,6 +81,7 @@ export function landDepth({ scene, at, length, g, height }, pose) {
       }
     const side = scene.children.find((o) => o.geometry?.attributes.carriage);
     const m = side.material;
+    const faces = underRim ? new Int32Array(w * h) : undefined;
     const asphalt = raster(
       side,
       cam,
@@ -83,6 +89,8 @@ export function landDepth({ scene, at, length, g, height }, pose) {
       h,
       m.polygonOffsetFactor,
       m.polygonOffsetUnits,
+      false,
+      faces,
     ).biased;
     scene.updateMatrixWorld();
     scene.traverseVisible((o) => {
@@ -95,6 +103,90 @@ export function landDepth({ scene, at, length, g, height }, pose) {
     const metres = (d) =>
       (69 * cam.near * cam.far) /
       (cam.far - (d / scale) * (cam.far - cam.near));
+    let underside;
+    if (faces) {
+      // Only ordinary ground-level branch ribbons can use this remedy.
+      // Count the nearest faces seen from below. Reversed winding is
+      // independent of the eye: compare the signs in XZ and screen XY.
+      const {
+        index,
+        attributes: { position: p },
+        userData: { arms },
+      } = side.geometry;
+      if (!arms) throw Error("Use trackArms");
+      const top = new Int8Array(index.count);
+      for (const { e, first, last } of arms) {
+        if (e.structure || e.bits & BRIDGE || e.detail?.layer) continue;
+        for (let k = first; k < last; k += 3) {
+          const a = index.getX(k),
+            b = index.getX(k + 1),
+            c = index.getX(k + 2);
+          const dx = p.getX(b) - p.getX(a),
+            dz = p.getZ(b) - p.getZ(a);
+          const u = p.getX(c) - p.getX(a),
+            v = p.getZ(c) - p.getZ(a);
+          top[k] = Math.sign(u * dz - dx * v);
+        }
+      }
+      const enclosure = mask.slice();
+      for (const name of ["road-lining", "road-portals"]) {
+        const part = scene.getObjectByName(name);
+        if (part?.visible && part.geometry.index) add(enclosure, part, false);
+      }
+      const cover = enclosure.slice();
+      for (const name of ["road-details", "road-steel"]) {
+        const part = scene.getObjectByName(name);
+        if (part?.visible) add(cover, part, false);
+      }
+      let samples = 0,
+        raw = 0,
+        open = 0;
+      let box;
+      const candidates = new Set();
+      for (let i = 0; i < faces.length; i++) {
+        const face = faces[i];
+        if (!face || asphalt[i] > enclosure[i] || metres(asphalt[i]) > 120)
+          continue;
+        const side = top[Math.abs(face) - 1];
+        if (!side) continue;
+        samples++;
+        if (side * face > 0) continue;
+        raw++;
+        if (cover[i] < asphalt[i]) continue;
+        open++;
+        candidates.add(i);
+        const x = i % w,
+          y = (i / w) | 0;
+        box ??= [w, h, 0, 0];
+        box = [
+          Math.min(box[0], x),
+          Math.min(box[1], y),
+          Math.max(box[2], x),
+          Math.max(box[3], y),
+        ];
+      }
+      // Keep "open" as an upper bound, even when a nearer section of
+      // the route itself hides the rim after applying the shoulder cut.
+      let behindRibbon = 0;
+      if (open) {
+        const ribbon = scene.children.find((o) => o.geometry === g);
+        const visible = ribbonFilter(g);
+        const route = raster(
+          ribbon,
+          cam,
+          w,
+          h,
+          0,
+          0,
+          false,
+          undefined,
+          (i, a, b, c, u, v, w) =>
+            candidates.has(i) && visible(a, b, c, u, v, w),
+        ).actual;
+        for (const i of candidates) if (route[i] < asphalt[i]) behindRibbon++;
+      }
+      underside = { samples, raw, open, behindRibbon, box };
+    }
     let pixels = 0,
       behind = 0,
       through = 0,
@@ -133,6 +225,7 @@ export function landDepth({ scene, at, length, g, height }, pose) {
       pixels,
       behind,
       through,
+      underside,
       clipped,
       ties,
       count,
@@ -158,26 +251,32 @@ if (
       readFileSync(process.argv[2] + "/" + c.id + "/stats.json"),
     );
     const pose = stats.views[process.env.VIEW ?? "right"];
-    await inspectCourse({ ...c, metres: pose.metres }, async (ctx) => {
-      await ctx.update(pose.metres / ctx.length);
-      for (const id of (process.env.VIEWS ?? process.env.VIEW ?? "right").split(
-        ",",
-      )) {
-        const s = stats.views[id];
-        if (Math.abs(s.metres - pose.metres) > 0.001)
-          throw Error("different station");
-        console.log(
-          JSON.stringify({
-            course: c.id,
-            m: s.metres,
-            view: id,
-            ...landDepth(ctx, {
-              ...s,
-              gridEye: id === "flank" ? stats.views.clear.camera : s.camera,
+    await inspectCourse(
+      { ...c, metres: pose.metres },
+      async (ctx) => {
+        for (const id of (
+          process.env.VIEWS ??
+          process.env.VIEW ??
+          "right"
+        ).split(",")) {
+          const movie = id.startsWith("frame-");
+          const s = movie ? stats.rows[Number(id.slice(6))] : stats.views[id];
+          if (!s) throw Error("Unknown view " + id);
+          await ctx.update(s.metres / ctx.length);
+          console.log(
+            JSON.stringify({
+              course: c.id,
+              m: s.metres,
+              view: id,
+              ...landDepth(ctx, {
+                ...s,
+                gridEye: id === "flank" ? stats.views.clear.camera : s.camera,
+              }),
             }),
-          }),
-        );
-      }
-    });
+          );
+        }
+      },
+      { trackArms: !!process.env.UNDER_RIM },
+    );
   }
 }

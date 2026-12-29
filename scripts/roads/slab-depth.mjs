@@ -17,6 +17,9 @@ export function raster(
   bias,
   units,
   front = false,
+  // Optional signed triangle IDs for diagnosing visible undersides.
+  faces,
+  accept,
 ) {
   const count = width * height;
   const actual = new Uint32Array(count).fill(scale);
@@ -30,9 +33,15 @@ export function raster(
     attributes: { position },
   } = mesh.geometry;
   const xyz = new Float64Array(3 * position.count);
+  const inverseDepth = accept && new Float64Array(position.count);
   const v = new Vector3();
   for (let i = 0; i < position.count; i++) {
-    v.fromBufferAttribute(position, i).applyMatrix4(transform);
+    v.fromBufferAttribute(position, i);
+    if (inverseDepth) {
+      const e = transform.elements;
+      inverseDepth[i] = 1 / (e[3] * v.x + e[7] * v.y + e[11] * v.z + e[15]);
+    }
+    v.applyMatrix4(transform);
     xyz[3 * i] = (1 + v.x) * width * 0.5 - 0.5;
     xyz[3 * i + 1] = (1 - v.y) * height * 0.5 - 0.5;
     xyz[3 * i + 2] = (v.z + 1) * 0.5 * scale;
@@ -78,8 +87,21 @@ export function raster(
         if (Math.min(t, u, 1 - t - u) < -1e-7) continue;
         const h = j * width + i,
           d = z + t * dz + u * ez;
+        if (accept) {
+          // Screen barycentric coordinates need 1/w before interpolating
+          // the ribbon's cross-section like the fragment shader.
+          const l = (1 - t - u) * inverseDepth[a / 3],
+            m = t * inverseDepth[b / 3],
+            n = u * inverseDepth[c / 3],
+            sum = l + m + n;
+          if (!accept(h, a / 3, b / 3, c / 3, l / sum, m / sum, n / sum))
+            continue;
+        }
         actual[h] = Math.min(actual[h], Math.round(d));
-        biased[h] = Math.min(biased[h], Math.round(d + lift));
+        const candidate = Math.round(d + lift);
+        if (faces && candidate <= biased[h])
+          faces[h] = det > 0 ? -(k + 1) : k + 1;
+        biased[h] = Math.min(biased[h], candidate);
       }
   }
   return { actual, biased };

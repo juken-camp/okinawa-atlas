@@ -231,7 +231,8 @@ export function buildBranches(
   const state: number[] = [],
     pairs: number[] = [];
   const carry = new Set<Link>(),
-    fillRanges: number[] = [];
+    fillRanges: number[] = [],
+    groundRanges: number[] = [];
   const project = surface(graph, carry, samples, geo, height, terrain, levels);
   const refine = uneven(geo, samples);
   let refined = 0,
@@ -282,6 +283,7 @@ export function buildBranches(
     if (group) group.push(k);
     else mouths.set(p, [k]);
   }
+  const driven = new Set(samples.map((s) => s.link));
   const drawn = new Set<Link>();
   for (const row of visible) {
     const e = graph.links.get(row);
@@ -373,6 +375,19 @@ export function buildBranches(
       mouth(b, previous, end.extend);
     }
     if (e.fill || carry.has(e)) fillRanges.push(first, idx.length);
+    else if (!(bits & BRIDGE) && !e.detail?.layer && !e.structure) {
+      // The ground end of a simple bridge approach shares a pair of
+      // constrained vertices with the bridge. The span is never included.
+      const endOfSpan = (node: Node) =>
+        node.links.length === 2 &&
+        node.links.some((q) => q !== e && !!(q.bits & BRIDGE));
+      groundRanges.push(
+        first,
+        idx.length,
+        Number(endOfSpan(a) || endOfSpan(b)),
+        Number(driven.has(e)),
+      );
+    }
     arms?.push({ e, first, last: idx.length, a: a0, b: previous });
   }
   let crossingSpans = 0;
@@ -441,6 +456,33 @@ export function buildBranches(
     g.userData.gradingInput = input;
     g.userData.constraints = state;
   }
+  // Solve grades and propagate paired constraints before checking which
+  // exposed edges can have a foundation. Pass only triangle starts.
+  const groundFaces: number[] = [];
+  for (let j = 0; j < groundRanges.length; j += 4) {
+    for (let k = groundRanges[j]; k < groundRanges[j + 1]; k += 3) {
+      const a = state[idx[k]],
+        b = state[idx[k + 1]],
+        c = state[idx[k + 2]];
+      // The active ribbon owns its slab. A whole link may extend
+      // beyond either trip end. Exclude only fully seated triangles,
+      // keeping a 60 cm overlap at the tapered gutter and shoulder.
+      if (
+        groundRanges[j + 3] &&
+        Math.min(a, b, c) >= FIXED &&
+        Math.max(
+          strips[4 * idx[k] + 3],
+          strips[4 * idx[k + 1] + 3],
+          strips[4 * idx[k + 2] + 3],
+        ) <= -0.6
+      )
+        continue;
+      if (Math.max(a, b, c) < STRUCTURE) groundFaces.push(k);
+      else if (groundRanges[j + 2] && Math.min(a, b, c) < STRUCTURE)
+        groundFaces.push(~k);
+    }
+  }
+  if (groundFaces.length) g.userData.groundFaces = groundFaces;
   if (fillRanges.length) g.userData.fillRanges = fillRanges;
   g.userData.earthcuts = cuts.length / 8;
   g.userData.refined = refined;

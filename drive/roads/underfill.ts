@@ -12,8 +12,9 @@ export function underfill(
   mesh: BufferGeometry | undefined,
   height: Height,
 ) {
-  const spans = mesh?.userData.fillRanges as number[] | undefined;
-  if (!spans?.length || !mesh?.index) return 0;
+  const spans = (mesh?.userData.fillRanges ?? []) as number[];
+  const faces = mesh?.userData.groundFaces as number[] | undefined;
+  if ((!spans.length && !faces?.length) || !mesh?.index) return 0;
   const pos = mesh.attributes.position;
   const ids = mesh.index;
   const map = new Map<number, number>();
@@ -71,5 +72,55 @@ export function underfill(
     return j;
   }
   for (const [a, b] of ends.values()) batch.strip(wall(a), wall(b), 3);
+  if (!faces?.length) return count;
+  ends.clear();
+  // At a cutting the unmodified hill is ABOVE the street, but the cut
+  // lies below it. Do not stretch a skirt from the original terrain.
+  // Only the near part of the detail batch needs the extra triangles.
+  const cx = batch.ox + 0.5,
+    cz = batch.oz + 0.5;
+  for (const face of faces) {
+    const approach = face < 0,
+      k = approach ? ~face : face;
+    const a = ids.getX(k),
+      b = ids.getX(k + 1),
+      c = ids.getX(k + 2);
+    if ((pos.getX(a) - cx) ** 2 + (pos.getZ(a) - cz) ** 2 > (153 / 69) ** 2)
+      continue;
+    const lo = Math.min(drop(a), drop(b), drop(c));
+    const hi = Math.max(drop(a), drop(b), drop(c));
+    // A shared bridge-end pin is eligible only when the original land
+    // actually reaches that end. Never close a separate elevated level.
+    if (hi > 4.5 || (approach && (hi > 0.32 || lo < -2.5))) continue;
+    // Plain asphalt follows the terrain at 6.55 cm. Skip unmodified,
+    // level sheets where the cut cannot expose a significant rim.
+    if (
+      lo > 0.04 &&
+      hi < 0.09 &&
+      Math.max(pos.getY(a), pos.getY(b), pos.getY(c)) -
+        Math.min(pos.getY(a), pos.getY(b), pos.getY(c)) <
+        0.00095
+    )
+      continue;
+    batch.faces.push(top(a), top(b), top(c));
+    edge(a, b);
+    edge(b, c);
+    edge(c, a);
+    count++;
+  }
+  function foundation(i: number) {
+    const x = (pos.getX(i) - batch.ox) * 69,
+      z = (pos.getZ(i) - batch.oz) * 69;
+    const y = pos.getY(i) * 69;
+    const n = batch.position.length / 3;
+    // Meet the slab exactly. Even a 3 mm stand-off left a dark slit
+    // when looking up the edge of a climbing street. The 1.32 m return
+    // covers the 24.5 cm cut plus crossfall over a fine grid diagonal.
+    batch.vertex(x, y, z, 0x93907f);
+    batch.vertex(x, y - Math.max(1.32, drop(i) + 0.38), z, 0x535548);
+    return n;
+  }
+  for (const [a, b] of ends.values())
+    batch.strip(foundation(a), foundation(b), 2);
   return count;
 }
