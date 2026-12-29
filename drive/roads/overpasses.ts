@@ -1,5 +1,7 @@
 import { MathUtils, type BufferGeometry } from "three";
 import { liftApproaches } from "./flyover-grades.ts";
+import { openWaterForks, waterIntervals } from "./water-crossing.ts";
+import { shoreDistance } from "./foreshore.ts";
 import { BRIDGE } from "../street-profile.ts";
 import type { Station } from "./openings.ts";
 import { otherEnd, type Graph, type Link, type Node } from "./network.ts";
@@ -14,7 +16,7 @@ type Constraint = {
   span: number;
   joint?: boolean;
 };
-type Restriction = Constraint & { e: Link };
+type Restriction = Constraint & { e: Link; channel?: boolean };
 type Crossing = Restriction & { index: number; x: number; z: number };
 const { clamp, smoothstep, lerp } = MathUtils;
 // Steep coastal slopes can sit 15–18 m below the clearance datum. Leave
@@ -161,6 +163,11 @@ function spread(
       if (e === seed.e || route.has(e) || e.kind > 10 || e.structure) continue;
       if (seed.sign < 0 && upper(e)) continue;
       if (
+        seed.channel &&
+        (!upper(e) || e.fill || e.detail?.layer !== seed.e.detail?.layer)
+      )
+        continue;
+      if (
         seed.joint &&
         (!continuing(seed.e, e) || limits.get(e)?.some((q) => q.sign < 0))
       )
@@ -305,6 +312,36 @@ export function overpasses(
     }
   }
   meet(limits, route, samples, geo);
+  // Keep a known viaduct above the sea after the last road crossing.
+  // Use the same 6.69 m envelope as the driven bridge, at sea level.
+  // Collect before spreading, so a propagated ramp cannot qualify a
+  // different bridge, nor make this result depend on map page order.
+  const shore = shoreDistance(geo.userData.deck);
+  const offshore = new Set<Link>();
+  if (shore) {
+    const holds: Restriction[] = [];
+    for (const [e, group] of limits) {
+      if (
+        !upper(e) ||
+        route.has(e) ||
+        group.some((q) => q.sign < 0) ||
+        !group.some((q) => !q.joint)
+      )
+        continue;
+      for (const range of waterIntervals(e, shore, height)) {
+        offshore.add(e);
+        holds.push({
+          e,
+          ...range,
+          level: 6.69 - 6.65,
+          sign: 1,
+          joint: true,
+          channel: true,
+        });
+      }
+    }
+    for (const hold of holds) spread(hold, route, limits);
+  }
   function grade(x: number, z: number, e: Link, base: number) {
     const group = limits.get(e);
     if (!group) return;
@@ -403,6 +440,7 @@ export function overpasses(
       openings.set(e, bridgeMouth(e, route, samples));
     } else if (group.some((q) => q.joint)) ramps.push(e);
   }
+  openWaterForks(offshore, openings);
   function shade() {
     if (beams.length) shadeBelow(geo, samples, beams);
   }

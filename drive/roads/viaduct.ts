@@ -231,23 +231,46 @@ export function soffits(
     b = join(e, e.b);
   const count = Math.max(1, Math.round((e.width - 0.6) / 2.2));
   const n = Math.ceil(e.metres / 7.2);
-  let previous = -1;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n,
-      m = t * (e.metres + a.extend + b.extend) - a.extend;
+  // Check every terrain station, even if the beam below it can share
+  // one plane with its neighbours. Never bridge a cut or an opening.
+  const rows = Array.from({ length: n + 1 }, (_, i) => {
+    const m = (i / n) * (e.metres + a.extend + b.extend) - a.extend;
     const x = e.a.x + (e.dx * m) / 69,
       z = e.a.z + (e.dz * m) / 69;
-    const half = lerp(a.w, b.w, t),
-      nx = lerp(a.x, b.x, t) / half,
-      nz = lerp(a.z, b.z, t) / half;
     const y = deck(x, z);
-    if (y - height(x, z) * 69 < 0.32) {
+    return y - height(x, z) * 69 < 0.32 ? undefined : { x, z, y };
+  });
+  let previous = -1;
+  for (let i = 0; i <= n; i++) {
+    const row = rows[i];
+    if (!row) {
       if (previous >= 0) beamEnd(batch, previous, count);
       previous = -1;
       continue;
     }
+    const { x, z, y } = row,
+      open = masks[i],
+      left = rows[i - 1],
+      right = rows[i + 1];
+    // Equal-width mitres differ only along the link: a level sweep
+    // stays planar. On a grade require a pure translation as well.
+    if (
+      left &&
+      right &&
+      a.w === b.w &&
+      open === masks[i - 1] &&
+      open === masks[i + 1] &&
+      ((left.y === y && right.y === y) ||
+        (a.x === b.x &&
+          a.z === b.z &&
+          Math.abs(left.y + right.y - 2 * y) < 1e-9))
+    )
+      continue;
+    const t = i / n,
+      half = lerp(a.w, b.w, t),
+      nx = lerp(a.x, b.x, t) / half,
+      nz = lerp(a.z, b.z, t) / half;
     const profile = section(half + 0.16, count);
-    const open = masks[i];
     if (open)
       for (const point of profile) {
         if ((point[0] > 0 ? 1 : 2) & open) point[1] = Math.min(point[1], -0.13);
