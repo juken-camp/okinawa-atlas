@@ -1,3 +1,4 @@
+import type { LotPlant } from "./parking-layout.ts";
 import { leafResponse } from "./canopy-light.ts";
 import { avenueHeight, type StreetTree } from "./tree-lines.ts";
 import { crownBase } from "./enclosure.ts";
@@ -98,6 +99,7 @@ export function wildPlants(
   refresh: () => void,
   herbs: Awaited<ReturnType<typeof loadMeadow>>,
   land?: LandLevel,
+  planting: LotPlant[] = [],
 ) {
   const woods = new Batch(),
     grass = new Batch();
@@ -448,6 +450,48 @@ export function wildPlants(
       }
     }
   }
+  // Patches of green in GSI aerial imagery. Never treat these as
+  // surveyed trunks. Reuse the existing meshes, textures and budgets.
+  let gardens = 0,
+    smallTrees = 0;
+  const planDistance = (p: LotPlant) => (p.x - ox) ** 2 + (p.z - oz) ** 2;
+  for (const plant of planting.sort(
+    (a, b) => planDistance(a) - planDistance(b),
+  )) {
+    const x = plant.x - ox,
+      z = plant.z - oz,
+      d = x * x + z * z;
+    if (d > 110 ** 2 || gardens >= (mobile ? 42 : 70)) break;
+    const q = nearest(x, z);
+    if (q.d < q.w * 0.5 + 1.55 || objectAt(x, z, 0.5)) continue;
+    const { radius, seed, tall } = plant;
+    const level = ground(x, z);
+    const y = land?.(x, z) ?? roadGrade(level, q);
+    const h = tall
+      ? 3.25 + (seed % 1001) * 0.002
+      : Math.min(0.93, radius * 0.75);
+    const root = crownBase(q, h, level, y);
+    if (root === undefined) continue;
+    if (tall && trees < maxTrees) {
+      if (
+        smallTrees < (mobile ? 2 : 4) &&
+        d < 44 ** 2 &&
+        Math.abs(level - root) < 0.17 &&
+        mature(x, z, h, seed, root)
+      ) {
+        smallTrees++;
+      } else {
+        canopy(x, z, root, h, seed);
+        feet.push(x, z);
+      }
+      trees++;
+      gardens++;
+    } else if (low < maxLow && radius > 0.55) {
+      clump(x, z, root, h, seed, 2);
+      low++;
+      gardens++;
+    }
+  }
   if (woods.p.length) woods.mesh(leafMaterial("grove", refresh, 0.29), fixed);
   if (grass.p.length) {
     const mesh = grass.mesh(leafMaterial("foliage", refresh, 0.36), fixed)!;
@@ -458,6 +502,7 @@ export function wildPlants(
     trees,
     low,
     blades: blades.count,
+    gardens,
     shrubBases,
     estimated,
     supported,

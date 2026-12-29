@@ -8,6 +8,7 @@ import { walkingRoom } from "./walk-yield.ts";
 import { routeStyle } from "./flow";
 import { supportSurface } from "./footing.ts";
 import { roadGrade } from "./verge";
+import { loadFleet, parkFleet } from "./park-fleet";
 import { parkedPose } from "./parked-pose";
 import type { LandLevel } from "./land-contact";
 import { walkLift } from "./walk-height.ts";
@@ -31,6 +32,7 @@ import { roofFinish } from "./roof-finish";
 import { roofPlan } from "./roof-pitch";
 import { roofSite } from "./rooftop";
 import { bakeContact } from "./daylight";
+import { parkingPlans, wheelStop, type ParkFrame, type ParkingLookup } from "./parking-layout";
 import { entryLight, type EntryLight } from "./entry-light";
 import { coverAt, landRevision } from "./relief";
 import { protectedLand } from "./cover";
@@ -147,6 +149,10 @@ export function neighbourhood(
   // estimates call for a broad crown. Isolated routes need not load it.
   let broad: ReturnType<typeof props> | undefined;
   const survey = roadSurvey(refresh);
+  let parking: ParkingLookup | undefined;
+  let requestedParking = false;
+  let fleet: ReturnType<typeof parkFleet> | undefined;
+  let parkingFrame: ParkFrame | undefined;
   const parkedCars = props(plants, "street/kei", refresh, true);
   const parkedHatch = props(plants, "street/hatch", refresh, true);
   const roofProps = {
@@ -370,6 +376,7 @@ export function neighbourhood(
     };
     if (dirty || previous !== at || last !== key) {
       dirty = false;
+      if (previous !== at) parkingFrame = undefined;
       previous = at;
       last = key;
       ox = Math.round(cx);
@@ -652,6 +659,23 @@ export function neighbourhood(
       indirect.update(ox, ground(0, 0), oz, sites);
       retail?.finish();
       const lots = blocks.flatMap((m) => (m.userData.lots || []) as number[][]);
+      if (lots.length && !requestedParking) {
+        requestedParking = true;
+        void parkingPlans().then((lookup) => {
+          if (!alive) return;
+          parking = lookup;
+          refresh();
+          // Never delay immediate parked cars for the smaller distant ones.
+          void loadFleet().then((shapes) => {
+            if (!alive) {
+              for (const g of Object.values(shapes)) g.dispose();
+              return;
+            }
+            fleet = parkFleet(root, shapes, innerWidth < 800 ? 12 : 24);
+            refresh();
+          }).catch(() => { /* Only nearer cars available. */ });
+        }).catch(() => { /* Retain the original single row where possible. */ });
+      }
       const reserved = protectedLand();
       for (const { b, x, z } of buildings) {
         if (
@@ -816,7 +840,13 @@ export function neighbourhood(
         redraw,
         herbs,
         land,
+        parking
+          ? lots.flatMap(ring => parking?.(ring)?.garden ?? []).filter(p =>
+              Math.abs(p.x - ox) < 110 && Math.abs(p.z - oz) < 110 &&
+              !g.userData.nearLane?.(p.x / unit, p.z / unit, .85))
+          : [],
       );
+      canvas.dataset.lotGreen = String(wild.gardens);
       const shrubEdges: number[] = [];
       const low = understory({
         ox,
@@ -948,7 +978,11 @@ export function neighbourhood(
 
       parkedCars.clear();
       parkedHatch.clear();
-      const { visible, surveyed, parked } = bakeContact(
+      fleet?.clear();
+      const {
+        visible, surveyed, parked, distant, inlay, frame,
+        mapped, guided, inferred, plain, stoppers,
+      } = bakeContact(
         ox,
         oz,
         walls,
@@ -956,7 +990,7 @@ export function neighbourhood(
         low.bases.concat(wild.shrubBases),
         lots,
         areas,
-        (x, z, yaw, seed) => {
+        (x, z, yaw, seed, far, compact) => {
           const q = nearest(x, z);
           if (
             q.d < q.w * 0.5 + 4.5 ||
@@ -970,12 +1004,13 @@ export function neighbourhood(
             0xf9f6f1, 0x475865, 0xbec6ca, 0xa63d32, 0x25547c, 0xebe5d4,
           ][(seed >>> 6) % 6];
           const longer =
-            (seed >>> 10) % 5 < 2 && q.d > q.w * 0.5 + 5 && !blocked(x, z, 2.7);
+            !compact && (seed >>> 10) % 5 < 2 && q.d > q.w * 0.5 + 5 && !blocked(x, z, 2.7);
           const body = longer ? "hatch" : "kei";
           const pose = parkedPose(body, x, z, yaw, frontGround);
           if (!pose || (q.d < 15 && pose.y - q.y > 0.07)) return false;
-          if (
-            !(longer ? parkedHatch : parkedCars).place(
+          const placed = far
+            ? fleet?.place(body, x, pose.y, z, yaw, pose.pitch, pose.roll, paint)
+            : (longer ? parkedHatch : parkedCars).place(
               (x + ox) / unit,
               pose.y / unit,
               (z + oz) / unit,
@@ -986,9 +1021,8 @@ export function neighbourhood(
               0,
               0,
               pose.roll,
-            )
-          )
-            return false;
+            );
+          if (!placed) return false;
           // Use the vehicle's actual heading for a compact clearance
           // rectangle when roaming. Shared actors only use the centre marker.
           const a = longer ? 2.1 : 1.75,
@@ -1009,7 +1043,27 @@ export function neighbourhood(
           return body;
         },
         porches,
+        parking,
+        (x, z, yaw, seed) => {
+          const q = nearest(x, z);
+          if (
+            q.d < q.w * .5 + 2.5 || blocked(x, z, 1.04) ||
+            g.userData.nearLane?.((x + ox) / unit, (z + oz) / unit, 1.12)
+          ) return false;
+          return wheelStop(trim, x, z, yaw, seed, frontGround);
+        },
+        fleet?.capacity,
+        parkingFrame,
       );
+      parkingFrame = frame;
+      canvas.dataset.parkInlay = String(inlay);
+      canvas.dataset.parkBackground = String(distant);
+      canvas.dataset.lotPlans = parking ? "ready" : "base";
+      canvas.dataset.lotMapped = String(mapped);
+      canvas.dataset.lotGuided = String(guided);
+      canvas.dataset.lotEstimated = String(inferred);
+      canvas.dataset.lotPlain = String(plain);
+      canvas.dataset.lotStops = String(stoppers);
       canvas.dataset.entryLights = String(porches.length);
       // Honour the actual hedge footprint for a walk. Do not darken the
       // ground as if it were a tall wall or obstruct paths with inferred plants.
@@ -1260,6 +1314,7 @@ export function neighbourhood(
       terrain.dispose();
       parkedCars.dispose();
       parkedHatch.dispose();
+      fleet?.dispose();
       trees.dispose();
       broad?.dispose();
       yard.dispose();

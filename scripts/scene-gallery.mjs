@@ -139,6 +139,7 @@ try {
     let holdColour = env.TONE === "hold", colourRequests = 0, coarseRequests = 0;
     const delayedColour = [];
     let cloudRequests = 0, rainChosen = false;
+    let lots=0, fleet=0;
     let cabinRequests = 0, holdCabins = env.CABINS === "hold";
     const lateCabins = [];
     let fixtureRequests = 0;
@@ -146,6 +147,14 @@ try {
       fieldRequests = 0;
     await p.route("**/*", (r) => {
       const url = new URL(r.request().url());
+      if (url.pathname.endsWith("/street/parking.bin")){
+        lots++;
+        if(env.LOTS==="off")return r.abort();
+      }
+      if (url.pathname.endsWith("/street/parked.bin")){
+        fleet++;
+        if(env.FLEET==="off")return r.abort();
+      }
       if (url.pathname.endsWith("/street/cabins.bin")) {
         cabinRequests++;
         if (env.CABINS === "off") return r.abort();
@@ -465,6 +474,15 @@ try {
           stats: { ...document.querySelector("#world canvas").dataset },
         }));
         const sample = { name, engine: engine.name(), width, height, ...data };
+        if(env.LOTS || env.FLEET) {
+          console.log("Lots",name,lots,fleet,sample.stats.lotPlans,sample.stats.parked,sample.stats.parkBackground);
+          assert.equal(lots,1);
+          assert.equal(sample.stats.lotPlans, env.LOTS==="off"?"base":"ready");
+          assert.equal(fleet,env.LOTS==="off"?0:1);
+          if(env.FLEET==="required")assert.ok(+sample.stats.parkBackground>0, name+" no distant cars");
+          if(env.FLEET==="off" || env.LOTS==="off")assert.equal(+sample.stats.parkBackground,0);
+          assert.ok(+sample.stats.parkBackground<=(width<800?12:24));
+        }
         if (env.CABINS) {
           console.log("Cabins", name, cabinRequests, sample.stats.cabins);
           assert.equal(cabinRequests, 1);

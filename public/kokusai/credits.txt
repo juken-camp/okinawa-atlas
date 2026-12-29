@@ -67,7 +67,9 @@ https://github.com/zeux/meshoptimizer
 学校周辺の国土地理院 experimental_bvmap の建物外形2,064件も重複を除いて収録。高さ・外観は推定。
 https://github.com/gsi-cyberjapan/gsimaps-vector-experiment
 public/frontage、public/shores.bin は © OpenStreetMap contributors のデータを含む派生データベース（ODbL 1.0）。
-建物の入口、外装、駐車場の区画線は推定。建物や敷地の境界を確定する用途には使えません。
+建物の入口・外装には推定を含みます。建物や敷地の境界を確定する用途には使えません。
+平面駐車場は © OpenStreetMap contributors の敷地・区画・場内通路と国土地理院「全国最新写真（シームレス）」を加工（/street/parking.bin、ODbL 1.0）。一部を除く区画線・植栽・車止めの配置は推定です。車は演出で、利用可能な場所・台数・空き状況を表しません。
+遠景車 /street/parked.bin は掲載の軽自動車・ハッチバックをBlenderで簡略化。
 https://maps.gsi.go.jp/vector/
 https://maps.gsi.go.jp/development/ichiran.html
 建物の高さ、店舗、人物、車両、造園は推定または演出。店舗画像は国際通りの素材と共用。

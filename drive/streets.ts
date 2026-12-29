@@ -17,7 +17,7 @@ import { roofFinish } from "./roof-finish";
 import { emitPitch, roofPlan } from "./roof-pitch";
 import { roofFinishShader } from "./roof-shader";
 import { appearance, district } from "./frontage";
-import { groundContact } from "./daylight";
+import { groundContact, parkingDetail } from "./daylight";
 import { streetGrid } from "./verge";
 import { bounds, overlaps, supplement } from "./infill";
 import { landColour, streetPhoto, updateStreetPhoto, coverAt, colourAt } from "./relief";
@@ -814,12 +814,17 @@ function block(
       groundColor=mix(groundColor,leafLitter*soilPatch,wood);
       // Street contact RGB encodes attenuation, parking surface and paint.
       // Read in the same projection as the terrain, never a second flat deck.
-      vec4 surfaceMark=texture2D(streetContact,contactUV);
+      vec4 surfaceMark=texture2D(streetContact,contactUV*vec2(1.,.5));
       vec3 lot=surfaceMark.rgb;
       float fade=1.-smoothstep(.32,.5,max(abs(contactUV.x-.5),abs(contactUV.y-.5)));
       float asphalt=clamp((lot.r-lot.g)/max(.13,lot.r),0.,1.)*fade;
       float stripe=clamp((lot.b-lot.g)/max(.13,lot.r),0.,1.)*fade;
-      groundColor=mix(groundColor,street*1.18,asphalt)+stripe*vec3(.38,.36,.32);
+      // Keep weathered parking paint legible through the sub-pixel mask
+      // on a phone. Both the wear and paint are confined to parking areas.
+      groundColor=mix(groundColor,street*1.055,asphalt);
+      float white=min(.94,stripe*1.62)*(.85+.15*smoothstep(.13,.35,street.r));
+      ${parkingDetail}
+      groundColor=mix(groundColor,vec3(.91,.896,.85),white);
       float depth=69./gl_FragCoord.w;
       vec3 local=pow(groundColor,vec3(2.2))*.83;
       // A z14 aerial pixel is larger than a car. Retain close surface contrast.

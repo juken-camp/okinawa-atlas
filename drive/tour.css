@@ -1119,7 +1119,7 @@ body.touring header,
 }
 #tour #tripTools #fold {min-height:36px;width:36px}
 #tour #tripTools #moveControls {min-height:36px}
-#tour #tripTools #lookTip {font-size:11px;line-break:strict}
+#tour #tripTools #lookTip {font-size:11px;line-break:strict;text-wrap:balance;min-width:0}
 #tour .cockpit #notice {text-wrap:balance}
 #tour .playRow label {white-space:nowrap}
 #tour .cockpit small {line-height:1.44;text-align:center}

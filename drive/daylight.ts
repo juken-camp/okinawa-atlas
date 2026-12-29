@@ -2,12 +2,104 @@ import { drawSurvey, type Area } from "./road-areas";
 import { tyreContacts, type ParkBody } from "./parked-pose";
 import { paintEntries, type EntryLight } from "./entry-light";
 import { lotRow } from "./parking";
+import {
+  chooseCars,
+  type Bay,
+  type ParkFrame,
+  type ParkingLookup,
+} from "./parking-layout";
 import * as T from "three";
 
 // Local, plan-view approximation of occluded sky. Unlike screen-space AO,
 // it survives camera turns and has no full-screen depth/normal pass.
 // One field is shared by all paved surfaces in the active neighbourhood.
 const extent = 180;
+const closeExtent = 40;
+// A second square in the same texture gives walking distance an extra
+// 4.5x linear detail without another shader sampler or overlapping planes.
+function dividers(
+  ctx: CanvasRenderingContext2D,
+  stripes: number[],
+  ox: number,
+  oz: number,
+) {
+  ctx.beginPath();
+  for (let i = 0; i < stripes.length; i += 4) {
+    ctx.moveTo(stripes[i] - ox, stripes[i + 1] - oz);
+    ctx.lineTo(stripes[i + 2] - ox, stripes[i + 3] - oz);
+  }
+  ctx.stroke();
+}
+function closeParking(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oz: number,
+  plans: number[][],
+  bays: Bay[],
+) {
+  const side = ctx.canvas.width;
+  const scale = side / closeExtent;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.beginPath();
+  ctx.rect(0, side, side, side);
+  ctx.clip();
+  ctx.fillStyle = plans.length ? "#00f" : "#000";
+  ctx.fillRect(0, side, side, side);
+  if (plans.length) {
+    ctx.setTransform(scale, 0, 0, scale, side * 0.5, side * 1.5);
+    // Signs of use, not the current occupancy. A deterministic minority
+    // of stalls gets short, offset tyre marks or dark oil drips.
+    for (const { x, z, yaw, seed } of bays) {
+      if (
+        Math.abs(x - ox) > 22 ||
+        Math.abs(z - oz) > 22 ||
+        (seed >>> 9) % 3 === 0
+      )
+        continue;
+      ctx.save();
+      ctx.translate(x - ox, z - oz);
+      ctx.rotate(-yaw);
+      const y = ((seed >>> 7) % 128) * 0.007 - 0.52;
+      ctx.fillStyle = "rgba(0,220,255,.55)";
+      for (const w of [-0.68, 0.68]) {
+        ctx.fillRect(
+          w - 0.11,
+          y - 1.09,
+          0.235,
+          0.85 + ((seed >>> 11) % 17) * 0.1,
+        );
+        ctx.fillRect(w - 0.075, y + 0.84, 0.16, 0.64);
+      }
+      if ((seed >>> 16) % 5 < 2) {
+        ctx.scale(0.36 + ((seed >>> 12) % 9) * 0.043, 0.65);
+        const stain = ctx.createRadialGradient(0, -1.6, 0.035, 0, -1.6, 0.95);
+        stain.addColorStop(0, "#0ff");
+        stain.addColorStop(0.36, "rgba(0,225,255,.68)");
+        stain.addColorStop(1, "rgba(0,255,255,0)");
+        ctx.fillStyle = stain;
+        ctx.fillRect(-1, -2.57, 2, 2);
+      }
+      ctx.restore();
+    }
+    ctx.strokeStyle = "#f0f";
+    ctx.lineCap = "butt";
+    ctx.lineWidth = 0.148;
+    for (const marks of plans) dividers(ctx, marks, ox, oz);
+  }
+  ctx.restore();
+}
+export const parkingDetail = `
+  vec2 rel=(contactUV-.5)*${extent / closeExtent};
+  float focus=1.-smoothstep(.33,.495,max(abs(rel.x),abs(rel.y)));
+  if(focus*asphalt>.001){
+  vec3 closeLot=textureLod(streetContact,vec2(.5+rel.x,.75+.5*rel.y),0.).rgb;
+  focus*=closeLot.b;
+  float wear=focus*asphalt*closeLot.g*(1.-smoothstep(.17,.55,street.r));
+  white=mix(white,smoothstep(.1,.86,closeLot.r)*(.76+.17*smoothstep(.2,.45,street.r)),focus*asphalt);
+  groundColor*=1.-.43*wear;
+  }
+`;
 const origin = { value: new T.Vector2() };
 const contact = { value: null as T.CanvasTexture | null };
 export function bakeContact(
@@ -18,12 +110,24 @@ export function bakeContact(
   shrubs: number[],
   lots: number[][],
   areas: Area[],
-  park: (x: number, z: number, yaw: number, seed: number) => ParkBody | false,
+  park: (
+    x: number,
+    z: number,
+    yaw: number,
+    seed: number,
+    background: boolean,
+    compact: boolean,
+  ) => ParkBody | false,
   entries: EntryLight[] = [],
+  parking?: ParkingLookup,
+  stop?: (x: number, z: number, yaw: number, seed: number) => boolean,
+  capacity = 0,
+  previous?: ParkFrame,
 ) {
   if (!contact.value) {
     const c = document.createElement("canvas");
-    c.width = c.height = innerWidth < 800 ? 384 : 512;
+    c.width = innerWidth < 800 ? 384 : 512;
+    c.height = c.width * 2;
     contact.value = new T.CanvasTexture(c);
     contact.value.flipY = false;
     contact.value.generateMipmaps = false;
@@ -33,14 +137,22 @@ export function bakeContact(
   const ctx = canvas.getContext("2d")!;
   const scale = canvas.width / extent;
   origin.value.set(ox / 69, oz / 69);
-  ctx.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
+  ctx.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.width / 2);
   ctx.fillStyle = "white";
   ctx.fillRect(-extent / 2, -extent / 2, extent, extent);
   const surveyed = drawSurvey(ctx, areas, ox, oz);
-  const candidates: ReturnType<typeof lotRow>["bays"] = [];
-  let visible = 0;
+  const candidates: Bay[] = [];
+  const detail: number[][] = [];
+  const buffers: typeof candidates = [];
+  let visible = 0,
+    mapped = 0,
+    guided = 0,
+    inferred = 0,
+    plain = 0,
+    stoppers = 0;
   for (const ring of lots) {
-    const row = lotRow(ring);
+    const plan = parking?.(ring);
+    const row = lotRow(ring, !plan);
     if (
       row.xmin > ox + 90 ||
       row.xmax < ox - 90 ||
@@ -52,8 +164,18 @@ export function bakeContact(
       xmax = row.xmax - ox,
       zmin = row.zmin - oz,
       zmax = row.zmax - oz;
-    candidates.push(...row.bays);
     visible++;
+    if (plan?.unpainted) {
+      plain++;
+      continue;
+    }
+    candidates.push(...(plan?.bays ?? row.bays));
+    if (plan) {
+      mapped += plan.mapped;
+      guided += plan.guided;
+      inferred += plan.inferred;
+      buffers.push(...plan.stops);
+    }
     ctx.save();
     ctx.beginPath();
     for (let i = 0; i < ring.length; i += 2)
@@ -62,7 +184,27 @@ export function bakeContact(
     ctx.clip();
     ctx.fillStyle = "#f00";
     ctx.fillRect(xmin, zmin, xmax - xmin, zmax - zmin);
-    if (row.length > 7.42 && xmax - xmin > 6 && zmax - zmin > 6) {
+    if (plan) {
+      if (
+        plan.stripes.length &&
+        xmin < 21 &&
+        xmax > -21 &&
+        zmin < 21 &&
+        zmax > -21
+      )
+        detail.push(plan.stripes);
+      ctx.lineWidth = 0.17;
+      ctx.strokeStyle = "#f0f";
+      dividers(ctx, plan.stripes, ox, oz);
+      // Let the original terrain show through the estimated planted
+      // islands, with a short soft shadow where the trunk meets it.
+      for (const { x, z, radius } of plan.garden) {
+        ctx.beginPath();
+        ctx.arc(x - ox, z - oz, radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#999";
+        ctx.fill();
+      }
+    } else if (row.length > 7.42 && xmax - xmin > 6 && zmax - zmin > 6) {
       ctx.translate(row.x - ox, row.z - oz);
       ctx.rotate(row.angle);
       ctx.scale(1, row.sign);
@@ -80,13 +222,23 @@ export function bakeContact(
   }
   const distance = (p: { x: number; z: number }) =>
     (p.x - ox) ** 2 + (p.z - oz) ** 2;
+  if (stop) {
+    const cap = innerWidth < 800 ? 12 : 21;
+    for (const slot of buffers.sort((a, b) => distance(a) - distance(b))) {
+      if (stoppers >= cap || distance(slot) > 28 ** 2) break;
+      const { x, z, yaw, seed } = slot;
+      if (!stop(x - ox, z - oz, yaw, seed)) continue;
+      stoppers++;
+      ctx.save();
+      ctx.translate(x - ox, z - oz);
+      ctx.rotate(-yaw);
+      ctx.fillStyle = "rgba(0,0,0,.29)";
+      for (const w of [-0.7, 0.7]) ctx.fillRect(w - 0.34, -0.155, 0.68, 0.31);
+      ctx.restore();
+    }
+  }
   const occupied: typeof candidates = [];
-  for (const slot of candidates.sort((a, b) => distance(a) - distance(b))) {
-    if (
-      occupied.length >= (innerWidth < 800 ? 3 : 6) ||
-      distance(slot) > 65 ** 2
-    )
-      break;
+  function occupy(slot: Bay, far: boolean) {
     const { x, z, yaw, seed } = slot;
     if (
       occupied.some(
@@ -95,9 +247,9 @@ export function bakeContact(
           (Math.abs(Math.sin(yaw - p.yaw)) < 0.05 ? 2.4 : 4.4),
       )
     )
-      continue;
-    const body = park(x - ox, z - oz, yaw, seed);
-    if (!body) continue;
+      return false;
+    const body = park(x - ox, z - oz, yaw, seed, far, !!slot.compact);
+    if (!body) return false;
     occupied.push(slot);
     // Bake occlusion on the terrain itself so the shadow follows the grade.
     ctx.save();
@@ -118,7 +270,17 @@ export function bakeContact(
     ctx.fillStyle = shadow;
     ctx.fillRect(-1, -1, 2, 2);
     ctx.restore();
+    return true;
   }
+  const { distant, frame } = chooseCars(
+    candidates,
+    ox,
+    oz,
+    innerWidth < 800 ? 3 : 6,
+    capacity,
+    occupy,
+    previous,
+  );
   ctx.beginPath();
   ctx.lineCap = "round";
   for (let i = 0; i < walls.length; i += 4) {
@@ -157,8 +319,21 @@ export function bakeContact(
     }
   }
   paintEntries(ctx, entries);
+  closeParking(ctx, ox, oz, detail, candidates);
   contact.value.needsUpdate = true;
-  return { visible, surveyed, parked: occupied.length };
+  return {
+    frame,
+    inlay: detail.length,
+    visible,
+    surveyed,
+    parked: occupied.length,
+    distant,
+    mapped,
+    guided,
+    inferred,
+    plain,
+    stoppers,
+  };
 }
 
 export function groundContact(s: T.WebGLProgramParametersWithUniforms) {
@@ -175,7 +350,7 @@ export function groundContact(s: T.WebGLProgramParametersWithUniforms) {
     s.fragmentShader.replace(
       "#include <opaque_fragment>",
       `vec2 contactEdge=abs(contactUV-.5);
-    float shade=texture2D(streetContact,contactUV).r;
+    float shade=texture2D(streetContact,contactUV*vec2(1.,.5)).r;
     outgoingLight*=mix(vec3(.99,.995,1.)*shade,vec3(1.),smoothstep(.32,.5,max(contactEdge.x,contactEdge.y)));
     #include <opaque_fragment>`,
     );

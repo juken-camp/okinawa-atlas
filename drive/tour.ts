@@ -493,6 +493,7 @@ export function tour(
         );
   };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const touchLook = matchMedia("(pointer: coarse)");
   let walkSpeed = (walkPace * 0.06).toFixed(1),
     carSpeed = "30";
 
@@ -1039,11 +1040,7 @@ export function tour(
     el("front").hidden = !yaw && !tilt;
     label(
       "lookTip",
-      done
-        ? "到着 ・ 再生で最初から"
-        : playing
-          ? "ドラッグで見回す"
-          : "停止中も見回せます",
+      done ? "再生で出発点へ" : touchLook.matches ? "指で見回す" : "ドラッグで見回す",
     );
     panel.classList.toggle("looking", !!yaw || !!tilt);
     const traveled = l.length * fraction;

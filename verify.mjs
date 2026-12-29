@@ -1169,3 +1169,5 @@ import "./tests/furniture.test.mjs";
 import "./tests/route-access.test.mjs";
 import "./tests/gallery.test.mjs";
 import "./tests/entry-light.test.mjs";
+import "./tests/parking-layout.test.mjs";
+import "./tests/park-fleet.test.mjs";

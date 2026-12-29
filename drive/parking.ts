@@ -2,7 +2,7 @@ import { clearance } from "./rooftop.ts";
 
 // One row along the longest edge of an OSM surface lot. A compact car
 // must fit inside the polygon including all corners, with an exit aisle.
-export function lotRow(ring: number[]) {
+export function lotRow(ring: number[], estimate = true) {
   const points = [];
   let longest = 0,
     angle = 0,
@@ -36,7 +36,7 @@ export function lotRow(ring: number[]) {
     ((xmin + xmax) / 2 - x) * -v + ((zmin + zmax) / 2 - z) * u < 0 ? -1 : 1;
   const bays = [];
   const length = Math.sqrt(longest);
-  if (longest > 55 && xmax - xmin > 6 && zmax - zmin > 6) {
+  if (estimate && longest > 55 && xmax - xmin > 6 && zmax - zmin > 6) {
     for (let i = 2; i + 1.25 < length - 0.35; i += 2.5) {
       const X = x + u * i - v * sign * 3.05,
         Z = z + v * i + u * sign * 3.05;
