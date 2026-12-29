@@ -12,6 +12,7 @@ export type FormationEdge = { bank: Formation; start: number; end: number };
 const across = new WeakMap<Formation, Formation>();
 export const sameBank = (a: Formation, b: Formation) =>
   a === b || across.get(a) === b;
+export const otherBank = (bank: Formation) => across.get(bank);
 const equal = (a: Knot, b: Knot) => a[0] === b[0] && a[1] === b[1];
 const triples = (list: unknown): list is Knot[] =>
   Array.isArray(list) &&

@@ -6,6 +6,7 @@ import type { Graph, Link, Node, Segment } from "./network.ts";
 import { fittedPair, roadbed, uneven } from "./roadbed.ts";
 import type { Levels } from "./overpasses.ts";
 import { continuation } from "./continuation.ts";
+import { pavedMedians } from "./infill.ts";
 import { entries } from "./bank-sides.ts";
 import { levelAt } from "./spans.ts";
 import { backgroundDeck } from "./grades.ts";
@@ -403,6 +404,19 @@ export function buildBranches(
     }
     crossingSpans++;
   }
+  const openings = pavedMedians(graph, drawn);
+  for (const rows of openings)
+    for (const [i, row] of rows.entries()) {
+      const k = vertices.length / 3;
+      for (const { x, y, z } of row) {
+        vertices.push(x / 69, (y - 0.074) / 69, z / 69);
+        state.push(FIXED);
+        strips.push(0, 0, 2, 0);
+        paint.push(0, 0, 0, 0);
+        crosses.push(0, 0, 0, 0);
+      }
+      if (i) idx.push(k - 2, k - 1, k, k, k - 1, k + 1);
+    }
   // Offline comparison of independent and joined cuts. Capture before
   // relaxation because it changes both the heights and the pin masks.
   const input = arms && {
@@ -432,6 +446,7 @@ export function buildBranches(
   g.userData.refined = refined;
   g.userData.extraTriangles = extraTriangles;
   g.userData.crossingSpans = crossingSpans;
+  g.userData.medianOpenings = openings.length;
   g.userData.centrePaving = centrePaving;
   g.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
   g.setAttribute("carriage", new T.Float32BufferAttribute(strips, 4));

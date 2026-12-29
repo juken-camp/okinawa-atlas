@@ -8,6 +8,7 @@ import { pickets } from "./pickets.ts";
 import { simplifyRails } from "./chords.ts";
 import * as T from "three";
 import type { Levels } from "./overpasses.ts";
+import { medianBed } from "./infill.ts";
 import { underfill } from "./underfill.ts";
 import type { Segment } from "./network.ts";
 import type { Station } from "./openings.ts";
@@ -30,6 +31,7 @@ export class Details {
   // Five profile vertices on a bridge walk, with geographic chainage.
   walks: number[] = [];
   banks: number[] = [];
+  soil: number[] = [];
   retaining: number[] = [];
   folded = -1;
   faces: number[] = [];
@@ -121,6 +123,11 @@ export class Details {
         uv[2 * (first + j) + 1] = 8 + (j < 2 ? 0 : j === 2 ? 0.045 : width);
       }
     }
+    for (const k of this.soil)
+      for (const index of [k, k + 1]) {
+        uv[2 * index] = 0.35;
+        uv[2 * index + 1] = 0.5;
+      }
     for (const k of this.banks)
       for (let i = 0; i < 8; i++) {
         uv[2 * (k + i)] = [1, 0.49, 0.08, 0, 0, 0.08, 0.49, 1][i];
@@ -369,6 +376,7 @@ export function roadDetails(
       raised.position.set(steel.ox, 0, steel.oz);
       raised.visible = steel.faces.length > 0;
       geo.userData.shoreBanks = shoreFill(batch, geo, samples, station, y);
+      geo.userData.medianBed = medianBed(batch, near);
       geo.userData.underfill = underfill(batch, branches, height);
       const begin = batch.position.length / 3;
       geo.userData.retaining = retainLots(

@@ -15,7 +15,10 @@ for (const c of causewayRoutes())
     assert.equal(r.tilted, 0, note);
   });
 
-import { landingRoutes } from "../../scripts/roads/shore-routes.mjs";
+import {
+  landingRoutes,
+  shoreRoutes,
+} from "../../scripts/roads/shore-routes.mjs";
 import { inspectCourse } from "../../scripts/roads/geometry.mjs";
 test("折り返した帰路で橋の端に投影された手前の点を平らにしない", async () => {
   const c = landingRoutes().find((v) => v.id === "shore-uruma-car-rev");
@@ -79,4 +82,69 @@ test("高低情報の配信失敗時は一般道の高さと車線を保ち、�
   assert.equal(n, size);
   assert.ok(y > 3.5 && a > 1600);
   assert.ok(h < 1 && b === 0);
+});
+
+import { medianReport } from "../../scripts/roads/median-contact.mjs";
+for (const [id, sites] of [
+  ["shore-uruma-walk", [600, 615, 642]],
+  ["shore-uruma-walk-rev", [1320, 1335]],
+  ["shore-uruma-car-rev", [9210]],
+  ["causeway-car", [3226]],
+  ["causeway-walk-rev", [40]],
+]) {
+  test(
+    id + " 経路が曲がっても、または終わっても反対車線まで中央帯の地盤が続く",
+    async () => {
+      const route = [
+        ...shoreRoutes(),
+        ...landingRoutes(),
+        ...causewayRoutes(),
+      ].find((c) => c.id === id);
+      const result = await medianReport(route, sites);
+      const message = JSON.stringify(result);
+      assert.ok(result.n > 500 * sites.length, message);
+      assert.equal(result.low, 0, message);
+      assert.equal(result.high, 0, message);
+    },
+  );
+}
+
+import { pavedMedians } from "../../drive/roads/infill.ts";
+
+test("2本の横断線と両車線の地上の接続がそろう時だけ開口を舗装", async () => {
+  const c = {
+    ...shoreRoutes().find((c) => c.id === "shore-uruma-walk"),
+    metres: 615,
+  };
+  await inspectCourse(
+    c,
+    ({ scene }) => {
+      const mesh = scene.children.find(
+        (o) => o.geometry?.attributes?.carriage,
+      ).geometry;
+      const drawn = new Set(mesh.userData.arms.map((a) => a.e));
+      const nodes = new Map();
+      for (const e of drawn)
+        for (const p of [e.a, e.b]) nodes.set(p.x * 128 + "," + p.z * 128, p);
+      const spans = [
+        { a: nodes.get("-4370,19068"), b: nodes.get("-4363,19087") },
+        { a: nodes.get("-4422,19090"), b: nodes.get("-4414,19109") },
+      ];
+      assert.ok(spans.every((m) => m.a && m.b));
+      const openings = (links, marks = spans) =>
+        pavedMedians({ paint: { spans: marks } }, links);
+      const live = openings(drawn);
+      assert.equal(live.length, 1);
+      assert.ok(live[0].length >= 10);
+      assert.equal(mesh.userData.medianOpenings, 1);
+      assert.equal(openings(drawn, spans.slice(1)).length, 0);
+      const plain = [...drawn].filter((e) => e.fill);
+      assert.equal(openings(new Set(plain)).length, 0);
+      const lifted = [...drawn].map((e) =>
+        e.fill ? e : { ...e, detail: { ...e.detail, layer: 1 } },
+      );
+      assert.equal(openings(new Set(lifted)).length, 0);
+    },
+    { trackArms: true },
+  );
 });
