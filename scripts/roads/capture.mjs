@@ -53,8 +53,9 @@ async function capture(course) {
     );
     if (env.STATION) course = { ...course, metres: +env.STATION };
   }
-  const trip = plan(course);
-  const point = station(course, trip.route);
+  if (env.REVERSE_PIN) assert.ok(env.PIN_VIEW);
+  let trip = plan(course);
+  let point = station(course, trip.route);
   const pin =
     env.PIN_VIEW &&
     JSON.parse(readFileSync(env.PIN_VIEW + "/" + course.id + "/stats.json"));
@@ -64,6 +65,37 @@ async function capture(course) {
     assert.equal(pin.point.seek, point.seek);
     assert.equal(pin.length, trip.route.length);
     assert.ok(pin.rows.length >= frames);
+    if (env.REVERSE_PIN) {
+      // Separate static experiment. Route through the real graph in the
+      // opposite direction and require the two stations to coincide.
+      assert.equal(frames, 0);
+      assert.ok(!pin.reversed);
+      assert.deepEqual(pin.course.from, course.from);
+      assert.deepEqual(pin.course.to, course.to);
+      const returnLeg = {
+        ...course,
+        metres: 0,
+        from: course.to,
+        to: course.from,
+      };
+      trip = plan(returnLeg);
+      course = {
+        ...returnLeg,
+        metres: trip.route.length * (1 - point.seek / 10000),
+      };
+      const back = station(course, trip.route);
+      const metres = Math.hypot(
+        (point.lon - back.lon) * 100000,
+        (point.lat - back.lat) * 111100,
+      );
+      assert.ok(
+        metres < 0.4,
+        "opposite search took a different path: " + metres,
+      );
+      const angle = ((back.bearing - point.bearing) * Math.PI) / 180;
+      assert.ok(Math.cos(angle) < -0.99, "not opposite");
+      point = back;
+    }
     // Reuse the actual look control's relative yaw during a short
     // recorded walk. Keep the original trajectory, pitch and timing.
     if (env.LOOK_FRAMES) {
@@ -255,7 +287,12 @@ async function capture(course) {
         assert.equal(views[name].fov, pin.views[name].fov);
         compare(views[name], pin.views[name]);
         assert.ok(
-          Math.abs(views[name].metres - pin.views[name].metres) < 0.001,
+          Math.abs(
+            views[name].metres -
+              (env.REVERSE_PIN
+                ? (trip.route.length * point.seek) / 10000
+                : pin.views[name].metres),
+          ) < 0.001,
         );
       }
       await p.screenshot({ path: dir + "/" + name + ".jpg", quality: 94 });
@@ -521,6 +558,7 @@ async function capture(course) {
       adapter,
       clearMotion: env.CLEAR_MOTION === "1",
       pinned: !!pin,
+      reversed: !!pin && !!env.REVERSE_PIN,
       relative: !!pin && env.PIN_DECK === "1",
       stroll,
       signals,

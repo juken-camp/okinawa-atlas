@@ -50,12 +50,14 @@ export function roadMaterial(
  varying vec4 basis;
  flat varying vec4 sweep, grad, stripes;
 `;
-  const blockOrigin = asphaltFrame(m);
+  const paintScale = { value: 1 },
+    blockOrigin = asphaltFrame(m, paintScale);
   m.onBeforeCompile = (s) => {
     reflections(s, redraw);
     Object.assign(s.uniforms, {
       wet,
       blockOrigin,
+      paintScale,
       stone: { value: stone },
       slabs: { value: slabs },
       pores: { value: pores },
@@ -91,7 +93,7 @@ export function roadMaterial(
       vary +
       acrossShader +
       paintShader +
-      "uniform float guide,overhead,wet;uniform bool walking;uniform sampler2D stone,slabs,pores;\n" +
+      "uniform float guide,overhead,wet,paintScale;uniform bool walking;uniform sampler2D stone,slabs,pores;\n" +
       s.fragmentShader
         // Reuse the spare UV pair rather than exceed the interpolator
         // budget on a mobile GPU. The ARM map follows the normal map.
@@ -108,6 +110,12 @@ export function roadMaterial(
  float x=abs(pathUV.x),edge=sizeM.y*.5,along=pathUV.y;
  bool foot=sizeM.y<2.6;
  float side=x-edge;
+ // Keep the navigation guide, stop lines and zebra distances in the
+ // route frame. Only the repeated lane pattern follows the mapped stroke.
+ vec4 controls=mark;
+ float codeM=floor((mark.w+16.)/32.);
+ controls.w-=32.*codeM;
+ float stripeM=along*paintScale+codeM/1024.;
  bool softRoad=profile.w>.5;
  float lip=pathUV.x<0.?sizeM.z:sizeM.w;
  float surface=pathUV.x<0.?finish.x:finish.y;
@@ -146,9 +154,10 @@ export function roadMaterial(
    float open=max(opening.x,opening.y);
    float strength=1.-smoothstep(.04,.53,open);
    strength*=smoothstep(1.7,2.46,abs(crossing));
-   float line=lines(pathUV.x,along,edge,lanes,mark.w,finish.z,lineInset,pixel);
+   vec2 paintPixel=vec2(pixel.x,pixel.y*paintScale);
+   float line=lines(pathUV.x,stripeM,edge,lanes,controls.w,finish.z,lineInset,paintPixel);
    if(deckSpan&&lanes==2.&&finish.z!=1.){
-     line=max(band(abs(pathUV.x)-edge+lineInset,.075,pixel.x),band(pathUV.x,.065,pixel.x)*bars(along,8.,2.,pixel.y));
+     line=max(band(abs(pathUV.x)-edge+lineInset,.075,pixel.x),band(pathUV.x,.065,pixel.x)*dash(stripeM,paintPixel.y));
    }
    road=mix(road,paint,line*strength);
  }
@@ -194,7 +203,7 @@ export function roadMaterial(
    }
  }
  if(!softRoad&&(!foot||code>=2.)){
-   float marks=foot?0.:stopLine(along,pathUV.x,edge,lanes,mark,crossing,code,pixel);
+   float marks=foot?0.:stopLine(along,pathUV.x,edge,lanes,controls,crossing,code,pixel);
    marks*=1.-smoothstep(-.38,-.18,across);
    if(abs(crossing)<5. && code>=2.){
      marks=max(marks,crossBars(zebraUV,zebraPixel));

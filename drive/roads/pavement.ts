@@ -332,6 +332,7 @@ function build(
     top.setAttribute(name, dst);
   }
   top.userData.asphaltOrigin = g.userData.asphaltOrigin;
+  top.userData.paintScale = g.userData.paintScale;
   top.setIndex(indices);
   return top;
 }

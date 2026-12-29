@@ -59,6 +59,10 @@ export function roadGeometry(
   // at() is proportional to cumulative projected distance. A chord on
   // any straight section recovers the player's look-ahead in fractions.
   g.userData.look = 0.095 / (longest * count || 1);
+  // A route metre is measured by the graph. Its length on the projected
+  // map differs with latitude. Match the side mesh between stations too.
+  const ratio = (longest * count * 69) / length;
+  g.userData.paintScale = ratio > 0.8 && ratio < 1.2 ? ratio : 1;
   g.userData.traceLimits = traceLimits(centres, length / count, half);
   if (walking)
     g.userData.rightLimits = traceLimits(centres, length / count, half, -1);

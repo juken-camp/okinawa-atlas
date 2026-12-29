@@ -1,3 +1,4 @@
+import { tilePhase } from "./paint-phase.ts";
 import { crossPaint } from "./cross-paint.ts";
 import type { FormationEdge } from "./formations.ts";
 import type { SpanEdge } from "./spans.ts";
@@ -31,6 +32,7 @@ export type Link = {
   detail?: Detail;
   structure?: SpanEdge;
   fill?: FormationEdge;
+  dash?: number;
 };
 const cell = (x: number, z: number) =>
   Math.floor(x * 4) * 65536 + Math.floor(z * 4);
@@ -85,6 +87,7 @@ export function network(rows: Iterable<Segment>) {
       dx: (X - x) / len,
       dz: (Z - z) / len,
       metres: len * 69,
+      dash: tilePhase(row),
       width: structure?.span.section[0] ?? carriageway(kind % 10, bits, detail),
       structure,
       fill,

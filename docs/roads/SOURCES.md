@@ -201,3 +201,7 @@ Python に Pillow と、島の標高画像を読む ImageMagick を使用。取�
 - [小規模構造物編](https://www.pref.okinawa.lg.jp/_res/projects/default_project/_page_/001/013/003/syoukibokouzoubutsuchoujumyouka.pdf)の写真2-1〜2-3で照明、標識、水平方向の白線と灰色の路面を確認。写真から個々の線や標識の位置を算出していない。写真の取り込みもなし。
 
 雨の濃さ、端の湿り、車輪の通る帯、粒の大きさの揺らぎとパッチの配置は見た目の推定。自治体の点検履歴、実際のひび割れや水たまりの分布ではない。
+
+## 破線の連続位置（2026-12-29）
+
+`drive/roads/paint-index.json` は基点の `public/lanes`（© OpenStreetMap contributors、ODbL）だけから生成。対象は同じ車線数で方向の近い舗装路の線分列。1/128単位の端点で追跡し、区画を出入りする列の開始行（符号で向き）、元の行列の照合値、8 m周期の描画ずれ（1/1024 m刻み）を格納。欠測や列の変更ではその区画の線分列の端から始める。地図にない規制を示す情報や実測した塗装位置は含めない。`node scripts/roads/paint-seams.mjs --write` で再生成、同コマンドの引数なしで照合。基点と同じ出典・ライセンス。

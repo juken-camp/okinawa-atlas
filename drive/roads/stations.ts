@@ -7,6 +7,7 @@ import {
   SIDEWALK,
   UNPAVED,
 } from "../street-profile.ts";
+import { paintCode } from "./paint-phase.ts";
 import { openings, type Station } from "./openings.ts";
 import { distanceSquared, type Graph } from "./network.ts";
 import { spanSection } from "./grades.ts";
@@ -290,7 +291,7 @@ export function describe(
     }
     const d = s.link?.detail;
     const style = d?.foot ? d.foot + 1 : (d?.concrete ?? 0);
-    const direction = flow(s);
+    const direction = paintCode(s, flow(s), data.paintScale);
     // Apply the same [1 2 3 2 1] filter to the edge-line offset as
     // to the through width. A binary shoulder flag would jump 34 cm
     // at a bridge joint. Keep the original paint code in the low bits.

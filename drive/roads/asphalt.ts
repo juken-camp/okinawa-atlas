@@ -5,9 +5,13 @@ import { ShaderChunk, Vector2, type MeshStandardMaterial } from "three";
 // frame is fixed for the whole route, including seeks and side streets.
 // A 5-unit translation shifts each axis by exactly 115 repeats. All
 // rotations and frequencies below preserve an integral translation.
-export function asphaltFrame(m: MeshStandardMaterial) {
+export function asphaltFrame(
+  m: MeshStandardMaterial,
+  scale?: { value: number },
+) {
   const value = new Vector2();
   m.onBeforeRender = (_r, _s, _c, g) => {
+    if (scale) scale.value = g.userData.paintScale ?? 1;
     const o = g.userData.asphaltOrigin;
     if (o) value.copy(o);
     else value.set(0, 0);

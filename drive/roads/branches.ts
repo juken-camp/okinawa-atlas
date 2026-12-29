@@ -1,3 +1,4 @@
+import { paintStart } from "./paint-phase.ts";
 import * as T from "three";
 import { branchMargins } from "./facades.ts";
 import { setApproaches } from "../verge.ts";
@@ -364,7 +365,7 @@ export function buildBranches(
       end = join(e, b, widths);
     const lead = cutback(a),
       tail = cutback(b);
-    const phase = ((a.x * dx + a.z * dz) * 69) % 8;
+    const phase = paintStart(e);
     const one = Number(!!(bits & ONE_WAY)),
       soil = Number(!!(bits & UNPAVED));
     const lanes = laneCount(bits);

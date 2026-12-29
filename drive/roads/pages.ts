@@ -6,6 +6,7 @@ import { readBores, type Bore } from "./bores.ts";
 import { formationCandidate } from "./formations.ts";
 import { readSpans, type Span } from "./spans.ts";
 import { BRIDGE, UNPAVED } from "../street-profile.ts";
+import { tracePaint } from "./paint-phase.ts";
 import type { Segment } from "./network.ts";
 import {
   optionalPage,
@@ -282,6 +283,7 @@ export function roadPages(
         links.push(row);
         insert(page.roads, row);
       }
+      tracePaint(links, id);
       if (paths.b2.includes(id)) {
         // Retain only the lane bytes for the digest and references to
         // candidate rows. A long drive can enter a bridge approach well

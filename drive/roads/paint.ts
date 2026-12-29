@@ -10,6 +10,15 @@ float bars(float s,float period,float halfSize,float pixel){
  float r=mod(s+.5*period,period)-.5*period;
  return mix(band(r,halfSize,pixel),2.*halfSize/period,smoothstep(.42,1.,pixel/period));
 }
+// Filter a half-period duty cycle symmetrically. A 4 m stroke reduced
+// to only a few screen rows should not leap between white and bare road
+// as the sampling grid changes. Keep the near ends crisp.
+float dash(float s,float pixel){
+ float x=abs(mod(s+4.,8.)-4.);
+ float w=max(.001,pixel)*(1.+.8*smoothstep(.23,1.12,pixel));
+ float stroke=clamp(.5+(2.-x)/w,0.,1.);
+ return mix(stroke,.5,smoothstep(1.6,4.,pixel));
+}
 // A tagged lack of stripes takes precedence. Width alone does not imply
 // a legal centre line. Avoid assigning restrictions or orange paint.
 float lines(float x,float s,float edge,float n,float flow,float spec,float inset,vec2 pixel) {
@@ -20,7 +29,7 @@ float lines(float x,float s,float edge,float n,float flow,float spec,float inset
  if(count<2. || margin<.5 ||(edge<2.72&&spec<2.))return outer;
  if(mod(count,2.)==1. && flow==0.)return outer;
  float stripe=mod(x+edge+.5*span,span)-.5*span;
- return max(outer, band(stripe,.065,pixel.x)*bars(s,8.,2.,pixel.y));
+ return max(outer, band(stripe,.065,pixel.x)*dash(s,pixel.y));
 }
 // Coordinates of a transverse crossing in the road's frame (not the
 // walking route). The same inputs are used by both adjoining meshes.

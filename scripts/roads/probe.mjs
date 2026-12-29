@@ -186,7 +186,9 @@ export function installProbe(seed) {
             a.paving?.getZ(j) ?? null,
             a.paving?.getW(j) ?? null,
             a.markM?.getZ(j) ?? null,
-            a.markM?.getW(j) ?? null,
+            a.markM
+              ? a.markM.getW(j) - Math.floor((a.markM.getW(j) + 16) / 32) * 32
+              : null,
             g.userData.sideBasis?.[k] ?? 0,
           ]);
         }

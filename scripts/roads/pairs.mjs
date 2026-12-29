@@ -7,17 +7,22 @@ if (!views.length || !dest.endsWith(".jpg"))
   throw Error("Expected before after out.jpg id/view ...");
 const width = Number(process.env.CELL ?? 210);
 const data = views.map((view) => {
-  const [id, name] = view.split("/");
+  // The optional @back column is a second real search captured
+  // at the same world pose. Compare old vs new within that search.
+  const back = view.endsWith("@back");
+  const [id, name] = view.replace(/@back$/, "").split("/");
   return [before, after].map((dir) => {
-    const path = dir + "/" + id;
+    const path = dir + (back ? "-back" : "") + "/" + id;
     const shot = JSON.parse(readFileSync(path + "/stats.json"));
+    if (back && !shot.reversed)
+      throw Error("A reverse column requires REVERSE_PIN=1");
     const r = name.startsWith("frame-")
       ? shot.rows[Number(name.slice(6))]
       : shot.views[name];
     if (!r || shot.errors.length)
       throw Error("Missing or invalid capture " + path);
     return {
-      file: view,
+      file: back ? id + "/reverse" : view,
       m: r.metres,
       fov: r.fov,
       camera: r.camera,
@@ -25,7 +30,7 @@ const data = views.map((view) => {
       rotation: r.euler,
       url:
         "data:image/jpeg;base64," +
-        readFileSync(dir + "/" + view + ".jpg", "base64"),
+        readFileSync(path + "/" + name + ".jpg", "base64"),
     };
   });
 });
