@@ -1,3 +1,4 @@
+import type { BufferGeometry } from "three";
 import index from "../../map-index.json";
 import paths from "./tiles.json" with { type: "json" };
 import { preparing } from "../drive-assets";
@@ -72,6 +73,78 @@ export function roadPages(
   const limits: Record<string, number[][]> = paths.spanLimits;
   const tunnels: Record<string, number[][]> = paths.boreLimits;
   const cache = new Map<string, Tile>();
+  // A full-screen software draw can delay JavaScript long enough for a
+  // distant seek's grade request to time out even on localhost. Warm
+  // only small profiles whose bounds meet this route. No lane pages,
+  // no extra wait on first paint, no change until the actual street page
+  // is available for the digest and row/coordinate checks below.
+  const warmed = new Map<string, ReturnType<typeof optionalPage>>();
+  const life = new AbortController();
+  let planned: BufferGeometry | undefined;
+  function prime(g: BufferGeometry, length: number) {
+    if (g === planned) return;
+    planned = g;
+    if (length < 850) return;
+    const p = g.attributes.position,
+      n = p.count / 2 - 1;
+    const stride = Math.max(1, Math.floor((20 * n) / length));
+    const want = (
+      type: "b2" | "t1",
+      id: string,
+      boxes: number[][] | undefined,
+      x: number,
+      z: number,
+    ) => {
+      if (!boxes) return;
+      const key = type + "/" + id;
+      if (warmed.has(key)) return;
+      const page = cache.get(id);
+      if (
+        page &&
+        (type === "b2"
+          ? page.packet || page.spans
+          : page.borePacket || page.bores)
+      )
+        return;
+      if (
+        !boxes.some(
+          ([a, b, c, d]) =>
+            x >= a - 0.5 && x <= c + 0.5 && z >= b - 0.5 && z <= d + 0.5,
+        )
+      )
+        return;
+      const job = optionalPage(type, id, life.signal);
+      warmed.set(key, job);
+      void job.then((data) => {
+        if (!data && warmed.get(key) === job) warmed.delete(key);
+      });
+    };
+    for (let i = 0; ; i = Math.min(n, i + stride)) {
+      const k = i * 2,
+        x = (p.getX(k) + p.getX(k + 1)) * 0.5,
+        z = (p.getZ(k) + p.getZ(k + 1)) * 0.5;
+      for (
+        let a = Math.floor((x - 0.5) / 128);
+        a <= Math.floor((x + 0.5) / 128);
+        a++
+      )
+        for (
+          let b = Math.floor((z - 0.5) / 128);
+          b <= Math.floor((z + 0.5) / 128);
+          b++
+        ) {
+          const id = 3504 + a + "-" + (1736 + b);
+          want("t1", id, tunnels[id], x, z);
+          want("b2", id, limits[id], x, z);
+        }
+      if (i === n) break;
+    }
+  }
+  function profile(type: "b2" | "t1", id: string, signal: AbortSignal) {
+    const job = warmed.get(type + "/" + id);
+    if (!job) return optionalPage(type, id, signal);
+    return job.then((packet) => packet ?? optionalPage(type, id, signal));
+  }
   const sides = new Map<
     string,
     { life: AbortController; segments: SideSegment[] }
@@ -302,7 +375,7 @@ export function roadPages(
         ) {
           // In range from the start: race lanes and the small packet.
           // On approach from outside: reuse the already verified tile.
-          page.packet = optionalPage("b2", id, page.life.signal);
+          page.packet = profile("b2", id, page.life.signal);
           applySpans(id, u, v, page);
         }
         if (
@@ -313,7 +386,7 @@ export function roadPages(
               x >= a - 13 && z >= b - 13 && x <= c + 13 && z <= d + 13,
           )
         ) {
-          page.borePacket = optionalPage("t1", id, page.life.signal);
+          page.borePacket = profile("t1", id, page.life.signal);
           applyBores(id, u, v, page);
         }
         if (walking && !page.paths && paths.w1.includes(id)) {
@@ -356,7 +429,11 @@ export function roadPages(
   }
   return {
     around,
+    prime,
     dispose() {
+      life.abort();
+      warmed.clear();
+      planned = undefined;
       for (const page of cache.values()) page.life.abort();
       cache.clear();
       for (const page of sides.values()) page.life.abort();

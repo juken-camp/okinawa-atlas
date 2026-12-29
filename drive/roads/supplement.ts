@@ -43,16 +43,23 @@ export async function optionalPage(
   // phone time to fetch one before initial paint, but stay well inside
   // the player's 12 s escape deadline even on a missing response.
   const grade = type === "b2" || type === "t1";
-  const timer = setTimeout(stop, grade ? 4500 : 15000);
+  let timer = setTimeout(stop, grade ? 4500 : 15000);
   try {
     const r = await fetch("./roads/" + type + "/" + id + ".bin", {
       signal: task.signal,
+      priority: type === "a1" || grade ? "high" : "auto",
     });
     if (!r.ok || !r.body) return;
     let body = r.body;
     if (grade) {
       // Each current grade file is under 2 KiB. Detach completed bytes
       // from the network deadline before starting asynchronous inflate.
+      // A long WebGL render can queue fetch fulfillment, the expired
+      // header timer and the body read on successive tasks. Never let
+      // the old timer abort a completed response between the two. A
+      // stalled body still has its own deadline and tile lifetime.
+      clearTimeout(timer);
+      timer = setTimeout(stop, 1800);
       const bytes = await r.arrayBuffer();
       clearTimeout(timer);
       if (task.signal.aborted || bytes.byteLength > 16384) return;

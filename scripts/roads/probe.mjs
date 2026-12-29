@@ -33,6 +33,9 @@ export function installProbe(seed) {
       pixel = new Uint8Array(4);
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
     state.adapter = ext && gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+    let priorGrade,
+      priorGeo,
+      boreStations = 0;
     renderer.render = (scene, camera) => {
       const screen = camera.userData.road && !renderer.getRenderTarget();
       const pin =
@@ -67,6 +70,13 @@ export function installProbe(seed) {
       const i = Math.round(t * (a.position.count / 2 - 1));
       const { calls, triangles } = renderer.info.render;
       const c = renderer.domElement;
+      const gradeRevision = g.userData.gradeRevision ?? 0;
+      if (g !== priorGeo || priorGrade !== gradeRevision) {
+        priorGeo = g;
+        priorGrade = gradeRevision;
+        boreStations =
+          g.userData.boreFit?.reduce((n, k) => n + +(k !== 0), 0) ?? 0;
+      }
       state.count++;
       const row = (state.last = {
         n: state.count,
@@ -90,6 +100,8 @@ export function installProbe(seed) {
         flags: g.userData.tags[i],
         under: g.userData.under[i],
         boreFit: g.userData.boreFit?.[i] ?? 0,
+        boreStations,
+        gradeRevision,
         areasInMask: Number(c.dataset.roadAreas || 0),
         survey: g.userData.surveyCount ?? 0,
         walkPlan: g.userData.walkPlanStatus ?? "local",

@@ -120,6 +120,7 @@ async function capture(course) {
         }
       };
     });
+  let seeking = false;
   await p.route("**/*", async (route) => {
     const u = new URL(route.request().url());
     if (u.origin !== base.origin) return route.abort();
@@ -150,6 +151,12 @@ async function capture(course) {
     }
     if (+env.SLOW_WALK_PLAN > 0 && u.pathname.includes("/roads/a1/"))
       await new Promise((resolve) => setTimeout(resolve, +env.SLOW_WALK_PLAN));
+    if (
+      seeking &&
+      +env.SLOW_SEEK_GRADE > 0 &&
+      /\/roads\/(b2|t1)\//.test(u.pathname)
+    )
+      await new Promise((resolve) => setTimeout(resolve, +env.SLOW_SEEK_GRADE));
     if (+env.SLOW_SPAN > 0 && u.pathname.includes("/roads/b2/")) {
       await new Promise((resolve) => setTimeout(resolve, +env.SLOW_SPAN));
     }
@@ -178,6 +185,7 @@ async function capture(course) {
     const f = p.frames().find((f) => f.url().endsWith("/drive.html"));
     assert.ok(f);
     const { seek } = point;
+    seeking = true;
     await f.evaluate((seek) => {
       document.getElementById("play").click();
       const s = document.getElementById("seek");

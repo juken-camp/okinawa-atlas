@@ -161,6 +161,7 @@ export function junctions(
     controls.clear();
     const { near, withinReach, foot, rails, spans, bores, sides } =
       pages.around(p.x, p.z, !!geo.userData.walk);
+    pages.prime(geo, length);
     fitGrades(geo, length, spans, bores, height);
     const graph = network(withinReach);
     const samples = describe(
