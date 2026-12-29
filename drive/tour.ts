@@ -14,6 +14,7 @@ import { sky, wet } from "./light";
 import { instruments, movable } from "./cockpit";
 import { corridor } from "./clearance";
 import { roadMaterial } from "./road";
+import { loadShoreMarks } from "../shore-marks.ts";
 import { points, loadPlaces, schoolPoint } from "../explore.ts";
 import { scenery } from "./scenery";
 import {
@@ -82,6 +83,7 @@ export function tour(
   let roadData: Promise<void> | undefined,
     townData: Promise<void> | undefined,
     structureData: Promise<void> | undefined,
+    shoreData: Promise<void> | undefined,
     placesData: Promise<void> | undefined;
   guideBar.onclick = () => el("mini").click();
   const top = panel.querySelector<HTMLElement>(".tripTop")!;
@@ -601,6 +603,12 @@ export function tour(
       .catch(() => {
         structureData = undefined;
       });
+    shoreData ??= loadShoreMarks()
+      .then(street.shores)
+      .then(schedule)
+      .catch(() => {
+        shoreData = undefined;
+      });
     placesData ??= loadPlaces()
       .then(() => {
         street.landmarks([...schools.map((_, i) => schoolPoint(i)), ...points]);
@@ -996,12 +1004,12 @@ export function tour(
         panel.querySelector("#onFoot strong")!.textContent =
           update.address || "周辺を散策";
     }
+    const area = l.ribbon.geometry.userData.under[Math.round(atIndex)]
+      ? "トンネル"
+      : street.municipality ?? location;
     label(
       "tripCompass",
-      (l.ribbon.geometry.userData.under[Math.round(atIndex)]
-        ? "トンネル"
-        : street.municipality ?? location) +
-        "　" +
+      (area ? area + "　" : "") +
         ["北", "北東", "東", "南東", "南", "南西", "西", "北西"][
           Math.round(bearing / 45) % 8
         ] +

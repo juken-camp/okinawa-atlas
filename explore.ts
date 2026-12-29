@@ -1,3 +1,4 @@
+import {loadShoreMarks,type ShoreMark} from "./shore-marks.ts";
 import type {StopRecord,PlaceRecord} from "./school-access.ts"
 import {regionalCategory} from "./search-region.ts";
 import {areaOf} from "./map-state.ts"
@@ -19,6 +20,7 @@ export type Point = {
   kind: string;
   school?: number;
   ref?: string; // stop in MLIT P11, 2022 edition
+  vicinity?: string; // A unique nearby municipality when the reference point is offshore.
   amenity?: string; // Extra location detail and data source in facility search.
 };
 export function routeLocation(p:Point) {
@@ -170,7 +172,7 @@ const towns = addresses.map(([name, lon, lat]) => ({
   lat: Number(lat),
   kind: "住所",
 }));
-type PlaceName = { p: Point; name: string; words: string; area: string; city: string; aliases: string; primary: boolean };
+type PlaceName = { p: Point; name: string; words: string; area: string; city: string; aliases: string; primary: boolean; shoreKind?: string };
 const aliases: Record<string,string> = {
   "那覇空港":"なはくうこう Naha Airport OKA 那霸機場",
   "首里城":"しゅりじょう Shuri Castle Shurijo",
@@ -186,6 +188,7 @@ const aliases: Record<string,string> = {
 };
 const categories: Record<string,string> = {
   "宿泊":"ホテル 旅館 hotel hostel", "観光":"観光地 名所 sightseeing attraction", "ビーチ":"海水浴場 beach",
+  "岬":"cape", "灯台":"lighthouse", "桟橋":"pier",
   "カフェ":"喫茶店 cafe coffee", "飲食店":"食事 レストラン ランチ グルメ restaurant",
   "薬局":"薬店 pharmacy", "病院":"hospital", "駐車場":"parking", "空港":"airport",
   "スーパー":"スーパー 食料品 supermarket", "駅":"ゆいレール 駅 モノレール station",
@@ -197,6 +200,11 @@ const categories: Record<string,string> = {
 let searchable: PlaceName[] | undefined;
 let named: Promise<void> | undefined;
 let extras: [string,number,number,string,string][] = [];
+let shoreline: ShoreMark[] = [];
+async function coastNames(){
+  shoreline = await loadShoreMarks();
+  searchable = undefined;
+}
 
 // Only the search dialogs need multilingual names. Do not increase the
 // number of labels, nearby actors or buildings in a moving 3D scene.
@@ -220,7 +228,7 @@ export function loadPlaceDistricts(){
 export function placeDistrict(p:Point){
  const city=district(p);
  const t=labels?.(p);
- if(!t || city&&t.city!==city)return city;
+ if(!t || city&&t.city!==city)return city || (p.vicinity ? p.vicinity+"周辺" : "");
  return t.city+" "+t.name;
 }
 
@@ -243,7 +251,7 @@ const basicCount = points.length
 function nameBuilder() {
   const index: PlaceName[] = [], seen = new Map<string,PlaceName[]>()
   const areas=new Map<string,{key:string,terms:string}>()
-  function add(p:Point,extra="",primary=false){
+  function add(p:Point,extra="",primary=false,shore=false){
     const name=simple(p.name), identity=name.replaceAll(" ",""), group=seen.get(identity) ?? []
     const same=group.find(r=>p.kind!=="バス停" && r.p.kind!=="バス停" && distance(r.p,p)<(r.primary?100:35))
     const aliasesText=extra||aliases[p.name]?simple([aliases[p.name]||"",extra].join(" ")):""
@@ -253,9 +261,23 @@ function nameBuilder() {
       same.words+=" "+name+" "+terms
       same.aliases+=" "+aliasesText
       if(!same.primary && same.p.kind==="スポット") same.p=p
+      if(shore) {
+        // Keep the preferred landmark and coordinate. Also find a lighthouse
+        // listed as an observation deck, without adding a duplicate row.
+        same.shoreKind=p.kind
+        if(!same.primary && distance(same.p,p)<35) {
+          const hint=p.vicinity && !same.city ? p.vicinity : undefined
+          same.p={...same.p,amenity:p.amenity,vicinity:hint}
+          if(hint){
+            same.city=hint
+            same.area+= " "+simple(hint)
+            same.words+=" "+simple(hint)
+          }
+        }
+      }
       return
     }
-    const zone=placeDistrict(p), city=district(p)||zone.split(" ")[0]
+    const zone=placeDistrict(p), city=district(p)||zone.split(" ")[0].replace(/周辺$/,"")
     let area=areas.get(zone)
     if(!area) {
       const key=simple(city),place=simple(zone).replaceAll(" ","")
@@ -291,8 +313,8 @@ async function indexNames() {
     channel.port2.postMessage(null)
   })
   // Snapshot each array for a consistent result during a slow download.
-  const basic=points.length, other=extras, historic=extraStops
-  const end=basic+other.length
+  const basic=points.length, other=extras, historic=extraStops, coast=shoreline
+  const coastStart=basic+other.length, end=coastStart+coast.length
   let start=performance.now()
   try {
     for(let i=0;i<end+historic.length;i++){
@@ -302,6 +324,13 @@ async function indexNames() {
       }
       if(i<basic)known(points[i],i)
       else if(i>=end)add(historic[i-end])
+      else if(i>=coastStart){
+        const [name,lon,lat,kind,aliases,vicinity] = coast[i-coastStart];
+        const amenity = kind==="港" || kind==="桟橋"
+          ? "地図上の代表点です。乗り場の位置は現地で確認してください。"
+          : "地図上の代表点です。現地の入口とは異なる場合があります。";
+        add({name,lon,lat,kind,amenity,vicinity},aliases,false,true)
+      }
       else {
         const [name,lon,lat,kind,names]=other[i-basic]
         // Prefer the passenger terminal over runway centroids.
@@ -318,7 +347,7 @@ async function indexNames() {
 }
 const listeners=new Set<()=>void>()
 async function prepareNames() {
-  const full=Promise.allSettled([loadPlaces(),loadDestinations(),loadPlaceDistricts(),loadStopIndex()])
+  const full=Promise.allSettled([loadPlaces(),loadDestinations(),loadPlaceDistricts(),loadStopIndex(),coastNames()])
   // A stalled optional file must not hold back working facilities.
   let timer=0
   const early=await Promise.race([full,new Promise<null>(resolve=>{timer=window.setTimeout(()=>resolve(null),500)})])
@@ -327,9 +356,9 @@ async function prepareNames() {
     await indexNames()
     for (const onPartial of listeners)onPartial()
   }
-  const [shops,extra,areas,stops]=early??await full
+  const [shops,extra,areas,stops,marks]=early??await full
   await indexNames()
-  const missing=[shops,extra,stops].some(r=>r.status==="rejected")
+  const missing=[shops,extra,stops,marks].some(r=>r.status==="rejected")
   if(missing || areas.status==="rejected")preparing=undefined
   return missing
 }
@@ -358,7 +387,7 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
    if(!q && p.ref) continue
    if(region && item.city){
      if(item.city!==region.city)continue
-     if(p.kind!==region.kind && !(region.kind==="観光" && (p.kind==="展望台"||p.kind==="史跡")))continue
+     if(p.kind!==region.kind && item.shoreKind!==region.kind && !(region.kind==="観光" && (p.kind==="展望台"||p.kind==="史跡")))continue
    }
    // While an optional boundary file is pending or unavailable, keep a
    // named landmark such as Naha Airport if its own text is an exact match.
@@ -370,9 +399,9 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
    // or a restaurant whose name includes it. Category browsing is by proximity.
    let rank=0
    if(q){
-     if(queryKind)rank=p.kind===nearKind ? 0 : 1
+     if(queryKind)rank=p.kind===nearKind || item.shoreKind===nearKind ? 0 : 1
      else if(name===q || name.replaceAll(" ","")===compact || (primary && q.length>=3 && item.aliases.includes(q)))rank=primary?-.1:0
-     else if(nearKind) rank=p.kind===nearKind ? .05 : 1
+     else if(nearKind) rank=p.kind===nearKind || item.shoreKind===nearKind ? .05 : 1
      else if(name===term) rank=.15
      else if(primary && (name.includes(term)||item.aliases.includes(term)))rank=.3
      else if(name.startsWith(q)) rank=1

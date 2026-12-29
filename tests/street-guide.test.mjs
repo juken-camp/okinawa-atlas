@@ -141,3 +141,66 @@ test("大宜味村津波の境界では住所と方位の町名を同期し、�
   town.reset();
   assert.equal(town.municipality, undefined);
 });
+
+test("行政界の外は近い港の目印だけを案内し、実際に向かう町名・方位の市町村を変えない", () => {
+  const records = read("shores");
+  const ids = JSON.parse(readFileSync("scripts/guide-shores-osm.json"));
+  assert.equal(ids.length, records.length);
+  assert.equal(new Set(ids).size, records.length);
+  assert.equal(records.length, 268);
+  assert.ok(readFileSync("public/guide-shores.bin").length < 9000);
+  for (const [i, [name, lon, lat, kind, aliases]] of records.entries()) {
+    assert.match(ids[i], /^[nw]\d+$/);
+    assert.ok(lon > 122 && lon < 132 && lat > 23 && lat < 28);
+    assert.ok(name && name.length <= 24 && typeof aliases === "string");
+    assert.ok(["港", "桟橋", "岬", "ビーチ", "灯台"].includes(kind));
+  }
+  const port = records[ids.indexOf("n4558275547")];
+  assert.equal(port[0], "慶留間港");
+  assert.ok(port[4].includes("Geruma Port"));
+  assert.equal(port[5], "座間味村");
+  const pier = { lon: 127.29096434, lat: 26.17614715 };
+  const island = { lon: 127.29127794, lat: 26.17642557 };
+  const system = guide();
+  system.areas(read("towns"));
+  const at = (point, mode, remaining = 123, crossing) =>
+    system.sample(
+      point,
+      () => 0,
+      mode,
+      "",
+      (m) => (m >= 100 ? island : point),
+      remaining,
+      crossing,
+    );
+  assert.equal(at(pier, "walk").address, "");
+  system.shores(records);
+  const arrival = at(pier, "walk");
+  assert.equal(arrival.address, "慶留間港付近");
+  assert.equal(arrival.note, "約100 m先は座間味村 字慶留間");
+  assert.equal(system.municipality, "");
+  assert.equal(at(pier, "car", 10).note, "");
+  assert.equal(at(pier, "walk", 3, "bridge").address, "橋の上");
+  assert.equal(at(pier, "car", 3, "tunnel").address, "トンネル内");
+  assert.equal(at(island, "walk").address, "座間味村 字慶留間");
+  assert.equal(system.preview(pier, 0, "walk", "", pier), "慶留間港付近");
+  assert.equal(system.municipality, "座間味村");
+  assert.equal(at(pier, "roam").address, "慶留間港付近");
+  assert.equal(at(pier, "done").note, "目的地の周辺です");
+});
+test("近い目印を距離で絞り、道路名や海を隔てた町名とは区別する", () => {
+  const g = guide();
+  const p = { lon: 127.8, lat: 26.1 };
+  const show = (lon = 127.8) =>
+    g.preview({ ...p, lon }, Math.PI / 2, "walk", "", { ...p, lon });
+  g.shores([
+    ["山川", p.lon, p.lat, "港", ""],
+    ["岸の灯台", 127.8012, p.lat, "灯台", ""],
+  ]);
+  assert.equal(show(), "山川（港）付近");
+  assert.equal(show(127.80115), "岸の灯台付近");
+  assert.equal(show(127.8023), "");
+  assert.equal(show(127.7984), "");
+  g.roads([["海岸通り", [127799000, 26100000, 127801000, 26100000]]]);
+  assert.equal(show(), "海岸通り");
+});

@@ -1,3 +1,4 @@
+import type { ShoreMark } from "../shore-marks.ts";
 import type { Coord } from "../foot.ts";
 import type { Point } from "../explore.ts";
 
@@ -165,10 +166,32 @@ export function sights(points: Point[]) {
   };
 }
 
+// Town polygons end before some wharves. Give a nearby *named feature*
+// only when a more precise reference is missing. Never extend a town area,
+// snap the camera, or substitute a distant island for a surveyed structure.
+export function shoreLocator(rows: ShoreMark[]) {
+  const index = new Grid<ShoreMark>();
+  for (const row of rows) index.add(row, [row[1] * unit, row[2] * unit], 1650);
+  return (p: Coord) => {
+    let nearest = Infinity, label = "";
+    for (const [name, lon, lat, kind] of index.near(p)) {
+      const d = Math.hypot((lon-p.lon)*unit*east, (lat-p.lat)*unit*north);
+      if (d > (kind === "港" ? 150 : 100) || d >= nearest) continue;
+      nearest = d;
+      // A terminal named after an island must not read as an address.
+      const suffix = kind === "港" && !/港|マリーナ|ターミナル|乗場|port|marina/i.test(name)
+        ? "（港）" : "";
+      label = name + suffix + "付近";
+    }
+    return label;
+  };
+}
+
 export function guide() {
   let locate: ReturnType<typeof towns> | undefined,
     road: ReturnType<typeof streets> | undefined;
   let nearby: ReturnType<typeof sights> | undefined;
+  let shore: ReturnType<typeof shoreLocator> | undefined;
   let structures:
     Record<keyof StructureNames, ReturnType<typeof streets>> | undefined;
   function addressAt(
@@ -203,7 +226,8 @@ export function guide() {
       alias && street && !street.includes(alias)
         ? street + "（" + alias + "）"
         : street || alias;
-    const address = [locality, name || roadText].filter(Boolean).join(" ・ ");
+    const mark = !town && !name && !roadText && !crossing ? shore?.(p) : "";
+    const address = [locality, name || roadText || mark].filter(Boolean).join(" ・ ");
     const fallbackType =
       crossing === "tunnel"
         ? "トンネル内"
@@ -251,6 +275,10 @@ export function guide() {
         tunnel: streets(data.tunnel),
         alias: streets(data.alias),
       };
+      prev = undefined;
+    },
+    shores(records: ShoreMark[]) {
+      shore = shoreLocator(records);
       prev = undefined;
     },
     landmarks(data: Point[]) {
