@@ -8,7 +8,7 @@ export const groundTexture = (redraw: () => void) =>
 export const swatch = `
 uniform highp sampler2DArray terrainDetail;
 vec3 swatch(vec2 p,vec2 quadrant){
- return texture(terrainDetail,vec3(p,quadrant.x+2.*quadrant.y)).rgb;
+ return soilSample(terrainDetail,p,quadrant);
 }
 `;
 
@@ -38,6 +38,11 @@ uniform highp sampler2DArray soilColour,soilNormal;
 uniform sampler2D islandField;
 uniform float windTime;
 uniform float wet;
+// Shared GLSL interface. Include this before swatch. The street details
+// and portal materials on the roads branch also call this directly.
+vec3 soilSample(highp sampler2DArray atlas,vec2 coords,vec2 tile){
+  return texture(atlas,vec3(coords,tile.x+2.*tile.y)).rgb;
+}
 // Each slice is a single scanned surface. Accumulate only active slices,
 // using gradients computed outside the divergent tests (also on mobile).
 // Neutralize each XY pair *before* mixing: the pale aggregate uses 184,

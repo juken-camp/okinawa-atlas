@@ -692,7 +692,7 @@ function block(
           "#include <begin_vertex>\nground=position.xz*69.;photoUV=((modelMatrix*vec4(position,1.)).xz-photoOrigin)/12.;parcelUV="+plotUV+";",
         );
       shader.fragmentShader =
-        swatch + soilSamples +
+        soilSamples + swatch +
         "uniform sampler2D aerial,detailPhoto,biome,localPlots,shore; varying vec2 ground,photoUV,parcelUV;\n" +
         shader.fragmentShader.replace(
           "#include <color_fragment>",
