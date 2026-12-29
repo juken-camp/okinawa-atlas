@@ -9,7 +9,7 @@ import { surfaceAt, foundationGap } from "./contact.mjs";
 import { BRIDGE } from "../../drive/street-profile.ts";
 import { streetGrid } from "../../drive/verge.ts";
 const mm = (x) => +x.toFixed(3);
-export function baseContact(ctx, m, radius = 56) {
+export function localSurfaces(ctx, m, radius) {
   const { g, at, height, length, scene } = ctx,
     t = m / length,
     p = at(t);
@@ -53,6 +53,11 @@ export function baseContact(ctx, m, radius = 56) {
       radius + 1,
       mesh.scale.x * 69,
     );
+  return { p, ground, batch, route, visible, branches, base, details };
+}
+export function baseContact(ctx, m, radius = 56) {
+  const { ground, batch, route, visible, branches, base, details } =
+    localSurfaces(ctx, m, radius);
   const positions = batch.attributes.position;
   const entries = [];
   for (const arm of batch.userData.arms) {

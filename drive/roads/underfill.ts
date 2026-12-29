@@ -40,6 +40,7 @@ export function underfill(
   mesh: BufferGeometry | undefined,
   height: Height,
   cuts: number[][] = [],
+  water?: Height,
 ) {
   const spans = (mesh?.userData.fillRanges ?? []) as number[];
   const faces = mesh?.userData.groundFaces as number[] | undefined;
@@ -155,7 +156,11 @@ export function underfill(
     edge(c, a);
     count++;
   }
+  // Reuse the edge vertices but leave their normals split from the top.
+  map.clear();
   function foundation(i: number) {
+    const old = map.get(i);
+    if (old !== undefined) return old;
     const x = (pos.getX(i) - batch.ox) * 69,
       z = (pos.getZ(i) - batch.oz) * 69;
     const y = pos.getY(i) * 69;
@@ -164,7 +169,14 @@ export function underfill(
     // when looking up the edge of a climbing street. The 1.32 m return
     // covers the 24.5 cm cut plus crossfall over a fine grid diagonal.
     batch.vertex(x, y, z, 0x93907f);
-    batch.vertex(x, y - Math.max(1.32, drop(i) + 0.38), z, 0x535548);
+    // A water cut can reach the corner of an adjoining 3.45 m cell.
+    // Double the return in this strip, stopping below mean sea level
+    // on low land. Only ground faces enter this loop, never a span.
+    const d = water?.(pos.getX(i), pos.getZ(i)) ?? -Infinity;
+    const base =
+      d >= -13 && d <= 2.5 ? Math.max(1.32, Math.min(y + 0.19, 2.64)) : 1.32;
+    batch.vertex(x, y - Math.max(base, drop(i) + 0.38), z, 0x535548);
+    map.set(i, n);
     return n;
   }
   for (const [a, b] of ends.values())

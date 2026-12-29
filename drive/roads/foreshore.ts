@@ -250,22 +250,48 @@ export function protectShore(
     const fixed = smoothstep(limit, 3.8, 8.7);
     limit = 9;
     let elevated = false;
+    let tide: number | undefined;
     graph.nearLane(x, z, 9, (e) => {
       const distance = Math.sqrt(distanceSquared(x, z, e));
       // The road that initiated the cut is already held at its own
       // formation height. Only a closer, different line needs protection.
       if (distance < d - 2.45) {
+        // The interior of an explicitly raised bridge is not ground.
+        // Keep both landings (including uncertain short links), ordinary
+        // elevated roads and the inland side of a coastal crossing.
+        if (h === undefined && e.bits & BRIDGE && (e.detail?.layer ?? 0) > 0) {
+          const m = 69 * ((x - e.a.x) * e.dx + (z - e.a.z) * e.dz);
+          if (
+            Math.min(m, e.metres - m) > 12 &&
+            (tide ??= c.tide.signed(x, z)) >= -1.85
+          )
+            return false;
+        }
         limit = Math.min(limit, distance - e.width * 0.5);
         elevated ||= !!(e.bits & BRIDGE) || !!e.detail?.layer;
       }
-      return limit <= (elevated ? 3.8 : 2.7) && (elevated || h === undefined);
+      return limit <= (elevated ? 3.8 : 1.5) && (elevated || h === undefined);
     });
     // Leave room for the water between a narrow verge and the shore.
     // The active pavement has a separate sloping toe at these cuts.
     let weight =
       h === undefined && !elevated
-        ? smoothstep(limit, 2.7, 4.6)
+        ? smoothstep(limit, 2.7, 4.15)
         : smoothstep(limit, 3.8, 8.7);
+    // Only narrow the buffer at the actual waterline. A blanket
+    // reduction can put a long pocket of air under a parallel lane.
+    // Shore returns and the active toe meet the last dry terrain cell.
+    if (h === undefined && weight < 1 && limit > (elevated ? 3.8 : 1.5)) {
+      const shore = tide ?? c.tide.signed(x, z);
+      const release = elevated
+        ? smoothstep(limit, 3.8, 4.6)
+        : smoothstep(limit, 1.5, 2.2);
+      weight +=
+        (release - weight) *
+        (elevated
+          ? smoothstep(shore, -4.1, -1.6)
+          : smoothstep(shore, -2.5, -1.15));
+    }
     if (
       !elevated &&
       weight < 1 &&

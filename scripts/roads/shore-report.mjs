@@ -40,12 +40,22 @@ function profiles(data) {
           maximum: Math.max(0, ...rows.map((r) => r.margin[4])),
         }
       : undefined,
+    foreshore: stats(rows.flatMap((r) => r.foreshore ?? [])),
+    unevenSections: rows.filter(({ foreshore: strip }) =>
+      strip?.some(
+        (y, i) =>
+          y < 0 ||
+          y >= 0.25 ||
+          (i > 0 && Math.round(Math.abs(y - strip[i - 1]) * 1000) >= 120),
+      ),
+    ).length,
     waterSlopes: stats(falls),
     waterSteps: falls.filter((d) => d > 0.5).length,
     aboveEye: rows.filter((r) => r.peak > 1.5).length,
     peak: stats(rows.map((r) => r.peak)),
     threeMetresBeyond: stats(rows.map((r) => r.water)),
     offshore: stats(offshore),
+    offshoreAbove25cm: offshore.filter((v) => v > 0.25).length,
     offshoreOverOne: offshore.filter((v) => v > 1).length,
     riseOffshore: rows.filter((r) => r.horizon != null && r.horizon > 0).length,
   };

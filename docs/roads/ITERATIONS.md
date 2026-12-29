@@ -2105,3 +2105,55 @@ DETAIL=1 node scripts/roads/paint-image.mjs kouri "$OUT/old" "$OUT/new"
 |合計|4,507|268|278|
 
 後者のうち、輝度を補間した4画素の中心まで調べると1画素以上が人と重なるものは29→30件。新たに現れた2件と消えた1件は足元の投影点から1画素以内。初回と再撮影でJPEGの画素にわずかな差があり、遮り・影・衣服や目地の要因すべてを断定はできない。舗装の切替えを採用し、明滅が改善したとは数えない。型と関連59試験通過。
+
+## 66　海側の舗装と橋下の水面
+
+[呉我の海側と歩行](tideline-nago.jpg) ・ [国頭の歩道と橋台](tideline-north.jpg) ・ [久米島の左側と車内](tideline-kume.jpg)
+
+**再現**　反復65（557e804）。地理院の全国最新写真 z18 を2026-12-29に照合。国道505号沿いの `shore-motobu-walk` 2,855 m は海岸と平行に車道と歩道が並ぶ。コース名の本部は行先で、この地点は名護市呉我。2,330 mは海岸の急な曲がりと樹林。久米島東355 mは港の曲がりの対岸に橋、糸満305 mから海側へ約58 mに上下線の離れた橋がある。国頭の逆向き徒歩11,355 mは橋端と脇道。写真は平面位置と形の確認にだけ使用。水位や橋台高は判定できない。標高は別途評価する。
+
+**原因と変更**　[foreshore.ts](../../drive/roads/foreshore.ts) の近い道路の保護幅は海側にも残り、粗い島の高さが海の色で塗られていた。通常の掘割・壁・電柱の保護を維持し、海面の処理だけ汀線との符号付き距離で保護幅を変えた。橋属性かつ正の階層で、両端から12 mを超えて水際にかかる部分は地面を持ち上げない。距離と幅は模型の推定。盛土・橋とは別に、[underfill.ts](../../drive/roads/underfill.ts) の地上の脇道で海側の端からの折り返しを最大2.64 mまで延長。上面との法線は分け、側面の共有頂点を再利用した。同じ断面、同じ三角形数。橋本体は対象外。
+
+**検査**　開発15経路と国頭逆向き、追加の海沿い13経路。5 mから25 m刻みで近傍の地図海岸線を法線が11～65 mで横切る地上断面。3.45 mの格子頂点だけを採点すると中間が抜けるため、実際の三角形を鉛直に検査。単位は場面上のm。水際の基準線は元のwayside、描画の汀線はh1。両者は同系の地図で、検査は内部整合に限る。
+
+|項目|65|66|
+|---|---:|---:|
+|水際から海側0.75～5.75 mを1 m刻みで測った4,956点の最大高|5.518|0.191|
+|隣接2点の最大段差|3.689|0.066|
+|高さ25 cm以上または段差12 cm以上の断面 / 826|9|0|
+|さらに沖、対岸の5 m手前までの高さ25 cm超 / 32,789点|48|16|
+|路肩から土まで65 cm超、支えを含めず / 826|250|255|
+|路肩の支えを含む最大差|0.363|0.363|
+|18地点の脇道から土まで65 cm超 / 3,091測点|515|520|
+|同じ測点から鋼材も道路付属物も65 cm以内にない|0|0|
+
+海沿い全体の保護幅を狭めた初案で最後の行が33点に増え、棄却した。外壁関係の2,012点では下端から地面まで5 cmを超える73点が前後とも支えに達した。
+
+**舗装の真下**　[shore-return.mjs](../../scripts/roads/shore-return.mjs) を追加。半径65 m内の橋・異層を除いた車道の三角形の辺から、隣接三角形がなく海に向く辺を選んだ。重なった別の路面等を除き、地面と20 cm以上離れた部分を0.5 m以内ごとに測る。高さは端の16 cm下から20 cm刻み。沖側5 mから舗装の内側2 cmまでの水平線が支えの三角形と交わるかを検査。1,339測点（近接した視点の重複を含む）で不通過が1 / 6,719本から0 / 7,198本。地面を下げて側面を延長しない試作では31測点64本が不通過。45 cmの奥行きを許容すると全て見逃した。間に別の壁が重なれば拾うため、この測定だけでは基礎の連続性は保証できない。
+
+**同じ画角で再撮影**　晴れ、Chromium、393×852、乱数20261228。反復65の視点を `PIN_VIEW` で再使用。下の6地点で前・左右・側方・上空・復帰等42枚、移動42コマ。視点・姿勢・画角・距離の最大差は0。移動中の描画回数合計1,331、三角形合計3,736,323は同じ。静止の合計は1,184→1,187回、3,438,019→3,462,547枚。再投影した路面の明滅候補は前後とも110 / 10,595組。国頭の水際が平らになり、久米島でも奥の岸が見えるが、左端にはまだ水の壁がある。呉我にも実際より高い崖と舗装下の三角の色差がある。別の課題として追う。
+
+|COURSES|STATION|START_M|FLANK|HEIGHT_M|AIM|
+|---|---:|---:|---:|---:|---:|
+|shore-motobu-walk|2855|2850|-34|5|-3|
+|coast-walk-rev|11355|11350|-28|5|-1|
+|shore-kume-e-car|355|335|-31|12|-2|
+|shore-motobu-walk|2330|2325|-39|8|-3|
+|shore-itoman-car|305|285|72|9|-2|
+|shore-tokashiki-car|1205|1185|-44|8|-2|
+
+撮影は各行に `FRAMES=7 SIDE=1 BOTH_SIDES=1 SPACE=1 COSTS=1` を加える。前の版を測るときも検査用スクリプトは同一にする。
+
+```sh
+MAIN=chatan,itoman,nago,naha,shuri,route58,tunnel,boundary,kouri,kume,kume-school,miyako,kurima,ishigaki,yaeyama,coast-walk-rev
+AUX=shore-kume-e-car,shore-kume-ne-walk,shore-miyako-s-car,shore-miyako-e-walk,shore-ishigaki-w-car,shore-ishigaki-nw-walk,shore-itoman-car,shore-tomigusuku-walk,shore-central-car,shore-uruma-walk,shore-north-car,shore-motobu-walk,shore-tokashiki-car
+FIRST=5 STEP=25 COURSES="$MAIN,$AUX" node scripts/roads/shore-profile.mjs > "$OUT/profile.jsonl"
+COURSES="coast-walk-rev,$AUX" node scripts/roads/shore-contact.mjs > "$OUT/support.jsonl"
+COURSES=shore-motobu-walk SITES=555,805,1755,2830,2855,2880 node scripts/roads/shore-return.mjs > "$OUT/return.jsonl"
+COURSES=coast-walk-rev SITES=11355 node scripts/roads/shore-return.mjs >> "$OUT/return.jsonl"
+COURSES=shore-kume-e-car SITES=355 node scripts/roads/shore-return.mjs >> "$OUT/return.jsonl"
+COURSES="coast-walk-rev,$AUX" node scripts/roads/shore-return.mjs >> "$OUT/return.jsonl"
+node scripts/roads/shore-report.mjs "$PRE/profile.jsonl" "$OUT/profile.jsonl"
+node scripts/roads/shore-report.mjs "$PRE/support.jsonl" "$OUT/support.jsonl"
+node --test tests/roads/shore*.test.mjs
+```

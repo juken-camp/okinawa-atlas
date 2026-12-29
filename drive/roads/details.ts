@@ -411,20 +411,10 @@ export function roadDetails(
       raised.visible = steel.faces.length > 0;
       geo.userData.shoreBanks = shoreFill(batch, geo, samples, station, y);
       geo.userData.medianBed = medianBed(batch, near);
-      geo.userData.pathBeds = pathBeds(
-        batch,
-        near,
-        height,
-        shoreDistance(geo.userData.deck),
-        branches,
-      );
-      geo.userData.underfill = underfill(batch, branches, height, cuts);
-      geo.userData.accessGround = accessGround(
-        batch,
-        branches,
-        height,
-        shoreDistance(geo.userData.deck),
-      );
+      const shore = shoreDistance(geo.userData.deck);
+      geo.userData.pathBeds = pathBeds(batch, near, height, shore, branches);
+      geo.userData.underfill = underfill(batch, branches, height, cuts, shore);
+      geo.userData.accessGround = accessGround(batch, branches, height, shore);
       const begin = batch.position.length / 3;
       geo.userData.retaining = retainLots(
         batch,
