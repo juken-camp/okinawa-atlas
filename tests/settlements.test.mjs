@@ -30,7 +30,10 @@ test("島別の地理院建物を全件復号し、精度・外形・向きと�
       .map((k) => k + ".bin")
       .sort(),
   );
-  assert.equal(Object.keys(audit.inputs).length, 929);
+  assert.equal(Object.keys(audit.inputs).length, 1283);
+  assert.equal(Object.keys(districts).length, 86);
+  assert.equal(audit.stats.saved, 115062);
+  assert.equal(audit.stats.facing, 89364);
   let count = 0,
     fronts = 0;
   const areas = json("tiles.json").map((t) => [...t, 0]);

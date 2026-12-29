@@ -54,6 +54,9 @@ def plan(cache):
             if kind > 0:
                 segments[f"{x*8+math.floor(x0/2048)}-{y*8+math.floor(z0/2048)}"] += 1
     result = {}
+    # Include smaller settlements when the existing stock leaves an
+    # artificial-cover deficit, retaining the old core threshold only
+    # as a tie breaker at a cell seam.
     for k in sorted(urban):
         if segments[k] < 6 or urban[k] < 60:
             continue
@@ -61,7 +64,7 @@ def plan(cache):
         if score > 0:
             result[k] = round(score)
     (cache / "plan.json").write_text(json.dumps(result))
-    print(sum(v > 250 for v in result.values()), "selected cells")
+    print(sum(v > 0 for v in result.values()), "selected cells")
 
 
 def load(cache, partial):
@@ -71,7 +74,7 @@ def load(cache, partial):
     missing = []
     inputs = {}
     for name, score in sorted(plan.items()):
-        if score <= 250:
+        if score <= 0:
             continue
         x, y = map(int, name.split("-"))
         file = cache / "raw" / (name + ".json.gz")
@@ -80,7 +83,7 @@ def load(cache, partial):
         if not file.exists():
             missing.append(name)
             continue
-        districts[f"{x//8}-{y//8}"].append((x, y, file))
+        districts[f"{x//8}-{y//8}"].append((x, y, file, score > 250))
         inputs[name] = sha256(gzip.decompress(file.read_bytes())).hexdigest()
     if missing and not partial:
         raise SystemExit(f"{len(missing)} missing inputs, first {missing[:6]}")
@@ -111,7 +114,7 @@ def outlines(records, stats):
     # complete polygon only in the owner cell of its bounding box centre.
     # Avoid district crossings so the fallback survives partial tile loads.
     rows = []
-    for x, y, file in records:
+    for x, y, file, dense in records:
         offset = (x % 8 * 4096, y % 8 * 4096)
         for code, poly in json.loads(gzip.decompress(file.read_bytes())):
             stats["source"] += 1
@@ -135,7 +138,7 @@ def outlines(records, stats):
             if min(row) < 1 or max(row) >= span - 1:
                 stats["edge"] += 1
                 continue
-            rows.append((code, row))
+            rows.append((code, row, dense))
     return rows
 
 
@@ -241,7 +244,7 @@ def filter_rows(key, source, indices, stats):
     ox, oz = map(int, key.split("-"))
     ox = (ox - 3504) * span
     oz = (oz - 1736) * span
-    src = shapes([r for _, r in source])
+    src = shapes([r for _, r, _ in source])
     if not len(src):
         return []
     area = sh.area(src) * metre**2
@@ -270,7 +273,11 @@ def filter_rows(key, source, indices, stats):
         return []
     items = polygons[ids]
     a, b = sh.STRtree(items).query(items, predicate="dwithin", distance=0.32 / metre)
-    removed = np.unique(ids[a[a != b]])
+    # A narrow seam may place neighbouring outlines within 32 cm.
+    # Prefer the core settlement over a marginal cell. Equal tiers
+    # still reject both, avoiding an arbitrary overlap at tile edges.
+    core = np.asarray([source[k][2] for k in ids])
+    removed = np.unique(ids[a[(a != b) & (core[a] <= core[b])]])
     apply[removed] = False
     stats["pairs"] += len(removed)
     ids = np.flatnonzero(apply)
@@ -292,7 +299,7 @@ def filter_rows(key, source, indices, stats):
         steps = sh.shortest_line(sh.centroid(polygons[idlist]), roads)
         hits = dict(zip(idlist, sh.get_coordinates(sh.get_point(steps, 1))))
     for i in ids:
-        code, row = source[i]
+        code, row, _ = source[i]
         levels = 3 if area[i] >= 305 else 2 if area[i] >= 85 else 1
         edge = -1
         if i in hits:

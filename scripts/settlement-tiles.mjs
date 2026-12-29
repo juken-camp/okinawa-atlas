@@ -13,7 +13,7 @@ if (!root) throw new Error("WORK must be the extraction directory");
 const source = JSON.parse(readFileSync(root + "/plan.json"));
 const cache = root + "/raw";
 mkdirSync(cache, { recursive: true });
-const targets = Object.keys(source).filter((k) => source[k] > 250);
+const targets = Object.keys(source).filter((k) => source[k] > 0);
 const read = promisify(execFile);
 const localFile = (k) =>
   [root, process.env.PBF_CACHE]
