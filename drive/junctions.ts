@@ -1,3 +1,13 @@
+import {
+  asphalt as grainFinish,
+  asphaltResponse,
+  asphaltVertex,
+  asphaltFrame,
+  asphaltReflection,
+  wheelWear,
+  occlusion,
+} from "./roads/asphalt.ts";
+import { reflections } from "./skyline";
 import { overpasses } from "./roads/overpasses.ts";
 import { roadRelief } from "./roads/land-depth.ts";
 import { focusTerrain } from "./roads/visibility.ts";
@@ -57,7 +67,16 @@ export function junctions(
     redraw,
   );
   asphalt.wrapS = asphalt.wrapT = T.RepeatWrapping;
+  const pores = streetImage(
+    "kokusai/asphalt_02arm.webp",
+    "#ffe300",
+    redraw,
+    false,
+  );
+  pores.wrapS = pores.wrapT = T.RepeatWrapping;
   const sideRoad = new T.MeshStandardMaterial({
+    roughnessMap: pores,
+    aoMap: pores,
     map: asphalt,
     normalMap: streetImage(
       "kokusai/asphalt_02nor_gl.webp",
@@ -65,7 +84,7 @@ export function junctions(
       redraw,
       false,
     ),
-    normalScale: new T.Vector2(0.52, 0.52),
+    normalScale: new T.Vector2(0.56, 0.56),
     roughness: 0.89,
     flatShading: true,
     transparent: true,
@@ -79,13 +98,19 @@ export function junctions(
     side: T.DoubleSide,
     forceSinglePass: true,
   });
+  sideRoad.normalMap!.wrapS = sideRoad.normalMap!.wrapT = T.RepeatWrapping;
+  const blockOrigin = asphaltFrame(sideRoad);
   sideRoad.onBeforeCompile = (s) => {
+    reflections(s, redraw);
     s.uniforms.wet = wet;
+    s.uniforms.blockOrigin = blockOrigin;
     s.vertexShader =
-      "attribute vec4 carriage,markings,crossPaint;flat varying vec4 paintBits,stripes;varying vec4 strip;varying vec2 worldPt;\n" +
+      "uniform vec2 blockOrigin;attribute vec4 carriage,markings,crossPaint;flat varying vec4 paintBits,stripes;varying vec4 strip;varying vec2 worldPt;\n" +
       s.vertexShader.replace(
         "#include <uv_vertex>",
-        "#include <uv_vertex>\nvMapUv=position.xz*(69./6.35);vNormalMapUv=vMapUv;strip=carriage;paintBits=markings;stripes=crossPaint;worldPt=position.xz;",
+        `#include <uv_vertex>
+        ${asphaltVertex}
+        strip=carriage;paintBits=markings;stripes=crossPaint;worldPt=position.xz;`,
       );
     s.fragmentShader =
       paintShader +
@@ -93,18 +118,16 @@ export function junctions(
       s.fragmentShader
         .replace(
           "#include <map_fragment>",
-          `#include <map_fragment>
-        vec3 aggregate=texture2D(map,vMapUv.yx*1.67).rgb;
-        float across=abs(strip.x), halfRoad=strip.z, edge=halfRoad-across;
+          `${grainFinish}
+        float across=abs(strip.x), edge=strip.z, margin=edge-across;
         float aa=clamp(fwidth(strip.x),.005,.20);
         float gap=smoothstep(.14,1.25,strip.w);
-        float grit=clamp(.47+aggregate.r*2.8,.47,.99);
-        vec3 base=mix(diffuseColor.rgb,aggregate,.33)*vec3(.90,.97,1.04);
-        float n=paintBits.x>.5?paintBits.x:abs(paintBits.y)>7.?1.:2.;
-        float space=2.*halfRoad/n;
-        float centreDist=abs(mod(strip.x+halfRoad,space)-.5*space);
-        float wheels=abs(centreDist-.7);
-        base*=.85+.15*smoothstep(.04,.51,wheels);
+        float n=paintBits.x>.5?min(paintBits.x,4.):(abs(paintBits.y)>7.&&edge<2.5?1.:2.);
+        float lateral=strip.x;
+        ${wheelWear}
+        float grit=scuff;
+        vec3 base=road;
+        float halfRoad=edge;
         vec2 pixel=clamp(fwidth(strip.xy),vec2(.002),vec2(6.));
         float paint=lines(strip.x,strip.y,halfRoad,paintBits.x,paintBits.y,paintBits.w,.34,pixel);
         vec3 enamel=vec3(.78,.76,.69);
@@ -115,15 +138,31 @@ export function junctions(
         if(mod(paintBits.z,2.)>.5)base=mix(base,vec3(.37,.295,.215)*grit,.61);
         else base=mix(base,enamel,grit*paint*gap);
         float joints=abs(fract(strip.y*.94)-.5);
-        float occlusion=.46+.54*smoothstep(.0,.22,edge);
+        float occlusion=.46+.54*smoothstep(.0,.22,margin);
         vec3 drain=vec3(.27,.27,.26)*occlusion*grit*(.66+.34*smoothstep(0.,.02+aa,joints));
-        base=mix(base,drain,gap*(1.-smoothstep(.162,.18+aa,edge)));
+        base=mix(base,drain,gap*(1.-smoothstep(.162,.18+aa,margin)));
         if(code>=2.)base=mix(base,enamel,grit*crossBars(zebraUV,zebraPixel));
-        diffuseColor.rgb=base*(1.-.38*wet);`,
+        diffuseColor.rgb=base;`,
         )
         .replace(
           "#include <roughnessmap_fragment>",
-          "#include <roughnessmap_fragment>\nroughnessFactor=mix(.89,.35,wet);",
+          `float edgeFraction=across/max(.1,edge);
+          float roadWet=wet;
+          ${asphaltResponse}`,
+        )
+        .replace("#include <aomap_fragment>", occlusion)
+        .replace(
+          "#include <normal_fragment_maps>",
+          `
+           grain.xy*=normalScale*(1.-.50*wetness);
+           normal=normalize(tbn*grain);`,
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `
+        bool paving=false;
+        ${asphaltReflection}
+        #include <opaque_fragment>`,
         );
     groundContact(s);
   };
@@ -224,6 +263,7 @@ export function junctions(
       mesh,
     );
     surface.geometry.dispose();
+    mesh.userData.asphaltOrigin = geo.userData.asphaltOrigin;
     surface.geometry = mesh;
     return true;
   }

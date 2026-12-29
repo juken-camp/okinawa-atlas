@@ -426,6 +426,12 @@ async function capture(course) {
               boundary: 2840,
             }[course.id] ?? course.metres);
       assert.ok(start >= 0 && start < trip.route.length);
+      // Optional diagnostic run with the same in-player scenery control.
+      // Leave the guide on for normal comparisons and performance tests.
+      if (env.CLEAR_MOTION === "1") {
+        assert.ok(!stroll && env.PERF !== "1");
+        await f.evaluate(toggle, "panorama");
+      }
       const initial = Math.round((start / trip.route.length) * 10000);
       await f.evaluate((value) => {
         const s = document.getElementById("seek");
@@ -459,6 +465,12 @@ async function capture(course) {
         { frames, record: env.PERF !== "1", stroll },
       );
       await f.waitForFunction(() => !roadProbe.steps);
+      if (env.CLEAR_MOTION === "1")
+        assert.ok(
+          await f.evaluate(() =>
+            document.getElementById("tour").classList.contains("panorama"),
+          ),
+        );
       if (stroll) {
         await settle();
         views.strollEnd = await f.evaluate(() => roadProbe.last);
@@ -507,6 +519,7 @@ async function capture(course) {
       engine: wk ? "webkit" : "chromium",
       version: browser.version(),
       adapter,
+      clearMotion: env.CLEAR_MOTION === "1",
       pinned: !!pin,
       relative: !!pin && env.PIN_DECK === "1",
       stroll,

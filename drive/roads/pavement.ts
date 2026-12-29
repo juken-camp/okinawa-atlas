@@ -331,6 +331,7 @@ function build(
     }
     top.setAttribute(name, dst);
   }
+  top.userData.asphaltOrigin = g.userData.asphaltOrigin;
   top.setIndex(indices);
   return top;
 }

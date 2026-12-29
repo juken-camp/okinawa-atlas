@@ -1,3 +1,12 @@
+import {
+  asphalt as grainFinish,
+  asphaltResponse,
+  asphaltVertex,
+  asphaltFrame,
+  asphaltReflection,
+  wheelWear,
+  occlusion,
+} from "./roads/asphalt.ts";
 import { acrossShader } from "./roads/sections.ts";
 import { paintShader } from "./roads/paint.ts";
 import { roadSpan } from "./street-profile";
@@ -10,7 +19,7 @@ import { wet } from "./light";
 export function roadMaterial(
   redraw: () => void,
   walking: boolean,
-  origin: T.Vector3,
+  _origin: T.Vector3,
 ) {
   const ground = (name: string, col: string, linear = false) => {
     const t = streetImage("kokusai/" + name + ".webp", col, redraw, !linear);
@@ -41,16 +50,12 @@ export function roadMaterial(
  varying vec4 basis;
  flat varying vec4 sweep, grad, stripes;
 `;
+  const blockOrigin = asphaltFrame(m);
   m.onBeforeCompile = (s) => {
     reflections(s, redraw);
     Object.assign(s.uniforms, {
       wet,
-      phase: {
-        value: new T.Vector2(
-          T.MathUtils.euclideanModulo(origin.x * 6.37, 1),
-          T.MathUtils.euclideanModulo(origin.z * 2.35, 1),
-        ),
-      },
+      blockOrigin,
       stone: { value: stone },
       slabs: { value: slabs },
       pores: { value: pores },
@@ -60,7 +65,7 @@ export function roadMaterial(
     });
     s.vertexShader =
       vary +
-      "attribute vec2 crossAxis,vergeM,cover;attribute vec4 sweepChange,paving,markM,stationChange,crossPaint;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
+      "uniform vec2 blockOrigin;attribute vec2 crossAxis,vergeM,cover;attribute vec4 sweepChange,paving,markM,stationChange,crossPaint;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
       s.vertexShader.replace(
         "#include <uv_vertex>",
         `
@@ -75,7 +80,7 @@ export function roadMaterial(
  opening=junction;track=offsetM;laneWidth=roadWidth;lips=vergeM;
  station=uv.y;basis=vec4(crossAxis,crossAxis*pathUV.x);sweep=sweepChange;grad=stationChange;
  stripes=crossPaint;
- vMapUv=position.xz;vNormalMapUv=pathUV/6.35;vAoMapUv=cover.x>0.?cover:vec2(0.,-cover.y);
+ vMapUv=position.xz;${asphaltVertex}vAoMapUv=cover.x>0.?cover:vec2(0.,-cover.y);
  // Roughness shares the asphalt UV. Carry continuous shoulder widths
  // here without another pair of varyings on mobile. The surface class
  // itself is a flat attribute and must not be interpolated.
@@ -86,19 +91,16 @@ export function roadMaterial(
       vary +
       acrossShader +
       paintShader +
-      "uniform vec2 phase;uniform float guide,overhead,wet;uniform bool walking;uniform sampler2D stone,slabs,pores;\n" +
+      "uniform float guide,overhead,wet;uniform bool walking;uniform sampler2D stone,slabs,pores;\n" +
       s.fragmentShader
         // Reuse the spare UV pair rather than exceed the interpolator
         // budget on a mobile GPU. The ARM map follows the normal map.
-        .replace(
-          "#include <aomap_fragment>",
-          T.ShaderChunk.aomap_fragment.replaceAll("vAoMapUv", "vNormalMapUv"),
-        )
+        .replace("#include <aomap_fragment>", occlusion)
         .replace(
           "#include <map_fragment>",
           `
  vec2 pathUV=sweepUV(basis,sweep,station);
- vec2 asphaltUV=pathUV/6.35;
+
  // Recover the same fraction for the guide, the pavement and its lips.
  // Otherwise a varying offset falls on the triangle diagonal, especially
  // on the inner edge of a bend where the side is shorter than the centre.
@@ -129,24 +131,14 @@ export function roadMaterial(
  float edgeBlend=smoothstep(.14,.7,mouth);
  bool crossingPath=finish.w==4.;
  bool paving=(foot&&!crossingPath)||(!foot&&!entry&&side>=0.&&!shoulderOnly);
- vec2 slabUV=pathUV/3.3;
- vec2 p=asphaltUV+phase;
- p.x+=.28*sin(p.y*.74)+.17*cos(p.y*.6);
- vec3 road=texture2D(map,p).rgb;
- vec3 patina=texture2D(map,asphaltUV.yx*1.67+phase).rgb;
- float repairs=smoothstep(-.7,.76,sin(p.y*1.42)+.43*cos(p.x*17.));
- vec3 patches=texture2D(map,asphaltUV*.31+vec2(.4,.7)).rgb;
- float tone=clamp(.86+1.5*(patches.r-.12),.74,1.17);
- road=mix(road,patina,.14+.44*repairs)*vec3(.96,1.04,1.12)*tone;
+ vec2 slabUV=pathUV/1.8;
+ ${grainFinish}
  float lanes=floor(profile.x+.5);
  bool oneWay=profile.y>.5;
  float n=(lanes>.5?min(lanes,4.):(oneWay&&sizeM.y<5.?1.:2.));
- float laneSpace=sizeM.y/n;
- float fromLaneCentre=abs(mod(pathUV.x+edge,laneSpace)-laneSpace*.5);
- float wheelPath=abs(fromLaneCentre-.72);
- road*=.78+.22*smoothstep(.04,.5,wheelPath);
- float scuff=clamp(.64+patina.r*1.85+.24*(tone-.9),.59,1.);
- road*=1.-.26*(1.-smoothstep(0.,.47,abs(side)))*scuff;
+ float lateral=pathUV.x;
+ ${wheelWear}
+ road*=1.-.26*(1.-smoothstep(0.,.47,abs(side)))*scuff*(1.-edgeBlend);
  vec3 roadBase=road;
  vec3 paint=vec3(.78,.76,.69)*scuff;
  float aa=clamp(fwidth(pathUV.x),.005,.18);
@@ -222,12 +214,14 @@ export function roadMaterial(
           "#include <roughnessmap_fragment>",
           `
  float roadWet=wet*(1.-vAoMapUv.x*(1.-vAoMapUv.y*.71));
- float roughnessFactor=roughness*texture2D(roughnessMap,vNormalMapUv).g;
- vec3 stoneARM=texture2D(pores,slabUV).rgb;
- if(paving||finish.w==1.){roughnessFactor=stoneARM.g;diffuseColor.rgb*=stoneARM.r;}
- roughnessFactor=mix(max(.46,roughnessFactor),.23+.1*repairs+.06*tone,roadWet);
+ float edgeFraction=x/max(.1,edge);
+ ${asphaltResponse}
+ if(paving||finish.w==1.){
+   vec3 stoneARM=texture2D(pores,slabUV).rgb;
+   roughnessFactor=mix(stoneARM.g,.52,roadWet);
+   coverAO=stoneARM.r;
+ }
  roughnessFactor=mix(roughnessFactor,.46-.18*roadWet,grate);
- diffuseColor.rgb*=1.-.38*roadWet;
  `,
         )
         .replace(
@@ -240,23 +234,25 @@ export function roadMaterial(
         .replace(
           "#include <normal_fragment_maps>",
           `
-          vec3 grain=texture2D(normalMap,p).xyz*2.-1.;
-          vec3 slabN=texture2D(slabs,slabUV).xyz*2.-1.;
-          vec3 surfaceN=paving||finish.w==1.?slabN:grain;
-          surfaceN.xy*=normalScale*(1.-.56*roadWet);
-          if(!entry&&!foot&&!shoulderOnly)surfaceN.x+=sign(pathUV.x)*(.3*exp(-abs(side-.17)*66.)-.7*exp(-abs(side)*48.));
+          vec2 rightAxis=normalize(basis.xy);
+          vec3 surfaceN=grain;
+          if(paving||finish.w==1.){
+            surfaceN=texture2D(slabs,slabUV).xyz*2.-1.;
+            surfaceN.xy=mat2(rightAxis,vec2(-rightAxis.y,rightAxis.x))*surfaceN.xy;
+          }
+          surfaceN.xy*=normalScale*(1.-.50*wetness);
+          if(!entry&&!foot&&!shoulderOnly)surfaceN.xy+=rightAxis*sign(pathUV.x)*(.3*exp(-abs(side-.17)*66.)-.7*exp(-abs(side)*48.));
+          // Three adjusts the derivative tangent frame of smooth
+          // double-sided geometry for back faces. These normals use
+          // the same world XZ basis as the flat-shaded side streets.
+          surfaceN.xy*=faceDirection;
           normal=normalize(tbn*surfaceN);
         `,
         )
         .replace(
           "#include <opaque_fragment>",
           `
- if(roadWet>.01&&!paving&&length(vViewPosition)<.94){
-    vec3 ray=inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
-    vec3 mirror=cityReflection(vViewPosition,ray,vec3(.217,.289,.347));
-    float incidence=1.-max(dot(normalize(vViewPosition),normal),0.);
-    outgoingLight=mix(outgoingLight,mirror,.39*roadWet*incidence*incidence*(.25+.75*repairs));
- }
+ ${asphaltReflection}
  // The second cover channel outside a tunnel stores the occluded sky
  // beneath a flyover. Preserve sunlight and ambient contrast on its edges.
  outgoingLight*=1.-.48*max(-vAoMapUv.y,0.)*(1.-overhead);

@@ -69,7 +69,7 @@ function reader(dir, pivot) {
     camera.rotation.set(...r.euler, "YXZ");
     camera.updateMatrixWorld();
     // Bilinear sampling at pixel centres; do not resize the camera buffer.
-    function luma(x, z, y) {
+    function luma(x, z, y, uv) {
       const pt = new Vector3(x, y / 69, z).project(camera);
       if (
         pt.z > 1 ||
@@ -81,6 +81,7 @@ function reader(dir, pivot) {
         return;
       const u = ((pt.x + 1) * w) / 2 - 0.5,
         v = ((1 - pt.y) * h) / 2 - 0.5;
+      if (uv) uv.push([+u.toFixed(3), +v.toFixed(3)]);
       const a = Math.floor(u),
         b = Math.floor(v);
       let sum = 0;
@@ -115,12 +116,20 @@ function reader(dir, pivot) {
   }
   return { frames, pinned: !!pinned, pointAt, metrics: summary() };
 }
+const pulses = [];
 const totals = dirs.map(summary),
   detail = [];
 for (const c of selected()) {
-  const { route } = plan(c),
+  const courseID = c.id;
+  const capture = read(dirs[0] + "/" + courseID + "/stats.json");
+  const { route } = plan(capture.course),
     { at } = pathAt(route),
-    pivot = at(c.metres / route.length);
+    pivot = at(capture.point.seek / 10000);
+  for (const dir of dirs) {
+    const other = read(dir + "/" + courseID + "/stats.json");
+    assert.deepEqual(other.course, capture.course);
+    assert.equal(other.point.seek, capture.point.seek);
+  }
   const runs = dirs.map((dir) => reader(dir + "/" + c.id, pivot));
   const stamps = runs[0].frames.map((r) => r.m);
   assert.ok(stamps.length >= 3);
@@ -173,8 +182,24 @@ for (const c of selected()) {
           if (
             (b - a) * (b - c) > 0 &&
             Math.min(Math.abs(b - a), Math.abs(b - c)) > 24
-          )
+          ) {
             s.pulses++;
+            if (process.env.DETAIL === "1") {
+              const uv = [],
+                y = r.pointAt(x, z, m, offset);
+              for (let frame = i - 1; frame <= i + 1; frame++)
+                r.frames[frame].luma(x, z, y, uv);
+              pulses.push({
+                uv,
+                id: courseID,
+                run: k,
+                frame: i,
+                m,
+                lateral: +offset.toFixed(2),
+                luma: [a, b, c].map((x) => +x.toFixed(2)),
+              });
+            }
+          }
           s.trials++;
         });
       }
@@ -186,4 +211,14 @@ for (const c of selected()) {
   }
   detail.push([c.id, ...runs.map((r) => summarize(r.metrics))]);
 }
-console.log(JSON.stringify({ detail, totals: totals.map(summarize) }, null, 2));
+console.log(
+  JSON.stringify(
+    {
+      detail,
+      totals: totals.map(summarize),
+      ...(pulses.length ? { pulses } : {}),
+    },
+    null,
+    2,
+  ),
+);

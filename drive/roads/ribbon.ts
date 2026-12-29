@@ -44,6 +44,15 @@ export function roadGeometry(
     idx: number[] = [];
   for (let i = 0; i < count * 2; i += 2)
     idx.push(i, i + 1, i + 2, i + 2, i + 1, i + 3);
+  // Use the middle of the path for both directions, even if there
+  // are an odd number of intervals. The snapped origin never follows
+  // the camera as it drives through a tile boundary.
+  const a = count - (count % 2),
+    b = count + (count % 2);
+  g.userData.asphaltOrigin = new T.Vector2(
+    Math.round((centres[a] + centres[b]) / 10) * 5,
+    Math.round((centres[a + 1] + centres[b + 1]) / 10) * 5,
+  );
   const { axes, change } = sweepBasis(centres, angle, length / count);
   g.setAttribute("crossAxis", new T.BufferAttribute(axes, 2));
   g.setAttribute("sweepChange", new T.BufferAttribute(change, 4));
