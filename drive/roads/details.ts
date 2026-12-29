@@ -8,7 +8,8 @@ import { pickets } from "./pickets.ts";
 import { simplifyRails } from "./chords.ts";
 import * as T from "three";
 import type { Levels } from "./overpasses.ts";
-import { medianBed } from "./infill.ts";
+import { medianBed, pathBeds } from "./infill.ts";
+import { shoreDistance } from "./foreshore.ts";
 import { underfill } from "./underfill.ts";
 import type { Segment } from "./network.ts";
 import type { Station } from "./openings.ts";
@@ -377,6 +378,12 @@ export function roadDetails(
       raised.visible = steel.faces.length > 0;
       geo.userData.shoreBanks = shoreFill(batch, geo, samples, station, y);
       geo.userData.medianBed = medianBed(batch, near);
+      geo.userData.pathBeds = pathBeds(
+        batch,
+        near,
+        height,
+        shoreDistance(geo.userData.deck),
+      );
       geo.userData.underfill = underfill(batch, branches, height, cuts);
       const begin = batch.position.length / 3;
       geo.userData.retaining = retainLots(

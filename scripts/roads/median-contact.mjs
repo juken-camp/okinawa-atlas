@@ -10,7 +10,7 @@ import { levelAt } from "../../drive/roads/spans.ts";
 import { sameBank } from "../../drive/roads/formations.ts";
 const round = (x) => +x.toFixed(3);
 
-function gapProfile(ctx, m) {
+function gapProfile(ctx, m, footways) {
   const { g, height, length, scene, at } = ctx;
   const t = m / length,
     p = at(t);
@@ -52,6 +52,64 @@ function gapProfile(ctx, m) {
     return tiles.get(id)(x, z);
   }
   const rows = [];
+  function surface(x, z) {
+    const ground = land(x, z);
+    if (ground === undefined) throw Error("missing street grid");
+    return Math.max(
+      ground,
+      route(x, z, visible) ?? -Infinity,
+      side(x, z) ?? -Infinity,
+      under(x, z) ?? -Infinity,
+    );
+  }
+  if (footways) {
+    // Sample perpendiculars to the recorded driving links. Intersect
+    // the unaltered walkway segments, not the tessellated fill below.
+    for (const e of arms) {
+      const { bank, start, end } = e.fill;
+      if (!bank.paths) continue;
+      for (let d = 0.5; d < e.metres; d++) {
+        const x = (e.a.x - p.x) * 69 + e.dx * d,
+          z = (e.a.z - p.z) * 69 + e.dz * d;
+        if (x * x + z * z > 45 * 45) continue;
+        const h = levelAt(bank, start + ((end - start) * d) / e.metres);
+        for (const path of bank.paths)
+          for (let j = 1; j < path.length; j++) {
+            const [a, b] = path[j - 1],
+              [A, B] = path[j];
+            const u = (a / 128 - p.x) * 69 - x,
+              v = (b / 128 - p.z) * 69 - z;
+            const dx = ((A - a) * 69) / 128,
+              dz = ((B - b) * 69) / 128;
+            const f = -(e.dx * u + e.dz * v) / (e.dx * dx + e.dz * dz);
+            if (!(f >= 0 && f < 1)) continue;
+            const wx = u + dx * f,
+              wz = v + dz * f,
+              w = Math.hypot(wx, wz);
+            if (w < 2.2 || w > 8.5) continue;
+            // Include the outer edge of the 2 m path, and keep the
+            // interstitial samples apart from the path itself.
+            for (
+              let i = 0;
+              i <= Math.floor((w + 0.88 - e.width * 0.46) * 4);
+              i++
+            ) {
+              const offset = 0.88 - i / 4;
+              const X = x + wx * (1 + offset / w),
+                Z = z + wz * (1 + offset / w);
+              rows.push({
+                m: round(m),
+                x: round(X),
+                z: round(Z),
+                offset: round(offset),
+                drop: round(h - surface(X, Z)),
+              });
+            }
+          }
+      }
+    }
+    return rows;
+  }
   for (const a of arms) {
     const { bank, start, end } = a.fill;
     if (!bank.end) continue;
@@ -82,14 +140,7 @@ function gapProfile(ctx, m) {
           const w = 0.5 + offset / width;
           const X = x + dx * w,
             Z = z + dz * w;
-          const ground = land(X, Z);
-          if (ground === undefined) throw Error("missing street grid");
-          const y = Math.max(
-            ground,
-            route(X, Z, visible) ?? -Infinity,
-            side(X, Z) ?? -Infinity,
-            under(X, Z) ?? -Infinity,
-          );
+          const y = surface(X, Z);
           const drop = y1 + (y2 - y1) * w - y;
           rows.push({
             m: round(m),
@@ -106,7 +157,7 @@ function gapProfile(ctx, m) {
   return rows;
 }
 
-export function medianReport(c, sites) {
+export function medianReport(c, sites, footways = false) {
   return inspectCourse(
     { ...c, metres: sites?.[0] ?? 0 },
     async (ctx) => {
@@ -117,7 +168,7 @@ export function medianReport(c, sites) {
         )) {
         if (m > ctx.length) continue;
         await ctx.update(m / ctx.length);
-        all.push(...gapProfile(ctx, m));
+        all.push(...gapProfile(ctx, m, footways));
       }
       const low = all
         .filter((r) => r.drop > 0.32)
@@ -129,6 +180,12 @@ export function medianReport(c, sites) {
         low: low.length,
         high: high.length,
         peak: low[0]?.drop ?? 0,
+        ...(footways
+          ? {
+              along: all.filter((r) => r.offset < -1).length,
+              ditch: low.filter((r) => r.offset < -1).length,
+            }
+          : {}),
         worst: low.slice(0, 3),
         ...(process.env.DETAIL ? { all } : {}),
       };
@@ -140,6 +197,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
   for (const c of selected())
     console.log(
       JSON.stringify(
-        await medianReport(c, process.env.SITES?.split(",").map(Number)),
+        await medianReport(
+          c,
+          process.env.SITES?.split(",").map(Number),
+          !!process.env.WALK_SIDES,
+        ),
       ),
     );

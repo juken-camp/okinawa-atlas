@@ -1703,3 +1703,24 @@ export FOCUS_EAST=-66.2826 FOCUS_SOUTH=52.9262 ORBIT_DEG=129 FLANK=13 HEIGHT_M=2
 BASE=http://127.0.0.1:4273/ SHOTS=/tmp/lip node scripts/roads/capture.mjs
 BASE=http://127.0.0.1:4413/ PIN_VIEW=/tmp/lip SHOTS=/tmp/seat node scripts/roads/capture.mjs
 ```
+
+## 52　盛土上の独立歩道の足元
+
+航空写真（[海中道路の出典](SOURCES.md#海中道路の標高)）で歩道・路肩・植栽帯が並行する位置を再確認。51までの処理は歩道走行中の足元と本線・中央帯を別々に持ち上げるため、間に粗い元の標高が露出する。徒歩850 mから左を向くと本線の白線直下に垂直の断面が出る。反対車線から見ても、経路外の歩道の地面が欠ける。
+
+**変更**　`b2` で既に照合できた62線分の歩道を、経路選択に依存せず車道の同じ測点に結ぶ。`infill.ts` の `pathBeds` を既存の路側部の描画にまとめる。幅2 m、外側14 cm、車道からの下がり16 cm、歩道は車道の基準より6.4 cm低い支持面、最大分割間隔4.8 mは推定。最初は外側にも垂直面が残ったため、岸までの距離と地盤高に応じて16 cm〜2.6 mの幅で斜面にする。地図上の歩道線が終われば打ち切り、橋、道路外の敷地、地図データ、検索経路へは波及させない。追加配信なし。
+
+**検証**　歩行と車、東部沿岸と海中道路、往復の計8経路。80 mごとに前後45 mを取り、車線の方向に1 mごと、歩道線の外88 cmから車道へ25 cmごとに鉛直投影。別々の三角形の最上面（経路、脇道、路側部、切土後の地面）と車道の基準高さを比較。舗装間を含む内部の支持検査で、実測の歩道高ではない。同一地点の複数観測あり。
+
+- 32 cm超の落ち込みが93,964→0 / 194,373点。うち歩道中心から内側1 mを越える位置は37,898→0 / 81,889点。25 cm超の持ち上がり0→0。徒歩705、850、1,387、1,470 mの4窓では3,029→0 / 6,912点。
+- 追加試験は51で4件とも失敗、52で全352件通過。中央帯349,284点で異常0、側道51,800面で21%超0、車体・歩行空間55,988点の貫通0、路盤端6,424点・接続252点・その他6,875点で開口と被覆0。
+- [徒歩850 mの左側](path-shoulder.jpg) ／ [1,387 mの街路樹の下](path-shade.jpg)。上51、下52、393×852、晴れ、seed 20261228、Chromium。徒歩850・1,387・1,470 mと車復路450 mの静止28組＋走行32組で距離・視点・回転・画角の差0。走行32枚の描画呼び出し合計714→714、三角形中央値215,825→220,573。50とも7地点、静止49組＋走行56組で比較したが、こちらは分岐の変更も含む。
+- 横断歩道で車道に接続する手前の空白は、この測定範囲の外。850 mで反対側から振り返ると駐車場進入路に約3 mの崖がある。植栽、車両、駐車場全体の接地には[共通地形の案](INTEGRATION.md#道路と建物地面で同じ高さを使う場合)がある。先に道路内でこの接続を検証する。
+
+```sh
+COURSES=shore-uruma-walk,shore-uruma-walk-rev,shore-uruma-car,shore-uruma-car-rev,causeway-car,causeway-walk,causeway-car-rev,causeway-walk-rev WALK_SIDES=1 node scripts/roads/median-contact.mjs > /tmp/walk-soil.jsonl
+node --test tests/roads/formation.test.mjs
+export COURSES=shore-uruma-walk STATION=850 START_M=845 FRAMES=8 SIDE=1 BOTH_SIDES=1 SPACE=1 FLANK=-42 HEIGHT_M=10 AIM=0
+BASE=http://127.0.0.1:4413/ SHOTS=/tmp/short node scripts/roads/capture.mjs
+BASE=http://127.0.0.1:4414/ PIN_VIEW=/tmp/short PIN_DECK=1 SHOTS=/tmp/path node scripts/roads/capture.mjs
+```

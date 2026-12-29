@@ -158,3 +158,119 @@ export function pavedMedians(graph: Graph, drawn: Set<Link>) {
   }
   return out;
 }
+
+// Only walking lines independently matched to a particular surveyed
+// formation qualify. They need a bed even when that path is off the
+// current route. Keep the fill below the road, driveways and markings.
+type Height = (x: number, z: number) => number;
+function pathBed(
+  batch: Details,
+  bank: Formation,
+  height: Height,
+  water?: Height,
+) {
+  if (!bank.paths) return 0;
+  const length = bank.line[bank.line.length - 1][2];
+  const road = trace(bank, batch);
+  let segments = 0;
+  for (const line of bank.paths) {
+    let previous = -1,
+      joined = false;
+    function finish() {
+      if (joined) {
+        batch.cap(previous, 8);
+        batch.cap(previous + 8, 5);
+      }
+      previous = -1;
+      joined = false;
+    }
+    for (let j = 1; j < line.length; j++) {
+      const [x, z, m] = line[j - 1],
+        [X, Z, M] = line[j];
+      const count = Math.ceil((M - m) / 4.8);
+      for (let i = j === 1 ? 0 : 1; i <= count; i++) {
+        const t = i / count,
+          chain = m + (M - m) * t;
+        const q = road(chain / length);
+        if (!onScreen(q)) {
+          finish();
+          continue;
+        }
+        const ax = (x + (X - x) * t) / 128,
+          az = (z + (Z - z) * t) / 128;
+        const dx = (ax - batch.ox) * 69 - q.x,
+          dz = (az - batch.oz) * 69 - q.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 8.6 || d < 2.1) {
+          finish();
+          continue;
+        }
+        const s = { x: ax, z: az, nx: dx / d, nz: dz / d };
+        // A 2 m surface and 14 cm shoulder are estimates. The path, not
+        // the shore raster, locates the crest. Taper the outer edge down
+        // to the terrain without extending the slope out across the water.
+        const outer = 1.14;
+        const back = water ? -water(ax, az) - outer : 0;
+        const ground =
+          height(ax + (s.nx * outer) / 69, az + (s.nz * outer) / 69) * 69;
+        const reach = Math.max(
+          0.16,
+          Math.min(2.6, back - 0.45, (q.y - ground) * 0.83),
+        );
+        const toe =
+          height(
+            ax + (s.nx * (outer + reach)) / 69,
+            az + (s.nz * (outer + reach)) / 69,
+          ) * 69;
+        const drop = Math.max(0.48, q.y - Math.min(toe, ground) + 0.37);
+        const inside = -d + 0.66;
+        const first = batch.row(s, q.y, [
+          [outer + reach, -drop, 0x515344],
+          [outer + 0.54 * reach, -0.16 - 0.41 * drop, 0x857f6e],
+          [outer, -0.22, 0x8a8170],
+          [outer - 0.06, -0.16, 0x756f5e],
+          [inside, -0.16, 0x827760],
+          [inside, -0.235, 0x776f5f],
+          [inside, -0.16 - 0.41 * drop, 0x736a58],
+          [inside, -drop, 0x535342],
+          [-1, -0.182, 0x827d6b],
+          [-1, -0.081, 0xb8b3a5],
+          [-0.955, -0.064, 0xc8c3b6],
+          [1, -0.064, 0xc8c3b6],
+          [1, -0.182, 0x8d8576],
+        ]);
+        batch.banks.push(first);
+        batch.walks.push(first + 8, chain, 2);
+        if (previous >= 0) {
+          if (!joined) {
+            batch.cap(previous, 8);
+            batch.cap(previous + 8, 5);
+            joined = true;
+          }
+          batch.strip(previous, first, 8);
+          batch.strip(previous + 8, first + 8, 5);
+          segments++;
+        }
+        previous = first;
+      }
+    }
+    finish();
+  }
+  return segments;
+}
+export function pathBeds(
+  batch: Details,
+  near: Iterable<Segment>,
+  height: Height,
+  water?: Height,
+) {
+  const seen = new Set<Formation>();
+  let count = 0;
+  for (const e of near) {
+    const bank = e[8]?.bank;
+    if (!bank?.paths || seen.has(bank)) continue;
+    seen.add(bank);
+    count += pathBed(batch, bank, height, water);
+  }
+  return count;
+}

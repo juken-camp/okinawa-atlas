@@ -159,3 +159,25 @@ test("2本の横断線と両車線の地上の接続がそろう時だけ開口�
     { trackArms: true },
   );
 });
+
+for (const [id, sites] of [
+  ["shore-uruma-walk", [705, 850, 1387, 1470]],
+  ["shore-uruma-car-rev", [9210]],
+  ["causeway-car", [3080]],
+  ["causeway-walk-rev", [2920]],
+]) {
+  test(id + " 盛土上の独立歩道と車道の間が陥没せず舗装を覆わない", async () => {
+    const route = [
+      ...shoreRoutes(),
+      ...landingRoutes(),
+      ...causewayRoutes(),
+    ].find((c) => c.id === id);
+    const result = await medianReport(route, sites, true);
+    const message = JSON.stringify(result);
+    assert.ok(result.n > 200 * sites.length, message);
+    assert.ok(result.along > 20 * sites.length, message);
+    assert.equal(result.ditch, 0, message);
+    assert.equal(result.low, 0, message);
+    assert.equal(result.high, 0, message);
+  });
+}
