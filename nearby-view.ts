@@ -1,3 +1,4 @@
+import { carDeparture } from "./parking-legs.ts";
 import { afterPress } from "./place-activation.ts";
 import { areaOf } from "./map-state.ts";
 import { safe } from "./catalog.ts";
@@ -21,7 +22,7 @@ export function placeTimes(
   if (!anchor || (!planner.motor && planner.mode !== "walk")) return;
   const after = afterPress(field);
   const motor = !!planner.motor;
-  const ref = routeLocation(anchor);
+  const ref = routeLocation(motor && !reverse ? carDeparture(anchor) : anchor);
   const speed = motor ? (planner.kph ?? 30) : planner.pace;
   const mode = motor ? "車" : "徒歩";
   const label = mode + "時間で比較";
@@ -118,7 +119,9 @@ export function placeTimes(
       mode: "nearby",
       from: ref,
       area: areaOf(ref),
-      targets: results.map(routeLocation),
+      targets: results.map((p) =>
+        routeLocation(motor && reverse ? carDeparture(p) : p),
+      ),
       noSteps: planner.noSteps,
       pace: planner.pace,
       motor,

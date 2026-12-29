@@ -54,6 +54,10 @@ export function help(){
  <details><summary>入試の年度・数値・学区</summary>${metricHelp()}</details>
  <details><summary>徒歩・バス・ゆいレールの出典</summary>${travelHelp()}<p>道路・バスおよびモノレールの線形はOpenStreetMap。モノレールの標準時間・普通運賃・通学定期は沖縄都市モノレールの19駅公式表によります（${dataDate}確認）。</p>${external("https://www.yui-rail.co.jp/","ゆいレール")}　${external("https://www.busnavi-okinawa.com/top","バスなび沖縄")}</details>
  ${assistance(false)}${assistance(true)}
+ <details><summary>駐車場の探し方・料金・出典</summary>
+ <p>「ルート」で出発地と目的地を選び、「車」から「駐車場と徒歩時間を比較」を開きます。駐車場を選ぶと、車道と徒歩区間を１枚の地図で確認できます。各区間を３Ｄで下見することもできます。</p>
+ <p>場所の検索では「沖縄県庁 周辺 駐車場」「那覇空港 駐車場」「車いす用 駐車場」「沖縄市 公営駐車場」などで探せます。空き状況・開放条件・現在の料金は現地でご確認ください。車いす用区画の表示は経路の段差や利用可否を保証しません。</p>
+ <div class="links">${external("./parking.txt","駐車場データの出典と加工の内容")}</div></details>
  <details><summary>トイレや自販機の探し方・出典</summary>
  <p>「住所・施設」や「ルート」で「トイレ」「自販機」「ATM」などを選びます。「那覇市 トイレ」「車いす対応トイレ」のように地名や設備で絞れます。「なご ホテル」「Chatan beach」「Naha ATM」も検索できます。出発地を選ぶと、徒歩か車で所要時間を比較できます。</p>
  <p>市町村資料には公園や建物の代表点を含みます。地図上の設備も、現在の利用可否や営業時間は確認できません。車いすや乳幼児向け設備は、記載がある場所だけを表示します。出入口・段差・鍵の有無は施設にご確認ください。</p>

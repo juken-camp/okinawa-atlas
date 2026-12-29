@@ -22,6 +22,7 @@ export type Point = {
   school?: number;
   ref?: string; // stop in MLIT P11, 2022 edition
   vicinity?: string; // A unique nearby municipality when the reference point is offshore.
+  carExit?: { lon:number; lat:number }; // A separate outbound access, inferred only for car departures.
   amenity?: string; // Extra location detail and data source in facility search.
 };
 export function routeLocation(p:Point) {
@@ -224,6 +225,7 @@ export function loadPlaceDistricts(){
 // Statistical areas of facility representatives are useful for identifying
 // branches of the same chain. They are never presented as house numbers.
 export function placeDistrict(p:Point){
+ if(p.kind==="駐車場"&&p.vicinity)return p.vicinity
  return labelDistrict(p,false)
 }
 function labelDistrict(p:Point,raw:boolean){

@@ -150,5 +150,5 @@ export function miniRoute(p:Planner){
  if(p.motor&&p.car)text=sameAccess(p.car)?"入口の位置を確認":"車 "+carTime(p.car.length,p.kph??30)+" · "+meters(p.car.length)
  if(!p.motor&&p.mode==="walk"&&p.walk)text=sameAccess(p.walk)?"入口の位置を確認":"徒歩 "+time(p.walk,p.pace)+" · "+meters(p.walk.length)
  if(p.mode!=="walk"&&t)text=t.board+" → "+t.exit
- return `<button data-act="commute" class="mini-main">${icon(p.motor?"car":p.mode,20)}<span><b>${safe(text)}</b><small>${safe(s?.name||p.destination?.name||"")}　経路の詳細</small></span>${icon("right",17)}</button><button data-act="closeMap" class="icon-button" aria-label="経路を閉じる">${icon("close")}</button>${p.walk&&p.mode==="walk"?chart(p.walk,true):""}`
+ return `<button data-act="commute" class="mini-main">${icon(p.motor?"car":p.mode,20)}<span><b>${safe(text)}</b><small>${safe(s?.name||(p.motor?p.via?.name:"")||p.destination?.name||"")}　経路の詳細</small></span>${icon("right",17)}</button><button data-act="closeMap" class="icon-button" aria-label="経路を閉じる">${icon("close")}</button>${p.walk&&p.mode==="walk"?chart(p.walk,true):""}`
 }

@@ -1,3 +1,4 @@
+import {carDeparture} from "../parking-legs.ts";
 import "./launcher.css";
 import { placeDistrict, type Point, routeLocation as coordinate } from "../explore.ts";
 import { searchAt } from "../place-search.ts";
@@ -211,7 +212,7 @@ export function launch(input: Launch) {
       }, 25000);
       job.postMessage({
         area,
-        from: coordinate(from),
+        from: coordinate(carDeparture(from)),
         to: coordinate(to),
         car: true,
       });
@@ -598,9 +599,10 @@ export function launch(input: Launch) {
         if (!input.pin || !leg || !custom || !from || !to || finished) return;
         // Suspend this dialog rather than rebuilding it. Keep scroll, bus
         // choice, the exact computed route and the already selected mode.
-        const review = routeCheck(from, to, leg, mode);
+        const departure = mode === 'car' ? carDeparture(from) : from;
+        const review = routeCheck(departure, to, leg, mode);
         dialog.close();
-        input.pin(0, from, (p, n) => {
+        input.pin(0, departure, (p, n) => {
           if (finished) return;
           if (p && n !== undefined) {
             select(n, p);

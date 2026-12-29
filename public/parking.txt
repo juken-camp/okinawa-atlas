@@ -1,0 +1,26 @@
+沖縄の高校３Ｄマップ　駐車場と徒歩経路の出典
+
+公表地点（municipal-parking.bin）
+沖縄県、沖縄市による次の資料を加工。CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/deed.ja
+・沖縄県公営駐車場一覧　2026年2月16日更新
+https://data.bodik.jp/dataset/f7a48359-cc9b-4575-92d4-c5337afe435d
+・沖縄市 公営駐車場一覧データ　2025年4月1日版
+https://data.bodik.jp/dataset/9225bba5-05d5-4431-b75a-83a8b23a84be
+緯度経度、名称、普通車台数などの記載を抜粋。車いす用の区画数は記載のある箇所を集計。施設利用の条件が関係する場所は、一般向け駐車場の比較には使用していません。
+
+地図の登録地点（parking-access.bin）と経路
+© OpenStreetMap contributors　ODbL 1.0
+https://www.openstreetmap.org/copyright
+Geofabrik 九州エリア（2026年12月17日時点）の一部を使用。
+一般利用に関する記録を確認し、契約・来客用、立ち入りが制限された区域内などの候補を除外。乗用車でアクセスできる記録を優先。公表地点と同じ名称の場合は、検索時に同じ場所をまとめています。
+登録入口は地図の駐車場出入口の点です。車の進入・退出方向は一方通行等の記録からの推定です。入口の推定位置は敷地境界と車両用の進入路が交差する地点です。敷地の代表点、施設の位置は実際の車両入口と異なることがあります。
+町名はCODH「国勢調査町丁・字等別境界データセット」（令和２年国勢調査、e-Stat、CC BY 4.0）を加工。
+https://geoshape.ex.nii.ac.jp/ka/
+市町村の照合には国土交通省「国土数値情報（行政区域データ）」を加工して使用。
+https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N03.html
+目印は地図上で150 m以内の施設等から選定した名称です。運営・提携や出入口を示すものではありません。
+データ処理と選定方法
+https://github.com/juken-camp/okinawa-atlas/blob/main/scripts/car-parks.py
+
+すべての駐車場を収録しているわけではありません。営業時間・料金・利用条件は資料作成時のもので、最新の利用可否・空車やバリアフリー対応を保証しません。現地の案内・交通規制を優先してください。

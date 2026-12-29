@@ -1,0 +1,18 @@
+[
+  {
+    "city": "沖縄市",
+    "title": "公営駐車場一覧データ_2025-04-01",
+    "catalog": "https://data.bodik.jp/dataset/9225bba5-05d5-4431-b75a-83a8b23a84be",
+    "file": "https://data.bodik.jp/dataset/9225bba5-05d5-4431-b75a-83a8b23a84be/resource/44d7b6c5-7f6d-429a-91ed-f2e05dc6f873/download/upload",
+    "encoding": "utf-8-sig",
+    "sha256": "b590908458329023ac8a5adac9bef2239dbe5409eca5b4b2abbf6c710fd988d3"
+  },
+  {
+    "city": "沖縄県",
+    "title": "沖縄県公営駐車場一覧.csv",
+    "catalog": "https://data.bodik.jp/dataset/f7a48359-cc9b-4575-92d4-c5337afe435d",
+    "file": "https://data.bodik.jp/dataset/f7a48359-cc9b-4575-92d4-c5337afe435d/resource/92e1b0de-2fff-4cf9-96a8-054d36cca95a/download/470007_public-parking-lots-list_2026.csv",
+    "encoding": "cp932",
+    "sha256": "3a26360b4307bcd1737620dcff2952751778767f831fe4a62ee36b3b406d901c"
+  }
+]

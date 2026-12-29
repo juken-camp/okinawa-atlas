@@ -1,3 +1,4 @@
+import { separation } from "./commute.ts";
 import { normal } from "./catalog.ts";
 import type { Point } from "./explore.ts";
 import { areaOf } from "./map-state.ts";
@@ -35,8 +36,20 @@ export function cleanAlias(value: string) {
     .slice(0, aliasLimit)
     .replace(/[\uD800-\uDBFF]$/, "");
 }
-function fields({ name, kind, lat, lon, ref }: Point) {
-  return { name, kind, lat, lon, ...(ref ? { ref } : {}) };
+function fields({ name, kind, lat, lon, ref, carExit }: Point) {
+  // Save only a nearby parking exit. Discard unverified keys, far-away
+  // points or a malformed favourite read from an older storage version.
+  const entry = { lon, lat };
+  const exit =
+    kind === "駐車場" &&
+    carExit &&
+    Number.isFinite(carExit.lon) &&
+    Number.isFinite(carExit.lat) &&
+    areaOf(carExit) === areaOf(entry) &&
+    separation(carExit, entry) < 500
+      ? { carExit: { lon: carExit.lon, lat: carExit.lat } }
+      : {};
+  return { name, kind, lat, lon, ...(ref ? { ref } : {}), ...exit };
 }
 
 export function decodeBook(raw: unknown): SavedPlace[] {

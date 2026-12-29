@@ -1,3 +1,4 @@
+import {parkingColors} from "./parking-legs.ts"
 import { reviewBounds, reviewFrame, routePair, sameAccess } from "./route-access.ts";
 import {siteOf,entries,outline} from "./sites.ts"
 import { aerial, nahaTerrain, inNahaCore } from "./twin";
@@ -322,6 +323,14 @@ export function createMap(view: MapState, events: Events) {
       animate({x:mid.x,z:mid.z,extent,pitch:Math.PI/2,yaw:0});
       return;
     }
+    if (journey?.parking) {
+      const {parking, legs:[drive, walk]} = journey;
+      // The access and walking networks stop at different places. Include
+      // both ends when zooming in, without inventing a path between them.
+      const leading = parking.around ? [drive.path.at(-1)!] : [journey.from, ...drive.path];
+      fit([...leading, parking.point, ...walk.path, journey.to], true);
+      return;
+    }
     if (journey)
       fit(
         [journey.from, ...journey.legs.flatMap((l) => l.path), journey.to],
@@ -544,7 +553,7 @@ export function createMap(view: MapState, events: Events) {
     // Reserve the right-hand controls when fitting an entire route.
     const checking = view.journey?.preview !== undefined;
     const off = view.picking ? 0 : mobile() && (view.reach || view.journey) ? -22 : 0;
-    const centerY = view.picking ? 0.5 : checking ? reviewCenter : view.journey?.section ? sectionCenter : view.reach ? (H<350?.38:Math.max(.35,.5-75/H)) :
+    const centerY = view.picking ? 0.5 : checking ? reviewCenter : view.journey?.parking ? Math.max(.305,.5-63/H) : view.journey?.section ? sectionCenter : view.reach ? (H<350?.38:Math.max(.35,.5-75/H)) :
       view.journey && mobile() && el("mapGrade") ? (H<400?.47:.39) : view.journey || reading
         ? 0.5
         : mobile() && H > W
@@ -859,9 +868,11 @@ export function createMap(view: MapState, events: Events) {
     const trip = view.journey;
     if (trip) {
       const endpoints: string[] = [];
-      const circles = (pt: Coord, label: string, color: string, r: number) => {
-        const { x, y, visible } = pathPoint(pt);
+      const circles = (pt: Coord, label: string, color: string, r: number, lift = 0) => {
+        const { x, y:base, visible } = pathPoint(pt);
         if (visible) {
+          const y=base-lift;
+          if(lift) endpoints.push(`<path d="M${x} ${base}V${y}" stroke="white" stroke-width="4"/><path d="M${x} ${base}V${y}" stroke="${color}" stroke-width="2"/>`)
           endpoints.push(
             `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" stroke="white" stroke-width="2.5"/><text x="${x}" y="${y + 4}" text-anchor="middle" class="end">${label}</text>`,
           );
@@ -874,6 +885,7 @@ export function createMap(view: MapState, events: Events) {
       for (const [j, leg] of trip.legs.entries()) {
         if(shared)continue;
         if (leg.path.length < 2) continue;
+        const dash = trip.parking && j===1 ? ' stroke-dasharray="9 6"' : "";
         const path = leg.path.map(pathPoint);
         let d = "",
           outline = "",
@@ -881,7 +893,7 @@ export function createMap(view: MapState, events: Events) {
           strokes = "";
         const flush = () => {
           if (d)
-            strokes += `<path d="${d}" stroke="${current}" stroke-width="5"/>`;
+            strokes += `<path d="${d}" stroke="${current}" stroke-width="5"${dash}/>`;
           d = "";
         };
         for (let i = 1; i < path.length; i++) {
@@ -892,6 +904,7 @@ export function createMap(view: MapState, events: Events) {
             continue;
           }
           const col =
+            trip.parking ? parkingColors[j] :
             trip.legs.length === 3 && j === 1
               ? slopePalette.transit
               : (trip.colors?.[i - 1] ?? slopePalette.flat);
@@ -909,7 +922,7 @@ export function createMap(view: MapState, events: Events) {
         flush();
         lines +=
           `<path d="${outline}" stroke="white" stroke-width="9"/>` + strokes;
-        if (j === 1) {
+        if (!trip.parking && j === 1) {
           circles(leg.path[0], "乗", slopePalette.transit, 11);
           circles(leg.path.at(-1)!, "降", slopePalette.transit, 11);
         }
@@ -929,6 +942,17 @@ export function createMap(view: MapState, events: Events) {
       } else {
         if((!crowded||trip.preview===0)&&(trip.legs.length===1||trip.legs[0].length>.5))circles(start, "発", ink[0], 12);
         if((!crowded||trip.preview===1)&&(trip.legs.length===1||trip.legs.at(-1)!.length>.5))circles(end, "着", ink[1], 12);
+      }
+      if (trip.parking) {
+        const via=trip.parking.point;
+        const busy=isClose(via,end,30)||isClose(via,start,30);
+        const nearTop=pathPoint(via).y<58;
+        circles(via,"P","#14446d",13,busy?(nearTop?-37:37):0);
+        // Retain actual end points of the two networks if separated.
+        for(const [i,pt] of [trip.legs[0].path.at(-1)!, trip.legs[1].path[0]].entries()){
+          if(!isClose(pt,via,18)&&!isClose(pt,end,16)&&!isClose(pt,start,16))
+            circles(pt,"",parkingColors[i],5);
+        }
       }
       // Hollow circles are the requested positions. Never imply that the
       // gap to the route is traversable. Distinguish this from a path edge.

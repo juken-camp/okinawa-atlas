@@ -14,6 +14,7 @@ import { meters, separation } from "./commute.ts";
 export type OutingFields = {
   daily?: boolean;
   destination?: Point;
+  via?: Point;
   motor?: boolean;
   car?: Route;
   kph?: number;
@@ -55,9 +56,28 @@ export function discovery() {
   const categories = (labels:string[]) => labels.map(label => `<button data-act="nearPlaces" data-key="${label}">${label}</button>`).join("");
   return `<div class="find-types" aria-label="ジャンルで検索">${categories(["コンビニ", "トイレ", "自販機", "カフェ", "飲食店", "ビーチ", "観光", "宿泊", "駐車場", "レンタカー", "駅", "バス停", "空港", "病院"])}</div>
     <details class="amenity-more"><summary>ほかの設備を探す</summary>
-      <div class="find-types">${categories(["車いす対応トイレ","乳幼児用設備 トイレ","ベンチ","水飲み場","ATM","郵便ポスト"])}</div>
+      <div class="find-types">${categories(["車いす対応トイレ","乳幼児用設備 トイレ","公営駐車場","車いす用 駐車場","ベンチ","水飲み場","ATM","郵便ポスト"])}</div>
       <p class="hint">書かれている設備は資料作成時のものです。最新の利用状況や、段差のない経路は現地でご確認ください。</p>
     </details>`;
+}
+
+function viaControls(p:Planner){
+ const {via,origin,destination,motor}=p
+ if(!via||!origin||!destination)return ""
+ return `<section class="park-transfer" aria-label="駐車場で区間を切り替え">
+ <div class="via-heading">${icon("parking",21)}<b>${safe(via.name)}</b></div>
+ ${via.amenity?`<p>${safe(via.amenity)}</p>`:""}
+ <div class="park-tabs">
+  <button data-act="parkLeg" data-key="car" aria-pressed="${!!motor}">${icon("car",18)}① 車で駐車場へ</button>
+  <button data-act="parkLeg" data-key="walk" aria-pressed="${!motor}">${icon("walk",18)}② 徒歩で目的地へ</button>
+ </div>
+ <button class="park-combine" data-act="parkMap">${icon("map",18)}車と徒歩を１枚の地図で見る</button>
+ <div class="via-actions"><button data-act="parking">ほかの駐車場</button><button data-act="parkDirect">駐車場を外す</button></div>
+ </section>`
+}
+export function parkButton(p:Planner){
+ return p.origin && p.destination && !p.via && p.motor && p.destination.kind!=="駐車場" && !routeProblem(p.origin,p.destination)
+ ? `<button type="button" class="park-trigger" data-act="parking">${icon("parking",20)}駐車場と徒歩時間を比較 ${icon("right",17)}</button>`:""
 }
 
 export function outingPage(
@@ -82,7 +102,7 @@ export function outingPage(
       <button data-act="book">${icon("bookmark",15)}場所の保存</button>
       ${origin || destination ? `<button data-act="resetPoints">${icon("reset", 14)}クリア</button>` : ""}
     </div>
-    <div class="mode-tabs places-modes">${modes.map(([key, label]) => `<button data-act="transport" data-key="${key}" aria-pressed="${key === mode}">${icon(key, 18)}${label}</button>`).join("")}</div>
+    ${p.via?viaControls(p):`<div class="mode-tabs places-modes">${modes.map(([key, label]) => `<button data-act="transport" data-key="${key}" aria-pressed="${key === mode}">${icon(key, 18)}${label}</button>`).join("")}</div>`}
     ${
       motor
         ? `<label class="car-speed">計算に使う平均速度<select id="carSpeed">${options(
@@ -106,15 +126,16 @@ export function outingPage(
 
 export function carResult(p: Planner) {
   const r = p.car;
-  if (r && sameAccess(r)) return sharedAccessView(r,"outing");
+  if (r && sameAccess(r)) return sharedAccessView(r,"outing")+parkButton(p);
   if (!r || r.length < 1 || r.path.length < 2)
     return `<div class="blank">${icon("sign", 30)}
   <h3>車でつながる経路が見つかりません</h3>
-  <p>施設の出入口に近い車道へピンを移すか、徒歩でお試しください。</p></div>`;
+  <p>施設の出入口に近い車道へピンを移すか、徒歩でお試しください。</p></div>${parkButton(p)}`;
   const [a, b] = r.gaps, notice=dailyCheck(r);
   return `<div class="walk-top"><div><small>車の目安</small><b>${carTime(r.length, p.kph ?? 30)}</b></div>
     <div><small>道路距離</small><b>${meters(r.length)}</b></div>
     <div><small>平均速度</small><b>${p.kph ?? 30} km/h</b></div></div>
+    ${parkButton(p)}
     ${notice}
     ${mapAndSteps}
     <button class="route-drive" data-act="drive" data-key="route">${icon("car", 19)}この道を３Ｄドライブ<small>試験版</small>${icon("right", 16)}</button>

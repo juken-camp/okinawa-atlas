@@ -4,6 +4,13 @@ import {
   loadAmenities,
   type Amenities,
 } from "./amenity-search.ts";
+import {
+  parkAnchor,
+  parkingQuery,
+  findParks,
+  loadParks,
+  type ParkIndex,
+} from "./parking-search.ts";
 import { coordinateSearch } from "./coordinates.ts";
 import { afterPress } from "./place-activation.ts";
 import { addressInput, parseAddress } from "./address-search.ts";
@@ -28,6 +35,8 @@ export function searchAt(
     loading = true;
   let catalog: Amenities | undefined,
     requested = false;
+  let parks: ParkIndex | undefined,
+    loadingParks = false;
   const origin = ref ?? mapCentre();
   const showAfterPress = afterPress(input);
   let revision = 0,
@@ -67,6 +76,64 @@ export function searchAt(
       const places =
         campuses && exact ? includeCampuses(points[0].name, points) : points;
       return deliver(q, places.slice(0, 24), message ?? "");
+    }
+    const parking = parkingQuery(q);
+    if (parking && !points.length && !message) {
+      if (!loadingParks) {
+        loadingParks = true;
+        void loadParks()
+          .then(
+            (data) => {
+              parks = data;
+            },
+            () => {
+              parks = { sites: [], partial: true };
+            },
+          )
+          .then(() => {
+            if (input.isConnected) redraw();
+          });
+      }
+      if (!parks) return deliver(q, [], "駐車場を確認中…");
+      const exact = findParks(parks, parking, origin);
+      if (
+        parking.terms.length &&
+        !parking.city &&
+        (parking.around || !exact.places.length)
+      ) {
+        const search = parking.terms.join(" ");
+        const anchor = parkAnchor(parking, findPlaces(search, ref, 12));
+        if (anchor) {
+          const nearby = findParks(parks, parking, origin, anchor);
+          if (nearby.places.length || parking.around)
+            return deliver(q, nearby.places, nearby.note);
+        }
+        if (loading && !exact.places.length)
+          return deliver(q, [], "周辺を確認中…");
+      }
+      const { places, note } = exact;
+      if (
+        places.length ||
+        parking.city ||
+        !parking.terms.length ||
+        parking.free ||
+        parking.paid ||
+        parking.mobility ||
+        parking.electric ||
+        parking.allDay ||
+        parking.publicOnly
+      )
+        return deliver(q, places, note);
+      // Keep exact named facilities searchable even if they have no access
+      // information. Never rank such records in the parking comparison.
+      const direct = findPlaces(q, ref);
+      if (direct.length)
+        return deliver(
+          q,
+          direct,
+          "名称の検索結果です。利用制限や開放時間は施設にご確認ください。",
+        );
+      if (!loading) return deliver(q, [], note);
     }
     // An optional catalogue, shared by the address, route and 3D dialogs.
     // Only the two fixed files are requested, never a location or a query.
@@ -134,6 +201,10 @@ export function searchAt(
   input.oninput = () => {
     // Retry only after another intentional input, never as part of the
     // async address and district redraws.
+    if (parks?.partial) {
+      parks = undefined;
+      loadingParks = false;
+    }
     if (catalog?.missing) {
       catalog = undefined;
       requested = false;

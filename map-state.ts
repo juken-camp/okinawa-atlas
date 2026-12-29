@@ -5,7 +5,7 @@ import type {Coord,Route} from "./foot.ts"
 import type {Point} from "./explore.ts"
 import type {Match} from "./catalog.ts"
 
-export type DisplayRoute={preview?:RoutePart;section?:RoadSlice;legs:Route[], colors?:string[], focus?:Coord, from:Point, to:Point}
+export type DisplayRoute={parking?:{point:Point;around:boolean};preview?:RoutePart;section?:RoadSlice;legs:Route[], colors?:string[], focus?:Coord, from:Point, to:Point}
 export type MapState={
    region:number
    selected:number
