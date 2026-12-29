@@ -112,9 +112,23 @@ test("盛土は橋の陸側で連続した元の2車道にだけ対応する", a
   const decoded = await decode();
   const fills = decoded.flatMap((s) => s.banks ?? []);
   assert.equal(fills.length, 6);
-  assert.equal(fills.flatMap((b) => b.rows).length, 97);
+  assert.equal(fills.flatMap((b) => b.rows).length, 136);
+  const paths = fills.flatMap((b) => b.paths ?? []);
+  assert.equal(paths.length, 5);
+  assert.equal(
+    paths.reduce((n, line) => n + line.length - 1, 0),
+    62,
+  );
+  const walks = (p) => east(p).banks.find((b) => b.paths).paths;
   for (const mutate of [
     (p) => delete west(p).banks,
+    (p) => walks(p).push(null),
+    (p) => walks(p)[0].reverse(),
+    (p) => (walks(p)[0][0][0] += 0.01),
+    (p) => (walks(p)[0][1][2] += 0.05),
+    (p) => (walks(p)[0][1][2] = null),
+    (p) => (walks(p)[0][1][0] += 48),
+    (p) => walks(p).push(walks(p)[0]),
     (p) => east(p).banks[0].line[1][0]++,
     (p) => east(p).banks[1].rows.reverse(),
     (p) => east(p).banks[0].rows[0]++,

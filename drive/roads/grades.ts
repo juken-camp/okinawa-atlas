@@ -28,13 +28,14 @@ function project<T extends Pick<Span, "line">>(
   stations: Map<number, PointOn<T>>,
   count: number,
   step: number,
+  trace: Pick<Span, "line"> = span,
 ) {
   const p = g.attributes.position;
   let x0 = Infinity,
     z0 = Infinity,
     x1 = -Infinity,
     z1 = -Infinity;
-  for (const [u, v] of span.line) {
+  for (const [u, v] of trace.line) {
     x0 = Math.min(x0, u / 128);
     z0 = Math.min(z0, v / 128);
     x1 = Math.max(x1, u / 128);
@@ -54,7 +55,8 @@ function project<T extends Pick<Span, "line">>(
     }
     const h = Math.max(0, i - 1),
       j = Math.min(count, i + 1);
-    const s = locate(span, u, v, x(j) - x(h), z(j) - z(h));
+    const found = locate(trace, u, v, x(j) - x(h), z(j) - z(h));
+    const s = found && { ...found, span };
     if (s && last && Math.abs(s.m - last.m) <= step * 1.25 + 0.05) {
       a = Math.min(a, i - 1);
       b = i;
@@ -134,6 +136,14 @@ export function fitGrades(
       // by the same continuous alignment but keep it out of the bridge
       // stations, which control sidewalks, guardrails and structural cuts.
       for (const bank of s.banks ?? []) {
+        if (g.userData.walk)
+          for (const line of bank.paths ?? []) {
+            const [i, j] = project(g, bank, field.fills, n, step, { line });
+            if (i < j) {
+              first = Math.min(first, i);
+              last = Math.max(last, j);
+            }
+          }
         const [i, j] = project(g, bank, field.fills, n, step);
         if (i < j) {
           first = Math.min(first, i);
@@ -156,6 +166,15 @@ export function fitGrades(
   }
   const fills = field.fills;
   if (first > last || (!marks.size && !fills.size && !refit)) return;
+  // A second page can contain the terminal bridge. Revisit previously
+  // fixed grades too so the approach joins the same level in both orders.
+  if (field.ends.size && fills.size) {
+    for (const group of [marks, fills])
+      for (const i of group.keys()) {
+        first = Math.min(first, i);
+        last = Math.max(last, i);
+      }
+  }
   const held = (i: number) => marks.has(i) || fills.has(i);
   const initial = (i: number) =>
     g.userData.boreBase?.[Math.max(0, Math.min(n, i))] ??
@@ -220,6 +239,24 @@ export function fitGrades(
         low + gap * t * t * (3 - 2 * t) + span * t * u * (start * u - end * t),
       );
       joined.add(j);
+    }
+  }
+  // A separate terminal bridge may reach back past a neighbouring
+  // surveyed bank. Constrain the gap once, regardless of travel direction.
+  for (const end of [0, n]) {
+    const joint = field.ends.get(end);
+    if (!joint || active.length < 2) continue;
+    const dir = end ? -1 : 1;
+    if (held(end + dir)) continue;
+    const far = active[end ? active.length - 2 : 1];
+    if (far === end || !fills.has(far) || !held(far + dir)) continue;
+    const y = p.getY(2 * end) * 69;
+    const rise =
+      ((y - levelAt(joint.span, joint.m + (joint.m === 0 ? 3 : -3))) * step) /
+      3;
+    if (landingGrade(g, end, step, y, rise, initial, marks, write, far)) {
+      joined.add(end + dir);
+      joined.add(far - dir);
     }
   }
   for (const end of active)

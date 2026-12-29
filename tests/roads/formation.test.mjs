@@ -136,7 +136,18 @@ test("2本の横断線と両車線の地上の接続がそろう時だけ開口�
       const live = openings(drawn);
       assert.equal(live.length, 1);
       assert.ok(live[0].length >= 10);
-      assert.equal(mesh.userData.medianOpenings, 1);
+      // The continuous outer traces now reach a second pair of crossings.
+      const east = [
+        { a: nodes.get("-3814,18929"), b: nodes.get("-3813,18949") },
+        { a: nodes.get("-3771,18926"), b: nodes.get("-3770,18946") },
+      ];
+      assert.ok(east.every((m) => m.a && m.b));
+      const farther = openings(drawn, east);
+      assert.equal(farther.length, 1);
+      assert.equal(farther[0].length, 9);
+      assert.equal(openings(drawn, east.slice(0, 1)).length, 0);
+      assert.equal(openings(drawn, [...spans, ...east]).length, 2);
+      assert.equal(mesh.userData.medianOpenings, 2);
       assert.equal(openings(drawn, spans.slice(1)).length, 0);
       const plain = [...drawn].filter((e) => e.fill);
       assert.equal(openings(new Set(plain)).length, 0);

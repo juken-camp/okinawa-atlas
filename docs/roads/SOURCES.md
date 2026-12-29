@@ -157,7 +157,9 @@ node --test tests/roads/{ground,ground-pages,shore,tide,retaining,grade-response
 
 [formation.py](../../scripts/roads/formation.py) が既存の東行の線をたどり、約40 m間隔で距離方向の前後8 m内、4 m刻みの有効値の中央値を cm で保管する。各点は地理院タイルの画素中心から欠測を除いた重み付き補間。重み0.55未満、欠測点あり、または区間内の標高差1.15 m超なら作成を中断する。元の路面と同じ0.138 mのオフセットを付ける。西行には同じ標高を距離比で転写。両方向とも同一の地理院標高での再検査は整合性検査であり、別の正解による評価には数えない。
 
-`bridges.py` は同梱した [標高と照合用ハッシュ](../../scripts/roads/formation-heights.json) からオフラインで再生成可能。地理院の配信と照合する場合は個別の作業ディレクトリで次を実行する。再配信で元データが変化した場合は差分を調査してから採否を決める。
+[反復50](ITERATIONS.md#50海中道路の独立歩道と合流部) で両側の上下線の合流点まで延長。橋の西・中間・東の各線で24・57・40点を使う。[bank-paths.mjs](../../scripts/roads/bank-paths.mjs) が既存の OSM 由来の `walk-0.bin` と `walk-info-0.bin` の並びと連結を読み、地表の歩道と横断歩道を照合する。未舗装の明記、階段、橋、トンネルを除外。舗装指定のない歩道を舗装確認済みとは数えない。横断歩道の一端が車道線まで0.8 m未満で、もう一端から歩道網がつながることを要求する。歩道の両端と中点が同じ車道線の同じ側、横2.2〜8.5 m以内、車道への投影長が歩道長の0.91〜1.08倍の線分だけを採用した。端点は1/256シーン単位丸め。配信時は車道線と同じ1/128単位で x,z と親の縦断距離 m を保持。独立した5列62線分の投影長は合計3,108.372 m。路線検索用の点と辺には手を加えない。
+
+`bridges.py` は同梱した [標高と照合用ハッシュ](../../scripts/roads/formation-heights.json) と照合した上記の徒歩網から、Node.js 24 と Python でオフライン再生成可能。地理院の配信と照合する場合は個別の作業ディレクトリで次を実行する。再配信で元データが変化した場合は差分を調査してから採否を決める。
 
 ```sh
 python3 scripts/roads/formation.py "$OUT/dem" "$OUT/check-heights.json" --fetch-gsi
@@ -173,7 +175,7 @@ node scripts/roads/manifest.mjs --check
 
 `scripts/roads/earthwork.mjs` が `b2` の両側の取付道路を使い、z15 の画素中心をシーンの 1/16 単位で復元。同じ区画の lanes との照合に失敗した場合は生成しない。対象は海中道路周辺だけ。近い道路から81〜99 m、陸側で次の構造物につながらない端から145 mで徐々に元の島に戻す。地表が低い場合だけ推定車道高の13.8 cm下までを上限に加算する。海岸線は OSM 由来の `h1` を参照。標高0.30 m以下や欠測は除外。地図の汀線が取付部を斜めに横切るところは、標高1.2 m超の陸側から近傍2画素以上の支持が連続する場合に限って最大3画素分まで採用。低地には置かない。
 
-`public/roads/f1/3503-1737.bin` は gzip 圧縮した版・区画・島・行の配列。各行は z・開始 x・東向きの加算値（5 cm 単位）で、値0と欠測を区別。330行15,619点、11,404 B。SHA-256 は `drive/roads/earthwork-index.json` に記録。基準の `public/0.png` は `ae83d93b9d6ea93c185e9ef9a88a582fb28e1fbfbcdf3c6cb65a0c8ca52ed005`。島や b2・h1 の変更時は再生成と照合が必要。配布条件は [NOTICE](../../public/roads/NOTICE.txt)。地盤の推定で、道路や駐車車両を測量した値ではない。
+`public/roads/f1/3503-1737.bin` は gzip 圧縮した版・区画・島・行の配列。各行は z・開始 x・東向きの加算値（5 cm 単位）で、値0と欠測を区別。370行21,684点、14,411 B。SHA-256 は `drive/roads/earthwork-index.json` に記録。基準の `public/0.png` は `ae83d93b9d6ea93c185e9ef9a88a582fb28e1fbfbcdf3c6cb65a0c8ca52ed005`。島や b2・h1 の変更時は再生成と照合が必要。配布条件は [NOTICE](../../public/roads/NOTICE.txt)。地盤の推定で、道路や駐車車両を測量した値ではない。
 
 ```sh
 PYTHON=python3 node scripts/roads/earthwork.mjs DEM_CACHE fresh-folder --fetch-gsi

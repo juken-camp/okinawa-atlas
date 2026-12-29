@@ -236,3 +236,44 @@ test("shoulders follow real recuts, without a spurious first upload or residual 
   move(0.2);
   assert.equal(p.version, start + 2);
 });
+
+import { refineCoast } from "../../drive/roads/shore-patch.ts";
+import { BufferGeometry, Float32BufferAttribute } from "three";
+test("海側の裾には、切り下げる前の陸上の標高を持ち越さない", () => {
+  const patch = refineCoast([0, 0.05], [0, 0.05], 0, 0, (x, z) =>
+    x < 0.033 ? 1.1 / 69 : 0,
+  );
+  const g = new BufferGeometry();
+  const n = 4 + patch.vertices;
+  g.setAttribute(
+    "position",
+    new Float32BufferAttribute(new Float32Array(n * 3), 3),
+  );
+  g.setAttribute("uv", new Float32BufferAttribute(new Float32Array(n * 2), 2));
+  const p = g.attributes.position;
+  const shore = (y) => {
+    p.setY(0, 2.7 / 69);
+    p.setY(2, 2.7 / 69);
+    p.setY(1, y / 69);
+    p.setY(3, y / 69);
+    patch.update(g, true);
+    for (let i = 4; i < n; i += 2) {
+      assert.ok(p.getY(i) > 2 / 69, "support where the measured rise exists");
+      assert.ok(
+        Math.abs(69 * p.getY(i + 1) - y) < 0.001,
+        "sea-side foot meets the adjacent surface",
+      );
+    }
+  };
+  shore(0);
+  shore(0.1);
+  p.setY(1, 1 / 69);
+  p.setY(3, 1 / 69);
+  patch.update(g, false);
+  for (let i = 4; i < n; i += 2)
+    assert.ok(
+      p.getY(i + 1) > 1 / 69,
+      "preserve the original slope on dry ground",
+    );
+  g.dispose();
+});

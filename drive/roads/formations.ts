@@ -5,6 +5,8 @@ export type Formation = {
   line: Knot[];
   grade: Knot[];
   rows: number[];
+  // Independent walk-network lines. Third coordinate is chainage on line.
+  paths?: Knot[][];
   end: 0 | 1;
   to?: number;
 };
@@ -28,6 +30,65 @@ const tip = <T>(points: T[], last: boolean) =>
 // survey lines. This is a prefilter only, never proof of a bank.
 export const formationCandidate = (row: number[]) =>
   row[0] === 8 && row[5] === 70;
+
+// Reject a walk profile that no longer follows its parent formation.
+// Recheck metric scale, direction, offset and chainage. Connections to a
+// marked crossing are validated at build time on the source walk graph.
+function validPaths(bank: Formation) {
+  const { line, paths } = bank;
+  if (paths === undefined) return true;
+  if (!Array.isArray(paths) || !paths.length || paths.length > 16) return false;
+  const units = 69 / 128;
+  let last = -Infinity;
+  for (const path of paths) {
+    if (!triples(path) || path[0][2] < last) return false;
+    let side = 0;
+    for (const [j, [x, z, m]] of path.entries()) {
+      if (
+        !Number.isInteger(2 * x) ||
+        !Number.isInteger(2 * z) ||
+        m < 0 ||
+        m > tip(line, true)[2]
+      )
+        return false;
+      if (j) {
+        const [a, b, u] = path[j - 1];
+        const d = Math.hypot(x - a, z - b) * units;
+        if (d < 0.25 || m - u < 0.91 * d - 0.002 || m - u > 1.08 * d + 0.002)
+          return false;
+      }
+      let best = Infinity,
+        chain = 0,
+        sign = 0;
+      for (let k = 1; k < line.length; k++) {
+        const [a, b, u] = line[k - 1],
+          [A, B, v] = line[k];
+        const dx = A - a,
+          dz = B - b;
+        const t = Math.min(
+          1,
+          Math.max(0, ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)),
+        );
+        const d = Math.hypot(x - a - t * dx, z - b - t * dz) * units;
+        if (d >= best) continue;
+        best = d;
+        chain = u + t * (v - u);
+        sign = Math.sign((x - a) * dz - (z - b) * dx);
+      }
+      if (
+        best < 2.2 ||
+        best > 8.5 ||
+        Math.abs(chain - m) > 0.001 ||
+        !sign ||
+        (side && side !== sign)
+      )
+        return false;
+      side = sign;
+      last = m;
+    }
+  }
+  return true;
+}
 
 // A road carried by an embankment keeps its original tags, shoulders
 // and junctions. Never transfer the bridge bit or attach a grade across
@@ -132,6 +193,13 @@ export function validFills(
         return false;
       used.add(j);
     }
+    if (!validPaths(bank)) return false;
+    if (
+      bank.to === undefined &&
+      bank.paths &&
+      (!triples(other.line) || !equal(end, tip(other.line, true)))
+    )
+      return false;
   }
   return true;
 }

@@ -126,6 +126,7 @@ export function landingGrade(
   initial: (i: number) => number,
   marks: Map<number, Located>,
   write: (i: number, y: number) => void,
+  tie?: number,
 ) {
   const road = samples.get(g)?.[end ? 1 : 0];
   if (!road) return false;
@@ -135,22 +136,38 @@ export function landingGrade(
   const anchors = [start],
     caps = [0];
   const tangent = rise / step;
+  // The landing DEM is low-resolution. If the next surveyed formation
+  // lies inside the approach taper, fit to that ordinate and tangent.
+  const distance = tie === undefined ? Infinity : Math.abs(tie - end);
+  if (tie !== undefined && (distance < 2 || distance * step > reach + 112))
+    return false;
+  const at = (i: number) => g.attributes.position.getY(2 * i) * 69;
+  const y = tie === undefined ? 0 : at(tie);
+  const slope = tie === undefined ? 0 : (at(tie + dir) - y) / step;
   // Hold the tangent at the expansion joint. Settle towards the local
   // plane progressively, then converge on the original deck upstream.
-  for (let k = 1; k < road.length; k++) {
+  for (let k = 1; k <= (tie === undefined ? road.length - 1 : distance); k++) {
     const i = end + dir * k;
-    if (marks.has(i)) break;
+    if (marks.has(i) && i !== tie) break;
     const m = k * step,
       base = initial(i);
     const grade = start + tangent * 64 * Math.tanh(m / 64);
-    const value = clamp(road[k], base - 20, base + 6);
+    const value = clamp(road[k] ?? base, base - 20, base + 6);
     const recovery = smoothstep(m, 260, reach - 40);
     const amount = smoothstep(m, 9, grade > value ? 205 : 94);
     const target = lerp(lerp(grade, value, amount), base, recovery);
-    anchors.push(target);
+    if (tie === undefined) anchors.push(target);
+    else {
+      const d = (distance - k) * step;
+      const toward = y - slope * 48 * Math.tanh(d / 48);
+      anchors.push(
+        lerp(toward, target, smoothstep(d, 0, Math.min(105, distance * step))),
+      );
+    }
     caps.push(maxGradeStep(pos, step, dir > 0 ? i : i + 1) * 69);
   }
   let last = anchors.length - 1;
+  if (tie !== undefined && last !== distance) return false;
   if (last < 2) return false;
   // Respect the inner triangle of each bend even where the projected
   // centreline is long. Ease into tight caps from both directions.
@@ -168,8 +185,17 @@ export function landingGrade(
   // the grade limit at its far end. Keep following the old profile until
   // it is reachable continuously, without extending the survey itself.
   const n = g.attributes.position.count / 2 - 1;
+  if (tie !== undefined) {
+    anchors[last] = y;
+    for (let k = last - 1; k > 0; k--)
+      anchors[k] = clamp(
+        anchors[k],
+        anchors[k + 1] - caps[k + 1],
+        anchors[k + 1] + caps[k + 1],
+      );
+  }
   let matches = 0;
-  for (let k = last + 1; k <= n; k++) {
+  for (let k = last + 1; tie === undefined && k <= n; k++) {
     const i = end + dir * k;
     if (marks.has(i)) break;
     // Six 2.4 point changes span nearly the entire grade budget.
@@ -203,6 +229,7 @@ export function landingGrade(
     }
   }
   const eased = easeCrests(anchors, caps, step, 1);
-  for (let k = 1; k <= last; k++) write(end + dir * k, eased[k]);
+  for (let k = 1; k <= last && k < distance; k++)
+    write(end + dir * k, eased[k]);
   return true;
 }

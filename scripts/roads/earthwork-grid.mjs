@@ -3,10 +3,14 @@
 import { terrain, fittedTerrain, inspectCourse } from "./geometry.mjs";
 import { plan, pathAt } from "./courses.mjs";
 import { causewayRoutes } from "./bridge-routes.mjs";
+import { shoreRoutes } from "./shore-routes.mjs";
 import { surfaceAt } from "./contact.mjs";
 import { streetGrid } from "../../drive/verge.ts";
 
-const c = causewayRoutes()[0],
+const walk = process.env.EAST_WALK === "1";
+const c = walk
+    ? shoreRoutes().find((c) => c.id === "shore-uruma-walk")
+    : causewayRoutes()[0],
   { route } = plan(c),
   { at } = pathAt(route);
 const mm = (x) => +x.toFixed(4);
@@ -14,8 +18,8 @@ const check = process.env.AUDIT === "2";
 const audit = process.env.AUDIT === "1";
 const points = [];
 for (
-  let m = check ? 6.7 : audit ? 7.3 : 10;
-  m < route.length - 10;
+  let m = walk ? 672.7 : check ? 6.7 : audit ? 7.3 : 10;
+  m < (walk ? 1556 : route.length - 10);
   m += check ? 3.8 : audit ? 4.1 : 10
 ) {
   const p = at(m / route.length),

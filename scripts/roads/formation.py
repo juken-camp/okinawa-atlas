@@ -11,6 +11,7 @@ import json
 import math
 from pathlib import Path
 import statistics
+import subprocess
 
 GRID = 69 / 128
 SOURCE = Path(__file__).with_name("formation-heights.json")
@@ -44,8 +45,10 @@ def trace(graph, bridge, end, target):
     stop = target and tuple(target["line"][::sign][0][:2])
     path, rows, length = [[*b, 0]], [], 0
     for _ in range(80):
-        if (target and b == stop) or (not target and length >= 820):
+        if target and b == stop:
             return dict(rows=rows, line=path)
+        if len(graph[b, sign]) != 1:
+            break
         (c, idx), = graph[b, sign]
         dot = (b[0]-a[0])*(c[0]-b[0])+(b[1]-a[1])*(c[1]-b[1])
         if idx in rows or dot < .89*math.dist(a,b)*math.dist(b,c):
@@ -54,6 +57,10 @@ def trace(graph, bridge, end, target):
         path.append([*c, round(length, 3)])
         rows.append(idx)
         a, b = b, c
+    # Both outside traces must end at exactly the same ground node.
+    # Reaching the minimum length alone is not evidence of a merge.
+    if not target and length >= 820:
+        return dict(rows=rows, line=path)
     raise ValueError((bridge["way"], end, b, "no unique continuation"))
 
 
@@ -117,6 +124,8 @@ def register(pages, cache=None, out=SOURCE):
                 raise ValueError("Incomplete pair of bridges")
             a = trace(graph, bridge, end, other)
             b = trace(graph, mate(bridge), 1-end, other and mate(other))
+            if not other and a["line"][-1][:2] != b["line"][-1][:2]:
+                raise ValueError(("ends", a["line"][-1], b["line"][-1]))
             # Tie the reusable controls to both the lane file and the exact
             # measured line. Changed geometry requires an explicit resample.
             key = f"{way}/{end}"
@@ -138,6 +147,32 @@ def register(pages, cache=None, out=SOURCE):
                 road.setdefault("banks", []).append(path)
             print("bank", key, len(values),
                   *[(len(p["rows"]),p["line"][-1][2]) for p in [a,b]])
+        # Read only the original walk network. Keep its source fingerprint
+        # separate from the lane checksum and the sampled elevation rows.
+        sources = {name: hashlib.sha256(Path("public", name).read_bytes()).hexdigest()
+                   for name in ("walk-0.bin", "walk-info-0.bin")}
+        if cache:
+            saved["footways"] = sources
+        elif sources != saved.get("footways"):
+            raise ValueError("Changed walk graph. Recheck paths against the embankments.")
+        banks = [b for road in records for b in road.get("banks", [])]
+        result = subprocess.run(
+            ["node", "scripts/roads/bank-paths.mjs"],
+            input=json.dumps([b["line"] for b in banks]),
+            stdout=subprocess.PIPE, text=True, check=True)
+
+        all_paths = json.loads(result.stdout)
+        for bank, paths in zip(banks, all_paths, strict=True):
+            lines = []
+            for x, z, m, X, Z, M in paths:
+                # Convert 1/256 scene units to the packet's 1/128 scale.
+                a, b = [x/2, z/2, m], [X/2, Z/2, M]
+                if not lines or lines[-1][-1] != a:
+                    lines.append([a])
+                lines[-1].append(b)
+            if lines:
+                bank["paths"] = lines
+                print("paths", len(paths), sum(r[-1][2] - r[0][2] for r in lines))
     if cache:
         with out.open("x") as f:
             f.write(json.dumps(saved, separators=(",", ":"))+"\n")

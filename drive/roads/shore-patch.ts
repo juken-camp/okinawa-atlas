@@ -7,6 +7,7 @@ type Point = {
   x: number;
   z: number;
   change: number;
+  foot: boolean;
 };
 // Do not connect a 4 m embankment directly to the first sea vertex.
 // Split only straddling faces, preserving each original XZ diagonal.
@@ -56,14 +57,15 @@ export function refineCoast(
     }
     // Stay inland of the last supporting DEM sample. On very short
     // sections keep the two additions distinct in float32 tile coordinates.
-    const toe = Math.max(0.04, Math.min(0.98, lo - 0.31 / d));
-    const shoulder = Math.max(toe * 0.18, toe - 1.6 / d);
+    const toe = Math.max(0.04, Math.min(0.98, lo - 0.1 / d));
+    const shoulder = Math.max(toe * 0.18, toe - 1.15 / d);
     const add = (t: number, level: number) => {
       const k = total + points.length;
       points.push({
         a,
         b,
         t,
+        foot: t === toe,
         x: x + t * dx,
         z: z + t * dz,
         change: level - (deltas[a] * (1 - t) + deltas[b] * t),
@@ -111,15 +113,21 @@ export function refineCoast(
       const v = g.attributes.position,
         uv = g.attributes.uv;
       let k = total;
-      for (const { a, b, x, z, t, change } of points) {
+      for (const { a, b, x, z, t, change, foot } of points) {
         const l = v.getY(a),
           r = v.getY(b);
         // Follow late cuts to either endpoint. The rise is relative to
         // the original interpolated datum, never a second road profile.
-        const y = Math.max(
-          Math.min(l, r),
-          Math.min(Math.max(l, r), l + (r - l) * t + change),
-        );
+        // At water level the outer vertex has already been cut by
+        // shoreTrim. Do not let the raw landward datum pull its toe
+        // back up over missing DEM cells. Keep dry ground continuous.
+        const y =
+          foot && r < 0.15 / 69 && l > r
+            ? r
+            : Math.max(
+                Math.min(l, r),
+                Math.min(Math.max(l, r), l + (r - l) * t + change),
+              );
         if (first) {
           v.setXYZ(k, x, y, z);
           uv.setXY(k, x / 128, 1 - z / 128);
