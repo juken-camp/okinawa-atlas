@@ -37,6 +37,23 @@ test("a versioned sparse page places 5 cm shifts at GSI pixel centres, without e
     assert.ok(file.length < 65536);
     const packet = JSON.parse(gunzipSync(file));
     const sample = decodeEarthwork(key, packet);
+    const source = readFileSync("public/roads/b2/" + key + ".bin");
+    assert.equal(sample.profile.id, key);
+    assert.deepEqual(sample.profile.packet, JSON.parse(gunzipSync(source)));
+    assert.equal(decodeEarthwork(key, packet.slice(0, 4)).profile, undefined);
+    for (const invalid of [
+      null,
+      [],
+      [1, "", 2, []],
+      [2, "bad", 12, [{}]],
+      [2, "f".repeat(64), -4, [{}]],
+      [2, "f".repeat(64), 1, []],
+    ]) {
+      assert.equal(
+        decodeEarthwork(key, [...packet.slice(0, 4), invalid]),
+        undefined,
+      );
+    }
     for (const [z, x, ...values] of packet[3])
       for (const [i, v] of values.entries())
         assert.ok(

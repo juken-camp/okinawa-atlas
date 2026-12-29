@@ -175,7 +175,7 @@ node scripts/roads/manifest.mjs --check
 
 `scripts/roads/earthwork.mjs` が `b2` の両側の取付道路を使い、z15 の画素中心をシーンの 1/16 単位で復元。同じ区画の lanes との照合に失敗した場合は生成しない。対象は海中道路周辺だけ。近い道路から81〜99 m、陸側で次の構造物につながらない端から145 mで徐々に元の島に戻す。地表が低い場合だけ推定車道高の13.8 cm下までを上限に加算する。海岸線は OSM 由来の `h1` を参照。標高0.30 m以下や欠測は除外。地図の汀線が取付部を斜めに横切るところは、標高1.2 m超の陸側から近傍2画素以上の支持が連続する場合に限って最大3画素分まで採用。低地には置かない。
 
-`public/roads/f1/3503-1737.bin` は gzip 圧縮した版・区画・島・行の配列。各行は z・開始 x・東向きの加算値（5 cm 単位）で、値0と欠測を区別。370行21,684点、14,411 B。SHA-256 は `drive/roads/earthwork-index.json` に記録。基準の `public/0.png` は `ae83d93b9d6ea93c185e9ef9a88a582fb28e1fbfbcdf3c6cb65a0c8ca52ed005`。島や b2・h1 の変更時は再生成と照合が必要。配布条件は [NOTICE](../../public/roads/NOTICE.txt)。地盤の推定で、道路や駐車車両を測量した値ではない。
+`public/roads/f1/3503-1737.bin` は gzip 圧縮した版・区画・島・行・生成元の道路データの配列。各行は z・開始 x・東向きの加算値（5 cm 単位）で、値0と欠測を区別。370行21,684点。反復55から5要素目に同一区画の b2 の展開内容を収録。© OpenStreetMap contributors（[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)）、地理院標高と上記の橋梁資料を使用。従来の地形単独14,411 Bから19,896 Bになり、同じ地形が読み込めた場合は別途5,279 Bの道路ファイルを取得しない。地形の4要素と地表のサンプル値は変わらない。SHA-256 は `drive/roads/earthwork-index.json` に記録。基準の `public/0.png` は `ae83d93b9d6ea93c185e9ef9a88a582fb28e1fbfbcdf3c6cb65a0c8ca52ed005`。島や b2・h1 の変更時は再生成と照合が必要。配布条件は [NOTICE](../../public/roads/NOTICE.txt)。地盤の推定で、道路や駐車車両を測量した値ではない。
 
 ```sh
 PYTHON=python3 node scripts/roads/earthwork.mjs DEM_CACHE fresh-folder --fetch-gsi

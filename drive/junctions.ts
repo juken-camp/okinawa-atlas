@@ -2,6 +2,7 @@ import { overpasses } from "./roads/overpasses.ts";
 import { roadRelief } from "./roads/land-depth.ts";
 import { focusTerrain } from "./roads/visibility.ts";
 import { buildingWalls } from "./roads/facades.ts";
+import { earthworkFor } from "./roads/earthwork-field.ts";
 import { fitGrades } from "./roads/grades.ts";
 import { tunnels } from "./roads/tunnels.ts";
 import { roadDetails } from "./roads/details.ts";
@@ -35,7 +36,7 @@ export function junctions(
   };
   const plan = walkPlan(refresh),
     ground = groundPlan(refresh, height);
-  const pages = roadPages(refresh, observe),
+  const pages = roadPages(refresh, observe, earthworkFor(height)?.profiles),
     survey = roadSurvey(refresh);
   let dirty = true,
     disposed = false,

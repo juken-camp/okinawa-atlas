@@ -1,5 +1,5 @@
 import catalog from "./earthwork-index.json" with { type: "json" };
-import { withEarthwork } from "./earthwork-field.ts";
+import { withEarthwork, type EarthworkPage } from "./earthwork-field.ts";
 import { matchingPage } from "./supplement.ts";
 import { MathUtils } from "three";
 
@@ -16,12 +16,12 @@ const entries: Record<
 export function decodeEarthwork(
   id: string,
   packet: unknown,
-): Height | undefined {
+): EarthworkPage | undefined {
   const spec = entries[id];
   if (
     !spec ||
     !Array.isArray(packet) ||
-    packet.length !== 4 ||
+    (packet.length !== 4 && packet.length !== 5) ||
     packet[0] !== 1 ||
     packet[1] !== id ||
     packet[2] !== spec.area
@@ -58,7 +58,7 @@ export function decodeEarthwork(
     }
     last = k - 1;
   }
-  return (x, z) => {
+  const page: EarthworkPage = (x, z) => {
     const u = x * 16 - 0.5 - left,
       v = z * 16 - 0.5 - top;
     if (u <= -1 || v <= -1 || u >= width || v >= bottom - top + 1) return 0;
@@ -82,6 +82,24 @@ export function decodeEarthwork(
       (sum * MathUtils.smoothstep(weight, 0.64, 0.86)) / (weight * 20 * 69)
     );
   };
+  if (packet.length === 5) {
+    const p = packet[4];
+    if (
+      !Array.isArray(p) ||
+      p.length !== 4 ||
+      p[0] !== 2 ||
+      typeof p[1] !== "string" ||
+      !/^[0-9a-f]{64}$/.test(p[1]) ||
+      !Number.isSafeInteger(p[2]) ||
+      p[2] <= 0 ||
+      !Array.isArray(p[3]) ||
+      !p[3].length ||
+      p[3].length > 32
+    )
+      return;
+    page.profile = { id, packet: p };
+  }
+  return page;
 }
 
 // Reject distant islands and entire routes outside a page before I/O.

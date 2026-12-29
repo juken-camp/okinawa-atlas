@@ -46,8 +46,9 @@ export function terrain(area) {
 // Read the optional host adapter's pages offline for a controlled
 // comparison. Tests of the default road build use the original field.
 const enhanced = new Map();
-export function fittedTerrain(area) {
-  if (!enhanced.has(area)) {
+export function fittedTerrain(area, grades = true) {
+  const key = 2 * area + Number(grades);
+  if (!enhanced.has(key)) {
     const base = terrain(area);
     const fields = Object.entries(earthIndex)
       .filter(([, s]) => s.area === area)
@@ -59,11 +60,11 @@ export function fittedTerrain(area) {
           ),
         );
         if (!sample) throw Error("invalid earthwork: " + id);
-        return sample;
+        return grades ? sample : (x, z) => sample(x, z);
       });
-    enhanced.set(area, withEarthwork(base, fields));
+    enhanced.set(key, withEarthwork(base, fields));
   }
-  return enhanced.get(area);
+  return enhanced.get(key);
 }
 
 export function inspectCourse(c, inspect, extra = {}) {
@@ -72,7 +73,8 @@ export function inspectCourse(c, inspect, extra = {}) {
   const { at, size } = pathAt(route),
     t = station(c, route).seek / 10000;
   const height =
-    process.env.EARTHWORK === "1" ? fittedTerrain(c.area) : terrain(c.area);
+    extra.height ??
+    (process.env.EARTHWORK === "1" ? fittedTerrain(c.area) : terrain(c.area));
   return runModel({
     withRibbon: true,
     at,

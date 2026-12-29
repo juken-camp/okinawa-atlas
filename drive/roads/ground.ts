@@ -5,6 +5,7 @@ import { recut } from "../verge.ts";
 import { corridor } from "./corridor.ts";
 import { registerShore } from "./foreshore.ts";
 import { changedDeck } from "./grades.ts";
+import { earthworkFor } from "./earthwork-field.ts";
 import { cacheApproaches } from "./landings.ts";
 
 type Node = { x: number; z: number; y: number };
@@ -297,6 +298,8 @@ function apply(
   const base = Float64Array.from({ length: last + 1 }, (_, i) =>
     g.userData.initialDeck(i / last),
   );
+  const fine = height && earthworkFor(height);
+  const distance = fine && new Float32Array(last + 1).fill(Infinity);
   const shift = new Float64Array(last + 1);
   const strength = shift.slice();
   let any = false;
@@ -304,6 +307,7 @@ function apply(
     const j = 2 * i;
     const x = (p.getX(j) + p.getX(j + 1)) * 0.5;
     const z = (p.getZ(j) + p.getZ(j + 1)) * 0.5;
+    if (distance && fine && fine.rise(x, z) * 69 > 0.12) distance[i] = 0;
     const delta = sample.heightAt(x, z, 69 * base[i] - 0.138);
     if (delta === undefined) continue;
     shift[i] = delta;
@@ -312,6 +316,21 @@ function apply(
       (1 - (coastal?.[i] ?? 0)) *
       MathUtils.smoothstep(Math.min(i, last - i) * step, 34, 120);
     if (strength[i] && delta) any = true;
+  }
+  if (distance) {
+    // The fine terrain is already shared by every street object. Feeding
+    // its lift back through a coarser residual could carve a trench when
+    // the separate bridge packet fails. Respect the filter's two radii,
+    // and taper at the edge rather than switching datum at a sample.
+    for (let i = 1; i <= last; i++)
+      distance[i] = Math.min(distance[i], distance[i - 1] + step);
+    for (let i = last - 1; i >= 0; i--)
+      distance[i] = Math.min(distance[i], distance[i + 1] + step);
+    for (let i = 0; i <= last; i++) {
+      const use = MathUtils.smoothstep(distance[i], 16, 67);
+      shift[i] *= use;
+      strength[i] *= use;
+    }
   }
   cacheApproaches(g, step, base, shift);
   const delta = any && restoreShape(shift, step, strength);

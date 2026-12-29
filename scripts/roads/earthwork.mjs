@@ -186,7 +186,9 @@ for (const f of readdirSync("public/roads/b2").sort()) {
     Math.max(...xs),
     Math.max(...zs),
   ];
-  const page = gzipSync(JSON.stringify([1, id, area, runs]), { level: 9 });
+  const page = gzipSync(JSON.stringify([1, id, area, runs, packet]), {
+    level: 9,
+  });
   catalog[id] = { area, bounds, sha256: hash(page) };
   writeFileSync(out + "/" + f, page);
   console.log(
