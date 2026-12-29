@@ -352,7 +352,7 @@ export function launch(input: Launch) {
    <div class="ride-tools">${input.pin ? `<button class="light" data-ride="pin">${icon("pick", 17)}地図で指定</button>` : ""}
    <button class="light" data-ride="gps">${icon("gps", 17)}現在地</button>
    ${input.home ? `<button class="light" data-ride="home">${icon("home", 17)}自宅</button>` : ""}</div>
-   <p class="hint">例　那覇市泉崎1-1-1 ／ 美ら海水族館<br>番地は一部地域のみ。入口は地図で調整できます。</p>
+   <p class="hint">例　那覇市泉崎1-1-1 ／ 美ら海水族館<br>緯度・経度も貼り付けできます。番地は一部地域のみ。</p>
    <p id="rideStatus" role="status"></p><div id="rideMatches"></div></div>`,
       true,
     );

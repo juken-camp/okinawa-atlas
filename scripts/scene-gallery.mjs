@@ -185,7 +185,7 @@ try {
         await p.fill("#rideSearch", place);
         const button = p
           .locator("#rideMatches button")
-          .filter({ hasText: place })
+          .filter({ hasText: /^\d{2}\.\d+, ?1\d{2}\.\d+$/.test(place) ? "座標" : place })
           .first();
         await button.click();
         console.log("Selected", i, await ride("point").nth(i).innerText());

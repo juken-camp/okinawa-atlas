@@ -21,7 +21,7 @@ export type Point = {
 };
 export function routeLocation(p:Point) {
   const campus=p.school!=null
-  const facility=!campus && !["ピン","地図上の地点","地図で指定","指定地点","現在地","自宅","道路","地名","住所","バス停","駅"].includes(p.kind)
+  const facility=!campus && !["ピン","座標","地図上の地点","地図で指定","指定地点","現在地","自宅","道路","地名","住所","バス停","駅"].includes(p.kind)
   return {lon:p.lon,lat:p.lat,campus,facility}
 }
 const types: Record<string, string> = {

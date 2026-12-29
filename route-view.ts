@@ -21,7 +21,7 @@ export function placeDialog(origin?:Point,home?:Point,browse=""){
  <label class="search">${icon("search",19)}<input type="search" id="placeQuery" autocomplete="off" spellcheck="false" placeholder="住所・施設名・駅・バス停" aria-label="住所や施設名を検索"></label>
  <div class="inline"><button class="light" data-act="gps">${icon("gps",17)}現在地</button><button class="light" data-act="pick">${icon("pick",17)}地図で指定</button>${home?'<button class="light" data-act="home">'+icon("home",17)+'自宅</button>':""}</div>
  </div>${origin?`<div class="my-origin"><span>${icon("flag",17)}${safe(origin.name)}</span><button data-act="clearOrigin">設定を解除</button></div>`:""}
- <p class="hint">例　那覇市泉崎1-1-1 ／ 美ら海水族館<br>番地は一部地域のみ。入口は地図で調整できます。</p>
+ <p class="hint">例　那覇市泉崎1-1-1 ／ 美ら海水族館<br>緯度・経度も貼り付けできます。番地は一部地域のみ。</p>
  ${browse?`<div id="categories">${browse}</div>`:""}
  <div role="status" id="placeCount"></div>${browse?'<div id="nearTools" hidden></div>':""}<div id="places"></div>
  <p class="hint">自宅は登録した場合だけこのブラウザに残ります。共有端末では最寄りの施設などをおすすめします。</p>${home?'<button class="text-link" data-act="forgetHome">自宅の登録を削除</button>':""}`
