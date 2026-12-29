@@ -111,6 +111,8 @@ async function run(ride: Ride) {
     goal,
     ride.walkPace,
     software ? 640 : 96,
+    ride.carKph,
+    ride.parkingAhead ? () => stop("parked") : undefined,
   );
   let w = 0,
     h = 0,

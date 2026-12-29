@@ -12,9 +12,12 @@ export type Ride = {
   pilot?: boolean;
   noSteps?: boolean;
   walkPace?: number;
+  carKph?: number;
+  // Only the existence of the next leg is sent to the player.
+  parkingAhead?: boolean;
 };
 export type Signal =
-  "ready" | "error" | "ended" | "terrain" | "rendering" | "painted";
+  "ready" | "error" | "ended" | "parked" | "terrain" | "rendering" | "painted";
 export type Request = {
   area: number;
   from: Coord;
@@ -29,6 +32,14 @@ export function validateRide(data: Ride) {
     data.area < 0 ||
     data.area > 3 ||
     !["car", "walk"].includes(data.mode) ||
+    (data.carKph !== undefined && ![20, 30, 40, 50].includes(data.carKph)) ||
+    (data.walkPace !== undefined &&
+      (!Number.isFinite(data.walkPace) ||
+        data.walkPace < 20 ||
+        data.walkPace > 200)) ||
+    (data.parkingAhead !== undefined &&
+      (typeof data.parkingAhead !== "boolean" ||
+        (data.parkingAhead && (data.mode !== "car" || data.pilot)))) ||
     "bus" in data
   )
     return false;

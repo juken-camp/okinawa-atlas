@@ -11,6 +11,7 @@ import {
   sameAccess,
   reviewBounds,
   reviewFrame,
+  parkingFrame,
   routePair,
 } from "../route-access.ts";
 
@@ -167,4 +168,37 @@ test("学校側の入口を通学の向きに合わせる。既存の短い経�
   assert.ok(
     normal.indexOf('data-act="entry"') > normal.indexOf('data-act="pick"'),
   );
+});
+
+test("駐車位置と発着が下見パネル、右の操作列に隠れない", () => {
+  for (const [w, h, x, y, bw] of [
+    [320, 457, 9, 250, 302],
+    [393, 728, 11, 524, 369],
+    [568, 210, 10, 19, 269],
+    [844, 333, 10, 110, 350],
+    [987, 766, 265, 516, 413],
+  ]) {
+    const beside = h < 400;
+    for (const [dx, dz] of [
+      [8, 82],
+      [98, 0.4],
+      [0.1, 2],
+      [125, 67],
+      [0, 0],
+    ]) {
+      const { center, extent, offset } = parkingFrame(
+        w,
+        h,
+        { offsetLeft: x, offsetWidth: bw, offsetTop: y },
+        beside,
+        dx,
+        dz,
+      );
+      const l = w / 2 + offset - (dx * h) / extent / 2,
+        t = h * center - (dz * h) / extent / 2;
+      assert.ok(l >= 16 && l + (dx * h) / extent < w - 64);
+      assert.ok(t >= 16 && t + (dz * h) / extent < h - 16);
+      assert.ok(beside ? l >= x + bw + 16 : t + (dz * h) / extent <= y - 16);
+    }
+  }
 });

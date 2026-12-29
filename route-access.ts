@@ -71,3 +71,31 @@ export function reviewFrame(
     ),
   };
 }
+
+// Screen-space fit for the full car + walk overlay. Reserve the actual
+// card rectangle, the controls at the right and room for the offset P.
+export function parkingFrame(
+  width: number,
+  height: number,
+  blocker: { offsetLeft: number; offsetWidth: number; offsetTop: number },
+  beside: boolean,
+  dx: number,
+  dz: number,
+) {
+  const left = beside ? blocker.offsetLeft + blocker.offsetWidth + 6 : 7;
+  const right = width - 63;
+  const top = height < 350 ? 4 : height > 510 ? 39 : 16;
+  const bottom = beside
+    ? height - 26
+    : (blocker.offsetTop || height * 0.67) - 6;
+  const w = Math.max(48, right - left - 42);
+  const h = Math.max(34, bottom - top - 40);
+  return {
+    offset: (left + right - width) / 2,
+    center: (top + bottom) / (2 * height),
+    extent: Math.min(
+      3600,
+      Math.max(3.1, (1.09 * dx * height) / w, (1.1 * dz * height) / h),
+    ),
+  };
+}

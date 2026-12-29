@@ -1117,6 +1117,11 @@ test("３Ｄ体験は車・徒歩のみを受け入れ、無効な地点・空�
  const data={mode:"car",pilot:true,to:streetPilot.at(-1),area:0,name:"国際通り",route:{path:streetPilot,length:500,gaps:[0,0]}}
  assert.ok(validateRide(data))
  assert.ok(validateRide({...data,mode:"walk",pilot:false}))
+ const parked={...data,pilot:false,parkingAhead:true,walkPace:60}
+ for(const carKph of [20,30,40,50])assert.ok(validateRide({...parked,carKph}))
+ for(const carKph of [-1,0,Infinity,"40",51])assert.equal(validateRide({...parked,carKph}),false)
+ for(const walkPace of [NaN,"80",0,201])assert.equal(validateRide({...parked,walkPace}),false)
+ for(const setting of [{mode:"walk"},{parkingAhead:1},{pilot:true}])assert.equal(validateRide({...parked,...setting}),false)
  assert.equal(validateRide({...data,area:-1}),false)
  assert.equal(validateRide({...data,mode:"bus"}),false)
  for(const gaps of [undefined, [-2,0], [0,Infinity], [0]])assert.equal(validateRide({...data,route:{...data.route,gaps}}),false)

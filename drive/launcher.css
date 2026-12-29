@@ -502,3 +502,130 @@
     font-size: 12px;
   }
 }
+
+.drive-dialog .ride-parking .ride-modes [aria-pressed="true"] {
+  background: var(--leg);
+}
+.ride-parking #rideSummary {
+  background: color-mix(in srgb, var(--leg) 6%, white);
+}
+.ride-stops {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 9px;
+  border-bottom: 1px solid #19395421;
+  padding-bottom: 11px;
+}
+.ride-stops div {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.3em minmax(0, 1fr);
+  gap: 6px;
+  align-items: baseline;
+  padding-left: 18px;
+}
+.ride-stops small {
+  font-size: 12px;
+  color: var(--leg);
+  font-weight: 700;
+}
+.ride-stops b {
+  color: var(--navy);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.ride-stops div::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  left: 0;
+  border: 2px solid var(--leg);
+  border-radius: 50%;
+  background: white;
+  width: 10px;
+  height: 10px;
+}
+.ride-stops div:first-child::after {
+  content: "";
+  position: absolute;
+  top: 16px;
+  bottom: -18px;
+  left: 4px;
+  border-left: 2px dotted var(--leg);
+}
+.ride-stops div:last-child::before {
+  background: var(--leg);
+}
+.ride-parking .ride-route-distance {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 3px;
+}
+.ride-parking #rideSummary .ride-route-distance strong {
+  color: var(--leg);
+}
+
+@media (max-height: 620px) {
+  .drive-dialog .dialog-body.ride-parking {
+    padding-block: 10px;
+  }
+  .ride-parking .ride-stops {
+    gap: 6px;
+    margin-bottom: 6px;
+    padding-bottom: 6px;
+  }
+  .ride-parking #rideSummary {
+    padding-block: 8px;
+    margin-top: 8px;
+  }
+  .drive-dialog .dialog-body.ride-parking .ride-fine {
+    margin-block: 6px 0;
+  }
+}
+@media (max-height: 500px) and (min-width: 540px) {
+  .drive-dialog:has(.ride-parking) {
+    width: min(
+      798px,
+      calc(
+        100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 16px
+      )
+    );
+    max-height: calc(
+      100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 12px
+    );
+  }
+  .drive-dialog:has(.ride-parking) .dialog-top {
+    padding-block: 5px;
+  }
+  .drive-dialog .dialog-body.ride-parking {
+    display: grid;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    column-gap: 13px;
+    align-content: start;
+  }
+  .ride-parking .ride-modes,
+  .ride-parking #rideSummary,
+  .ride-parking #rideSummary + .ride-fine {
+    grid-column: 1;
+  }
+  .ride-parking .ride-launch {
+    grid-column: 2;
+    grid-row: 1/4;
+    align-self: center;
+  }
+  .ride-parking .ride-caution {
+    margin: 0 0 12px;
+  }
+}
+@media (max-height: 355px) and (min-width: 540px) {
+  .drive-dialog .dialog-body.ride-parking {
+    padding-block: 5px;
+  }
+  .ride-parking .ride-caution {
+    margin-bottom: 6px;
+  }
+  .drive-dialog .ride-parking .ride-start {
+    min-height: 42px;
+    padding: 9px;
+  }
+}

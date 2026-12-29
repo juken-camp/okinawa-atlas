@@ -1,5 +1,5 @@
 import {parkingColors} from "./parking-legs.ts"
-import { reviewBounds, reviewFrame, routePair, sameAccess } from "./route-access.ts";
+import { reviewBounds, reviewFrame, parkingFrame, routePair, sameAccess } from "./route-access.ts";
 import {siteOf,entries,outline} from "./sites.ts"
 import { aerial, nahaTerrain, inNahaCore } from "./twin";
 import { labelOrder } from "./regions.ts";
@@ -311,7 +311,8 @@ export function createMap(view: MapState, events: Events) {
       ),
     });
   }
-  let reviewCenter = 0.5;
+  let reviewCenter = 0.5, parkCenter = 0.5, parkOffset = 0;
+  const besidePark = matchMedia("(max-height: 475px) and (min-width: 540px)");
   function frameRoute() {
     const journey = view.journey;
     if (journey?.preview !== undefined && !view.picking) {
@@ -328,7 +329,14 @@ export function createMap(view: MapState, events: Events) {
       // The access and walking networks stop at different places. Include
       // both ends when zooming in, without inventing a path between them.
       const leading = parking.around ? [drive.path.at(-1)!] : [journey.from, ...drive.path];
-      fit([...leading, parking.point, ...walk.path, journey.to], true);
+      const box = new T.Box3();
+      for (const p of [...leading, parking.point, ...walk.path, journey.to])
+        box.expandByPoint(project(p.lon, p.lat));
+      const size = box.getSize(new T.Vector3()), mid = box.getCenter(new T.Vector3());
+      const frame = parkingFrame(W, H, el("mapCard"), besidePark.matches, size.x, size.z);
+      parkCenter = frame.center;
+      parkOffset = frame.offset;
+      animate({ x: mid.x, z: mid.z, extent: frame.extent, pitch: 1.26, yaw: 0 });
       return;
     }
     if (journey)
@@ -433,6 +441,9 @@ export function createMap(view: MapState, events: Events) {
     schedule();
   }
   new ResizeObserver(resize).observe(field);
+  new ResizeObserver(() => {
+    if (view.journey?.parking && !manual && W && H && !view.picking) frameRoute();
+  }).observe(el("mapCard"));
   resize();
   const order = labelOrder(districts);
   const labelCanvas=document.createElement("canvas").getContext("2d")
@@ -552,8 +563,8 @@ export function createMap(view: MapState, events: Events) {
     const reading = selected >= 0;
     // Reserve the right-hand controls when fitting an entire route.
     const checking = view.journey?.preview !== undefined;
-    const off = view.picking ? 0 : mobile() && (view.reach || view.journey) ? -22 : 0;
-    const centerY = view.picking ? 0.5 : checking ? reviewCenter : view.journey?.parking ? Math.max(.305,.5-63/H) : view.journey?.section ? sectionCenter : view.reach ? (H<350?.38:Math.max(.35,.5-75/H)) :
+    const off = view.picking ? 0 : view.journey?.parking ? parkOffset : mobile() && (view.reach || view.journey) ? -22 : 0;
+    const centerY = view.picking ? 0.5 : checking ? reviewCenter : view.journey?.parking ? parkCenter : view.journey?.section ? sectionCenter : view.reach ? (H<350?.38:Math.max(.35,.5-75/H)) :
       view.journey && mobile() && el("mapGrade") ? (H<400?.47:.39) : view.journey || reading
         ? 0.5
         : mobile() && H > W

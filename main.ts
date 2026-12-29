@@ -711,26 +711,28 @@ function originDialog(context:typeof onOrigin="plan"){
 let beforePick:{page:Page;selected:number;target?:Point;journey?:DisplayRoute;schoolCard?:School;pointCard?:Point;mapOnly:boolean;region:number;campus:boolean;reach?:ReachDisplay;inspection?:SectionChoice}|undefined
 let mapPick:{end:RouteEnd;at?:Point;done:(p?:Point,n?:RouteEnd)=>void;leave:()=>void;review?:RouteCheck}|undefined
 let driveLoading=false
-async function drive(fromResult=false){
+async function drive(fromResult=false,leg?:"car"|"walk"){
+ const parking=leg?parkMap:undefined
  if(driveLoading||document.getElementById("driveDialog")||picking)return
  const bar=document.querySelector<HTMLButtonElement>(".ride-open")!
  driveLoading=true
  bar.setAttribute("aria-busy","true")
  try{
    const {launch}=await import("./drive/launcher.ts")
+   if(leg&&(!parking||parking!==parkMap||modal.open||picking||!isOuting()))return
    const current=page==="commute"?routePoints():undefined
    const school=selected>=0?schoolEndpoint(selected):undefined
    const to=current?.to??pointCard??(isOuting()?outing.destination:school)
    const from=current?.from??(isOuting()?outing.origin:to?plan.origin:undefined)
    const trip=itinerary()
-   const mode=fromResult&&!trip.motor&&trip.mode==="walk"?"walk":"car"
+   const mode=leg??(fromResult&&!trip.motor&&trip.mode==="walk"?"walk":"car")
    const pin:Launch["pin"]=(end,at,done,review)=>{
      if(mapFailed){done();toast("地図が使えません。検索や現在地からお選びください。");return}
      mapPick={end,at,done,leave,review}
      pick()
    }
    const leave=launch({from,to,home:plan.home,mode,walk:current?trip.walk:undefined,car:current?trip.car:undefined,
-     noSteps:trip.noSteps,pace:trip.pace,pin:mapFailed?undefined:pin})
+     parking,carKph:trip.kph,noSteps:trip.noSteps,pace:trip.pace,pin:mapFailed?undefined:pin})
  }catch(e){
    console.warn(e)
    toast("ドライブの準備ができません。通信状態を確認してください。")
@@ -1353,7 +1355,7 @@ async function checkTransit(mode:Transit){
 
 const action=(a:string,b:HTMLElement)=>{
  if(parkMap && !b.closest("dialog") &&
-    !["parkFrame","parkBack","back","parkMap","streetKey","help","sources","schedule","close"].includes(a))endParkMap()
+    !["parkPreview","parkFrame","parkBack","back","parkMap","streetKey","help","sources","schedule","close"].includes(a))endParkMap()
  const key=b.dataset.key??"",i=Number(b.dataset.id),s=catalog[i]
  switch(a){
  case "top":f=blankFilter();sortAscending=true;metric=0;region=0;browse("map");break
@@ -1521,6 +1523,7 @@ const action=(a:string,b:HTMLElement)=>{
  case "resetPoints":outing.origin=outing.destination=undefined;outing.clock=createClock();startOuting();break
  case "parking": parkingChoice();break
  case "parkMap":if(b instanceof HTMLButtonElement)void showParkMap(b);break
+ case "parkPreview":if(parkMap&&(key==="car"||key==="walk"))void drive(true,key);break
  case "parkFrame":
    if(parkMap){
      parkMap.parking.around=!parkMap.parking.around

@@ -62,6 +62,8 @@ export function tour(
     | undefined,
   walkPace = 80,
   previewMs = 96,
+  carKph = 30,
+  continueOnFoot?: () => void,
 ) {
   const panel = document.createElement("section");
   panel.id = "tour";
@@ -137,6 +139,11 @@ export function tour(
   }
   toggle.onclick = () => {
     if (roam.active) return;
+    if (active && progress >= 1 && continueOnFoot) {
+      stop();
+      continueOnFoot();
+      return;
+    }
     if (active && city) {
       // Both lanes use the same surveyed station. Preserve progress and pause.
       car = !car;
@@ -479,7 +486,7 @@ export function tour(
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const touchLook = matchMedia("(pointer: coarse)");
   let walkSpeed = (walkPace * 0.06).toFixed(1),
-    carSpeed = "30";
+    carSpeed = String(carKph);
 
   const dome = new T.Mesh(
     new T.SphereGeometry(10, 64, 36),
@@ -713,7 +720,7 @@ export function tour(
   pace.onchange = () => {
     pace.value = String(
       T.MathUtils.clamp(
-        Number(pace.value) || (car ? 30 : 4.8),
+        Number(pace.value) || (car ? carKph : walkPace * 0.06),
         1,
         car ? 80 : 12,
       ),
@@ -982,7 +989,10 @@ export function tour(
         traffic: roadData.passing,
       });
     }
-    toggle.disabled = done || !!switching;
+    const follow = done && !!continueOnFoot;
+    const next = follow ? "徒歩区間へ" : car ? "徒歩へ" : "車へ";
+    if (toggle.textContent !== next) toggle.textContent = next;
+    toggle.disabled = (done && !follow) || !!switching;
     if (car)
       gauge(playing && !warming ? Number(carSpeed) : 0, l.length * fraction);
     const facing = cam.getWorldDirection(new T.Vector3());
@@ -1005,8 +1015,9 @@ export function tour(
     if (update) {
       guideBar.hidden = !update.address && !update.note;
       label("guideAddress", update.address || "経路周辺");
-      label("guideNote", update.note);
-      label("guideHeading", done ? "到着" : update.compass + "へ");
+      const parked = follow && !roam.active;
+      label("guideNote", parked ? destination : update.note);
+      label("guideHeading", parked ? "経由地" : done ? "到着" : update.compass + "へ");
       if (roam.active)
         panel.querySelector("#onFoot strong")!.textContent =
           update.address || "周辺を散策";
@@ -1036,7 +1047,9 @@ export function tour(
     if (done)
       cue = {
         icon: "✓",
-        text: destinationGap >= 5 ? "映像の終点 ・ 目的地付近" : "到着しました",
+        text: follow
+          ? destinationGap >= 5 ? "駐車場付近で終了" : "駐車場に到着"
+          : destinationGap >= 5 ? "映像の終点 ・ 目的地付近" : "到着しました",
       };
     const cueLabel =
       w <= 376 || h <= 520
@@ -1067,7 +1080,9 @@ export function tour(
     label(
       "tripName",
       done && destinationGap >= 5
-        ? destination + "まで約" + Math.round(destinationGap) + " mは未計算"
+        ? follow
+          ? "未計算 約" + Math.round(destinationGap) + " m"
+          : destination + "まで約" + Math.round(destinationGap) + " mは未計算"
         : city
           ? car
             ? "那覇・国際通り　500 m 実証区間"

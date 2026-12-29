@@ -87,7 +87,7 @@ async function nearby(p,q){
  await p.locator("#places button").first().click()
  await ready(p)
 }
-async function driveParkingMap(p,mobile,urls){
+async function parkingAtOffice(p){
  await p.goto(base+"#route")
  const move=async(k,q,name)=>{
    await p.locator(".every-end."+k+" button").first().click()
@@ -102,6 +102,9 @@ async function driveParkingMap(p,mobile,urls){
  await act(p,"parking")
  await p.locator(".park-option").filter({hasText:"県民広場地下駐車場"}).click()
  await ready(p)
+}
+async function driveParkingMap(p,mobile,urls){
+ await parkingAtOffice(p)
  const car=await read(p,".walk-top")
  const overview=async()=>{
    await act(p,"parkMap")
@@ -110,7 +113,16 @@ async function driveParkingMap(p,mobile,urls){
    await p.waitForSelector('#footpath path[stroke-dasharray]')
    assert.deepEqual(await p.locator(".park-key small").allInnerTexts(),["5.30 km","204 m"])
    assert.equal(await p.locator('#world text.end').filter({hasText:/乗|降/}).count(),0)
-   assert.equal(await p.locator('#world text.end').filter({hasText:"P"}).count(),1)
+   assert.deepEqual(await p.locator("#world text.end").allTextContents(),["発","着","P"])
+   assert.ok(await p.locator("#world text.end").evaluateAll(marks=>{
+     const panel=document.getElementById("mapCard").getBoundingClientRect()
+     const bounds=document.getElementById("world").getBoundingClientRect()
+     return marks.every(n=>{
+       const m=n.getBoundingClientRect()
+       return m.left>bounds.left&&m.top>bounds.top&&m.bottom<bounds.bottom&&m.right<bounds.right
+          &&(m.bottom+6<panel.top||m.left-6>panel.right)
+     })
+   }),"発着と駐車場の印が区間パネルと重なっている")
    assert.ok(await p.evaluate(()=>{
      const a=document.getElementById("mapCard").getBoundingClientRect()
      const b=document.getElementById("scale").getBoundingClientRect()
@@ -119,9 +131,29 @@ async function driveParkingMap(p,mobile,urls){
  }
  await overview()
  await snap(p,"park-linked")
+ const check=async (mode,km,to)=>{
+   assert.equal(await ride(p,mode).getAttribute("aria-pressed"),"true")
+   assert.equal(await read(p,".ride-stops div:last-child small"),to)
+   assert.match(await read(p,".ride-route-distance"),km)
+   assert.ok(await ride(p,"start").isEnabled())
+   assert.ok(await ride(p,"start").evaluate(b=>b.getBoundingClientRect().bottom<=b.closest("dialog").getBoundingClientRect().bottom+1))
+   assert.match(await read(p,".ride-caution"),/試験版.*運転案内には使えません/)
+   assert.equal(await p.locator("#rideFrame").count(),0)
+   await snap(p,"park-preview-"+mode)
+ }
+ await p.click('.park-key [data-key="car"]')
+ await check("car",/5\.30 km/,"駐車場")
+ await ride(p,"walk").click()
+ await check("walk",/204 m/,"目的地")
+ await p.keyboard.press("Escape")
+ await p.waitForSelector("#driveDialog",{state:"detached"})
  await act(p,"parkFrame")
  await waitMap(p)
  await snap(p,"park-walk-close")
+ await p.click('.park-key [data-key="walk"]')
+ await check("walk",/204 m/,"目的地")
+ await ride(p,"close").click()
+ await p.waitForSelector("#driveDialog",{state:"detached"})
  assert.match(await read(p,".park-strip"),/全体を見る/)
  await act(p,"parkFrame")
  await waitMap(p)
@@ -134,6 +166,53 @@ async function driveParkingMap(p,mobile,urls){
  await p.waitForSelector(".park-combine")
  assert.match(await read(p,".walk-top"),/204 m/)
  assert.equal(await p.locator(".park-strip").count(),0)
+ assert.ok(!urls.some(u=>/駐車場|泉崎|那覇空港/.test(decodeURI(u))))
+}
+async function driveParkPreview(p,mobile,urls){
+ await parkingAtOffice(p)
+ await p.selectOption("#carSpeed","40")
+ await p.click('.park-tabs [data-key="walk"]')
+ await ready(p)
+ await p.selectOption("#pace","60")
+ await ready(p)
+ await act(p,"parkMap")
+ await p.waitForSelector(".park-key")
+ await waitMap(p)
+ assert.match(await read(p,".park-strip strong"),/12分/)
+ await p.click('.park-key [data-key="car"]')
+ const begin=async (mode,speed,goal)=>{
+   assert.equal(await ride(p,mode).getAttribute("aria-pressed"),"true")
+   assert.match(await read(p,".ride-route-distance"),mode==="car"?/時速40 kmで約8分/:/分速60 mで約4分/)
+   await ride(p,"start").click()
+   await p.waitForSelector("#rideScreen.arrived,#rideMessage:not(:empty)",{timeout:103000})
+   assert.equal(await read(p,"#rideMessage"),"","player failed")
+   const f=await (await p.locator("#rideFrame").elementHandle()).contentFrame()
+   await f.locator("#play").evaluate(b=>b.click())
+   assert.equal(await f.inputValue("#pace"),speed)
+   assert.match(await read(f,"#tripName"),goal)
+   assert.equal(await f.locator("#tour").getAttribute("data-mode"),mode)
+   assert.ok(await f.locator("#world canvas").evaluate(c=>+c.dataset.streetTriangles>0))
+   await snap(p,"park-play-"+mode)
+   return f
+ }
+ const car=await begin("car","40",/県民広場地下駐車場/)
+ await car.locator("#seek").evaluate(el=>{el.value="10000";el.dispatchEvent(new Event("input"))})
+ await car.waitForFunction(()=>document.getElementById("switchMode").textContent==="徒歩区間へ")
+ assert.match(await read(car,"#cueText"),/駐車場付近/)
+ assert.match(await read(car,"#tripName"),/未計算 約20 m/)
+ assert.match(await read(car,"#guideNote"),/県民広場地下駐車場/)
+ await snap(p,"park-arrive")
+ await car.locator("#switchMode").evaluate(b=>b.click())
+ await p.waitForSelector("#rideScreen",{state:"detached"})
+ assert.match(await read(p,".ride-stops div:first-child b"),/県民広場地下駐車場/)
+ const walk=await begin("walk","3.6",/泉崎/)
+ await walk.locator("#endTour").evaluate(b=>b.click())
+ await p.waitForSelector("#rideScreen",{state:"detached"})
+ await ride(p,"close").click()
+ await act(p,"parkBack")
+ await ready(p)
+ assert.equal(await p.inputValue("#pace"),"60")
+ assert.match(await read(p,".walk-top"),/204 m/)
  assert.ok(!urls.some(u=>/駐車場|泉崎|那覇空港/.test(decodeURI(u))))
 }
 async function driveParkNames(p,mobile,urls){
@@ -2621,6 +2700,7 @@ try{
    await run("driveParking",w,driveParking)
    await run("driveParkNames",w,driveParkNames)
    await run("driveParkingMap",w,driveParkingMap)
+   await run("driveParkPreview",w,driveParkPreview)
    await run("driveNearby",w,driveNearby)
    await run("driveNearbyOffline",w,driveNearbyOffline)
    await run("drivePress",w,drivePress)

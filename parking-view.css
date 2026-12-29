@@ -344,8 +344,29 @@
   padding: 6px 0 9px;
   margin-bottom: 5px;
 }
-.park-key span {
+.park-key button {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--leg) 7%, white);
   color: var(--leg);
+  padding: 6px 2px;
+  gap: 3px;
+  display: grid;
+  place-content: center;
+}
+.park-key button:active {
+  background: color-mix(in srgb, var(--leg) 17%, white);
+}
+.park-key button b {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.park-strip .park-key span {
+  justify-content: center;
 }
 .park-key span::before {
   content: "";
@@ -354,7 +375,7 @@
   border-radius: 8px;
   background: currentColor;
 }
-.park-key span:last-child::before {
+.park-key button:last-child span::before {
   background: repeating-linear-gradient(
     to right,
     currentColor 0 6px,
@@ -378,8 +399,11 @@
   .park-key {
     font-size: 12px;
   }
-  .park-key span {
+  .park-strip .park-key span {
     gap: 3px;
+  }
+  .park-key span::before {
+    width: 12px;
   }
   .park-strip small {
     font-size: 11px;
@@ -391,10 +415,13 @@
     max-width: 11em;
   }
 }
-@media (max-height: 455px) and (min-width: 540px) {
+@media (max-height: 475px) and (min-width: 540px) {
+  #workspace:has(.park-strip) #side {
+    display: none;
+  }
   #mapCard:has(.park-strip) {
     bottom: 17px;
-    width: min(390px, calc(100% - 88px));
+    width: clamp(270px, 45%, 360px);
     max-width: none;
     padding: 4px 9px;
     left: 10px;
@@ -437,5 +464,22 @@
   }
   .park-strip div:last-child small {
     max-width: 13em;
+  }
+}
+
+@media (max-height: 475px) and (min-width: 540px) {
+  .park-strip .park-key {
+    gap: 2px;
+  }
+  .park-strip .park-key span {
+    gap: 3px;
+    font-size: 12px;
+  }
+  .park-key span::before {
+    width: 12px;
+  }
+  .park-strip .light {
+    font-size: 12px;
+    padding: 4px 6px;
   }
 }
