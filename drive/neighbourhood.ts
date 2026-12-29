@@ -8,6 +8,8 @@ import { walkingRoom } from "./walk-yield.ts";
 import { routeStyle } from "./flow";
 import { supportSurface } from "./footing.ts";
 import { roadGrade } from "./verge";
+import { parkedPose } from "./parked-pose";
+import type { LandLevel } from "./land-contact";
 import { walkLift } from "./walk-height.ts";
 import { bridgeRails } from "./bridge";
 import { footTraffic, footfall, passOffset } from "./street-life";
@@ -312,6 +314,7 @@ export function neighbourhood(
     t: number,
     g: T.BufferGeometry,
     seconds: number,
+    gridLevel?: LandLevel,
   ) {
     const cx = cam.position.x * unit,
       cz = cam.position.z * unit,
@@ -396,8 +399,14 @@ export function neighbourhood(
       }
       // The ground around a stop can be lowered relative to the DEM.
       // Only fit street-facing details to it. The original roof datum stays put.
-      const frontGround = (x:number,z:number,q=nearest(x,z)) =>
-        q.under ? ground(x,z) : roadGrade(ground(x,z),q);
+      let samples = 0;
+      const land: LandLevel = (x, z) => {
+        const y = gridLevel?.(ox + x, oz + z);
+        if (y !== undefined) samples++;
+        return y;
+      };
+      const frontGround = (x: number, z: number, q = nearest(x, z)) =>
+        q.under ? ground(x, z) : (land(x, z) ?? roadGrade(ground(x, z), q));
       const nearby = (shops ?? []).filter(
         (p) => Math.abs(p.x - ox) < 170 && Math.abs(p.z - oz) < 170,
       );
@@ -484,7 +493,14 @@ export function neighbourhood(
             }),
           );
           if (clear < 0.47) continue;
-          edge = { x, z, w, angle: Math.atan2(nx, nz), clear, y: frontGround(x, z, q) };
+          edge = {
+            x,
+            z,
+            w,
+            angle: Math.atan2(nx, nz),
+            clear,
+            y: frontGround(x, z, q),
+          };
           best = score;
         }
         if (!edge) continue;
@@ -654,6 +670,7 @@ export function neighbourhood(
         fixed,
         trim,
         redraw,
+        land,
       );
       canvas.dataset.plotWalls = String(fence.drawn);
       canvas.dataset.plotFences = String(fence.fences);
@@ -762,6 +779,7 @@ export function neighbourhood(
         obstacles,
         redraw,
         herbs,
+        land,
       );
       const shrubEdges: number[] = [];
       const low = understory({
@@ -773,7 +791,7 @@ export function neighbourhood(
         parkArea,
         ground,
         nearest,
-        surface,
+        surface: (x, z) => surface(x, z) ?? land(x, z),
         clear,
         site: parcels.site,
         plot: parcels.at,
@@ -813,7 +831,7 @@ export function neighbourhood(
       const furniture = fittedFixtures(candidates, {
         compact,
         surface,
-        ground,
+        ground: frontGround,
         clear,
         blocked,
         underground: (x, z) => !!nearest(x, z).under,
@@ -886,7 +904,7 @@ export function neighbourhood(
         oz,
         walls,
         bases,
-        low.bases,
+        low.bases.concat(wild.shrubBases),
         lots,
         areas,
         (x, z, yaw, seed) => {
@@ -897,41 +915,35 @@ export function neighbourhood(
             g.userData.nearLane?.((x + ox) / unit, (z + oz) / unit, 2.4)
           )
             return false;
-          const y = ground(x, z);
-          if (q.d < 15 && y - q.y > 0.07) return false;
           const dx = Math.sin(yaw),
             dz = Math.cos(yaw);
-          const pitch = Math.atan(
-            (ground(x - dx * 1.2, z - dz * 1.2) -
-              ground(x + dx * 1.2, z + dz * 1.2)) /
-              2.4,
-          );
-          if (
-            Math.abs(pitch) > 0.085 ||
-            Math.abs(ground(x + dz, z - dx) - ground(x - dz, z + dx)) > 0.115
-          )
-            return false;
           const paint = [
             0xf9f6f1, 0x475865, 0xbec6ca, 0xa63d32, 0x25547c, 0xebe5d4,
           ][(seed >>> 6) % 6];
           const longer =
             (seed >>> 10) % 5 < 2 && q.d > q.w * 0.5 + 5 && !blocked(x, z, 2.7);
+          const body = longer ? "hatch" : "kei";
+          const pose = parkedPose(body, x, z, yaw, frontGround);
+          if (!pose || (q.d < 15 && pose.y - q.y > 0.07)) return false;
           if (
             !(longer ? parkedHatch : parkedCars).place(
               (x + ox) / unit,
-              (y + 0.012) / unit,
+              pose.y / unit,
               (z + oz) / unit,
               longer ? 1.54 : 1.79,
               yaw,
-              pitch,
+              pose.pitch,
               paint,
+              0,
+              0,
+              pose.roll,
             )
           )
             return false;
           // Use the vehicle's actual heading for a compact clearance
           // rectangle when roaming. Shared actors only use the centre marker.
-          const a = longer ? 1.94 : 1.64,
-            b = longer ? 0.79 : 0.73;
+          const a = longer ? 2.1 : 1.75,
+            b = longer ? 0.86 : 0.77;
           const corner = (d: number, w: number) => [
             (x + ox + dx * d + dz * w) / unit,
             (z + oz + dz * d - dx * w) / unit,
@@ -945,7 +957,7 @@ export function neighbourhood(
           for (let k = 0; k < 4; k++)
             barriers.push(...corners[k], ...corners[(k + 1) % 4]);
           obstacles.push(x, z);
-          return true;
+          return body;
         },
       );
       // Honour the actual hedge footprint for a walk. Do not darken the
@@ -1024,6 +1036,7 @@ export function neighbourhood(
           z = (obstacles[i + 1] + oz) / unit;
         barriers.push(x, z, x, z);
       }
+      canvas.dataset.landContacts = String(samples);
       canvas.dataset.parking = String(visible);
       canvas.dataset.roadAreas = String(surveyed);
       canvas.dataset.parked = String(parked);

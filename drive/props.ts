@@ -221,6 +221,7 @@ export function props(
       paint = 0xffffff,
       distance = 0,
       wheelAngle = 0,
+      roll = 0,
     ) {
       if (
         !parts.length ||
@@ -228,7 +229,7 @@ export function props(
       )
         return false;
       transform.position.set(x, y, z);
-      transform.rotation.set(pitch, yaw, 0, "YXZ");
+      transform.rotation.set(pitch, yaw, roll, "YXZ");
       transform.scale.setScalar(h / 69);
       transform.updateMatrix();
       const seed = Math.sin(x * 179 + z * 117);

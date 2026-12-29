@@ -23,6 +23,7 @@ import {
   type StructureNames,
 } from "./street-guide";
 import { BRIDGE } from "./street-profile";
+import type { LandLevel } from "./land-contact";
 import { schools } from "../motifs.ts";
 import { district, packed } from "../locality.ts";
 import * as T from "three";
@@ -794,6 +795,7 @@ export function tour(
         revision: number,
         local: Iterable<T.Mesh>,
         extra: Iterable<T.Mesh>,
+        terrain?: LandLevel,
       ) =>
         decor?.detail(
           revision,
@@ -806,6 +808,7 @@ export function tour(
           fraction,
           l.ribbon.geometry,
           streetTime,
+          terrain,
         );
     const { p, atIndex, sideMeters, side, stride, sway, widths } = riderAt(
       l,

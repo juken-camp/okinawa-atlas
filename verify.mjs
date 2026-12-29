@@ -1133,6 +1133,7 @@ import "./tests/performance.test.mjs";
 import "./tests/distant-terrain.test.mjs";
 import "./tests/settlements.test.mjs";
 import "./tests/roof-finish.test.mjs";
+import "./tests/land-contact.test.mjs";
 import "./tests/island-surface.test.mjs";
 import "./tests/courtyard.test.mjs";
 import "./tests/street-guide.test.mjs";

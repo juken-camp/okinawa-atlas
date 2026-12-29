@@ -4,6 +4,7 @@ import { Batch } from "./palm";
 import { wallInterval, type Plot } from "./plots";
 import { wet } from "./light";
 import { roadGrade } from "./verge";
+import type { LandLevel } from "./land-contact";
 type V = [number, number, number];
 type Road = { w: number; d: number; y: number };
 
@@ -113,6 +114,7 @@ export function plotWalls(
   fixed: T.Group,
   trim: Batch,
   refresh: () => void,
+  land?: LandLevel,
 ) {
   const core = new Batch(),
     net = new Batch();
@@ -177,8 +179,8 @@ export function plotWalls(
       lane(x + dx * 0.5, z + dz * 0.5)
     )
       continue;
-    const y = roadGrade(ground(x, z), a),
-      end = roadGrade(ground(u, v), b);
+    const y = land?.(x, z) ?? roadGrade(ground(x, z), a),
+      end = land?.(u, v) ?? roadGrade(ground(u, v), b);
     if (Math.abs(end - y) > Math.min(1, length * 0.52)) continue;
     const fence = kind === 12;
     const h = T.MathUtils.clamp(

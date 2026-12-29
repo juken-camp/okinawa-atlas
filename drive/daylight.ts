@@ -1,4 +1,5 @@
 import { drawSurvey, type Area } from "./road-areas";
+import { tyreContacts, type ParkBody } from "./parked-pose";
 import { lotRow } from "./parking";
 import * as T from "three";
 
@@ -16,7 +17,7 @@ export function bakeContact(
   shrubs: number[],
   lots: number[][],
   areas: Area[],
-  park: (x: number, z: number, yaw: number, seed: number) => boolean,
+  park: (x: number, z: number, yaw: number, seed: number) => ParkBody | false,
 ) {
   if (!contact.value) {
     const c = document.createElement("canvas");
@@ -93,13 +94,21 @@ export function bakeContact(
       )
     )
       continue;
-    if (!park(x - ox, z - oz, yaw, seed)) continue;
+    const body = park(x - ox, z - oz, yaw, seed);
+    if (!body) continue;
     occupied.push(slot);
     // Bake occlusion on the terrain itself so the shadow follows the grade.
     ctx.save();
     ctx.translate(x - ox, z - oz);
     ctx.rotate(-yaw);
-    ctx.scale(1.52, 2.65);
+    ctx.beginPath();
+    for (const [u, v] of tyreContacts(body)) {
+      ctx.moveTo(u + 0.204, v);
+      ctx.ellipse(u, v, 0.204, 0.305, 0, 0, Math.PI * 2);
+    }
+    ctx.fillStyle = "rgba(0,0,0,.68)";
+    ctx.fill();
+    ctx.scale(body === "hatch" ? 1.48 : 1.34, body === "hatch" ? 2.62 : 2.26);
     const shadow = ctx.createRadialGradient(0, 0, 0.27, 0, 0, 1);
     shadow.addColorStop(0, "rgba(0,0,0,.84)");
     shadow.addColorStop(0.58, "rgba(0,0,0,.53)");

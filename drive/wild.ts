@@ -2,6 +2,7 @@ import { avenueHeight, type StreetTree } from "./tree-lines.ts";
 import { crownBase } from "./enclosure.ts";
 import { Meadow, fieldWind, type loadMeadow } from "./meadow";
 import { roadGrade } from "./verge";
+import type { LandLevel } from "./land-contact";
 import * as T from "three";
 import { streetImage } from "./drive-assets";
 import { Batch } from "./palm";
@@ -94,12 +95,14 @@ export function wildPlants(
   feet: number[],
   refresh: () => void,
   herbs: Awaited<ReturnType<typeof loadMeadow>>,
+  land?: LandLevel,
 ) {
   const woods = new Batch(),
     grass = new Batch();
   const mobile = innerWidth < 800;
   const blades = new Meadow(herbs, mobile ? 2080 : 3980);
-  const sway: number[] = [];
+  const sway: number[] = [],
+    shrubBases: number[] = [];
   let closeTrees = 0,
     estimated = 0,
     supported = 0;
@@ -185,6 +188,7 @@ export function wildPlants(
     // Tall narrow leaves along a mapped field, near the walking camera.
     // Shapes have depth even as a clump moves across the field of view.
     if (blade) blades.add(x, z, y, h * (crop ? 0.94 : 1.06), seed, !crop);
+    if (shrub && near) shrubBases.push(x, z, w * 0.39);
     const sides = near ? 3 : 2;
     for (let k = 0; k < sides; k++) {
       const a =
@@ -197,11 +201,19 @@ export function wildPlants(
         v = shrub ? 0.64 : 0.022,
         top = shrub ? 0.88 : 0.475;
       const floor = y - 0.11 * h - 0.043;
+      // Keep the lower edge of a nearby plant in contact on both sides
+      // of the stem, even where it straddles a diagonal in the terrain.
+      const offset = (u: number, v: number) =>
+        near && land
+          ? T.MathUtils.clamp((land(u, v) ?? y) - y, -h * 0.38, h * 0.38)
+          : 0;
+      const left = floor + offset(x - dx, z - dz);
+      const right = floor + offset(x + dx, z + dz);
       const force = (shrub ? 0.028 : 0.11) * h;
       sway.push(0, 0, force, 0, force, force);
       grass.quad(
-        [x - dx, floor, z - dz],
-        [x + dx, floor, z + dz],
+        [x - dx, left, z - dz],
+        [x + dx, right, z + dz],
         [x + dx - 0.1 * dz, floor + h, z + dz + 0.1 * dx],
         [x - dx - 0.1 * dz, floor + h, z - dz + 0.1 * dx],
         tint,
@@ -230,7 +242,12 @@ export function wildPlants(
       continue;
     const level = ground(x, z);
     const h = avenueHeight(canopyAt((ox + x) / 69, (oz + z) / 69), seed);
-    const root = crownBase(q, h, level, surfaceAt(x, z) ?? roadGrade(level, q));
+    const root = crownBase(
+      q,
+      h,
+      level,
+      surfaceAt(x, z) ?? land?.(x, z) ?? roadGrade(level, q),
+    );
     if (root === undefined) continue;
     if (
       models < (mobile ? 8 : 12) &&
@@ -357,7 +374,7 @@ export function wildPlants(
     // Same grade transition as streetGrid; keep the plant rooted when the
     // road is cut through a hill.
     const level = ground(x, z);
-    const y = roadGrade(level, q);
+    const y = land?.(x, z) ?? roadGrade(level, q);
     if (cover === 2 && trees < maxTrees) {
       const h = plantHeight(crown, seed);
       const root = crownBase(q, h, level, y);
@@ -421,7 +438,7 @@ export function wildPlants(
           p,
           scale * 1.3,
           altitude,
-          roadGrade(altitude, p),
+          land?.(u, v) ?? roadGrade(altitude, p),
         );
         if (root === undefined) continue;
         clump(u, v, root, scale, seed + k, cover);
@@ -439,6 +456,7 @@ export function wildPlants(
     trees,
     low,
     blades: blades.count,
+    shrubBases,
     estimated,
     supported,
     closeTrees,

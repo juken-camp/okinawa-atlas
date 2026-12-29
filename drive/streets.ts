@@ -1,3 +1,4 @@
+import { readLand, type LandLevel } from "./land-contact";
 import { terrainView } from "./terrain-view";
 import { reflectedSky, skyOffset, skyUv } from "./sun";
 import { buildingView, shellRange, type Shell } from "./building-view";
@@ -822,6 +823,7 @@ function block(
   surface.position.set(left, 0, top);
   surface.receiveShadow = size === tourSize;
   let gridKey = "";
+  let level: LandLevel | undefined, sampledVersion = -1;
   const buildings =
     features.build.length && size >= 768 && size !== tourSize
       ? city(features.build, left, top, height, size === tourSize)
@@ -829,19 +831,29 @@ function block(
   if (buildings) surface.add(buildings);
   return {
     surface,
+    get level(){ return level; },
     refine(cam: T.Camera) {
       const i = Math.round(cam.position.x / 2) * 2,
         j = Math.round(cam.position.z / 2) * 2;
       if (Math.abs(left + 64 - i) > 74 || Math.abs(top + 64 - j) > 74) return;
       const key = i + ":" + j;
-      if (key === gridKey && surface.userData.leg === cam.userData.road.at)
-        return;
+      const close = Math.abs(left + 64 - i) < 68 && Math.abs(top + 64 - j) < 68;
+      if (key === gridKey && surface.userData.leg === cam.userData.road.at) {
+        // A revised deck can recut the existing grid while paused.
+        const version = (surface.geometry.getAttribute("position") as T.BufferAttribute).version;
+        if (version === sampledVersion) return;
+        sampledVersion = version;
+        return !!level && close;
+      }
       gridKey = key;
       surface.userData.leg = cam.userData.road.at;
       const grid = streetGrid(left, top, i, j, height, cam.userData.road);
       surface.geometry.dispose();
       surface.geometry = grid;
+      level = readLand(grid, left, top);
+      sampledVersion = (grid.getAttribute("position") as T.BufferAttribute).version;
       surface.userData.terrainView = terrainView(grid, left, top);
+      return !!level && close;
     },
     size,
     buildings,
@@ -888,6 +900,10 @@ export async function mapFeatures(key: string) {
 
 export function streets(scene: T.Scene, height: Height, redraw: () => void, distant = false) {
   const loaded = new Map<string, ReturnType<typeof block>>();
+  const terrain: LandLevel = (x,z) => {
+    const u = 3504 + Math.floor(x / 8832), v = 1736 + Math.floor(z / 8832);
+    return loaded.get(u + "-" + v)?.level?.(x,z);
+  };
   const cells = index.map((key) => {
     const [a, b] = key.split("-").map(Number);
     return { key, left: (a - 3504) * 128, top: (b - 1736) * 128 };
@@ -1109,6 +1125,10 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
       updateStreetPhoto(cam.position.x, cam.position.z, tour, redraw),
     );
     if (tour) canvas.dataset.worldCover = String(coverAt(cam.position.x, cam.position.z));
+    // First prepare the grid visible to this camera. Prop placement reads
+    // those exact triangles once per neighbourhood rebuild, never per frame.
+    if (tour) for (const b of loaded.values())
+      if (b.size === tourSize && b.refine(cam)) revision++;
     neighborhood(cam, tour);
     if (tour) {
       const count = Array.from(added.values()).reduce(
@@ -1122,10 +1142,9 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
       if (cam.userData.infill)
         document.getElementById("extraBuildings")!.textContent =
           "建物補完 ・ " + (extra.status === "入" ? "入" : extra.status);
-      cam.userData.roadside?.(revision, batches.values(), added.values());
+      cam.userData.roadside?.(revision, batches.values(), added.values(), terrain);
     }
     for (const b of loaded.values()) {
-      if (tour && b.size === tourSize) b.refine(cam);
       b.surface.material.depthWrite = !tour && !imagery;
       if (b.buildings) b.buildings.visible = !flat && !tour;
     }

@@ -610,6 +610,8 @@ try {
             env.FIXTURES === "required");
           if (env.FIXTURES === "off") assert.equal(+s.furnitureCandidates, 0);
         }
+        if (env.CONTACTS === "required")
+          assert.ok(+data.stats.landContacts > 0, "prop placement reads terrain triangles");
         if (env.ROOFS === "off") {
           assert.ok(roofRequests > 0);
           for (const k of ["roofPhoto", "roofMapped", "roofEstimated"])
