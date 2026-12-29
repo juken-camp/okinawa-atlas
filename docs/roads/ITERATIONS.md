@@ -1813,3 +1813,27 @@ export FLANK=21 HEIGHT_M=13 AIM=0 ORBIT_DEG=105
 BASE=http://127.0.0.1:4418/ SHOTS=/tmp/split node scripts/roads/capture.mjs
 BASE=http://127.0.0.1:4419/ SHOTS=/tmp/join PIN_VIEW=/tmp/split PIN_DECK=1 node scripts/roads/capture.mjs
 ```
+
+## 56　歩道と駐車場の車路の間
+
+- うるま市の海中道路。地理院の写真（反復54と同じ取得方法。歩行開始から21 mと165 m）で、並行する歩道と車路の間に地面と植栽を確認。地面の正確な標高や材質までは読めない。単独版では歩道だけを持ち上げたため、左を向くと溝の向こうに車路の側壁が長く露出していた。
+- 新しい[断面検査](../../scripts/roads/verge-contact.mjs)を先に実行。経路を0.5 m刻みで進み、歩道の外側16.8 m以内で初めて当たる並行舗装まで10点を取る。路面高を直線補間した値から実際の描画面の上端までの落差を測る。高低差3.2 m超と歩道に重なる舗装を除く。これはメッシュの連続性であり地形の正解率ではない。
+- [layby.ts](../../drive/roads/layby.ts)で、勾配・角の処理が終わった地上の車道から外縁を拾う。最初は歩道の近くで同じ高さの車路だけを利用。幅6 m以下・高低差45 cm以内の部分は直ったが、車路が離れながら下る所にまだ2.7 mの壁。そこで同じ盛土で支持されているときだけ、車路側へ土の面を降ろす。共通地形を有効にした場合も両端が実際に上がっていることを確かめる。[infill.ts](../../drive/roads/infill.ts)で既存の土の断面を広げ、海岸線の手前で止める。立体交差、真横の道、高さが大きく違う道には寄せない。車路の新設・舗装幅・経路・歩行位置の変更なし。
+
+|各方向3,440点、40 cmを超す落差（往／復）|修正前|近くだけ|修正後|最大の落差（m、両方向）|
+|---|---:|---:|---:|---:|
+|単独|2,662／2,663|1,015／1,015|0／0|3.061 → 0.246|
+|共通地形を併用する試作|1,008／1,008|630／630|0／0|0.914 → 0.287|
+
+- 車道側への土の突き抜け（1 cm超）は4条件各2,064点で0。同じ海中道路の車・徒歩8経路も再検査し、路面勾配51,800点、通行空間55,988点、分離帯349,284点、独立歩道周辺205,918点、枝道13,548点で各検査の超過0。55の専用359試験と56の型検査・対象42試験が通過。
+- Chromium 393×852、晴れ、歩行21・115・165 mと逆156.5 m。単独の54（この道では55と同じ）と56の静止28組・移動26組、カメラ・距離・画角一致。移動26枚はいずれも313回、4,639,748三角形。静止合計304→303回、4,904,245→4,896,053。手前の色が一様な土になり、写真の植栽や駐車場の細部は再現していない。[115 mの側面・俯瞰・移動](layby-115.jpg)と[165 m](layby-165.jpg)で残る端の段差と舗装の急な明度差も確認した。
+
+```sh
+node --test tests/roads/verge-contact.test.mjs
+node scripts/roads/verge-contact.mjs
+EARTHWORK=1 node scripts/roads/verge-contact.mjs
+export COURSES=bank-entrance-walk STATION=115 START_M=111 FRAMES=6 SIDE=1 BOTH_SIDES=1 SPACE=1 FLANK=11 HEIGHT_M=10 AIM=0 ORBIT_DEG=75
+BASE=http://127.0.0.1:4417/ SHOTS=/tmp/lip-old node scripts/roads/capture.mjs
+BASE=http://127.0.0.1:4422/ SHOTS=/tmp/lip-new PIN_VIEW=/tmp/lip-old node scripts/roads/capture.mjs
+# 165 m は STATION=165 START_M=160 FRAMES=7 FLANK=16 HEIGHT_M=13 ORBIT_DEG=91
+```

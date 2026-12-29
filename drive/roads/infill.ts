@@ -1,3 +1,5 @@
+import { earthworkFor } from "./earthwork-field.ts";
+import { laybyEdges } from "./layby.ts";
 import type { BufferGeometry } from "three";
 import type { Details } from "./details.ts";
 import { otherBank, type Formation } from "./formations.ts";
@@ -239,6 +241,7 @@ function pathBed(
   height: Height,
   water?: Height,
   branches?: BufferGeometry,
+  verge?: ReturnType<typeof laybyEdges>,
 ) {
   if (!bank.paths) return 0;
   const length = bank.line[bank.line.length - 1][2];
@@ -284,10 +287,14 @@ function pathBed(
         const back = water ? -water(ax, az) - outer : 0;
         const ground =
           height(ax + (s.nx * outer) / 69, az + (s.nz * outer) / 69) * 69;
-        const reach = Math.max(
+        const bankReach = Math.max(
           0.16,
           Math.min(2.6, back - 0.45, (q.y - ground) * 0.83),
         );
+        const lip = verge?.(s, q.y, back + outer);
+        const fit = lip?.fit ?? 0;
+        const reach =
+          bankReach + fit * ((lip?.width ?? 0) + 0.58 - outer - bankReach);
         const toe =
           height(
             ax + (s.nx * (outer + reach)) / 69,
@@ -295,9 +302,12 @@ function pathBed(
           ) * 69;
         const drop = Math.max(0.48, q.y - Math.min(toe, ground) + 0.37);
         const inside = -d + 0.66;
+        const low = -0.16 - 0.41 * drop;
+        const bench = (0.54 + 0.46 * fit) * reach;
+        const groundY = low + fit * ((lip?.rise ?? 0) - 0.18 - low);
         const first = batch.row(s, q.y, [
           [outer + reach, -drop, 0x515344],
-          [outer + 0.54 * reach, -0.16 - 0.41 * drop, 0x857f6e],
+          [outer + bench, groundY, 0x857f6e],
           [outer, -0.22, 0x8a8170],
           [outer - 0.06, -0.16, 0x756f5e],
           [inside, -0.16, 0x827760],
@@ -348,11 +358,14 @@ export function pathBeds(
 ) {
   const seen = new Set<Formation>();
   let count = 0;
+  let verge: ReturnType<typeof laybyEdges>;
   for (const e of near) {
     const bank = e[8]?.bank;
     if (!bank?.paths || seen.has(bank)) continue;
     seen.add(bank);
-    count += pathBed(batch, bank, height, water, branches);
+    if (branches && seen.size === 1)
+      verge = laybyEdges(branches, earthworkFor(height)?.rise);
+    count += pathBed(batch, bank, height, water, branches, verge);
   }
   return count;
 }
