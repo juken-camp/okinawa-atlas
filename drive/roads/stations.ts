@@ -1,5 +1,5 @@
 import * as T from "three";
-import { roundTurns } from "./round-turns.ts";
+import { cornerShoulder, roundTurns } from "./round-turns.ts";
 import {
   laneCount,
   ONE_WAY,
@@ -313,6 +313,7 @@ export function describe(
         if (a.span && laneCount(a.bits) === 2) onDeck += 3 - Math.abs(j);
       }
     }
+    const corner = cornerShoulder(samples, n - start, data.source[n], onDeck);
     const prev = samples[Math.max(0, n - start - 1)];
     for (let v = 2 * n; v <= 2 * n + 1; v++) {
       roadWidth.setX(v, s.width);
@@ -337,13 +338,14 @@ export function describe(
         (s.vergeR - prev.vergeR) / step,
         (s.vergeL - prev.vergeL) / step,
       );
-      // Low three bits are material. On a dimensioned bridge store
-      // the intervening shoulder in quarter metres in the high bits.
+      // Paving.xy: low three bits are material, the rest quarter metres.
+      // z = paint (0..2) + deck blend (0..9) * 4, OR paint + 64 at
+      // corners. The two ranges never overlap or overflow the byte.
       paving.setXYZW(
         v,
         s.paveR + (s.shoulderR ?? 0) * 32,
         s.paveL + (s.shoulderL ?? 0) * 32,
-        (d?.paint ?? 0) + 4 * onDeck,
+        (d?.paint ?? 0) + 4 * onDeck + (corner ? 64 : 0),
         style,
       );
       junction.setXY(v, s.right, s.left);

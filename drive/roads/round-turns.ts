@@ -113,3 +113,48 @@ export function roundTurns(
   }
   return count;
 }
+
+// On a bend the ribbon normal can point through the corner before the
+// centreline turns. Keep the inferred kerb at the intended perpendicular
+// half-width by using a little of the verge as a paved shoulder. Do not
+// move the route, the outer outline, the opening or the oncoming lane.
+export function cornerShoulder(
+  rows: readonly Station[],
+  i: number,
+  source: number,
+  onDeck: number,
+) {
+  const s = rows[i];
+  // A deck and a corner interpolate shoulder widths with opposite signs.
+  // Leave the line-inset ramp and both neighbours of any span untouched,
+  // including bridges without a recorded pair of lanes.
+  if (onDeck || rows[i - 1]?.span || rows[i + 1]?.span) return false;
+  const left = s.right > 0.6 && s.left < 0.034;
+  if (!left && !(s.left > 0.6 && s.right < 0.034)) return false;
+  if (
+    !s.link ||
+    s.link.kind > 9 ||
+    s.link.detail?.layer ||
+    s.span ||
+    s.median ||
+    s.pavedGap ||
+    s.width < 3.1 ||
+    source & AREA ||
+    s.bits & (BRIDGE | NO_WALK | UNPAVED) ||
+    (left ? s.sideL : s.sideR) !== 2 ||
+    !(left ? s.paveL : s.paveR)
+  )
+    return false;
+  const half = s.width * 0.5;
+  const cosine = Math.abs(s.dx * s.nz - s.dz * s.nx);
+  const skew = half * (1 / Math.max(0.5, cosine) - 1);
+  const verge = left ? s.vergeL : s.vergeR;
+  const shoulder =
+    0.25 * Math.min(2, Math.round(4 * skew), Math.floor(4 * (verge - 1.15)));
+  if (shoulder <= 0) return false;
+  const path = left ? s.walkL : s.walkR;
+  if (path !== undefined && path - half < shoulder + 0.42) return false;
+  if (left) s.shoulderL = shoulder;
+  else s.shoulderR = shoulder;
+  return true;
+}

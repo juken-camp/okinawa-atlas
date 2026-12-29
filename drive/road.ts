@@ -70,7 +70,7 @@ export function roadMaterial(
  profile.z=markM.z;
  finish=paving;
  finish.z=mod(paving.z,4.);
- lineInset=.34*(1.-floor(paving.z/4.)/9.);
+ lineInset=.34*(1.-floor(mod(paving.z,64.)/4.)/9.);
  mark=vec4(markM.xy,markM.z>0.?uv.y-crossingM:-1000.,markM.w);
  vec2 pathUV=vec2((uv.x-.5)*${roadSpan.toFixed(1)},uv.y);
  opening=junction;track=offsetM;laneWidth=roadWidth;lips=vergeM.xy;
@@ -84,7 +84,8 @@ export function roadMaterial(
  // Roughness shares the asphalt UV. Carry continuous shoulder widths
  // here without another pair of varyings on mobile. The surface class
  // itself is a flat attribute and must not be interpolated.
- vRoughnessMapUv=floor(paving.xy*.125)*.25;
+ // Ground shoulders follow the same kerb without acquiring bridge paint.
+ vRoughnessMapUv=floor(paving.xy*.125)*(paving.z>=64.?-.25:.25);
  `,
       );
     s.fragmentShader =
@@ -120,6 +121,7 @@ export function roadMaterial(
  float shoulder=pathUV.x<0.?vRoughnessMapUv.x:vRoughnessMapUv.y;
  surface=mod(surface,8.);
  bool deckSpan=shoulder>.0;
+ shoulder=abs(shoulder);
  bool shoulderOnly=surface<.5;
  vec2 pixel=clamp(fwidth(pathUV),vec2(.002),vec2(6.));
  float code=mod(profile.z,4.);
