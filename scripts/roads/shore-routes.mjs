@@ -127,3 +127,26 @@ export function accessRoutes() {
     metres: reverse ? 80 : 85,
   }));
 }
+
+// Both legs of the second driveway, using only public walking nodes.
+export function exitRoutes() {
+  const a = {
+    name: "海中道路・駐車場東側 西の歩道",
+    lon: 127.947683,
+    lat: 26.340248,
+  };
+  const b = {
+    name: "海中道路・駐車場東側 東の歩道",
+    lon: 127.949235,
+    lat: 26.340349,
+  };
+  return [false, true].map((reverse) => ({
+    id: "bank-east-walk" + (reverse ? "-rev" : ""),
+    area: 0,
+    region: "うるま",
+    mode: "walk",
+    from: reverse ? b : a,
+    to: reverse ? a : b,
+    metres: reverse ? 77 : 66,
+  }));
+}

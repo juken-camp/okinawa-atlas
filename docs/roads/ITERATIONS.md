@@ -2054,3 +2054,21 @@ DETAIL=1 node scripts/roads/paint-image.mjs kouri "$OUT/old" "$OUT/new"
 [東向き](bed-east.jpg)・[西向き](bed-west.jpg)の同一視点。Chromium 393×852、`COURSES=bank-entrance-walk STATION=165 START_M=161 FRAMES=8 CLEAR_MOTION=1 SIDE=1 BOTH_SIDES=1 FLANK=15 HEIGHT_M=9 AIM=5 ORBIT_DEG=70 SPACE=1 COSTS=1` と同条件の `-rev`。全長約177.51 m。変更後は `PIN_VIEW` で変更前の視点を固定。`node scripts/roads/path-image.mjs bank-entrance-walk "$BEFORE" "$AFTER"` は最終接線に沿い端から前後0.75〜3.25 m、左右各0.5 mまで99対を画像に投影。明るさの絶対差（8 bit、中央値/P95）が東67.44/70.44→1/4、西62.95/70.59→1/3。移動計16コマの各中央値は62.59〜70.44→1〜3。人が横切る東の最終コマではP95が105.5→41.06と大きい。別途 `temporal.mjs` の明滅候補は各方向172組とも0→0、時間差のP95は東2.52→2.18、西2.33のまま。
 
 **費用と次の判断**　経路面のサンプラー13、周辺構造のシェーダー6→9。画像の参照は共用。徒歩は標本あたり16 B増。移動16コマ計で描画138回のまま、三角形725,674→725,146。型と関連90試験に合格。地図線の採否はこの段階では固定したため、同じ写真で見つかった東側進入路の横断が未反映。次に採否も細かい座標で再検査する。
+
+## 63　もう一つの進入路で消える歩道
+
+**再現**　海中道路の駐車場前を東へ進むと、歩道上を歩くときには渡れるのに、反対車線から見ると東側の進入路で両端が土に消える。[現地資料と採否](SOURCES.md#東側進入路)。反復62の画面と比べた。[車道側](crossing-east-road.jpg)の左列、[歩道往路](crossing-east-forward.jpg)・[復路](crossing-east-reverse.jpg)。歩行中は経路面が重なり、正面からの差は小さい。
+
+- [bank-paths.mjs](../../scripts/roads/bank-paths.mjs) の判定で、歩道末端の短い1辺を道路へ投影した長さと元の長さとの比が0.8944。道路に沿わないと判定されていた。出力だけでなく採用前の計算も同じ高精度にすると2.534 mに対して2.322 m、比0.9163となり下限0.91を満たす。閾値は変えていない。
+- 初回の変換では西と東の横断を節点ID順に保存してしまい、読み込み側の距離順検証で盛土全体が無効になった。道路上の距離順へ直し、横断2件の距離、両端からの接続と逆順時の棄却を試験にした。推定で枝を追加しない。
+- `EAST=1 DETAIL=1 node scripts/roads/access-walk.mjs`。横断を含む徒歩検索の往復、約155.85 m。歩行中の帯を含まない反対車線の実メッシュへ、距離25 cmごとに中央と左右65 cmを投影。舗装が最上面から1 cm以上下か見つからない点は双方で131→0 / 1,152（同じ断面のため合算しない）。往路62.875〜79.875 mに分布。25 cm間の最大段差43.47→2.29 cm。板が車路を1 cm超覆う点0。歩行時の標高は3.066〜3.431 m、最大勾配0.456%、シーク前後の差0のまま。
+- Chromium 393×852、`SPACE=1 SIDE=1 BOTH_SIDES=1`。各行は `COURSES STATION START_M FRAMES` 順。比較は `PIN_VIEW` で固定。東の往復は `CLEAR_MOTION=1`。
+
+|経路|静止 m|移動開始 m|コマ|追加条件|
+|---|---:|---:|---:|---|
+|shore-uruma-walk|974|971|6|FOCUS_EAST=-1.60 FOCUS_SOUTH=-22.10 FLANK=13 HEIGHT_M=9 AIM=.08 ORBIT_DEG=65|
+|bank-east-walk|67|66|12|FOCUS_EAST=5.9 FLANK=14 HEIGHT_M=10 AIM=0 ORBIT_DEG=70|
+|bank-east-walk-rev|77|76|12|FOCUS_EAST=-6.1 FLANK=14 HEIGHT_M=10 AIM=0 ORBIT_DEG=248|
+|bank-entrance-walk|84|79|7|WEATHER=rain|
+
+静止29組、移動37組の移動時描画は計451回のまま、三角形は計3,142,107→3,143,735。明滅候補は上から5→5 / 380、53→54 / 926、86→85 / 848、21→21 / 407。横断部の白黒、人の横切りを含む。側方の土に角張った影と大きい段差、正面には車道を渡り終わっても続く黒い帯がある。まず前者を直す。関連53試験通過。

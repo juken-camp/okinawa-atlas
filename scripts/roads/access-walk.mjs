@@ -2,12 +2,14 @@
 // graph active. Then ray-cast at those same map points from the other
 // bank with neither the walking ribbon nor its foundation visible.
 import { pathToFileURL } from "node:url";
-import { accessRoutes, shoreRoutes } from "./shore-routes.mjs";
+import { accessRoutes, exitRoutes, shoreRoutes } from "./shore-routes.mjs";
 import { plan, pathAt } from "./courses.mjs";
 import { inspectCourse } from "./geometry.mjs";
 import { roadSection } from "./median-contact.mjs";
 const mm = (x) => +x.toFixed(4);
-export async function approaches(c, angle = 850) {
+export async function approaches(c, angle) {
+  const east = c.id.startsWith("bank-east-walk");
+  angle ??= east ? 974 : 850;
   const rev = c.id.endsWith("-rev");
   const visit = await inspectCourse(c, async (ctx) => {
     const { g, length } = ctx,
@@ -35,7 +37,7 @@ export async function approaches(c, angle = 850) {
       heights: h,
     };
   });
-  const { route } = plan(accessRoutes()[0]),
+  const { route } = plan(east ? exitRoutes()[0] : accessRoutes()[0]),
     { at } = pathAt(route);
   const q = shoreRoutes().find((q) => q.id === "shore-uruma-walk");
   const rays = await inspectCourse(
@@ -94,7 +96,7 @@ export async function approaches(c, angle = 850) {
   return { ...visit, ...rays };
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
-  for (const c of accessRoutes()) {
+  for (const c of process.env.EAST ? exitRoutes() : accessRoutes()) {
     const { heights, pts, ...r } = await approaches(c);
     console.log(
       JSON.stringify({ ...r, ...(process.env.DETAIL ? { heights, pts } : {}) }),

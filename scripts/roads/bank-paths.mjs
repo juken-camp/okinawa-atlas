@@ -15,7 +15,12 @@ const point = (i) =>
   project({ lon: g.xy[2 * i] / 1e6, lat: g.xy[2 * i + 1] / 1e6 });
 const lines = input.map((line) => line.map(([x, z, m]) => [2 * x, 2 * z, m]));
 const units = 69 / 256;
-const encode = (p) => [Math.round(p.x * 256), Math.round(p.z * 256)];
+// Keep the walk-network coordinate to 1/8192 scene units (8.42 mm).
+// Continue working in 1/256 units for the metric filters and roots.
+const encode = (p) => [
+  Math.round(p.x * 8192) / 32,
+  Math.round(p.z * 8192) / 32,
+];
 const all = lines.flat();
 const xmin = Math.min(...all.map((r) => r[0])) - 45,
   xmax = Math.max(...all.map((r) => r[0])) + 45;
@@ -134,7 +139,9 @@ function forks(rows, k) {
     };
     if (accept(i, j) && accept(j, l)) linked.push([i, j, l]);
   }
-  return linked;
+  // Network node IDs are not in road order. Send the crossings in
+  // the same increasing order as the paths they join.
+  return linked.sort((a, b) => locate(a[0]).m - locate(b[0]).m);
 }
 const out = paths.map((rows, k) => {
   const joins = forks(rows, k);
@@ -151,16 +158,7 @@ const out = paths.map((rows, k) => {
       changed = true;
     }
   } while (changed);
-  // Keep the original topology test above. After it succeeds, use
-  // 1/8192 rather than 1/256 scene units for the actual slab, to stay
-  // within 6 mm of the walking graph even across a route endpoint.
-  const knot = (i) => {
-    const { x, z } = point(i);
-    const p = [Math.round(x * 8192) / 32, Math.round(z * 8192) / 32];
-    const match = nearest(p);
-    if (!match || match.id !== k) throw Error("Ambiguous footway");
-    return [...p, +match.m.toFixed(3)];
-  };
+  const knot = (i) => [...locate(i).p, +locate(i).m.toFixed(3)];
   for (const [i, j] of rows)
     if (live.has(i)) {
       const a = knot(i),

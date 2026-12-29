@@ -1,6 +1,11 @@
 // Public destinations and road pins only. Use the same graph and coordinate
 // projection as switch.worker and tour.prepare, including endpoint snapping.
-import { accessRoutes, landingRoutes, shoreRoutes } from "./shore-routes.mjs";
+import {
+  accessRoutes,
+  exitRoutes,
+  landingRoutes,
+  shoreRoutes,
+} from "./shore-routes.mjs";
 import { surfaceRoutes } from "./surface-routes.mjs";
 import { gradeRoutes } from "./grade-routes.mjs";
 import { throughRoutes, tunnelRoutes } from "./tunnel-routes.mjs";
@@ -157,6 +162,7 @@ export function selected() {
         ...shoreRoutes(),
         ...landingRoutes(),
         ...accessRoutes(),
+        ...exitRoutes(),
         ...surfaceRoutes(),
       ]
     : courses;
