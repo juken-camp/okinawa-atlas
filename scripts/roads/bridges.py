@@ -74,6 +74,20 @@ SPANS = [
     (114362242, (-6711, -118261), 320, [6, .5, .75, 3, 0],
      [55, 70, 70, 70, 55],
      [[0, 9.2, 1.6], [160, 11.55, 0], [320, 9.2, -1.6]]),
+    # Two pairs on the Kaichu road. Each record runs WITH traffic.
+    # Henza: 4% / R=2,000 m / -4%. Estimated datum from channel
+    # clearance, high water and 2.145 m box depth (prefecture p.37).
+    *[(way, start, 280, [6.5, .5, .25, 3.5, 0],
+       [35, 35, 70, 70, 35, 35],
+       [[0, 8.445, 4], [60, 10.845, 4], [140, 12.445, 0],
+        [220, 10.845, -4], [280, 8.445, -4]])
+      for way, start in [(743286959, (-9548, 20731)), (743286960, (-10070, 20712))]],
+    # Yoake: 8.25 m carriageway including shoulder. Shoulder split
+    # and gentle crest inferred, total and span layout from pp.33–34.
+    *[(way, start, 96.3, [6.5, 1, .75, 3.5, 0],
+       [28.15, 40, 28.15],
+       [[0, 8.12, 2.32], [48.15, 8.68, 0], [96.3, 8.12, -2.32]])
+      for way, start in [(660728463, (-5331, 19785)), (660728468, (-5484, 19891))]],
     # 慶留間島 → 阿嘉島.
     (123891404, (-127100, 50814), 530, [5.5, 1, 1.25, 2, 0],
      [33, 33, 36, 36, 64.5, 125, 64.5, 36, 36, 33, 33],
@@ -91,6 +105,21 @@ ARCHES = {
     164326074: dict(kind="deck", start=43.7, end=253.7, drops=[27.5, 36.0]),
     123891404: dict(kind="balanced", start=138, end=392, drop=12.2, wing=64.5),
 }
+
+
+# Paired lanes share a slab, wall piers and a central plane of stays.
+# Tower dimensions are relative to the deck, in structural metres.
+TWIN = {}
+for west, east, depth, tower in [
+    (743286959, 743286960, 2.145,
+     dict(rise=45.3, anchor=[10.1, 14.8, 19.3, 23.7, 28, 32.2, 36.3, 40.3],
+          offset=11.5, pitch=7)),
+    (660728463, 660728468, 1.5, None),
+]:
+    for way, other in [(east, west), (west, east)]:
+        TWIN[way] = dict(mate=other, depth=depth)
+        if tower:
+            TWIN[way]["tower"] = tower
 
 
 def source_graph():
@@ -144,6 +173,8 @@ def build(target):
         for name, rows in refs.items():
             pages[name].append(dict(way=way, rows=rows, line=line, section=section,
                                     supports=supports, grade=grade))
+            if way in TWIN:
+                pages[name][-1]["pair"] = TWIN[way]
             if way in ARCHES:
                 pages[name][-1]["arch"] = ARCHES[way]
         print(way, len(line)-1, round(d, 1), length, *sorted(refs))

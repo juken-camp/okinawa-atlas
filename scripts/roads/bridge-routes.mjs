@@ -137,3 +137,32 @@ export function bridgeRoutes() {
     }
   return out;
 }
+
+// The Kaichu road uses two one-way alignments across each structure.
+// Route in both directions so the graph can choose the appropriate one.
+export function causewayRoutes() {
+  const trips = [];
+  for (const reverse of [false, true])
+    for (const mode of ["car", "walk"]) {
+      const a = {
+        name: "海中道路・本島側",
+        lon: 127.911,
+        lat: reverse ? 26.3316 : 26.33169,
+      };
+      const b = {
+        name: "海中道路・平安座側",
+        lon: reverse ? 127.94149 : 127.94145,
+        lat: reverse ? 26.337129 : 26.33722,
+      };
+      trips.push({
+        id: "causeway-" + mode + (reverse ? "-rev" : ""),
+        area: 0,
+        mode,
+        metres: reverse ? 2720 : 511,
+        reverse,
+        from: reverse ? b : a,
+        to: reverse ? a : b,
+      });
+    }
+  return trips;
+}

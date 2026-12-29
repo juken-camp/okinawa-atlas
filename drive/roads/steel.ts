@@ -9,7 +9,7 @@ type Coating = [number, number, number];
 
 // Closed section swept along a member in three dimensions. Use shared
 // rings at the bends and shade the webs more softly than the flanges.
-function member(
+export function member(
   b: Details,
   path: Vector3[],
   w: number,

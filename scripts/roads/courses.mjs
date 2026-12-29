@@ -5,7 +5,7 @@ import { gradeRoutes } from "./grade-routes.mjs";
 import { throughRoutes, tunnelRoutes } from "./tunnel-routes.mjs";
 import { supportRoutes } from "./support-routes.mjs";
 import { barrierRoutes } from "./barrier-routes.mjs";
-import { bridgeRoutes } from "./bridge-routes.mjs";
+import { bridgeRoutes, causewayRoutes } from "./bridge-routes.mjs";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { pathToFileURL } from "node:url";
@@ -147,6 +147,7 @@ export function selected() {
     ? [
         ...courses,
         ...bridgeRoutes(),
+        ...causewayRoutes(),
         ...barrierRoutes(),
         ...supportRoutes(),
         ...tunnelRoutes(),

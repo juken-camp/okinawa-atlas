@@ -3,6 +3,7 @@ import type { Pickets } from "./pickets.ts";
 import type { Station } from "./openings.ts";
 import { levelAt, type Span } from "./spans.ts";
 import { raisedArch } from "./steel.ts";
+import { fan } from "./stays.ts";
 import { bearing } from "./grades.ts";
 import type { BufferGeometry } from "three";
 import type { Segment } from "./network.ts";
@@ -335,6 +336,146 @@ function externalDeck(
   }
 }
 
+// Reciprocal surveyed spans have separate driving and walking surfaces,
+// but one load-bearing section. The source lines can differ from the
+// nominal median spacing, so preserve each route and fit the island to
+// the measured gap. Work in station metres even on unequal polylines.
+function pairedDeck(
+  b: Details,
+  steel: Details,
+  slats: Pickets,
+  span: Span,
+  mate: Span,
+  off: Map<number, unknown>,
+) {
+  const pair = span.pair!;
+  const a = alignment(span),
+    z = alignment(mate);
+  const [road, l, r, path] = span.section;
+  const total = span.line[span.line.length - 1][2];
+  const mid: Alignment = (m) => {
+    const p = a(m),
+      q = z(total - m);
+    const x = p.nx - q.nx,
+      y = p.nz - q.nz,
+      w = Math.hypot(x, y);
+    return {
+      m,
+      x: (p.x + q.x) / 2,
+      z: (p.z + q.z) / 2,
+      nx: x / w,
+      nz: y / w,
+      top: (p.top + q.top) / 2,
+    };
+  };
+  const room = (s: Frame) => {
+    const p = a(s.m),
+      q = z(total - s.m);
+    return ((p.x - q.x) * s.nx + (p.z - q.z) * s.nz) * 69 - road - 2 * r;
+  };
+  const width = road + l + r + path;
+  const seats: number[] = [],
+    samples: number[] = [];
+  let start = 0;
+  for (const d of span.supports) {
+    const n = Math.ceil(d / 4);
+    for (let i = 0; i < n; i++) samples.push(start + (i * d) / n);
+    start += d;
+    seats.push(start);
+  }
+  // Include both original polylines so an extra vertex on just one bank
+  // cannot leave a diagonal crack at the median.
+  const knots = samples
+    .concat(
+      total,
+      span.line.map((p) => p[2]),
+      mate.line.map((p) => total - p[2]),
+    )
+    .sort((a, b) => a - b)
+    .filter((m, i, v) => !i || m - v[i - 1] > 0.01);
+  if (off.has(span.way)) externalDeck(span, b, slats, a, knots);
+  if (off.has(mate.way))
+    externalDeck(mate, b, slats, z, knots.map((m) => total - m).reverse());
+  loft(b, mid, knots, (s) => {
+    const w = room(s) * 0.5;
+    return [
+      [-w - 0.16, -0.51, 0x757b76],
+      [-w - 0.12, 0.136, 0x999b8e],
+      [-w + 0.11, 0.172, 0xb4b5a6],
+      [w - 0.11, 0.172, 0xb4b5a6],
+      [w + 0.12, 0.136, 0x999b8e],
+      [w + 0.16, -0.51, 0x757b76],
+    ];
+  });
+  const base = pair.tower ? 8.4 : 9.1;
+  loft(b, mid, knots, (s) => {
+    const w = width + room(s) * 0.5 - 0.13;
+    return [
+      [-base + 0.22, -pair.depth, 0x686c69],
+      [-base, -pair.depth + 0.18, 0x898e8d],
+      [-base - 0.35, -0.89, 0xb2b3ac],
+      [-w, -0.46, 0x797f7d],
+      [-w, -0.38, 0xbfc2be],
+      [w, -0.38, 0xbfc2be],
+      [w, -0.46, 0x797f7d],
+      [base + 0.35, -0.89, 0xb2b3ac],
+      [base, -pair.depth + 0.18, 0x898e8d],
+      [base - 0.22, -pair.depth, 0x686c69],
+    ];
+  });
+  for (const m of seats.slice(0, -1)) {
+    const s = mid(m),
+      hi = s.top - pair.depth;
+    const main = pair.tower && Math.abs(m - total / 2) < 0.1;
+    const w = base * 2,
+      d = main ? 5.5 : 1.55;
+    column(b, s, 0, -2.7, hi - 0.16, w, d, 0);
+    b.post(s, hi - 0.68, 0, 0, w + 0.52, d + 0.31, 0.52, 0x858986, 0xc3c4bc);
+    for (const part of [-1, 0, 1])
+      b.post(
+        s,
+        hi - 0.18,
+        part * w * 0.36,
+        0,
+        1.3,
+        1.04,
+        0.26,
+        0x3f4d50,
+        0x646f70,
+      );
+  }
+  for (const m of [0, total]) {
+    const s = mid(m),
+      w = 2 * width + room(s),
+      dir = m ? -1 : 1;
+    b.post(
+      s,
+      -2.7,
+      0,
+      -dir * 0.5,
+      w + 0.39,
+      2.68,
+      s.top + 1.49,
+      0x89897f,
+      0xb0b0aa,
+    );
+    b.post(
+      s,
+      s.top - 1.34,
+      0,
+      -dir * 0.5,
+      w + 0.59,
+      3.14,
+      1.02,
+      0x858781,
+      0xbdbcb5,
+    );
+  }
+  if (pair.tower)
+    fan(steel, slats, mid, total / 2, room(mid(total / 2)), pair.tower);
+  return seats.length - 1;
+}
+
 function render(
   span: Span,
   b: Details,
@@ -513,9 +654,13 @@ export function bridges(
     for (const s of samples)
       if (s.m >= station - 470 && s.m <= station + 620) joint(b, geo, s, off);
   let count = 0;
-  for (const { span, from, to } of off.values())
-    count += render(span, b, steel, slats, from, to, true);
-  for (const { span, from, to } of ranges.values())
-    count += render(span, b, steel, slats, from, to);
+  const all = new Map([...off, ...ranges]);
+  for (const { span, from, to } of all.values()) {
+    const other = span.pair && all.get(span.pair.mate)?.span;
+    if (other) {
+      if (span.way < other.way)
+        count += pairedDeck(b, steel, slats, span, other, off);
+    } else count += render(span, b, steel, slats, from, to, off.has(span.way));
+  }
   return count;
 }

@@ -47,7 +47,7 @@ for (const [id, metres, minimum, carriage, left, right] of [
 import { readFileSync, readdirSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { readSpans, levelAt, locate } from "../../drive/roads/spans.ts";
-import { bridgeRoutes } from "../../scripts/roads/bridge-routes.mjs";
+import { bridgeRoutes, crossings } from "../../scripts/roads/bridge-routes.mjs";
 import { audit } from "../../scripts/roads/geometry.mjs";
 
 function packet(f) {
@@ -74,8 +74,36 @@ test("each page agrees with the immutable lane order, direction and geometry", a
       for (const [a, z, m] of s.line) assert.ok(Number.isFinite(levelAt(s, m)));
     }
   }
-  assert.equal(ways.size, 11);
-  assert.equal(edges, 58);
+  // The original 11 bridges and 58 rows remain, plus two paired
+  // structures (four directional ways and five lane rows).
+  for (const [, , way] of crossings) assert.ok(ways.has(way));
+  for (const way of [743286959, 743286960, 660728463, 660728468])
+    assert.ok(ways.has(way));
+  assert.equal(ways.size, 15);
+  assert.equal(edges, 63);
+});
+test("二つの車道の対応を片方だけや異なる向きの記録から作らない", async () => {
+  const { decode, message } = packet("3503-1737.bin");
+  const pair = (p) => p[3].find((r) => r.way === 743286959);
+  const mate = (p) => p[3].find((r) => r.way === 743286960);
+  assert.equal((await decode()).filter((s) => s.pair).length, 4);
+  for (const mutate of [
+    (p) => delete pair(p).pair,
+    (p) => (pair(p).pair.mate = pair(p).way),
+    (p) => (pair(p).pair.mate = 660728468),
+    (p) => delete mate(p).pair.tower,
+    (p) => (mate(p).pair.tower.anchor[3] = null),
+    (p) => (mate(p).grade[1][1] += 0.25),
+    (p) => mate(p).line.reverse(),
+    (p) => {
+      pair(p).pair.tower.pitch = 21;
+      mate(p).pair.tower.pitch = 21;
+    },
+  ]) {
+    const stale = structuredClone(message);
+    mutate(stale);
+    assert.equal(await decode(stale), undefined);
+  }
 });
 test("do not attach surplus geometry or grades from a stale or malformed file", async () => {
   const { decode, message } = packet("3473-1757.bin");

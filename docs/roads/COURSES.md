@@ -74,3 +74,28 @@ node scripts/roads/overlay.mjs "$REF" "$SHOTS"
 比較図は北が上で各辺 110 m。右の道路面は国土交通省 PLATEAU 那覇市（2020年度）の内周を含む外形、橙の線は [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)（ODbL 1.0）。両者は描画入力。写真や地理院道路の取材時期は地点で異なり、歩道を含む道路縁と車線境界、分離帯を含む中心と片側車道の中心、道路上を通る構造物を混同しない。z15/16 の量子化はそれぞれ約 0.27/0.13 m、z18 の1画素は約 0.53 m で、測量上の位置精度を保証しない。
 
 完全に同じカメラから道路形状だけを比較する場合、別の SHOTS に出力して `PIN_VIEW="$OLD_SHOTS"` を追加する。検証用の描画直前に同じ位置・姿勢を読み、描画後に本来のカメラに戻す。経路と描画物は通常どおり更新し、計測器は距離、画角、ビューポートも照合する。stats.json に pinned と実際のカメラ位置 actual を保存する。この比較は操作や性能の判定には使わない。通常の走行評価は PIN_VIEW を指定せずに実行する。
+
+## 海中道路・上下線
+
+`COURSES=causeway-car,causeway-walk,causeway-car-rev,causeway-walk-rev`。本島側から平安座島方面は北緯26.33169 東経127.911〜26.33722 127.94145、逆向きは26.337129 127.94149〜26.33160 127.911。上下線の別の始終点を道路上に取る。通常検索で車・徒歩とも約3,230 mと約3,234 m。高さや構造物を調整した追加検査用。経路の選択、視点の単位、実装は [bridge-routes.mjs](../../scripts/roads/bridge-routes.mjs) と [capture.mjs](../../scripts/roads/capture.mjs)。
+
+|コース|指定m|動く枚数|海側の診断用視点 FLANK / HEIGHT_M / AIM（m）|
+|---|---|---|---|
+|causeway-car|384|9|−120 / 14 / 15|
+|causeway-walk|475|9|−57 / 9 / 0|
+|causeway-car-rev|2608|9|−120 / 14 / 15|
+|causeway-walk-rev|2635|9|−57 / 9 / 0|
+|causeway-car|2950|6|−57 / 9 / 0|
+|causeway-walk-rev|187|6|−57 / 9 / 0|
+|causeway-walk|511|6|−120 / 14 / 15|
+|causeway-car|682|6|−57 / 9 / 0|
+|shore-uruma-car-rev|4357、4640|各6|−57 / 9 / 0|
+
+車の START_M は指定−7、徒歩は指定−4。静止7枚は通常、風景、左右、上空、復帰、診断用側面。手順の例は次の通り。前後の配信ポートは別にする。
+
+```sh
+export COURSES=causeway-walk STATION=511 START_M=507 FRAMES=6 SPACE=1 BOTH_SIDES=1 SIDE=1 TRACE_IO=1 FLANK=-120 HEIGHT_M=14 AIM=15
+SHOTS="$OUT/before" BASE="$OLD" node scripts/roads/capture.mjs
+PIN_VIEW="$OUT/before" PIN_DECK=1 SHOTS="$OUT/after" BASE="$NEW" node scripts/roads/capture.mjs
+PIN_VIEW="$OUT/after" SHOTS="$OUT/absolute" BASE="$OLD" node scripts/roads/capture.mjs
+```

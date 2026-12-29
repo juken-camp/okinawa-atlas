@@ -1,4 +1,4 @@
-import { BRIDGE } from "../street-profile.ts";
+import { BRIDGE, ONE_WAY } from "../street-profile.ts";
 import { matchingPage } from "./supplement.ts";
 
 // Centre line in the original 1/128-unit grid. Third coordinate is
@@ -9,7 +9,15 @@ export type Arch = { start: number; end: number } & (
   | { kind: "deck"; drops: [number, number] }
   | { kind: "balanced"; drop: number; wing: number }
 );
+export type Tower = {
+  rise: number;
+  anchor: number[];
+  pitch: number;
+  offset: number;
+};
+type Pair = { mate: number; depth: number; tower?: Tower };
 export type Span = {
+  pair?: Pair;
   arch?: Arch;
   way: number;
   rows: [number, number][];
@@ -128,6 +136,101 @@ function shape(s: Span) {
   return s.grade[s.grade.length - 1][0] === end;
 }
 
+// Paired carriageways are only supported when both complete alignments
+// share one page, run with traffic in opposite directions and agree on
+// the cross-section, bearings and heights. Never infer a combined bridge
+// solely from parallel plan geometry.
+function validMate(s: Span, page: Map<number, Span>) {
+  const pair = s.pair;
+  if (pair === undefined) return true;
+  if (
+    !pair ||
+    s.arch ||
+    pair.mate === s.way ||
+    !Number.isFinite(pair.depth) ||
+    pair.depth < 1 ||
+    pair.depth > 4
+  )
+    return false;
+  const other = page.get(pair.mate);
+  const end = s.line.at(-1)!;
+  if (
+    !other ||
+    other.pair?.mate !== s.way ||
+    other.pair.depth !== pair.depth ||
+    !s.section[3] ||
+    s.section[4] ||
+    s.section.some((w, i) => w !== other.section[i]) ||
+    s.rows.length !== s.line.length - 1 ||
+    s.supports.length !== other.supports.length ||
+    s.supports.some(
+      (m, i) => m !== other.supports[other.supports.length - 1 - i],
+    ) ||
+    other.line.at(-1)![2] !== end[2] ||
+    s.grade.length !== other.grade.length
+  )
+    return false;
+  const total = end[2];
+  for (const [i, [m, h, v]] of s.grade.entries()) {
+    const [n, y, w] = other.grade[other.grade.length - 1 - i];
+    if (
+      Math.abs(m + n - total) > 0.01 ||
+      Math.abs(h - y) > 0.01 ||
+      Math.abs(v + w) > 0.01
+    )
+      return false;
+  }
+  const [x, z] = s.line[0],
+    dx = end[0] - x,
+    dz = end[1] - z;
+  const scale = 69 / (128 * Math.hypot(dx, dz));
+  const middle = s.section[0] + 2 * s.section[2];
+  for (const [u, v, t] of other.line) {
+    const a = u - x,
+      b = v - z;
+    const d = (b * dx - a * dz) * scale;
+    if (
+      d < middle + 1.2 ||
+      d > middle + 5 ||
+      Math.abs((a * dx + b * dz) / (dx * dx + dz * dz) - (1 - t / total)) *
+        total >
+        2
+    )
+      return false;
+  }
+  const { tower } = pair;
+  if (tower === undefined) return other.pair.tower === undefined;
+  const mate = other.pair.tower;
+  if (
+    !tower ||
+    !mate ||
+    !Number.isFinite(tower.rise) ||
+    tower.rise < 15 ||
+    tower.rise > 80 ||
+    !Number.isFinite(tower.pitch) ||
+    tower.pitch < 3 ||
+    !Number.isFinite(tower.offset) ||
+    tower.offset < 5 ||
+    mate.rise !== tower.rise ||
+    mate.pitch !== tower.pitch ||
+    mate.offset !== tower.offset ||
+    !Array.isArray(tower.anchor) ||
+    !Array.isArray(mate.anchor) ||
+    tower.anchor.length !== mate.anchor.length ||
+    tower.anchor.length < 3 ||
+    tower.anchor.length > 18 ||
+    tower.offset + tower.pitch * (tower.anchor.length - 1) >= total / 2 - 3
+  )
+    return false;
+  return tower.anchor.every(
+    (h, i) =>
+      Number.isFinite(h) &&
+      h === mate.anchor[i] &&
+      h > (tower.anchor[i - 1] ?? 3) + 1 &&
+      h < tower.rise - 1,
+  );
+}
+
 // Validate both the file and each local reference. One compact copy of
 // the full span in each touched tile avoids re-starting at a tile edge.
 export async function readSpans(
@@ -165,6 +268,7 @@ export async function readSpans(
         !row ||
         row[0] < 0 ||
         !(row[5] & BRIDGE) ||
+        (s.pair !== undefined && !(row[5] & ONE_WAY)) ||
         used.has(i) ||
         k < 0 ||
         k + 1 >= s.line.length
@@ -179,6 +283,9 @@ export async function readSpans(
     }
     spans.push(s);
   }
+  const page = new Map(spans.map((s) => [s.way, s]));
+  if (page.size !== spans.length || !spans.every((s) => validMate(s, page)))
+    return;
   return spans;
 }
 
