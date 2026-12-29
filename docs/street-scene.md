@@ -240,7 +240,7 @@ SUPPORTS=off node scripts/scene-gallery.mjs 1c:800
 
 - 課題は、高層棟の間でも空き地とほぼ同じ強さで空からの反射光を受けていたこと。近隣の建物を低解像度の立体マスクに投影する。目的は壁の下部、庇の近く、隣棟に面したガラスや植栽で空からの光だけを弱めること。直射・ヘッドライト・窓の発光・空の色や全体の露出は変えない。
 - `drive/sky-exposure.ts` は実際に表示する建物の輪郭と屋上高を使う。高さに推定を含む。カメラ周辺約192m四方、３m間隔、４mごとに14層、８方位にそれぞれ６点を検査し、仰角の正弦を４つの向きにまとめた近似。上方・外縁では弱める。密な建物と高層棟の隙間では強くなる。地下や内部の光輸送、日照の測量には使えない。
-- `drive/exposure.worker.ts` で計算し、RGBA8 の３Ｄテクスチャ１枚（224 KiB）を更新する。処理中は新しい要求を１つだけ残す。早送り後に過去の区画を重ねず、離脱時に Worker と GPU 資源を解放する。Worker が使えなければ元の間接光に戻る。建物、地表、歩行者、車両や樹幹の PBR 材質で同じテクスチャを参照し、描画パスは増やさない。道路専用の素材・描画処理は変更しない。
+- `drive/exposure.worker.ts` で計算し、RGBA8 の３Ｄテクスチャ１枚（昼と雨は224 KiB、夕と夜は下記の追加分を含め384 KiB）を更新する。処理中は新しい要求を１つだけ残す。早送り後に過去の区画を重ねず、離脱時に Worker と GPU 資源を解放する。Worker が使えなければ元の間接光に戻る。建物、地表、歩行者、車両や樹幹の PBR 材質で同じテクスチャを参照し、描画パスは増やさない。道路専用の素材・描画処理は変更しない。
 - 比較は同一ビルドで `SKY=off` と `SKY=required` 。後者は WebGL の３Ｄテクスチャ送信、リンク済みシェーダーの使用、16以下のサンプラー数を検査する。`PROBE=1` はカメラ位置を確認するためのローカル試験用（再現コースに限る）。
 
 ```sh
@@ -559,17 +559,35 @@ TRIPS='{"a":["26.163624,127.772037","26.164421,127.772259"]}' \
 
 ## 夜の窓と玄関
 
-[那覇・壺屋の店舗](https://commons.wikimedia.org/wiki/File:%E3%81%A4%E3%81%BC%E3%82%84%E3%81%AE%E3%81%9D%E3%81%B0%E5%B1%8B_%E9%82%A3%E8%A6%87%E5%B8%82%E5%A3%BA%E5%B1%8B_Feb_28%2C_2010.jpg)、[安里](https://commons.wikimedia.org/wiki/File:%E6%A0%84%E7%94%BA%E3%82%8A%E3%81%86%E3%81%BC%E3%81%86_%E3%83%AA%E3%82%A6%E3%83%9C%E3%82%A6%E3%82%B9%E3%83%88%E3%82%A2_%E9%82%A3%E8%A6%87%E5%B8%82%E5%AE%89%E9%87%8C_Sep_10%2C_2011_%282%29.jpg)、[北谷・美浜](https://commons.wikimedia.org/wiki/File:JP_%E6%97%A5%E6%9C%AC_Japan_%E6%B2%96%E7%B9%A9_OKINAWA_Mihama_Chatan_SteakHouse88_Restaurant_night_January_2025_R12S_02.jpg)、[夜の建物](https://commons.wikimedia.org/wiki/File:JP_%E6%97%A5%E6%9C%AC_Japan_%E6%B2%96%E7%B9%A9_OKINAWA_%E5%A4%9C%E9%81%8A_%E9%82%A3%E9%9C%B8%E5%B8%82_Naha_night_walk_January_2025_R12S_06.jpg)の写真を参考にした。店舗は屋根・袖壁よりガラスや庇の内側が明るい。隣の窓はほぼ消えていて、照らされた入口に明るさが集まり、足元に淡い色が落ちる。市街地全体を明るくする補正は行わない。撮影場所・時刻・露出の異なる参考資料で、実測の発光量や在宅・営業の情報ではない。写真は配信物に含めていない。
+[那覇・壺屋の店舗](https://commons.wikimedia.org/wiki/File:%E3%81%A4%E3%81%BC%E3%82%84%E3%81%AE%E3%81%9D%E3%81%B0%E5%B1%8B_%E9%82%A3%E8%A6%87%E5%B8%82%E5%A3%BA%E5%B1%8B_Feb_28%2C_2010.jpg)、[安里](https://commons.wikimedia.org/wiki/File:%E6%A0%84%E7%94%BA%E3%82%8A%E3%81%86%E3%81%BC%E3%81%86_%E3%83%AA%E3%82%A6%E3%83%9C%E3%82%A6%E3%82%B9%E3%83%88%E3%82%A2_%E9%82%A3%E8%A6%87%E5%B8%82%E5%AE%89%E9%87%8C_Sep_10%2C_2011_%282%29.jpg)、[北谷・美浜](https://commons.wikimedia.org/wiki/File:JP_%E6%97%A5%E6%9C%AC_Japan_%E6%B2%96%E7%B9%A9_OKINAWA_Mihama_Chatan_SteakHouse88_Restaurant_night_January_2025_R12S_02.jpg)、[北谷のホテル入口（ファイル名の地名と看板が異なるため、比較は光の分布のみ）](https://commons.wikimedia.org/wiki/File:JP_%E6%97%A5%E6%9C%AC_Japan_%E6%B2%96%E7%B9%A9_OKINAWA_%E5%A4%9C%E9%81%8A_%E9%82%A3%E9%9C%B8%E5%B8%82_Naha_night_walk_January_2025_R12S_06.jpg)の写真を参考にした。店舗は屋根・袖壁よりガラスや庇の内側が明るい。隣の窓はほぼ消えていて、照らされた入口に明るさが集まり、足元に淡い色が落ちる。市街地全体を明るくする補正は行わない。撮影場所・時刻・露出の異なる参考資料で、実測の発光量や在宅・営業の情報ではない。写真は配信物に含めていない。
 
 - 住宅・事務所・店舗の元の素材は同じ。`node scripts/window-transmission.mjs`（ImageMagick と WebP が必要）で元の VP8 データをバイト単位で維持し、光を通す部分を ALPH に格納する。柱・サッシ・室外機・ポスターを除き、鉢植えの範囲では元の色から葉と枝を分離。逆光の穴を残す。圧縮後の増分は２枚計9,642 B。新たなテクスチャユニットは使わない。
 - 方位やカメラ位置に依存しない窓単位の点灯を夕方と夜に適用。窓の内側の視差とブラインドの遮光、色温度の差を近景に反映。建物のどこが開口かは推定。地上階の玄関の幅と位置は建物描画と同じ分割規則で決定する。偶数区画の壁では壁の中央を使わない。
-- 局所的な明かりは180 m四方の地表用接地テクスチャのアルファに記録。光の方向は建物の外向き。水域・既知の道路区域を除外し地表シェーダーだけで参照する。照明数や描画回数は増やさない。遮蔽物や配光の厳密な光線追跡はしない。
+- 玄関直下の明かりには180 m四方の地表用接地テクスチャのアルファも使用。光の方向は建物の外向き。水域・既知の道路区域を除外し地表シェーダーだけで参照する。この地表の効果には追加のライトや描画パスを使わない。周りの照明は次節を参照。
 - `PORCH=required` は接地場に候補があることを検証する。実際に照らされている画素の検査は別途 `night-check.py` で行う。960×540 WebKit の同じ位置、同じ向きの画像を使用する。判定の対象は名護の開口の明暗、柱と消灯部の光漏れ、玄関前の地面、白飛び。これは実写の再現率を示す試験ではない。
 
 ```sh
 ENGINE=webkit IMAGE_FORMAT=jpeg WIDTH=960 HEIGHT=540 WEATHER=night PAN=-5 PORCH=required \
   SHOTS=shots/rooms node scripts/scene-gallery.mjs 5w:2321,3220
 python scripts/night-check.py shots/rooms
+```
+
+### 周囲の夜景と照明の検証
+
+- 通常ルートの夕暮れ・夜に、玄関と地上２層の窓を近傍の光源候補にする。建物の外形・高さは既存データを参照し、配置は `elevations.ts`、回路と色は `room-light.ts` の規則で近似する。画像内の遮光やGPUの小数演算で差が出る。測光値、実物の窓位置、営業・在宅状況は分からない。倉庫、設備、閉じた面、地面との高低差が大きい入口は光源に加えない。
+- 空の見通しを計算する worker で、外向きの光が近くの表面に入射する向きを集計。建物の背後や間に高い外形がある場合は減光する。格子幅より小さな物体や開口部は区別できないため、壁・柱は弱い反射に抑える。窓の前の人や車、木、地面は材質と法線を使って光を受ける。周囲 56 m の点灯密度から大気の散乱と照り返しを滑らかに推定。トンネル内では街の光を抑える。
+- 夕・夜だけ光の強さと方向を10層追加し、64×64×24 の RGBA8 で 384 KiB。昼・雨は従来の14層 224 KiB で、窓のリストを worker に転送しない。照明用の追加データ配信なし。天候が切り替わるとテクスチャを入れ替えて旧GPU資源を解放する。
+- 店先・街灯・自動販売機は２灯で共有。夜間は太陽の代わりに近くの１灯の影を描く。照射範囲と画角の離れ方を選択に反映。２灯のうち、街路樹・走行車・歩行者のインスタンスが作る影を視認しやすい方を優先する。選択の評価が拮抗するときは影を減衰して引き継ぐ。移動中に描画負荷が大きくなったときとソフトウェア描画での移動中は、光を残し局所影の更新と表示を省く。画角の外でも照射範囲に入る人物や車・建物は影の描画に残す。閉じるとライトと影のテクスチャを解放。近接した複数の光源の遮蔽、ガラスの透過・光の回折まで求めるものではない。
+- 変更前後の画角・座標・解像度が一致することを確認してから名護の `night-check.py` の閾値を適用。玄関、消灯窓、柱、ベランダの輝度と白飛びを比較する。`SKY=required` と `PORCH=required` を併用したときは実際の WebGL2 への転送バイトを調べる。`KEYLIGHT=check` は灯具のあるときだけ夜間の影バッファを検査する。
+
+```sh
+node --test tests/{porch-light,sky-exposure,emitters,performance}.test.mjs
+PROBE=1 SKY=required PORCH=required KEYLIGHT=required PAN=-5 \
+  WIDTH=960 HEIGHT=540 WEATHER=night SHOTS=shots/latest node scripts/scene-gallery.mjs 5w:2321,3220
+python scripts/night-check.py shots/latest
+PROBE=1 SKY=required SHEETS=required PORCH=required KEYLIGHT=check \
+  WIDTH=393 HEIGHT=852 WEATHER=sun,night,sunset,rain,sun,night \
+  SHOTS=shots/presets node scripts/scene-gallery.mjs 1c:3550
 ```
 
 ## 樹木が暗い空の前で光って見えるとき

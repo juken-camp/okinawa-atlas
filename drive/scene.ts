@@ -1,3 +1,4 @@
+import { skipLampShadow, streetKey } from "./emitters";
 import "./stage.css";
 import { cabinView, cabinReady } from "./cabin.ts";
 import { streetHorizon } from "./middle-distance.ts";
@@ -73,7 +74,7 @@ async function run(ride: Ride) {
   scene.add(new T.AmbientLight(0xffffff, 2.15), sun);
   const clip = instanceView();
   scene.onBeforeRender = (_, root, cam) =>
-    clip.start(root, cam, sun, canvas.height);
+    clip.start(root, cam, streetKey(scene) ?? sun, canvas.height);
   const samples: Elevation[] = [];
   function height(x: number, z: number) {
     for (const at of samples) {
@@ -148,6 +149,7 @@ async function run(ride: Ride) {
       const texels=shadows(now,painted,moving,budget.level);
       if (sun.castShadow) shadowResolution(sun,texels);
       const eye = player.frame(now, W, H, canvas);
+      if (moving && (software || budget.level > 0)) skipLampShadow(scene);
       distant?.(eye, canvas);
       if (!player.city) drawStreets(eye, 0.01, false, false, canvas, true);
       fringe?.(eye, canvas, drawStreets.skyline, sun);
@@ -176,6 +178,8 @@ async function run(ride: Ride) {
         submittedAt = now;
         submitted = queue.fenceSync(queue.SYNC_GPU_COMMANDS_COMPLETE, 0);
       }
+      const lampWidth = String(streetKey(scene)?.shadow.map?.width ?? 0);
+      if (canvas.dataset.spotShadow !== lampWidth) canvas.dataset.spotShadow = lampWidth;
       const shadowWidth=String(sun.castShadow ? sun.shadow.map?.width || 0 : 0);
       if(canvas.dataset.shadowWidth!==shadowWidth)canvas.dataset.shadowWidth=shadowWidth;
       canvas.dataset.environment =

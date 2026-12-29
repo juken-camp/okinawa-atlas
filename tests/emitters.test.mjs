@@ -10,6 +10,10 @@ import {
   registerDisplays,
   poolWeight,
   nightLights,
+  streetKey,
+  registerBlocker,
+  skipLampShadow,
+  offAxis,
 } from "../drive/emitters.ts";
 
 async function load(name) {
@@ -72,7 +76,13 @@ test("街灯の発光面に実際の行列を適用し、地面からの距離�
     if (obj.isSpotLight) spots.push(obj);
   });
   assert.equal(spots.length, 2);
+  assert.equal(streetKey(world), undefined);
   assert.deepEqual(lighting.update(cam, 1, 0), { lamps: 2, halos: 4 });
+  assert.equal(streetKey(world), spots[0]);
+  assert.equal(spots.filter((s) => s.castShadow).length, 1);
+  assert.equal(streetKey(world).shadow.needsUpdate, true);
+  assert.equal(streetKey(world).shadow.autoUpdate, false);
+  assert.ok(streetKey(world).shadow.camera.near < streetKey(world).distance);
   assert.ok(Math.abs(spots[0].position.z * 69 + 7.64 * led.x) < 1e-5);
   assert.ok(Math.abs(spots[0].position.y * 69 - 7.64 * led.y + 0.05) < 1e-5);
   assert.ok(
@@ -81,6 +91,7 @@ test("街灯の発光面に実際の行列を適用し、地面からの距離�
     ),
   );
   assert.deepEqual(lighting.update(cam, 1, 1), { lamps: 0, halos: 0 });
+  assert.equal(streetKey(world), undefined);
   group.visible = false;
   assert.deepEqual(lighting.update(cam, 1, 0), { lamps: 0, halos: 0 });
   group.visible = true;
@@ -149,4 +160,86 @@ test("自販機の発光は向きと配置を追い、昼・遠景・読込解�
   assert.equal(pool.update(cam, 1, 0).lamps, 0);
   pool.dispose();
   assert.deepEqual(scene.children, [tile]);
+});
+
+test("影は前方を照らす灯具を優先し、振り向いても単独光源の強さを変えない", () => {
+  assert.equal(offAxis(2, 8, 2), 0);
+  assert.equal(offAxis(-8, 8, 2), offAxis(8, 8, 2));
+  assert.equal(offAxis(3, -4, 2), 5);
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(60, 0.46, 0.005, 10);
+  const front = new T.Group(),
+    back = new T.Group();
+  const panel = (z) => [
+    { at: new T.Vector3(0, 0.018, z / 69), axis: new T.Vector3(0, -1, 0) },
+  ];
+  registerDisplays(front, panel(-9));
+  registerDisplays(back, panel(8));
+  scene.add(front, back);
+  const lights = nightLights(scene, true);
+  lights.start();
+  lights.update(camera, 1, 0);
+  assert.ok(streetKey(scene).position.z < 0);
+  assert.equal(streetKey(scene).shadow.mapSize.x, 384);
+  camera.rotation.y = Math.PI;
+  lights.update(camera, 1, 0);
+  assert.ok(streetKey(scene).position.z > 0);
+  back.visible = false;
+  lights.update(camera, 1, 0);
+  const lamp = streetKey(scene);
+  const power = lamp.intensity;
+  lamp.shadow.map = new T.WebGLRenderTarget(1, 1);
+  skipLampShadow(scene);
+  assert.equal(streetKey(scene), undefined);
+  assert.equal(lamp.intensity, power);
+  assert.equal(lamp.shadow.intensity, 0);
+  assert.equal(lamp.shadow.needsUpdate, false);
+  camera.rotation.y = 0;
+  lights.update(camera, 1, 0);
+  assert.equal(power, streetKey(scene).intensity);
+  assert.equal(lamp.shadow.needsUpdate, true);
+  assert.ok(lamp.shadow.intensity > 0);
+  lights.dispose();
+  assert.equal(streetKey(scene), undefined);
+});
+
+test("同じ車、樹木、歩行者の座標を使い、２灯を消さずに影だけ引き継ぐ", () => {
+  const scene = new T.Scene(),
+    cam = new T.PerspectiveCamera(58, 0.46, 0.01, 30);
+  const screens = new T.Group();
+  registerDisplays(
+    screens,
+    [4, 10].map((z) => ({
+      at: new T.Vector3(0, 1.6 / 69, -z / 69),
+      axis: new T.Vector3(0, -1, 0),
+    })),
+  );
+  const mesh = new T.InstancedMesh(
+    new T.BoxGeometry(),
+    new T.MeshBasicMaterial(),
+    1,
+  );
+  const part = new T.Matrix4().makeTranslation(10, 0, 0);
+  registerBlocker(mesh, 1, part);
+  const translation = new T.Matrix4();
+  function move(z) {
+    mesh.setMatrixAt(
+      0,
+      translation.makeTranslation(0, 0, -z / 69).multiply(part),
+    );
+  }
+  scene.add(mesh, screens);
+  const lights = nightLights(scene);
+  lights.start();
+  move(10);
+  assert.equal(lights.update(cam, 1, 0).lamps, 2);
+  assert.ok(Math.abs(streetKey(scene).position.z * 69 + 10) < 1e-6);
+  move(4);
+  assert.equal(lights.update(cam, 1, 0).lamps, 2);
+  assert.ok(Math.abs(streetKey(scene).position.z * 69 + 4) < 1e-6);
+  move(10);
+  mesh.visible = false;
+  assert.equal(lights.update(cam, 1, 0).lamps, 2);
+  assert.ok(Math.abs(streetKey(scene).position.z * 69 + 4) < 1e-6);
+  lights.dispose();
 });

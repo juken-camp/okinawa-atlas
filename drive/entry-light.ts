@@ -47,6 +47,8 @@ export function entryLight(
     width: Math.min(radius, (0.5 * w) / span),
     depth: role === 2 ? 2.56 : 3.16,
     power: scale * (role === 2 ? 0.42 : 0.54),
+    // Same electrical families as room-light.ts. No extra random seed.
+    warmth: role === 4 ? 0.04 : role === 1 ? 0.47 : role === 3 ? 1 : 0.78,
   };
 }
 export type EntryLight = NonNullable<ReturnType<typeof entryLight>>;

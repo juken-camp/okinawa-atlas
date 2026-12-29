@@ -466,7 +466,7 @@ function city(
     mat.onBeforeCompile = (shader) => {
       reflections(shader, () => {});
       glassTrees(shader);
-      receiveBlockLight(shader);
+      receiveBlockLight(shader, true);
       shader.uniforms.tint = natural;
       shader.uniforms.night = night;
       shader.uniforms.evening = evening;

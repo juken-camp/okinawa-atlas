@@ -139,7 +139,7 @@ export function trimMaterial(
   mat.customProgramCacheKey = () =>
     paint ? "returns/ac-v1" : "returns/plain-v1";
   mat.onBeforeCompile = (s) => {
-    receiveBlockLight(s);
+    receiveBlockLight(s, true);
     if (!paint) return;
     s.uniforms.housing = { value: paint };
     s.uniforms.wetUnit = wet;

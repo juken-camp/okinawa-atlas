@@ -1,3 +1,4 @@
+import { registerBlocker } from "./emitters.ts";
 import { garmentParts, gaitNormals } from "./garments.ts";
 import { walkFlow, walkingDistance, walkingStation } from "./walk-flow.ts";
 import { receiveBlockLight } from "./block-light.ts";
@@ -225,6 +226,7 @@ function mesh(
   };
   const actor = new T.Mesh(g, material);
   const inst = new T.InstancedMesh(g, material, 24);
+  registerBlocker(inst, 0.52);
   group.add(inst);
   // Simplified at less than ~40 pixels per actor. Near pedestrians and
   // their clothing retain all original facets.

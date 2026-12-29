@@ -85,7 +85,7 @@ export function instanceView() {
   function start(
     scene: T.Scene,
     camera: T.Camera,
-    sun: T.DirectionalLight,
+    source: T.DirectionalLight | T.SpotLight,
     height = Infinity,
   ) {
     const view = camera.matrixWorldInverse.elements;
@@ -97,8 +97,8 @@ export function instanceView() {
         camera.matrixWorldInverse,
       ),
     );
-    if (sun.castShadow) sun.shadow.updateMatrices(sun);
-    const lightVolume = sun.shadow.getFrustum();
+    if (source.castShadow) source.shadow.updateMatrices(source);
+    const lightVolume = source.shadow.getFrustum();
     scene.traverseVisible((mesh) => {
       if (mesh.userData.terrainView && mesh.layers.test(camera.layers)) {
         mesh.userData.terrainView(cameraVolume);
@@ -107,7 +107,7 @@ export function instanceView() {
       if (mesh.userData.buildingView && mesh.layers.test(camera.layers)) {
         mesh.userData.buildingView(
           cameraVolume,
-          sun.castShadow && mesh.castShadow ? lightVolume : undefined,
+          source.castShadow && mesh.castShadow ? lightVolume : undefined,
           camera.matrixWorld.elements[12],
           camera.matrixWorld.elements[14],
           focal,
@@ -133,7 +133,7 @@ export function instanceView() {
         b = staging(mesh);
         buffers.set(mesh, b);
       }
-      const shadow = sun.castShadow && mesh.castShadow;
+      const shadow = source.castShadow && mesh.castShadow;
       let diameter = 0,
         both = 0,
         eyeOnly = 0,

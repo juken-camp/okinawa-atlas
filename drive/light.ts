@@ -1,3 +1,4 @@
+import { skyGlow } from "./block-light.ts";
 import { portalLight } from "./enclosure";
 import { nightLights } from "./emitters";
 import { nextGust } from "./breeze";
@@ -25,6 +26,8 @@ export function sky(
   ) as T.AmbientLight;
   // Warm bounce off pale concrete below, cooler sky fill above.
   const bounce = new T.HemisphereLight(0xe6efff, 0xf0be91, 0);
+  const urban = { value: 0 },
+    amberMist = new T.Color(0x48433b);
   dome.material.toneMapped = false;
   const mode = document.querySelector("#weather") as HTMLSelectElement;
   const { rain, update: precipitation } = shower();
@@ -60,7 +63,14 @@ export function sky(
   const sunlight = { value: sunDirection(false, false) };
   const dusk = { value: 0 };
   dome.material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { dusk, wet, night, sunlight, skyOffset });
+    Object.assign(shader.uniforms, {
+      dusk,
+      wet,
+      night,
+      urban,
+      sunlight,
+      skyOffset,
+    });
     shader.vertexShader =
       "varying vec3 ray;\n" +
       shader.vertexShader
@@ -73,7 +83,7 @@ export function sky(
           "#include <begin_vertex>\nray=position;",
         );
     shader.fragmentShader =
-      "uniform float night,wet,dusk; uniform vec3 sunlight; varying vec3 ray;\n" +
+      "uniform float night,wet,dusk,urban; uniform vec3 sunlight; varying vec3 ray;\n" +
       shader.fragmentShader
         .replace("#include <common>", "#include <common>\n" + skyUv)
         .replace(
@@ -100,6 +110,8 @@ export function sky(
    outgoingLight+=mix(vec3(1.,.954,.838),vec3(1.,.56,.245),dusk)
         *(midday*.84+dusk)*(radiance*(.8+.47*cloud)+2.4*(1.-smoothstep(.009,.015,sun)));
    outgoingLight+=night*band*vec3(.014,.024,.055);
+   // Urban sky glow is strongest in the humid layer at the horizon.
+   outgoingLight+=urban*exp(-abs(r.y)*5.8)*(.47+cloud)*vec3(.114,.078,.033);
    #include <opaque_fragment>`,
         );
   };
@@ -136,7 +148,7 @@ export function sky(
     dusk.value = +(w === "sunset");
     wet.value = +(w === "rain");
     night.value = +(w === "night");
-    evening.value = night.value + .23*dusk.value;
+    evening.value = night.value + 0.23 * dusk.value;
     sunlight.value.copy(sunDirection(street, !!dusk.value));
     const meridian = -Math.atan2(sunlight.value.z, sunlight.value.x);
     skyOffset.value.set(meridian / (2 * Math.PI), dusk.value ? 0 : 0.5);
@@ -186,7 +198,9 @@ export function sky(
     air.copy(scene.fog.color);
     scene.environmentIntensity = dark ? 0.12 : r ? 0.51 : sunset ? 0.65 : 0.9;
     bounce.intensity = dark ? 0 : r ? 0.24 : sunset ? 0.39 : 0.59;
-    bounce.groundColor.set(r ? 0xb1b9ba : 0xf0be91);
+    urban.value = 0;
+    bounce.color.set(dark ? 0xffebc8 : 0xe6efff);
+    bounce.groundColor.set(dark ? 0xffd29f : r ? 0xb1b9ba : 0xf0be91);
     if (!dark && !r) {
       ambient.color.set(0xcbd9f3);
       ambient.intensity = sunset ? 0.32 : 0.21;
@@ -237,11 +251,20 @@ export function sky(
         street,
         1 / cam.projectionMatrix.elements[0],
       );
+      if (night.value) {
+        const a = skyGlow(p.x * 69, p.z * 69) * (1 - shelter);
+        urban.value = a;
+        bounce.intensity = a * 0.132;
+        scene.environmentIntensity = 0.12 + a * 0.034;
+      }
       const exposure = portalLight(shelter, lift, night.value);
       beams.intensity = driving ? exposure.beam : 0;
       if (scene.fog instanceof T.FogExp2) {
         const aligned = shelter * (1 - lift);
-        scene.fog.color.copy(air).lerp(interior, 0.79 * aligned);
+        scene.fog.color
+          .copy(air)
+          .lerp(amberMist, urban.value * 0.77)
+          .lerp(interior, 0.79 * aligned);
         scene.fog.density = openDensity * (1 - 0.51 * aligned);
       }
       beams.position.copy(p).addScaledVector(travel, 0.012);
@@ -262,10 +285,21 @@ export function sky(
       glass?.update(onGlass, dt);
       prev = now;
       if (night.value && !streetSources && !street) {
-        streetSources = nightLights(scene);
+        streetSources = nightLights(scene, mobile);
         streetSources.start();
       }
-      return streetSources?.update(cam, night.value, lift);
+      if (streetSources) {
+        const local = streetSources.update(
+          cam,
+          night.value * (1 - shelter),
+          lift,
+        );
+        return {
+          ...local,
+          shopLights: streetSources.shopLights,
+          city: urban.value,
+        };
+      }
     },
     stop() {
       active = false;

@@ -15,7 +15,7 @@ import { preparing } from "./drive-assets";
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { light, night, wet } from "./light";
-import { registerLens } from "./emitters";
+import { registerLens, registerBlocker } from "./emitters";
 import { silhouettes, attachSilhouette } from "./silhouette.ts";
 import { localPosition, modelParts, type Part } from "./model-parts.ts";
 const models = new Map<string, Promise<Part[]>>();
@@ -180,6 +180,8 @@ export function props(
       steering ? 24 : 12,
     );
     const lightName = inst.material.name;
+    if (!parts.length && (name.endsWith("tree") || hasCabin(name)))
+      registerBlocker(inst, 1, base);
     if (parked && (lightName === "Headlight" || lightName === "Tail")) {
       // The GLB cache is shared with cars on the move.
       inst.material = inst.material.clone();

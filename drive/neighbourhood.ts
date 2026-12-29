@@ -35,6 +35,9 @@ import { roofSite } from "./rooftop";
 import { bakeContact } from "./daylight";
 import { parkingPlans, wheelStop, type ParkFrame, type ParkingLookup } from "./parking-layout";
 import { entryLight, type EntryLight } from "./entry-light";
+import type { Porch } from "./porch-light";
+import type { RoomShell } from "./window-wash";
+import { registerPorches } from "./emitters";
 import { coverAt, landRevision } from "./relief";
 import { protectedLand } from "./cover";
 import { wildPlants } from "./wild";
@@ -440,6 +443,7 @@ export function neighbourhood(
       const used = new Set();
       const entries: Entrance[] = [];
       const porches: EntryLight[] = [];
+      const entrances: Porch[] = [], roomShells: RoomShell[] = [];
       const beds: T.Vector2[][] = [];
       const shelves: Parameters<typeof yard.shelf>[0][] = [];
       let retail: ReturnType<typeof arcade> | undefined;
@@ -477,13 +481,24 @@ export function neighbourhood(
             ),
           );
         const sign = T.ShapeUtils.isClockWise(ring) ? -1 : 1;
-        const use=structure(b);
+        const use = structure(b);
         if (use?.kind === 1) beds.push(ring);
-        const roof = ground(ring[0].x, ring[0].y) + (use?.height??shellHeight(b[0]));
+        const height = shellHeight(b[0]);
+        const floor = ground(ring[0].x, ring[0].y);
+        const roof = floor + (use?.height ?? height);
+        const rise = roofPlan(b)?.rise ?? 0;
         const seed = buildingSeed(b);
         const face = appearance(b, seed);
-        const porch = !use && entryLight(ring, sign, face, seed, shellHeight(b[0]));
-        if (porch) porches.push(porch);
+        if (!use && !face.industrial)
+          roomShells.push({ ring, sign, seed, style: face, height, rise, floor });
+        const porch = !use && entryLight(ring, sign, face, seed, height);
+        if (porch) {
+          porches.push(porch);
+          // Use the same floor plane as the detailed shell. Steep lots and
+          // buried entrances must not flood the opposite bank with light.
+          if (Math.abs(floor - ground(porch.x, porch.z)) < 1.55)
+            entrances.push({ ...porch, x: porch.x + ox, z: porch.z + oz, y: floor + 2.23 });
+        }
         sites.push({
           ring,
           y: roof,
@@ -559,8 +574,7 @@ export function neighbourhood(
           z - S * u + C * k,
         ];
         const hash = Math.abs(Math.imul(b[1], 733) ^ Math.imul(b[2], 371));
-        const height = shellHeight(b[0]);
-        const envelope = height - (roofPlan(b)?.rise ?? 0);
+        const envelope = height - rise;
         const base = roof - height - y;
         const top = base + envelope;
         const poi = nearby
@@ -662,7 +676,9 @@ export function neighbourhood(
         }
       }
       bakeSkyline(ox, oz, ground(0, 0), sites);
-      indirect.update(ox, ground(0, 0), oz, sites);
+      indirect.update(ox, ground(0, 0), oz, sites, entrances, roomShells);
+      canvas.dataset.doorSites = String(entrances.length);
+      registerPorches(fixed, entrances);
       retail?.finish();
       const lots = blocks.flatMap((m) => (m.userData.lots || []) as number[][]);
       if (lots.length && !requestedParking) {
@@ -1175,6 +1191,10 @@ export function neighbourhood(
         ),
       });
     }
+    indirect.refresh();
+    const windows = String(indirect.lamps);
+    if (canvas.dataset.windowSources !== windows)
+      canvas.dataset.windowSources = windows;
     const skySites = String(indirect.sites);
     if (canvas.dataset.skySites !== skySites)
       canvas.dataset.skySites = skySites;

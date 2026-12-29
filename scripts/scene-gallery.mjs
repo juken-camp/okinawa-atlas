@@ -47,6 +47,8 @@ try {
           samplers: 0,
           sheetLayers: 0,
           sheetPrograms: 0,
+          depth: 0,
+          irradiated: 0,
         });
         const upload = gl.texSubImage3D,
           find = gl.getUniformLocation;
@@ -58,10 +60,19 @@ try {
             args[0] === this.TEXTURE_3D &&
             args[5] === 64 &&
             args[6] === 64 &&
-            args[7] === 14 &&
+            (args[7] === 14 || args[7] === 24) &&
             this.canvas.closest?.("#world")
-          )
+          ) {
             uploaded.updates++;
+            uploaded.depth = args[7];
+            uploaded.irradiated = 0;
+            const data = args[10];
+            if (uploaded.depth === 24 && data instanceof Uint8Array) {
+              const off = args[11] || 0, layer = 64 * 64 * 4;
+              for (let j = off + layer * 14; j < off + layer * 24; j += 4)
+                if (data[j] || data[j + 1]) uploaded.irradiated++;
+            }
+          }
           return upload.apply(this, args);
         };
         gl.getUniformLocation = function (program, name) {
@@ -444,9 +455,10 @@ try {
           );
         if (env.SKY === "required")
           await f.waitForFunction(
-            () => +document.querySelector("#world canvas").dataset.skySites > 0,
-            undefined,
-            { timeout: 10000 },
+            (depth) => +document.querySelector("#world canvas").dataset.skySites > 0 &&
+              window.__sky?.depth === depth,
+            weather === "night" || weather === "sunset" ? 24 : 14,
+            { timeout: 22000 },
           );
         if (env.BOARDS === "required")
           await f.waitForFunction(
@@ -556,6 +568,24 @@ try {
             JSON.stringify(data.sky),
           );
           assert.ok(data.sky.samplers <= 16, JSON.stringify(data.sky));
+          if (env.KEYLIGHT) {
+            const key = +sample.stats.spotShadow;
+            const pool = +sample.stats.litPools;
+            assert.equal(key > 0, weather === "night" && pool > 0, name+" lamp pass");
+            assert.ok(!key || (key<=768 && !+sample.stats.shadowWidth), name+" shadow budget");
+            if (env.KEYLIGHT === "required" && weather === "night") assert.ok(key > 0, name + " no active light");
+          }
+          const afterDark = weather === "night" || weather === "sunset";
+          assert.equal(data.sky.depth, afterDark ? 24 : 14, name + " field depth");
+          if (!afterDark) {
+            assert.equal(+sample.stats.windowSources, 0, name + " no daylight room spill");
+            assert.equal(data.sky.irradiated, 0);
+          } else if (env.PORCH === "required") {
+            assert.ok(+sample.stats.windowSources > 0, name + " windows");
+            assert.ok(data.sky.irradiated > 0, name + " missing irradiance");
+            assert.ok(+sample.stats.litEntries <= +sample.stats.litPools && +sample.stats.litPools <= 2);
+            console.log("Room spill", name, sample.stats.windowSources, data.sky.irradiated);
+          }
         }
         await p.screenshot({ path: dir + "/" + name + ".jpg", quality: 94 });
         if (env.STROLL) {

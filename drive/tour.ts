@@ -953,6 +953,9 @@ export function tour(
     const shade = shelter.toFixed(3);
     if (canvas.dataset.shelter !== shade) canvas.dataset.shelter = shade;
     canvas.dataset.litPools = String(glow?.lamps ?? 0);
+    canvas.dataset.litEntries = String(glow?.shopLights ?? 0);
+    const skyGlow = (glow?.city ?? 0).toFixed(2);
+    if (canvas.dataset.skyGlow !== skyGlow) canvas.dataset.skyGlow = skyGlow;
     canvas.dataset.litSources = String(glow?.halos ?? 0);
     if (city) {
       city.frame(60 + fraction * 500, canvas, streetTime, !car);

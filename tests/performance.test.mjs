@@ -323,3 +323,43 @@ test("停止時の移動は一部の敷地だけの描画をまとめ、操作�
   gate.queue();
   assert.equal(gate.wait(1850, true, 640), 640);
 });
+
+test("街灯の照射範囲ではカメラ外の物体も影を作り、目線の描画後に行列を復元する", () => {
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(58, 1, 0.1, 60);
+  const spot = new T.SpotLight(0xffffff, 1, 12, 0.48);
+  spot.castShadow = true;
+  spot.position.set(6, 4, 2);
+  spot.target.position.set(6, 0, 2);
+  spot.shadow.camera.near = 0.2;
+  const batch = new T.InstancedMesh(
+    new T.SphereGeometry(0.25, 24, 16),
+    new T.MeshBasicMaterial(),
+    3,
+  );
+  batch.frustumCulled = false;
+  batch.castShadow = true;
+  batch.setMatrixAt(0, new T.Matrix4().makeTranslation(0, 0, -6));
+  batch.setMatrixAt(1, new T.Matrix4().makeTranslation(6, 0, 2));
+  batch.setMatrixAt(2, new T.Matrix4().makeTranslation(10, 20, 11));
+  scene.add(spot, spot.target, batch);
+  scene.updateMatrixWorld(true);
+  camera.updateMatrixWorld();
+  const before = batch.instanceMatrix.array;
+  const clip = instanceView();
+  try {
+    clip.start(scene, camera, spot, 540);
+    assert.equal(batch.count, 1);
+    batch.onBeforeShadow();
+    assert.equal(batch.count, 2);
+    assert.equal(batch.instanceMatrix.array[28], 6);
+    batch.onAfterShadow();
+    assert.equal(batch.count, 1);
+    assert.equal(batch.instanceMatrix.array[14], -6);
+  } finally {
+    clip.restore();
+  }
+  assert.equal(batch.instanceMatrix.array, before);
+  assert.equal(batch.count, 3);
+  assert.equal(batch.castShadow, true);
+});
