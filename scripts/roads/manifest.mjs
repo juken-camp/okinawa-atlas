@@ -43,6 +43,15 @@ const limits = (key) =>
 files.spanLimits = limits("b2");
 files.formations = formations;
 files.boreLimits = limits("t1");
+// Derive the same projected island bounds as terrain.ts. Node and the
+// host's Vite build do not use the same JSON import attributes.
+files.heightBounds = JSON.parse(readFileSync("tiles.json", "utf8")).map(
+  ([column, row, width, height]) => {
+    const x = (column - 1752) * 256;
+    const z = (row - 868) * 256;
+    return [x, z, x + width, z + height];
+  },
+);
 const content = JSON.stringify(files) + "\n",
   dest = "drive/roads/tiles.json";
 if (process.argv.includes("--check")) {

@@ -131,6 +131,11 @@ async function read(id: string, signal: AbortSignal) {
   ).json();
   return decodeEarthwork(id, data);
 }
+export function earthworkTiles(area: number, path: Point[]) {
+  return Object.keys(entries).filter(
+    (id) => area === entries[id].area && intersects(path, entries[id].bounds),
+  );
+}
 export async function streetEarthwork(
   base: Height,
   area: number,
@@ -138,9 +143,7 @@ export async function streetEarthwork(
   limitMs = 650,
 ): Promise<Height> {
   if (path.length < 2) return base;
-  const ids = Object.keys(entries).filter(
-    (id) => area === entries[id].area && intersects(path, entries[id].bounds),
-  );
+  const ids = earthworkTiles(area, path);
   if (!ids.length) return base;
   const controller = new AbortController();
   const deadline = performance.now() + limitMs;

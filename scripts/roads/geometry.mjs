@@ -5,13 +5,18 @@ import { readFileSync } from "node:fs";
 import { MathUtils } from "three";
 import { gunzipSync } from "node:zlib";
 import { withEarthwork } from "../../drive/roads/earthwork-field.ts";
-import { decodeEarthwork } from "../../drive/roads/earthwork.ts";
+import {
+  decodeEarthwork,
+  earthworkTiles,
+} from "../../drive/roads/earthwork.ts";
 import earthIndex from "../../drive/roads/earthwork-index.json" with { type: "json" };
 import { pathToFileURL } from "node:url";
 import { houseModel } from "./house-model.mjs";
 import { runModel, winding } from "./model.mjs";
 import { surfaceAt } from "./contact.mjs";
 import { plan, selected, station, pathAt } from "./courses.mjs";
+import { groundRows } from "../../drive/roads/ground.ts";
+import { reliefPlan, withRelief } from "../../drive/roads/shared-height.ts";
 import { BRIDGE } from "../../drive/street-profile.ts";
 import { streetGrid } from "../../drive/verge.ts";
 import tiles from "../../tiles.json" with { type: "json" };
@@ -67,14 +72,38 @@ export function fittedTerrain(area, grades = true) {
   return enhanced.get(key);
 }
 
+export function sharedTerrain(area, path, preload = []) {
+  if (earthworkTiles(area, path).length) return fittedTerrain(area);
+  const base = terrain(area);
+  const plan = reliefPlan(area, path);
+  if (!plan) return base;
+  const rows = new Map(
+    plan.ids.map((id) => {
+      preload.push("roads/h1/" + id + ".bin");
+      const page = groundRows(
+        id,
+        JSON.parse(gunzipSync(readFileSync("public/roads/h1/" + id + ".bin"))),
+      );
+      if (!page) throw Error("Invalid ground tile: " + id);
+      return [id, page];
+    }),
+  );
+  return withRelief(base, rows, plan.cover, path);
+}
+
 export function inspectCourse(c, inspect, extra = {}) {
   const { route } = plan(c),
     { length } = route;
-  const { at, size } = pathAt(route),
+  const { at, size, points } = pathAt(route),
     t = station(c, route).seek / 10000;
+  const preload = [];
   const height =
     extra.height ??
-    (process.env.EARTHWORK === "1" ? fittedTerrain(c.area) : terrain(c.area));
+    (extra.sharedHeight || process.env.SHARED_HEIGHT === "1"
+      ? sharedTerrain(c.area, points, preload)
+      : process.env.EARTHWORK === "1"
+        ? fittedTerrain(c.area)
+        : terrain(c.area));
   return runModel({
     withRibbon: true,
     at,
@@ -86,7 +115,7 @@ export function inspectCourse(c, inspect, extra = {}) {
     houseWalls: process.env.NO_FACADES
       ? undefined
       : houseModel(at, length, c.mode === "walk", t),
-    inspect: (o) => inspect({ ...o, route, height, t, size, c }),
+    inspect: (o) => inspect({ ...o, route, height, t, size, c, preload }),
     ...extra,
   });
 }

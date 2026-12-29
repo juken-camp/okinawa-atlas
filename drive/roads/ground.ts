@@ -145,7 +145,7 @@ export function groundRows(id: string, packet?: unknown[]): Page | undefined {
 // Compare the broad island mesh with nearby ground controls along the
 // network. Keep the compact support smooth at its rim, and return to the
 // existing terrain rather than extrapolating across missing coastlines.
-function field(rows: Map<string, Page>) {
+export function groundField(rows: Map<string, Page>) {
   const cells = new Map<number, Node>();
   const guards = new Map<number, Node[]>();
   for (const { nodes, fixed } of rows.values()) {
@@ -284,6 +284,14 @@ export function restoreShape(
 }
 
 type Height = (x: number, z: number) => number;
+
+// A host can prepare the same controls before placing streets and buildings.
+// Retain them only for the lifetime of that shared sampler, never globally.
+const prepared = new WeakMap<Height, ReadonlyMap<string, Page>>();
+export function prepareGround(height: Height, rows: ReadonlyMap<string, Page>) {
+  prepared.set(height, rows);
+  return height;
+}
 function apply(
   g: BufferGeometry,
   length: number,
@@ -293,7 +301,7 @@ function apply(
   const p = g.attributes.position as BufferAttribute;
   const last = p.count / 2 - 1,
     step = length / last;
-  const sample = field(rows);
+  const sample = groundField(rows);
   const coastal = registerShore(g, length, rows, height);
   const base = Float64Array.from({ length: last + 1 }, (_, i) =>
     g.userData.initialDeck(i / last),
@@ -377,5 +385,6 @@ export function groundPlan(refresh: () => void, height?: Height) {
       if (rows) apply(g, length, rows, height);
       g.userData.reliefStatus = rows ? "ready" : "fallback";
     },
+    height && prepared.get(height),
   );
 }

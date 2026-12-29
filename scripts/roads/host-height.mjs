@@ -30,7 +30,9 @@ await build({
         return {
           map: null,
           code:
-            'import { streetEarthwork } from "./roads/earthwork.ts";\n' +
+            (process.env.SHARED_HEIGHT === "1"
+              ? 'import { streetHeight as streetEarthwork } from "./roads/shared-height.ts";\n'
+              : 'import { streetEarthwork } from "./roads/earthwork.ts";\n') +
             code
               .replace(sampler, "function rawHeight(x: number, z: number)")
               .replace(

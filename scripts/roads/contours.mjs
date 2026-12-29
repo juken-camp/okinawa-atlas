@@ -8,7 +8,7 @@ const mm = (x) => +x.toFixed(3);
 for (const c of selected()) {
   const row = await inspectCourse(
     { ...c, metres: 0 },
-    async ({ g, at, length, height, update, requests }) => {
+    async ({ g, at, length, height, update, requests, preload }) => {
       const data = g.userData,
         points = [];
       const n = g.attributes.position.count / 2 - 1;
@@ -40,10 +40,14 @@ for (const c of selected()) {
           mm(g.attributes.offsetM.getX(i * 2)),
         ]);
       }
-      const files = new Set(requests.filter((s) => s.includes("roads/h1/")));
+      const files = new Set(
+        [...preload, ...requests].flatMap((s) => {
+          const i = s.indexOf("roads/h1/");
+          return i < 0 ? [] : [s.slice(i)];
+        }),
+      );
       let bytes = 0;
-      for (const s of files)
-        bytes += statSync("public/" + s.slice(s.indexOf("roads/h1/"))).size;
+      for (const s of files) bytes += statSync("public/" + s).size;
       return {
         id: c.id,
         area: c.area,

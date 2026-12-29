@@ -40,6 +40,7 @@ export function corridor<T>(
   receive: (id: string, data?: unknown[]) => T | undefined,
   start: (g: BufferGeometry, pages: number) => void,
   finish: (g: BufferGeometry, length: number, rows?: Map<string, T>) => void,
+  prepared?: ReadonlyMap<string, T>,
 ) {
   const index = new Set(files[type]);
   let active: BufferGeometry | undefined,
@@ -76,11 +77,16 @@ export function corridor<T>(
       if (headers === ids.length) timer = setTimeout(cancel, 1800);
       else cancel();
     }, 2700);
-    const jobs = ids.map((id) =>
-      optionalPage(type, id, life.signal, () => {
+    const jobs = ids.map((id) => {
+      const cached = prepared?.get(id);
+      if (cached !== undefined) {
         headers++;
-      }).then((data) => receive(id, data)),
-    );
+        return Promise.resolve(cached);
+      }
+      return optionalPage(type, id, life.signal, () => {
+        headers++;
+      }).then((data) => receive(id, data));
+    });
     void preparing(
       Promise.all(jobs)
         .then((values) => {
