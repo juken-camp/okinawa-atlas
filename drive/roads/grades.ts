@@ -9,7 +9,12 @@ import type { Graph } from "./network.ts";
 import { sameBank, type Formation } from "./formations.ts";
 import { landingAt, landingGrade } from "./landings.ts";
 
-type PointOn<T> = { span: T; m: number; along: boolean };
+type PointOn<T> = {
+  span: T;
+  m: number;
+  along: boolean;
+  path?: Pick<Span, "line">;
+};
 type Field = {
   fills: Map<number, PointOn<Formation>>;
   seen: Set<number>;
@@ -56,7 +61,11 @@ function project<T extends Pick<Span, "line">>(
     const h = Math.max(0, i - 1),
       j = Math.min(count, i + 1);
     const found = locate(trace, u, v, x(j) - x(h), z(j) - z(h));
-    const s = found && { ...found, span };
+    const s = found && {
+      ...found,
+      span,
+      path: trace === span ? undefined : trace,
+    };
     if (s && last && Math.abs(s.m - last.m) <= step * 1.25 + 0.05) {
       a = Math.min(a, i - 1);
       b = i;
@@ -326,6 +335,33 @@ export function changedDeck(g: T.BufferGeometry, first: number, last: number) {
   g.boundingSphere = null;
   g.boundingBox = null;
   recut(g.userData.deck);
+}
+
+// The independent walking line and its parent carriageway share
+// chainage. Use the same transverse direction as pathBed (away from
+// that carriageway) even on a return journey. validPaths checks that
+// this side is constant on each line.
+export function pathAxis(g: T.BufferGeometry, s: Station, step: number) {
+  if (s.span || s.width >= 2.6 || !g.userData.walk) return;
+  const points = fields.get(g)?.fills;
+  const a = points?.get(s.index);
+  if (!a?.path) return;
+  const first = a.path.line[0],
+    line = a.span.line;
+  let j = 1;
+  while (j + 1 < line.length && first[2] > line[j][2]) j++;
+  const [x, z] = line[j - 1],
+    [X, Z] = line[j];
+  const side = Math.sign((first[0] - x) * (Z - z) - (first[1] - z) * (X - x));
+  if (!side) return;
+  const dir = a.along ? 1 : -1;
+  const b = points?.get(s.index - 1);
+  let rate = dir;
+  if (b?.path === a.path && b.along === a.along) {
+    const slope = (a.m - b.m) / step;
+    if (Math.abs(slope - dir) < 0.18) rate = slope;
+  }
+  return { station: (a.m + 1) * side * dir, rate };
 }
 
 export function bearing(g: T.BufferGeometry, index: number) {

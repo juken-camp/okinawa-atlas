@@ -230,7 +230,7 @@ function walkRamp(
     [1, 0, 0xc8c3b6],
     [1, -0.19, 0x8d8576],
   ]);
-  batch.walks.push(end, m + Math.sign(mid[2] - m) * (run + 0.45), 2);
+  batch.walks.push(end, m + Math.sign(mid[2] - m) * (run + 0.45), 2, 16);
   batch.strip(start, end, 5);
   batch.cap(end, 5);
 }
@@ -315,13 +315,13 @@ function pathBed(
           [inside, -0.16 - 0.41 * drop, 0x736a58],
           [inside, -drop, 0x535342],
           [-1, -0.182, 0x827d6b],
-          [-1, -0.081, 0xb8b3a5],
-          [-0.955, -0.064, 0xc8c3b6],
-          [1, -0.064, 0xc8c3b6],
+          [-1, -0.035, 0xb8b3a5],
+          [-0.955, -0.018, 0xc8c3b6],
+          [1, -0.018, 0xc8c3b6],
           [1, -0.182, 0x8d8576],
         ]);
         batch.banks.push(first);
-        batch.walks.push(first + 8, chain, 2);
+        batch.walks.push(first + 8, chain, 2, 16);
         if (
           bank.entries &&
           branches &&

@@ -151,7 +151,16 @@ const out = paths.map((rows, k) => {
       changed = true;
     }
   } while (changed);
-  const knot = (i) => [...locate(i).p, +locate(i).m.toFixed(3)];
+  // Keep the original topology test above. After it succeeds, use
+  // 1/8192 rather than 1/256 scene units for the actual slab, to stay
+  // within 6 mm of the walking graph even across a route endpoint.
+  const knot = (i) => {
+    const { x, z } = point(i);
+    const p = [Math.round(x * 8192) / 32, Math.round(z * 8192) / 32];
+    const match = nearest(p);
+    if (!match || match.id !== k) throw Error("Ambiguous footway");
+    return [...p, +match.m.toFixed(3)];
+  };
   for (const [i, j] of rows)
     if (live.has(i)) {
       const a = knot(i),

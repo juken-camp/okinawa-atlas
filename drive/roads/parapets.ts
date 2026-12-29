@@ -155,16 +155,20 @@ function railing(
 function foundation(b: Details, s: Station, y: number, fill: number) {
   const l = radius(s, 1),
     r = radius(s, -1);
+  // A dedicated path bed already carries the full walking surface
+  // and both sides of the embankment. Keep the generic support inside
+  // that slab, including the fallback when detail tiles are absent.
+  const ledge = s.bankPath && Math.abs(s.width - 2) < 0.01 ? -0.075 : 0.19;
   const depth = fill ? fill + 0.52 : 0.57;
   const toe = fill ? Math.min(5.6, depth * 0.72) : -0.22;
   return b.row(s, y, [
     [-r - toe, -depth, 0x51574f],
-    [-r - 0.19, -0.32, 0x7e817a],
-    [-r - 0.19, -0.084, 0x79786f],
+    [-r - ledge, -0.32, 0x7e817a],
+    [-r - ledge, -0.084, 0x79786f],
     [-r + 0.15, -0.084, 0x5a5c59],
     [l - 0.15, -0.084, 0x5a5c59],
-    [l + 0.19, -0.084, 0x79786f],
-    [l + 0.19, -0.32, 0x7e817a],
+    [l + ledge, -0.084, 0x79786f],
+    [l + ledge, -0.32, 0x7e817a],
     [l + toe, -depth, 0x51574f],
   ]);
 }

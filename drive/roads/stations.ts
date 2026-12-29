@@ -10,7 +10,7 @@ import {
 import { paintCode } from "./paint-phase.ts";
 import { openings, type Station } from "./openings.ts";
 import { distanceSquared, type Graph } from "./network.ts";
-import { spanSection } from "./grades.ts";
+import { pathAxis, spanSection } from "./grades.ts";
 import { supports, avoidSupports, pinch, turnMargins } from "./supports.ts";
 import { earthworkCut } from "../verge.ts";
 import { reserveFootpath } from "./walk-garden.ts";
@@ -208,6 +208,15 @@ export function describe(
     );
   }
   fitDividers(graph, samples, mouths);
+  if (data.walk && data.formations)
+    for (const s of samples) {
+      s.bankPath = pathAxis(geo, s, step);
+      if (s.bankPath && Math.abs(s.width - 2) < 0.01) {
+        // The 2 m slab is already full width. Centre the 85 mm
+        // feather at its physical edge, including on a return walk.
+        s.vergeR = s.vergeL = 0.0425;
+      }
+    }
   for (const side of ["vergeL", "vergeR"] as const) {
     smooth(samples, side, 2);
     limitSlope(samples, side, step * 0.24);
@@ -290,6 +299,7 @@ export function describe(
       if (p.side < 0 && Math.abs(s.m - p.m) < Math.abs(s.m - r)) r = p.m;
     }
     const d = s.link?.detail;
+    const axis = s.bankPath;
     const style = d?.foot ? d.foot + 1 : (d?.concrete ?? 0);
     const direction = paintCode(s, flow(s), data.paintScale);
     // Apply the same [1 2 3 2 1] filter to the edge-line offset as
@@ -311,7 +321,15 @@ export function describe(
       if (cross) crossPaint.setXYZW(v, cross.x, cross.z, cross.u, cross.v);
       else crossPaint.setXYZW(v, 0, 0, 0, 0);
       markM.setXYZW(v, r, l, mark, direction);
-      vergeM.setXY(v, s.vergeR, s.vergeL);
+      if (vergeM.itemSize === 4)
+        vergeM.setXYZW(
+          v,
+          s.vergeR,
+          s.vergeL,
+          axis?.station ?? 0,
+          axis?.rate ?? 0,
+        );
+      else vergeM.setXY(v, s.vergeR, s.vergeL);
       stationChange.setXYZW(
         v,
         (s.offset - prev.offset) / step,

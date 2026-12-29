@@ -90,7 +90,7 @@ export function inspectCourse(c, inspect, extra = {}) {
     ...extra,
   });
 }
-export function ribbonFilter(g) {
+export function ribbonFilter(g, measure) {
   const { uv } = g.attributes;
   return function visible(a, b, c, u, v, w) {
     const lerp = (attr, get = "getX") =>
@@ -155,7 +155,10 @@ export function ribbonFilter(g) {
             : 1.95;
     if (process.env.TRACE && Math.abs(dx) > width / 2 + lip - 0.05)
       console.error("edge", dx.toFixed(3), (width / 2 + lip).toFixed(3));
-    return Math.abs(dx) <= width / 2 + lip;
+    const hit = Math.abs(dx) <= width / 2 + lip;
+    if (hit && measure)
+      measure(c, dx, lerp(uv, "getY") + stationShift, width, lip);
+    return hit;
   };
 }
 

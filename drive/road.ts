@@ -14,7 +14,7 @@ import { paintShader } from "./roads/paint.ts";
 import { roadSpan } from "./street-profile";
 import { reflections } from "./skyline";
 import * as T from "three";
-import { streetImage } from "./drive-assets";
+import { streetTile, pavingTiles } from "./roads/walk-finish.ts";
 import { groundContact } from "./daylight";
 import { wet } from "./light";
 
@@ -23,14 +23,8 @@ export function roadMaterial(
   walking: boolean,
   _origin: T.Vector3,
 ) {
-  const ground = (name: string, col: string, linear = false) => {
-    const t = streetImage("kokusai/" + name + ".webp", col, redraw, !linear);
-    t.wrapS = t.wrapT = T.RepeatWrapping;
-    return t;
-  };
-  const stone = ground("concrete_pavementDiffuse", "#bbbbba");
-  const slabs = ground("concrete_pavementnor_gl", "#8080ff", true);
-  const pores = ground("concrete_pavementarm", "#ffe300", true);
+  const ground = streetTile(redraw);
+  const tiles = pavingTiles(redraw);
   const m = new T.MeshStandardMaterial({
     map: ground("asphalt_02Diffuse", "#75797b"),
     normalMap: ground("asphalt_02nor_gl", "#8080ff", true),
@@ -60,16 +54,14 @@ export function roadMaterial(
       wet,
       blockOrigin,
       paintScale,
-      stone: { value: stone },
-      slabs: { value: slabs },
-      pores: { value: pores },
+      ...tiles,
       overhead,
       guide,
       walking: { value: walking },
     });
     s.vertexShader =
       vary +
-      "uniform vec2 blockOrigin;attribute vec2 crossAxis,vergeM,cover;attribute vec4 sweepChange,paving,markM,stationChange,crossPaint;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
+      "uniform vec2 blockOrigin;attribute vec2 crossAxis,cover;attribute vec4 vergeM;attribute vec4 sweepChange,paving,markM,stationChange,crossPaint;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
       s.vertexShader.replace(
         "#include <uv_vertex>",
         `
@@ -81,9 +73,11 @@ export function roadMaterial(
  lineInset=.34*(1.-floor(paving.z/4.)/9.);
  mark=vec4(markM.xy,markM.z>0.?uv.y-crossingM:-1000.,markM.w);
  vec2 pathUV=vec2((uv.x-.5)*${roadSpan.toFixed(1)},uv.y);
- opening=junction;track=offsetM;laneWidth=roadWidth;lips=vergeM;
+ opening=junction;track=offsetM;laneWidth=roadWidth;lips=vergeM.xy;
  station=uv.y;basis=vec4(crossAxis,crossAxis*pathUV.x);sweep=sweepChange;grad=stationChange;
- stripes=crossPaint;
+ // A measured walking line only uses this flat varying in the absence
+ // of a crossing. Keep the actual crossing attribute and its code intact.
+ stripes=markM.z==0.&&vergeM.z!=0.?vec4(vergeM.zw,uv.y,0.):crossPaint;
  vMapUv=position.xz;${asphaltVertex}vAoMapUv=cover.x>0.?cover:vec2(0.,-cover.y);
  // Roughness shares the asphalt UV. Carry continuous shoulder widths
  // here without another pair of varyings on mobile. The surface class
@@ -141,7 +135,9 @@ export function roadMaterial(
  float edgeBlend=smoothstep(.14,.7,mouth);
  bool crossingPath=finish.w==4.;
  bool paving=(foot&&!crossingPath)||(!foot&&!entry&&side>=0.&&!shoulderOnly);
+ bool onPath=foot&&paving&&profile.z==0.&&stripes.x!=0.;
  vec2 slabUV=pathUV/1.8;
+ if(onPath)slabUV=vec2(sign(stripes.x)*pathUV.x,abs(stripes.x)-1.+(along-stripes.z)*stripes.y)/1.8;
  ${grainFinish}
  float lanes=floor(profile.x+.5);
  bool oneWay=profile.y>.5;
@@ -251,6 +247,7 @@ export function roadMaterial(
           vec3 surfaceN=grain;
           if(paving){
             surfaceN=texture2D(slabs,slabUV).xyz*2.-1.;
+            if(onPath)surfaceN.xy*=sign(stripes.xy);
             surfaceN.xy=mat2(rightAxis,vec2(-rightAxis.y,rightAxis.x))*surfaceN.xy;
           }
           surfaceN.xy*=normalScale*(1.-.50*wetness);

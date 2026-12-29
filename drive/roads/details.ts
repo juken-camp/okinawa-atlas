@@ -15,6 +15,7 @@ import { underfill } from "./underfill.ts";
 import type { Segment } from "./network.ts";
 import type { Station } from "./openings.ts";
 import { groundContact } from "../daylight";
+import { pavingTiles, walkFinish } from "./walk-finish.ts";
 import { wet } from "../light";
 import { soilSamples, soilTextures } from "../materials";
 import { plotUniforms, plotUV } from "../plot-layer";
@@ -30,7 +31,7 @@ export class Details {
   tint: number[] = [];
   // Start vertex and station of each concrete kerb section.
   kerbs: number[] = [];
-  // Five profile vertices on a bridge walk, with geographic chainage.
+  // Five profile vertices on a walk. First, chainage, width, material band.
   walks: number[] = [];
   banks: number[] = [];
   soil: number[] = [];
@@ -117,13 +118,14 @@ export class Details {
         uv[k + 2 * j + 1] = v;
       }
     }
-    for (let i = 0; i < this.walks.length; i += 3) {
+    for (let i = 0; i < this.walks.length; i += 4) {
       const first = this.walks[i],
         m = this.walks[i + 1],
         width = this.walks[i + 2];
       for (let j = 0; j < 5; j++) {
         uv[2 * (first + j)] = m;
-        uv[2 * (first + j) + 1] = 8 + (j < 2 ? 0 : j === 2 ? 0.045 : width);
+        uv[2 * (first + j) + 1] =
+          this.walks[i + 3] + (j < 2 ? 0 : j === 2 ? 0.045 : width);
       }
     }
     for (const k of this.soil)
@@ -218,7 +220,13 @@ export function roadDetails(
     side: T.DoubleSide,
   });
   material.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, soilTextures(redraw), plotUniforms, { wet });
+    Object.assign(
+      s.uniforms,
+      soilTextures(redraw),
+      pavingTiles(redraw),
+      plotUniforms,
+      { wet },
+    );
     s.vertexShader =
       "varying vec2 kerbUV,bedUV,bedPlot; uniform vec2 plotOrigin;\n" +
       s.vertexShader.replace(
@@ -234,7 +242,7 @@ export function roadDetails(
       soilSamples +
       `
       varying vec2 kerbUV,bedUV,bedPlot;
-      uniform sampler2D localPlots;
+      uniform sampler2D localPlots,stone,slabs,pores;
       float granular(vec2 p){
         vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
         v+=dot(v,v.yxz+33.33);
@@ -246,7 +254,7 @@ export function roadDetails(
         `#include <roughnessmap_fragment>
        // Fine aggregate and 60 cm joints only along the raised face.
        vec2 px=fwidth(kerbUV);
-       if(kerbUV.y>7.5){
+       ${walkFinish} else if(kerbUV.y>7.5){
           // Washed aggregate and transverse saw cuts on the continuation
           // of a footway. No image-space pattern, even on a steep span.
           vec2 deckUV=kerbUV-vec2(0.,8.);
@@ -310,18 +318,25 @@ export function roadDetails(
          float damp=1.-.16*smoothstep(.08,1.34,m.y)*rain;
          diffuseColor.rgb*=damp*(.96+.14*panelVariation+.25*salt)*(1.-.45*max(line.x,line.y));
        }else if(kerbUV.y<-.5)roughnessFactor=.57;
-       diffuseColor.rgb*=1.-.21*wet;
-       roughnessFactor-=.26*wet;`,
+       if(!pathBed) {
+          diffuseColor.rgb*=1.-.21*wet;
+          roughnessFactor-=.26*wet;
+       }`,
       );
     s.fragmentShader = s.fragmentShader.replace(
       "#include <normal_fragment_begin>",
       `#include <normal_fragment_begin>
-        normal=normalize(normal+viewMatrix[0].xyz*facets.x-viewMatrix[2].xyz*facets.y);`,
+        normal=normalize(normal+pathBump+viewMatrix[0].xyz*facets.x-viewMatrix[2].xyz*facets.y);`,
     );
-    s.fragmentShader = s.fragmentShader.replace(
-      "#include <metalnessmap_fragment>",
-      "#include <metalnessmap_fragment>\nif(kerbUV.y<-.5&&kerbUV.y> -1.5)metalnessFactor=.24;",
-    );
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        "#include <aomap_fragment>",
+        "#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=pathAO;",
+      )
+      .replace(
+        "#include <metalnessmap_fragment>",
+        "#include <metalnessmap_fragment>\nif(kerbUV.y<-.5&&kerbUV.y> -1.5)metalnessFactor=.24;",
+      );
     groundContact(s);
   };
   const mesh = new T.Mesh(new T.BufferGeometry(), material);

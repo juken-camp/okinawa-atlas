@@ -287,7 +287,7 @@ function externalDeck(
       const first = b.position.length / 3;
       for (let i = 0; i < knots.length; i++) {
         const s = at(knots[i]);
-        b.walks.push(first + 5 * i, s.m, walk);
+        b.walks.push(first + 5 * i, s.m, walk, 8);
         slats.edge(s, b.ox, b.oz, s.top + y, sign * r, i === 0);
       }
       section([

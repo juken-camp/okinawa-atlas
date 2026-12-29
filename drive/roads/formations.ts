@@ -74,8 +74,8 @@ function validPaths(bank: Formation) {
     let side = 0;
     for (const [j, [x, z, m]] of path.entries()) {
       if (
-        !Number.isInteger(2 * x) ||
-        !Number.isInteger(2 * z) ||
+        !Number.isInteger(64 * x) ||
+        !Number.isInteger(64 * z) ||
         m < 0 ||
         m > tip(line, true)[2]
       )

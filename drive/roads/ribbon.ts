@@ -66,13 +66,13 @@ export function roadGeometry(
   g.userData.traceLimits = traceLimits(centres, length / count, half);
   if (walking)
     g.userData.rightLimits = traceLimits(centres, length / count, half, -1);
-  g.setAttribute(
-    "vergeM",
-    new T.BufferAttribute(
-      new Float32Array((count + 1) * 4).fill(walking ? 0.16 : 0.56),
-      2,
-    ),
-  );
+  // Walking paths may carry their own signed station and rate.
+  // Cars still need only two widths. WebGL supplies 0 for missing z.
+  const lips = new Float32Array((count + 1) * (walking ? 8 : 4));
+  if (walking) {
+    for (let j = 0; j < lips.length; j += 4) lips[j] = lips[j + 1] = 0.16;
+  } else lips.fill(0.56);
+  g.setAttribute("vergeM", new T.BufferAttribute(lips, walking ? 4 : 2));
   // Per side (right, left) material, paint evidence and surface type.
   g.setAttribute(
     "paving",
