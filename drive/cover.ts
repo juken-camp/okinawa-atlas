@@ -81,10 +81,14 @@ export function photoCover(pixels: Uint8ClampedArray, width = 0) {
 // Local spatial bins protect *interiors* as well as walls. A test against
 // the nearest edge alone lets trees emerge through roofs on wide buildings.
 export function protectedLand() {
-  type Shape = { rings: number[][]; padding: number };
+  type Shape = { rings: number[][]; padding: number; rightOfWay: boolean };
   const grid = new Map<number, Shape[]>();
   const bin = (n: number) => Math.floor(n / 16);
-  function add(rings: number[][], padding = 0) {
+  function add(
+    rings: number[][],
+    padding = 0,
+    type: "parcel" | "rightOfWay" = "parcel",
+  ) {
     let x0 = Infinity,
       x1 = -Infinity,
       z0 = Infinity,
@@ -97,7 +101,7 @@ export function protectedLand() {
         z1 = Math.max(z1, ring[i + 1]);
       }
     }
-    const shape = { rings, padding };
+    const shape = { rings, padding, rightOfWay: type === "rightOfWay" };
     for (
       let x = Math.max(-12, bin(x0 - padding));
       x <= Math.min(11, bin(x1 + padding));
@@ -114,10 +118,14 @@ export function protectedLand() {
         cell.push(shape);
       }
   }
-  function contains(x: number, z: number) {
+  function contains(x: number, z: number, mappedPlanting = false) {
     const cell = grid.get(bin(x) * 32 + bin(z));
     if (!cell) return false;
-    for (const { rings, padding } of cell) {
+    for (const { rings, padding, rightOfWay } of cell) {
+      // A PLATEAU road envelope can include pavement and planted medians.
+      // This exception is only for mapped trees outside the traffic lanes.
+      // Buildings, parking and other footprints still win, even on overlaps.
+      if (rightOfWay && mappedPlanting) continue;
       let inside = false;
       for (const ring of rings) {
         for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {

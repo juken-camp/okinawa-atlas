@@ -306,3 +306,13 @@ WIDTH=320 HEIGHT=568 CHANGE=1 SHOTS=shots/map-pick-small node scripts/scene-pick
 WIDTH=1366 HEIGHT=800 SHOTS=shots/map-pick-foot node scripts/scene-picker.mjs 2w
 TRIPS='{"s":["26.6032674, 128.0230192","26.6039203, 128.0223681"]}' RATE=1 SHOTS=shots/map-short node scripts/scene-picker.mjs sc
 ```
+
+
+## 記録された木と並木の優先順位
+
+[牧志公園](https://commons.wikimedia.org/wiki/File:Makishi_Park.JPG)や[新都心公園](https://commons.wikimedia.org/wiki/File:Shintoshin_Park.JPG)を参考に、並木が通りのどちら側にあり、高木と歩行空間の間にどう空きがあるかを確認した。[那覇市おもろまちの那覇中環状線](https://commons.wikimedia.org/wiki/File:Naha_Central_Belt_Highway,_Omoromachi,_Naha_-_Jun_22,_2009.jpg)の道路沿いでは、樹木の根元と歩く経路の間が開いている。いずれも撮影方向・時期の異なる参考資料。地図との同一視点比較は、下記の手順で作る変更前後のブラウザ描画に限る。
+
+- `public/wayside` の OSM の単木 3,199 件、並木の線分 2,721 件が対象。単木の位置を保ち、並木は**線上の各木の位置を補間**する。近傍の Meta/WRI 樹冠高を参考にして、樹種、樹形、高さには推定が入る。読み込むタイルの順序、線分の向き、地図の原点に依存しない。
+- 先に読んだ木だけで詳細モデルの枠が埋まり、近くの並木が抜けていた。近い順にスマホ幅で最大８本、それ以外で最大12本を立体モデルで、残りを既存の樹冠と同じ描画にまとめる。両者を合わせた上限は96本と156本。衛星の推定による周囲の木は別集計。上限外は省略する。
+- PLATEAU の道路外形だけで車線は特定できない。外形に入る記録木は車線から0.74 m以上、7.5 m以内の周縁部と照合できるときに限る。建物・駐車場・水域・競技面を避ける。推定で足す植栽にはこの例外を適用しない。さらに再生経路の中央から車道半幅＋0.66 m、視点を横に移した実際の通り道から1.89 mを確保する。移動方向が変わる地点でも前後の線分で判定。幹を別の場所へ動かす処理はない。
+- 松山通りの比較は `PROBE=1 CROWNS=check AVENUE=required node scripts/scene-gallery.mjs 2w:5100,5200,5310`。総数、単木と補間の内訳、詳細モデル数に加え、実画面で幹が浮かないことと前方の通り抜けを確認。おもろまちの比較は `TRIPS='{"a":["26.230349,127.696002","26.228972,127.694172"]}' PROBE=1 AVENUE=required node scripts/scene-gallery.mjs aw:4200,5000`。

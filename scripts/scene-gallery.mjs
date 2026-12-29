@@ -457,6 +457,26 @@ try {
             );
         }
         if (env.SKY === "off") assert.equal(+sample.stats.skySites, 0);
+        if (env.AVENUE) {
+          const nodes = +sample.stats.mappedTrees,
+            rows = +sample.stats.rowTrees,
+            nearby = +sample.stats.avenueModels;
+          assert.ok(
+            nodes >= 0 && rows >= 0 && nodes + rows <= (width < 800 ? 96 : 156),
+          );
+          assert.ok(
+            nearby >= 0 &&
+              nearby <= nodes + rows &&
+              nearby <= (width < 800 ? 8 : 12),
+          );
+          if (env.AVENUE === "required") {
+            assert.ok(nearby > 0, "mapped tree GLBs at this station");
+            assert.ok(
+              rows + nodes > nearby,
+              "mapped trees outside the full geometry budget",
+            );
+          }
+        }
         if (env.CROWNS) {
           const n = +sample.stats.crownHeights,
             anchored = +sample.stats.crownAnchors;

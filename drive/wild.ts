@@ -1,3 +1,4 @@
+import { avenueHeight, type StreetTree } from "./tree-lines.ts";
 import { crownBase } from "./enclosure.ts";
 import { Meadow, fieldWind, type loadMeadow } from "./meadow";
 import { roadGrade } from "./verge";
@@ -19,7 +20,10 @@ import { excludedSpace } from "./green-spaces.ts";
 // Decisions are anchored to the map grid so a camera turn, seek or reversal
 // does not randomise the plants. The road centre and mapped parcels win.
 type Point = [number, number, number];
-type Line = (x: number, z: number) => { d: number; w: number; y: number; under?: number };
+type Line = (
+  x: number,
+  z: number,
+) => { d: number; w: number; y: number; under?: number };
 
 function leafMaterial(texture: string, refresh: () => void, cutoff: number) {
   const m = new T.MeshLambertMaterial({
@@ -76,9 +80,17 @@ export function wildPlants(
   plot: (x: number, z: number) => number,
   site: (x: number, z: number) => number,
   canopyAt: (x: number, z: number) => number,
-  reserved: (x: number, z: number) => boolean,
+  avenue: StreetTree[],
+  surfaceAt: (x: number, z: number) => number | undefined,
+  reserved: (x: number, z: number, mapped?: boolean) => boolean,
   objectAt: (x: number, z: number, r: number) => boolean,
-  mature: (x: number, z: number, h: number, seed: number) => boolean,
+  mature: (
+    x: number,
+    z: number,
+    h: number,
+    seed: number,
+    level: number,
+  ) => boolean,
   feet: number[],
   refresh: () => void,
   herbs: Awaited<ReturnType<typeof loadMeadow>>,
@@ -199,6 +211,39 @@ export function wildPlants(
         top,
       );
     }
+  }
+  // Keep mapped tree nodes separate from samples along a mapped row. Use
+  // the closest ones for full GLBs, then draw the rest in one crown batch.
+  // Never move a trunk to solve a conflict with a street or building.
+  let points = 0,
+    row = 0,
+    models = 0;
+  for (const { x, z, d, seed, point } of avenue) {
+    if (points + row >= (mobile ? 96 : 156)) break;
+    const q = nearest(x, z);
+    if (
+      q.d < q.w * 0.5 + 0.55 ||
+      reserved(x, z, true) ||
+      excludedSpace(site(x, z)) ||
+      objectAt(x, z, 0.61)
+    )
+      continue;
+    const level = ground(x, z);
+    const h = avenueHeight(canopyAt((ox + x) / 69, (oz + z) / 69), seed);
+    const root = crownBase(q, h, level, surfaceAt(x, z) ?? roadGrade(level, q));
+    if (root === undefined) continue;
+    if (
+      models < (mobile ? 8 : 12) &&
+      d < 70 ** 2 &&
+      mature(x, z, h, seed, root)
+    )
+      models++;
+    else {
+      canopy(x, z, root, h, seed);
+      if (d < 84 ** 2) feet.push(x, z);
+    }
+    if (point) points++;
+    else row++;
   }
   // A 6 m sampling lattice, with subcell displacement and a high detail
   // inner zone. The 32 bit hash also works across negative island coordinates.
@@ -326,7 +371,7 @@ export function wildPlants(
         closeTrees < (mobile ? 3 : 5) &&
         d < (crown ? 46 : 24) ** 2 &&
         Math.abs(level - root) < 0.15 &&
-        mature(x, z, h, crown ? seed : 0)
+        mature(x, z, h, crown ? seed : 0, root)
       ) {
         closeTrees++;
         trees++;
@@ -372,7 +417,12 @@ export function wildPlants(
         if (p.d < p.w * 0.5 + 2 || objectAt(u, v, 0.75)) continue;
         const altitude = ground(u, v);
         const scale = h * (0.84 + 0.14 * Math.cos(a));
-        const root = crownBase(p, scale * 1.3, altitude, roadGrade(altitude, p));
+        const root = crownBase(
+          p,
+          scale * 1.3,
+          altitude,
+          roadGrade(altitude, p),
+        );
         if (root === undefined) continue;
         clump(u, v, root, scale, seed + k, cover);
         low++;
@@ -385,5 +435,15 @@ export function wildPlants(
     fieldWind(mesh, sway, true);
   }
   blades.mesh(fixed);
-  return { trees, low, blades: blades.count, estimated, supported, closeTrees };
+  return {
+    trees,
+    low,
+    blades: blades.count,
+    estimated,
+    supported,
+    closeTrees,
+    points,
+    row,
+    models,
+  };
 }

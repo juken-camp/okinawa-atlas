@@ -37,7 +37,11 @@ import { arcade } from "./streetfront";
 import { lanternPaper } from "./lanterns";
 import { produce } from "./produce";
 import pages from "./wayside.json";
-type Row = [string, number, number, number?, number?];
+import {
+  treeLines,
+  plantingClearance,
+  type WaysideRow as Row,
+} from "./tree-lines.ts";
 type V = [number, number, number];
 type Road = (t: number) => T.Vector3;
 type Ground = (x: number, z: number) => number;
@@ -586,6 +590,7 @@ export function neighbourhood(
         reserved.add(
           area[4].map((ring) => ring.map((n, k) => n / 10 - (k % 2 ? oz : ox))),
           0.55,
+          "rightOfWay",
         );
       const parcels = terrain.update(ox, oz, localRows);
       localPlots = parcels;
@@ -629,12 +634,43 @@ export function neighbourhood(
         ground,
         nearest,
         trim,
-        trees,
         lamps,
         obstacles,
         fixed,
-        blocked,
       );
+      const offsets = g.getAttribute("offsetM");
+      const avenue = treeLines(localRows, ox, oz, innerWidth < 800 ? 120 : 146);
+      const room = [];
+      if (avenue.length) {
+        // Project a continuous camera corridor onto the local ground. The
+        // direction, lateral offsets and final short step match the player.
+        const endM = Math.min(length, station + 201);
+        for (
+          let m = Math.max(0, station - 201);
+          ;
+          m = Math.min(endM, m + 1.5)
+        ) {
+          const t = m / length,
+            q = sample(m),
+            u = t * count;
+          const offset = T.MathUtils.lerp(
+            offsets.getX(Math.floor(u) * 2),
+            offsets.getX(Math.ceil(u) * 2),
+            u % 1,
+          );
+          const dir = at((m + 2) / length).sub(at((m - 2) / length));
+          const d = Math.hypot(dir.x, dir.z) || 1;
+          room.push({
+            x: q.x,
+            z: q.z,
+            w: q.w,
+            eyeX: q.x + (dir.z * offset) / d,
+            eyeZ: q.z - (dir.x * offset) / d,
+          });
+          if (m === endM) break;
+        }
+      }
+      const clear = plantingClearance(room);
       const wild = wildPlants(
         ox,
         oz,
@@ -644,18 +680,38 @@ export function neighbourhood(
         parcels.at,
         parcels.site,
         parcels.canopyAt,
-        (x, z) =>
-          parcels.water(x, z) ||
-          reserved.contains(x, z) ||
-          !!g.userData.nearLane?.((x + ox) / unit, (z + oz) / unit, 1.2),
+        avenue.filter(({ x, z }) => clear(x, z, 0.66, 1.89)),
+        (x, z) => {
+          const q = nearest(x, z);
+          if (q.d > q.w * 0.5 + 3.8 || q.under) return;
+          const foot = supportSurface(
+            g,
+            q.m / length,
+            x + ox,
+            z + oz,
+            q.y,
+            unit,
+          );
+          if (!foot) return;
+          const lateral = q.dz * (x - q.x) - q.dx * (z - q.z);
+          return foot.y + walkLift(g, q.m, lateral);
+        },
+        (x, z, mapped = false) => {
+          if (parcels.water(x, z)) return true;
+          const u = (x + ox) / unit,
+            v = (z + oz) / unit;
+          const near = g.userData.nearLane;
+          if (near?.(u, v, mapped ? 0.74 : 1.2)) return true;
+          return reserved.contains(x, z, mapped && !!near?.(u, v, 7.5));
+        },
         blocked,
-        (x, z, h, seed) => {
+        (x, z, h, seed, level) => {
           const full = (seed >>> 21) % 3 === 1;
           if (full) broad ??= props(plants, "kokusai/tree", refresh);
           const place = (tree: typeof trees) =>
             tree.place(
               (x + ox) / unit,
-              ground(x, z) / unit,
+              level / unit,
               (z + oz) / unit,
               h,
               x + ox,
@@ -675,6 +731,9 @@ export function neighbourhood(
       canvas.dataset.crownHeights = String(wild.estimated);
       canvas.dataset.crownAnchors = String(wild.supported);
       canvas.dataset.groveModels = String(wild.closeTrees);
+      canvas.dataset.mappedTrees = String(wild.points);
+      canvas.dataset.rowTrees = String(wild.row);
+      canvas.dataset.avenueModels = String(wild.models);
       canvas.dataset.sprigs = String(wild.low);
       canvas.dataset.servicePoles = String(
         serviceLines(
@@ -812,7 +871,6 @@ export function neighbourhood(
       );
       // Stop names come from places.bin. Resolve only after lane survey,
       // walls, plants and parking are known. No extra network load.
-      const offsets = g.getAttribute("offsetM");
       const mouths = g.getAttribute("junction");
       const crossings = g.getAttribute("crossingM");
       const locations =
@@ -891,7 +949,7 @@ export function neighbourhood(
       Object.assign(canvas.dataset, {
         streetHomes: String(homes),
         streetShops: String(fronts),
-        streetObjects: String(fixtures),
+        streetObjects: String(fixtures + wild.points + wild.row),
       });
     }
     const skySites = String(indirect.sites);
@@ -1083,11 +1141,9 @@ function landscape(
   ground: Ground,
   nearest: Nearest,
   trim: Batch,
-  trees: ReturnType<typeof props>,
   lamps: ReturnType<typeof props>,
   obstacles: number[],
   fixed: T.Group,
-  blocked: (x: number, z: number, r: number) => boolean,
 ) {
   let used = 0,
     foliage = 0;
@@ -1106,18 +1162,8 @@ function landscape(
       );
     }
   };
-  const tree = (x: number, z: number, h: number) => {
-    const p = nearest(x, z);
-    if (p.d < p.w / 2 + 0.42) return;
-    const level = ground(x, z);
-    const y = crownBase(p, h, level, p.d < p.w / 2 + 2 ? p.y : level);
-    if (y === undefined) return;
-    if (trees.place((x + ox) / unit, y / unit, (z + oz) / unit, h, x + ox)) {
-      obstacles.push(x, z);
-      used++;
-    }
-  };
   for (const [k, X, Z, A, B] of rows) {
+    if (k === "tree" || k === "grove" || k === "coast") continue;
     const x = X - ox,
       z = Z - oz;
     if (Math.abs(x) > 160 || Math.abs(z) > 160) continue;
@@ -1126,7 +1172,6 @@ function landscape(
       if (p.d < p.w / 2 + 0.4) continue;
       const y = p.d < p.w / 2 + 2 ? p.y : ground(x, z),
         angle = Math.atan2(-p.dz, p.dx);
-      if (k === "tree") tree(x, z, 5.2 + 1.3 * Math.sin(X * 3));
       if (
         k === "light" &&
         lamps.place(
@@ -1176,19 +1221,12 @@ function landscape(
       dz = B - Z,
       len = Math.hypot(dx, dz),
       yaw = Math.atan2(-dz, dx);
-    if (k === "coast") continue; // projected by coastField on the terrain
-    const steps = Math.ceil(
-      len / (k === "grove" ? 7 : k === "hedge" ? 0.84 : 2.25),
-    );
+    const steps = Math.ceil(len / (k === "hedge" ? 0.84 : 2.25));
     for (let j = 0; j < steps && used < 170; j++) {
       const u = x + (dx * (j + 0.5)) / steps,
         v = z + (dz * (j + 0.5)) / steps,
         q = nearest(u, v);
       if (q.d < q.w / 2 + 0.55 || Math.hypot(u, v) > 105) continue;
-      if (k === "grove") {
-        tree(u, v, 5.6);
-        continue;
-      }
       const level = ground(u, v);
       const y = crownBase(q, 1.52, level, q.d < q.w / 2 + 2 ? q.y : level);
       if (y === undefined) continue;
