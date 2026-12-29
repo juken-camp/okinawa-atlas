@@ -288,3 +288,71 @@ test("人物本体は全解像度、影は同じ姿勢で軽量表示。補助�
     });
   }
 });
+
+test("地面の表示中に三角形の順序や標高を変えても同じ視点で欠落・残像を作らない", () => {
+  // Keep this independent of the roads branch. Its producer can rebuild a
+  // suffix of the input mesh on a turn or after late elevation data arrives.
+  const g = new T.PlaneGeometry(96, 64, 96, 64).rotateX(-Math.PI / 2);
+  const input = g.index,
+    p = g.getAttribute("position");
+  const source = input.array;
+  const frustum = { intersectsBox: (b) => b.max.x > 25 && b.min.y < 1 };
+  const cull = terrainView(g, 0, 0);
+  const draw = () => g.index.array.slice(0, g.drawRange.count);
+  const right = () => {
+    const out = [];
+    for (let k = 0; k < source.length; k += 144) {
+      const chunk = source.subarray(k, k + 144);
+      if (chunk.some((i) => p.getX(i) > 25 && p.getY(i) < 1))
+        out.push(...chunk);
+    }
+    return Uint16Array.from(out);
+  };
+  cull(frustum);
+  assert.deepEqual(draw(), right());
+  const size = draw().length;
+  assert.equal(size, 64 * 144);
+  const version = g.index.version;
+  cull(frustum);
+  assert.equal(g.index.version, version);
+  const a = source.length / 2;
+  // Move each visible run in the changed half to a formerly hidden slot.
+  for (let k = a; k < source.length; k += 4 * 144) {
+    const hold = source.slice(k, k + 144);
+    source.copyWithin(k, k + 432, k + 576);
+    source.set(hold, k + 432);
+  }
+  input.addUpdateRange(a, source.length - a);
+  input.needsUpdate = true;
+  cull(frustum);
+  assert.deepEqual(draw(), right());
+  assert.equal(draw().length, size);
+  assert.equal(input.updateRanges.length, 1);
+  // Reorder selected faces without changing the bounds or visible bitset.
+  const first = source.slice(a, a + 144);
+  source.copyWithin(a, a + 6, a + 144);
+  source.set(first.subarray(0, 6), a + 138);
+  input.clearUpdateRanges();
+  input.addUpdateRange(a, 144);
+  input.needsUpdate = true;
+  cull(frustum);
+  assert.deepEqual(draw(), right());
+  for (let i = 0; i < p.count; i++) p.setY(i, 4);
+  p.needsUpdate = true;
+  cull(frustum);
+  assert.equal(draw().length, 0);
+  for (let i = 0; i < p.count; i++) p.setY(i, 0);
+  p.needsUpdate = true;
+  cull(frustum);
+  assert.deepEqual(draw(), right());
+  // A complete reorder between frames must not discard the original stream.
+  const picked = source.slice(0, a);
+  source.copyWithin(0, a);
+  source.set(picked, a);
+  input.needsUpdate = true;
+  input.needsUpdate = true;
+  cull(frustum);
+  assert.deepEqual(draw(), right());
+  cull({ intersectsBox: () => true });
+  assert.deepEqual(draw(), source);
+});

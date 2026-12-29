@@ -4,9 +4,11 @@ import * as T from "three";
 // vertical phone screen. Reject short strips before submitting to GL.
 // Do not change a single position, normal, triangle order or UV.
 export function terrainView(g: T.BufferGeometry, x: number, z: number) {
-  const source = g.index?.array,
+  const sourceIndex = g.index,
+    source = sourceIndex?.array,
     p = g.getAttribute("position");
   if (
+    !sourceIndex ||
     !p ||
     !(source instanceof Uint16Array || source instanceof Uint32Array) ||
     source.length < 9000 ||
@@ -26,21 +28,53 @@ export function terrainView(g: T.BufferGeometry, x: number, z: number) {
     // OpenGL's post-transform cache benefits from adjacent strips of
     // short runs. Round conservatively near the edge of the frustum.
     for (let a = i; a < end; a += 6 * 24) {
-      const b = Math.min(end, a + 6 * 24);
-      const box = new T.Box3();
-      for (let j = a; j < b; j++)
-        box.expandByPoint(point.fromBufferAttribute(p, source[j]));
       first.push(a);
-      bounds.push(box.translate(origin).expandByScalar(0.002));
+      bounds.push(new T.Box3());
     }
   }
   first.push(source.length);
+  const positions = "data" in p ? p.data : p;
+  // An active terrain producer can reorder the original index after the
+  // visible stream replaces it on g. The same slot may then be on the
+  // other side of the camera. Test it against the *new* bounds even when
+  // paused. Never sort, clear update ranges or mutate the producer's data.
+  const measure = (from: number, to: number) => {
+    for (let i = 0; i < bounds.length; i++) {
+      if (first[i + 1] <= from) continue;
+      if (first[i] >= to) break;
+      const box = bounds[i].makeEmpty();
+      for (let j = first[i]; j < first[i + 1]; j++) {
+        box.expandByPoint(point.fromBufferAttribute(p, source[j]));
+      }
+      box.translate(origin).expandByScalar(0.002);
+    }
+  };
+  let orderVersion = sourceIndex.version,
+    heightVersion = positions.version;
+  measure(0, source.length);
   const selected = new Uint8Array(bounds.length);
   const data = source.slice();
   const stream = new T.BufferAttribute(data, 1).setUsage(T.DynamicDrawUsage);
   let ready = false;
   return (eye: T.Frustum) => {
-    let changed = !ready;
+    const shifted = orderVersion !== sourceIndex.version;
+    const deformed = heightVersion !== positions.version;
+    let changed = !ready || shifted;
+    if (shifted || deformed) {
+      const ranges = sourceIndex.updateRanges;
+      if (
+        deformed ||
+        orderVersion + 1 !== sourceIndex.version ||
+        ranges.length !== 1
+      ) {
+        measure(0, source.length);
+      } else {
+        const { start, count } = ranges[0];
+        measure(start, start + count);
+      }
+      orderVersion = sourceIndex.version;
+      heightVersion = positions.version;
+    }
     for (let i = 0; i < bounds.length; i++) {
       const bit = +eye.intersectsBox(bounds[i]);
       if (bit !== selected[i]) {
