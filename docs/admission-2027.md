@@ -12,6 +12,8 @@
 
 ## 私立の課程別の窓口
 
+[私立12校13課程の入学案内の根拠と確認範囲](private-admission-2027.md)
+
 [エナジックスポーツ高等学院 全日制](https://www.oshiro.ed.jp/enagicsports-hs/admission/10376/)と[フロンティアコースの令和9年度募集見送り](https://www.oshiro.ed.jp/enagicsports-hs/admission/10337/)を照合した。[通信制](https://www.oshiro.ed.jp/hs/)には別の窓口がある。全日制と通信制は同一校として数え、学校ピンは名護の本校を維持する。
 
 [那覇学習センターの公式案内](https://www.oshiro.ed.jp/hs/naha/)では南風原町字宮平460-1、サザンヒル内1階。経路と検索の代表点は既存の `public/places.bin` の「エナジックスポーツワールド・サザンヒル」を使用。玄関の測量点、室内経路、個々の生徒の実際の登校先を示すものではない。学校一覧では本校の市町村で分類する。

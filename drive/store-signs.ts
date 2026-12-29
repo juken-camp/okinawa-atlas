@@ -275,7 +275,7 @@ export function shopGlass(doors: T.Texture, display: T.Texture) {
         if(shopWindow>.05){
           vec3 eyePos=-vViewPosition;
           vec3 ray=inverseTransformDirection(reflect(normalize(eyePos),normal),viewMatrix);
-          vec3 reflection=textureLod(glazing,domeUV(ray),.7).rgb;
+          vec3 reflection=glassClouds(glazing,ray,.7);
           ${reflectedStreet}
           float graz=1.-abs(dot(normalize(eyePos),normal));
           float reach=mix(.235+.06*rain,.82,pow(graz,5.))*shopWindow;

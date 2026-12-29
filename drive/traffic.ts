@@ -104,7 +104,7 @@ export function traffic(scene: T.Scene, redraw: () => void) {
     hatch.clear();
     taxi.clear();
     for (const mesh of meshes) mesh.count = 0;
-    lamps.material.color.setScalar(night.value ? 1.6 : wet.value ? 1 : 0.76);
+    lamps.material.color.setScalar(wet.value ? 1 : 0.76 + 0.84 * night.value);
     let oncoming = 0;
     const cursor = t * length;
     const passing: {

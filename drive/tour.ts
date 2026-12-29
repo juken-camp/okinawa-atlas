@@ -1,3 +1,5 @@
+import { solarView } from "./solar-view.ts";
+import { solarPanel } from "./solar-panel";
 import { enclosureAt } from "./enclosure";
 import { streetWalls } from "./skyline";
 import { ambience } from "./ambience";
@@ -505,6 +507,23 @@ export function tour(
   // rejected by the depth buffer before sampling the atmospheric dome.
   dome.renderOrder = 100;
   const lighting = sky(scene, dome, schedule);
+  const sunPreview = solarView();
+  const timeOfDay = solarPanel(panel, {
+    apply: lighting.apply,
+    position: lighting.position,
+    redraw: schedule,
+    halt: () => {
+      const resume = playing;
+      cancelSwitch();
+      pause();
+      return resume;
+    },
+    resume: () => {
+      playing = true;
+      last = 0;
+      schedule();
+    },
+  });
   let streetTime = 0,
     previousProgress = 0;
   let city: District | undefined,
@@ -518,6 +537,8 @@ export function tour(
   };
   function stop(transition = false) {
     if (!active) return;
+    timeOfDay.stop(transition);
+    sunPreview.restore(cam);
     if (transition) audio.mute();
     else audio.close();
     cancelSwitch();
@@ -660,7 +681,7 @@ export function tour(
     scene.fog = new T.Fog(0xd9f3ff, 1.1, 8);
     scene.background = new T.Color(0xc7eeff);
     scene.add(dome);
-    lighting.start(!!city);
+    lighting.start(!!city, timeOfDay.preset);
     if (city)
       for (const o of scene.children)
         if (o instanceof T.Light || o === dome || o instanceof T.LineSegments)
@@ -742,7 +763,7 @@ export function tour(
     if (active && document.hidden) pause();
   });
   document.addEventListener("keydown", (e) => {
-    if (active && !mini.open && e.key === "Escape")
+    if (active && !mini.open && !timeOfDay.open && e.key === "Escape")
       roam.active ? roam.leave() : stop();
   });
   // drawStreets updates the neighbourhood *after* frame() positions the
@@ -950,6 +971,10 @@ export function tour(
       });
       cam.rotation.x = tilt - 0.045;
     }
+    const here = unproject(roam.active ? cam.position : p);
+    timeOfDay.frame(here, streetTime);
+    if (sunPreview.align(cam, timeOfDay.look, w, h, dt, reduced.matches))
+      schedule();
     dome.position.copy(cam.position);
     panel.style.setProperty(
       "--cab-opacity",
@@ -972,7 +997,7 @@ export function tour(
       dir,
       T.MathUtils.clamp(rise / 0.23, -0.19, 0.19),
       shelter,
-      !yaw && !tilt && !panel.classList.contains("panorama"),
+      !timeOfDay.look && !yaw && !tilt && !panel.classList.contains("panorama"),
     );
     const shade = shelter.toFixed(3);
     if (canvas.dataset.shelter !== shade) canvas.dataset.shelter = shade;
@@ -1016,7 +1041,6 @@ export function tour(
       facing.set(-Math.sin(heading + yaw), 0, -Math.cos(heading + yaw));
     const bearing =
       ((Math.atan2(facing.x, -facing.z) * 180) / Math.PI + 360) % 360;
-    const here = unproject(roam.active ? cam.position : p);
     const location = district(here);
 
     const update = street.sample(

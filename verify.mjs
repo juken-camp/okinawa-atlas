@@ -1198,3 +1198,6 @@ import "./tests/store-survey.test.mjs";
 import "./tests/walk-pose.test.mjs";
 import "./tests/passenger-access.test.mjs";
 import "./tests/atlas-bindings.test.mjs";
+import "./tests/solar-time.test.mjs";
+import "./tests/wheels.test.mjs";
+import "./tests/private-admission.test.mjs";

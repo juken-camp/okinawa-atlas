@@ -3,7 +3,16 @@ import { portalLight } from "./enclosure";
 import { nightLights } from "./emitters";
 import { nextGust } from "./breeze";
 import * as T from "three";
-import { reflectedSky, skyOffset, skyUv, sunDirection, sunlight } from "./sun";
+import {
+  reflectedSky,
+  skyOffset,
+  skyUv,
+  sunDirection,
+  sunlight,
+  solarRay,
+  lowSun,
+} from "./sun";
+import type { SolarSample } from "./solar-time.ts";
 import { streetShadow } from "./street-shadow.ts";
 import { readSky } from "./environment.ts";
 import { preparing, streetImage } from "./drive-assets.ts";
@@ -29,7 +38,6 @@ export function sky(
   const urban = { value: 0 },
     amberMist = new T.Color(0x48433b);
   dome.material.toneMapped = false;
-  const mode = document.querySelector("#weather") as HTMLSelectElement;
   const { rain, update: precipitation } = shower();
   const look = new T.Vector3();
   let glass: ReturnType<typeof wetGlass> | undefined;
@@ -69,6 +77,8 @@ export function sky(
       urban,
       sunlight,
       skyOffset,
+      solarRay,
+      lowSun,
     });
     shader.vertexShader =
       "varying vec3 ray;\n" +
@@ -87,7 +97,7 @@ export function sky(
         .replace("#include <common>", "#include <common>\n" + skyUv)
         .replace(
           "#include <map_fragment>",
-          "diffuseColor *= textureLod(map,domeUV(normalize(ray)),0.);",
+          "diffuseColor *= streetSky(map,normalize(ray),0.);",
         )
         .replace(
           "#include <opaque_fragment>",
@@ -96,18 +106,23 @@ export function sky(
    float cloud=dot(outgoingLight,vec3(.25,.6,.15));
    float midday=(1.-wet)*(1.-dusk)*(1.-night);
    outgoingLight=mix(outgoingLight,outgoingLight*vec3(.88,1.18,1.09),midday);
-   float toward=max(0.,dot(r,sunlight));
+   float disc=solarRay.w<0.?1.:solarRay.w;
+   vec3 key=solarRay.w<0.?sunlight:solarRay.xyz;
+   float toward=max(0.,dot(r,key));
    float glare=pow(toward,4.);
    outgoingLight=mix(outgoingLight,vec3(.705,.815,.898),(.59+.12*glare)*midday*exp(-abs(r.y)*9.));
    // The wet preset already contains a radiance-compressed overcast
    // panorama. A pale band softens the horizon into the rain haze.
    outgoingLight=mix(outgoingLight,vec3(.72,.78,.81),wet*(.53+.13*glare)*exp(-abs(r.y)*8.));
-   outgoingLight=mix(outgoingLight,vec3(.91,.33,.123)*(.51+cloud),band*dusk*.45);
+   float duskBank=solarRay.w<0.?1.:0.;
+   outgoingLight=mix(outgoingLight,vec3(.91,.33,.123)*(.51+cloud),band*dusk*.45*duskBank);
    // Soft tropical haze, with a silver lining around bright cloud edges.
-   float sun=length(r-sunlight);
+   float sun=length(r-key);
    float radiance=.091*glare+.79*exp(-sun*10.)+1.75*exp(-sun*42.);
-   outgoingLight+=mix(vec3(1.,.954,.838),vec3(1.,.56,.245),dusk)
-        *(midday*.84+dusk)*(radiance*(.8+.47*cloud)+2.4*(1.-smoothstep(.009,.015,sun)));
+   vec3 sunColour=solarRay.w<0.?mix(vec3(1.,.954,.838),vec3(1.,.56,.245),dusk)
+      : mix(vec3(1.),vec3(1.,lowSun.xy),.91);
+   outgoingLight+=sunColour
+        *disc*(midday*.84+dusk)*(radiance*(.8+.47*cloud)+2.4*(1.-smoothstep(.009,.015,sun)));
    outgoingLight+=night*band*vec3(.014,.024,.055);
    // Urban sky glow is strongest in the humid layer at the horizon.
    outgoingLight+=urban*exp(-abs(r.y)*5.8)*(.47+cloud)*vec3(.114,.078,.033);
@@ -142,8 +157,14 @@ export function sky(
         }),
     );
   }
-  function apply() {
-    const w = mode.value;
+  let previous: SolarSample | undefined,
+    baseBounce = 0,
+    baseEnv = 0;
+  const midAir = new T.Color(),
+    deepAir = new T.Color();
+  function apply(w: string) {
+    previous = undefined;
+    solarRay.value.w = -1;
     dusk.value = +(w === "sunset");
     wet.value = +(w === "rain");
     night.value = +(w === "night");
@@ -207,11 +228,64 @@ export function sky(
       sun.intensity = sunset ? 3.47 : 4.03;
     }
 
+    baseBounce = bounce.intensity;
+    baseEnv = scene.environmentIntensity;
     redraw();
   }
-  mode.onchange = apply;
+  function position(s: SolarSample) {
+    if (previous === s) return;
+    if (!previous) {
+      if (wet.value) {
+        wet.value = 0;
+        dryGlass();
+        illumination(false);
+      }
+      skyOffset.value.set(0, 0.5);
+    }
+    previous = s;
+    const { x, y, z, warm, dark, disk, rooms, fill, key } = s;
+    solarRay.value.set(x, y, z, disk);
+    const { green, blue, cloudLight } = s.beam;
+    lowSun.value.set(green, blue, cloudLight, warm);
+    night.value = dark;
+    evening.value = rooms;
+    dusk.value = warm * (1 - dark);
+    // Never place the night fill underneath the mesh. Fade the actual
+    // directional light to zero before changing to diffuse blue moonlight.
+    if (key > 0) sunlight.value.set(x, y, z);
+    else sunlight.value.copy(sunDirection(street, false));
+    sun.castShadow = key > 0;
+    sun.color
+      .setRGB(1, 0.956 * green, 0.88 * blue)
+      .lerp(deepAir.set(0xbcd9ff), dark);
+    sun.intensity = key * (4.03 - 0.56 * warm) + 0.28 * dark * (1 - fill);
+    // A stable diffuse sky at the zenith. Specular sun comes from the
+    // moving directional light and the analytical clear-sky lobe.
+    scene.environmentRotation.y = 2 * Math.PI * 0.0952;
+    light.value
+      .set(1, 1 - 0.28 * warm, 1 - 0.43 * warm)
+      .lerp(look.set(0.22, 0.31, 0.49), dark);
+    ambient.color.set(0xcbd9f3).lerp(midAir.set(0x789ce3), dark);
+    ambient.intensity = (0.21 + 0.11 * warm) * fill + 0.56 * (1 - fill);
+    dome.material.color.set(0xffffff).lerp(deepAir.set(0x192749), dark);
+    air
+      .set(0xc4dbeb)
+      .lerp(midAir.set(0xd1bba8), warm)
+      .lerp(deepAir.set(0x162642), dark);
+    openDensity = street
+      ? (0.255 + 0.065 * warm) * (1 - dark) + 0.36 * dark
+      : (0.149 + 0.037 * warm) * (1 - dark) + 0.26 * dark;
+    baseEnv = scene.environmentIntensity =
+      (0.415 - 0.12 * warm) * fill + 0.12 * (1 - fill);
+    baseBounce = bounce.intensity = (0.59 - 0.2 * warm) * fill;
+    bounce.color.set(0xe6efff).lerp(midAir.set(0xffebc8), dark);
+    bounce.groundColor.set(0xf0be91).lerp(midAir.set(0xffd29f), dark);
+    urban.value = 0;
+  }
   return {
-    start(pilot = false) {
+    apply,
+    position,
+    start(pilot = false, weather = "sun") {
       street = pilot;
       const radius = pilot ? 0.49 : 0.56;
       Object.assign(sun.shadow.camera, {
@@ -223,7 +297,7 @@ export function sky(
       sun.shadow.camera.updateProjectionMatrix();
       active = true;
       scene.add(bounce, sun.target, beams, beams.target, rain);
-      apply();
+      apply(weather);
     },
     frame(
       cam: T.Camera,
@@ -251,10 +325,10 @@ export function sky(
         1 / cam.projectionMatrix.elements[0],
       );
       if (night.value) {
-        const a = skyGlow(p.x * 69, p.z * 69) * (1 - shelter);
+        const a = skyGlow(p.x * 69, p.z * 69) * (1 - shelter) * night.value;
         urban.value = a;
-        bounce.intensity = a * 0.132;
-        scene.environmentIntensity = 0.12 + a * 0.034;
+        bounce.intensity = baseBounce + a * 0.132;
+        scene.environmentIntensity = baseEnv + a * 0.034;
       }
       const exposure = portalLight(shelter, lift, night.value);
       beams.intensity = driving ? exposure.beam : 0;
@@ -303,6 +377,8 @@ export function sky(
     stop() {
       active = false;
       ++generation;
+      previous = undefined;
+      solarRay.value.w = -1;
       dryGlass();
       streetSources?.dispose();
       streetSources = undefined;

@@ -637,7 +637,7 @@ function city(
           vec2 tilt=vec2(section-.5,fract(section*8.34)-.5)*.018 + bend*.017;
           vec3 glazingNormal=normalize(normalWall+(cross(normalWall,viewUp)*tilt.x+viewUp*tilt.y)*fadeRC);
           vec3 ray=inverseTransformDirection(reflect(normalize(eyePos),glazingNormal),viewMatrix);
-          vec3 reflection=textureLod(glazing,domeUV(ray),1.).rgb;
+          vec3 reflection=glassClouds(glazing,ray,1.).rgb;
           float reveal=fract(facade.y*2.);
           float blind=step(.64,lamp)*smoothstep(1.38-lamp,1.41-lamp,reveal);
           // Recessed rooms in window space. Intersect a view ray with the

@@ -240,9 +240,11 @@ export function scenery(
     // the adjacent crowns in moonlight, including during model loading.
     proxyLeaves.color
       .setRGB(light.value.x, light.value.y, light.value.z)
-      .multiplyScalar(night.value ? 0.21 : 1);
-    if (previousNight !== night.value) {
-      previousNight = night.value;
+      .multiplyScalar(1 - 0.79 * night.value);
+    // Don't regenerate all instance buffers at every ephemeris sample.
+    const duskStep = Math.round(night.value * 8);
+    if (previousNight !== duskStep) {
+      previousNight = duskStep;
       last = -1;
     }
     if (

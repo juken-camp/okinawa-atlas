@@ -1,6 +1,7 @@
 // Fixed stations on the same public sample routes, including ordinary islands.
 // Pass e.g. 3c:1850,4500 for Miyako by car at 18.5% and 45%.
 import { webkit, chromium } from "playwright";
+import { recordSolar, asLocalTime, setSun, exerciseSun } from "./solar-check.mjs";
 import { recordWeather, checkWeather } from "./weather-probe.mjs";
 import { recordEye, traceStroll } from "./stroll-check.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -178,6 +179,7 @@ try {
           return loc;
         };
       });
+    if (env.SOLAR_DATE || env.SOLAR_UI) await p.addInitScript(recordSolar);
     if (env.SHELTER) await p.addInitScript(recordWeather);
     if (env.CLOUDS || env.GLASS) {
       const { watchClouds, fingerprints } = await import("./cloud-probe.mjs");
@@ -426,7 +428,7 @@ try {
         await f.evaluate(
           ({ pos, weather, pan }) => {
             const e = (id) => document.getElementById(id);
-            e("weather").value = weather;
+            e("weather").value = /^\d{4}$/.test(weather)?"sun":weather;
             e("weather").dispatchEvent(new Event("change"));
             e("seek").value = pos;
             e("seek").dispatchEvent(new Event("input"));
@@ -565,6 +567,10 @@ try {
             undefined,
             { timeout: 12000 },
           );
+        if (asLocalTime(weather)) {
+          assert.ok(env.SOLAR_DATE, "Set SOLAR_DATE for an HHMM sample");
+          await setSun(f, env.SOLAR_DATE, asLocalTime(weather));
+        }
         if (env.CLOUDS === "check") {
           await f.waitForFunction(
             (key) => window.__clouds?.["envMap/" + key] && window.__clouds["map/" + key],
@@ -731,6 +737,10 @@ try {
           }
         }
         await p.screenshot({ path: dir + "/" + name + ".jpg", quality: 94 });
+        if (env.SOLAR_UI) {
+          assert.ok(env.HUD,"SOLAR_UI needs visible controls");
+          await exerciseSun(f,p,dir+"/"+name);
+        }
         if (env.STROLL) {
           assert.ok(
             env.HUD && !env.AERIAL,

@@ -1,0 +1,125 @@
+/* Preview the actual scene as the slider moves. The modal occupies only
+   the bottom of a phone so that the street and its horizon remain visible. */
+#tour.timing > :not(#solarSheet, #vehicle) { visibility:hidden }
+#tour #solarSheet {
+  position:fixed;
+  inset:auto 0 max(10px,env(safe-area-inset-bottom)) 0;
+  margin:0 auto;
+  pointer-events:auto;
+  width:min(374px,calc(100vw - 16px));
+  max-width:none;
+  max-height:calc(100dvh - 12px - env(safe-area-inset-bottom) - env(safe-area-inset-top));
+  box-sizing:border-box;
+  overflow-y:auto;
+  padding:13px 15px 11px;
+  background:#fcfefffa;
+  border:1px solid #ffffffd9;
+  border-radius:21px;
+  box-shadow:0 8px 52px #062a456b;
+  color:#10354b;
+  font-size:14px;
+  line-height:1.38;
+  font-variant-numeric:tabular-nums;
+  overscroll-behavior:contain;
+}
+#solarSheet::backdrop { background:transparent }
+#tour #solarSheet :is(form,button,input,div){box-sizing:border-box;margin:0;min-width:0}
+#tour #solarSheet button{
+  border-radius:12px;
+  font-size:13px;
+  padding:6px;
+  min-height:41px;
+  background:#e9f4f5;
+  color:#006267;
+  white-space:nowrap;
+  gap:3px;
+}
+#tour #solarSheet .sunTitle{
+  display:grid;
+  grid-template-columns:48px 1fr 60px;
+  align-items:center;
+  gap:4px;
+  text-align:center;
+  margin-bottom:11px;
+}
+#tour #solarSheet .sunTitle>div{line-height:1.3}
+#solarSheet strong{display:block;font-size:16px}
+#solarStatus{padding-top:3px;color:#446175;font-size:12px}
+#tour #solarSheet #cancelSolar{border-radius:50%;min-height:40px;width:40px;background-color:#edf3f6;color:#234a61}
+#solarSheet svg{height:20px;width:20px;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#tour #solarSheet #setSolar {color:white;background:#007a79;font-size:14px}
+#tour #solarSheet .sunInputs {display:grid;grid-template-columns:minmax(0,1.38fr) minmax(0,1fr) 52px;gap:7px}
+#tour #solarSheet .sunInputs input{
+  color:#133e55;
+  min-height:42px;
+  width:100%;
+  border-radius:10px;
+  padding:4px 8px;
+  border:1px solid #c1d9e1;
+  background:white;
+  appearance:none;
+  font:600 16px/1.25 ui-sans-serif,system-ui,sans-serif;
+}
+#solarSheet input::-webkit-date-and-time-value{margin:0;text-align:center}
+#solarSheet .sunPath {display:grid;position:relative;align-items:center}
+#solarSheet .sunPath::before{
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  left:9px;right:9px;
+  height:9px;
+  border-radius:7px;
+  background:linear-gradient(to right,#16466a,#49688d calc(var(--rise) - 6%),#ffab60 var(--rise),#f8cf6d calc(var(--rise) + 6%),#81cee2 50%,#ffd367 calc(var(--set) - 6%),#fc9064 var(--set),#605d85 calc(var(--set) + 6%),#16466a);
+}
+#tour #solarSheet #sunSlide{
+  position:relative;
+  width:100%;height:42px;
+  appearance:none;cursor:ew-resize;
+  padding:0;
+  background:transparent;
+  touch-action:pan-y;
+}
+#sunSlide::-webkit-slider-thumb{
+  -webkit-appearance:none; width:20px;height:20px;
+  border-radius:50%;background:#00686a;border:3px solid #fff;box-shadow:0 1px 6px #15345080;
+}
+#sunSlide::-moz-range-thumb{
+  width:15px;height:15px;border-radius:50%;background:#00686a;border:3px solid #fff;box-shadow:0 1px 6px #15345080;
+}
+#sunSlide::-moz-range-track{background:transparent}
+#tour #solarSheet .sunStops {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#tour #solarSheet .sunStops button {font-size:11px;flex-direction:column;gap:0;background:#f2f6f9;color:#42647b;line-height:1.23;border:1px solid transparent}
+#tour #solarSheet .sunStops span{color:#113d59;font-size:15px}
+#tour #solarSheet .sunStops button.atTime{background:#e2f5f1;color:#04615c;border-color:#00847c}
+#tour #solarSheet .sunStops button.atTime span{color:#025a58}
+#tour #solarSheet #solarHelp{margin-top:9px;text-align:center;font-size:11px;color:#496477;text-wrap:pretty}
+#tour #solarSheet [data-ref]{font-size:9px;text-align:center;color:#50697a;padding-top:4px}
+#tour #solarSheet .sunView{
+  display:grid;grid-template-columns:1fr 1fr;background:#e7f1f5;
+  border-radius:12px;padding:3px;margin-top:9px;gap:3px;
+}
+#tour #solarSheet .sunView button{
+  min-height:36px;color:#315168;padding:4px 8px;background:transparent;
+  font-size:13px;line-height:1.2;
+}
+#tour #solarSheet .sunView [aria-pressed=true]{color:white;background:#103c54}
+#tour.solarLook #vehicle{visibility:hidden}
+#tour #weather[title]{font-variant-numeric:tabular-nums;letter-spacing:0}
+@media (min-width:720px) {
+ #tour #solarSheet {margin-right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom))}
+}
+@media (max-width:374px){
+ #tour #solarSheet{padding:10px 9px}
+ #tour #solarSheet .sunInputs{grid-template-columns:minmax(0,1.37fr) minmax(0,1fr) 45px;gap:4px}
+ #tour #solarSheet .sunInputs input{padding-inline:3px;letter-spacing:-.3px}
+ #tour #solarSheet #solarHelp{font-size:10.5px}
+}
+@media (max-height:440px) {
+ #tour #solarSheet{margin-right:max(8px,env(safe-area-inset-right));padding-block:9px;width:min(330px,calc(100vw - 20px));bottom:max(6px,env(safe-area-inset-bottom))}
+ #tour #solarSheet .sunTitle{margin-bottom:6px}
+ #tour #solarSheet #solarHelp{margin-top:5px}
+ #tour #solarSheet .sunView{margin-top:4px}
+ #tour #solarSheet .sunView button{min-height:33px}
+ #tour #solarSheet #sunSlide{height:37px}
+ #tour #solarSheet .sunInputs input{padding-inline:3px}
+}

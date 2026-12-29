@@ -24,7 +24,7 @@ export const workMaterial = /*glsl*/ `
         vec3 surface=normalize(cross(dFdx(eyePos),dFdy(eyePos)));
         vec3 ray=inverseTransformDirection(reflect(normalize(eyePos),surface),viewMatrix);
         float falloff=1.-abs(dot(normalize(eyePos),surface));
-        vec3 weather=textureLod(glazing,domeUV(ray),2.25).rgb;
+        vec3 weather=glassClouds(glazing,ray,2.25);
         float band=fract(.5+floor(p.x*.75)*.315);
         float dirt=clamp(.53*worn+salt,.1,.64);
         vec3 reflected=mix(vec3(.13,.14,.13),weather,smoothstep(-.085,.11,ray.y));
@@ -67,7 +67,7 @@ export const workMaterial = /*glsl*/ `
      vec3 surface=normalize(cross(dFdx(eyePos),dFdy(eyePos)));
      float rim=1.-clamp(abs(dot(normalize(eyePos),surface)),.0,1.);
      vec3 ray=inverseTransformDirection(reflect(normalize(eyePos),surface),viewMatrix);
-     vec3 sky=textureLod(glazing,domeUV(ray),3.).rgb;
+     vec3 sky=glassClouds(glazing,ray,3.);
      if(canopy) {
        // Tension folds between hoops, edge flashing and accumulated dust.
        float gutter=1.-smoothstep(.008,.088+fw.x,abs(fract(p.x+.5)-.5));

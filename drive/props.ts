@@ -8,7 +8,7 @@ import {
 } from "./cabin.ts";
 import { glassTrees } from "./window-grove.ts";
 import { shadeModel } from "./block-light.ts";
-import { reflectedSky, skyOffset, skyUv } from "./sun";
+import { reflectedSky, skyOffset, solarRay, lowSun, skyUv } from "./sun";
 import { breeze } from "./breeze";
 import { reflections } from "./skyline";
 import { preparing } from "./drive-assets";
@@ -18,6 +18,7 @@ import { light, night, wet } from "./light";
 import { registerLens, registerBlocker } from "./emitters";
 import { silhouettes, attachSilhouette } from "./silhouette.ts";
 import { localPosition, modelParts, type Part } from "./model-parts.ts";
+import { fitWheels } from "./wheels.ts";
 const models = new Map<string, Promise<Part[]>>();
 // A single tinted front surface. The cabin, its seats and driver are in
 // the opaque pass. The reflective layer shares the street's sky, building
@@ -37,6 +38,8 @@ function windscreen(mesh: Part["mesh"], refresh: () => void, name: Fleet) {
       glassTint: light,
       cabinReady,
       skyOffset,
+      solarRay,
+      lowSun,
       wet,
       middlePost: { value: compartments[name].pillar },
     });
@@ -57,7 +60,7 @@ function windscreen(mesh: Part["mesh"], refresh: () => void, name: Fleet) {
           `
      vec3 viewRay=normalize(vViewPosition);
      vec3 ray=inverseTransformDirection(reflect(-viewRay,normal),viewMatrix);
-     vec3 clouds=textureLod(glassSky,domeUV(ray),1.).rgb;
+     vec3 clouds=glassClouds(glassSky,ray,1.);
      float angle=pow(1.-clamp(dot(normal,viewRay),0.,1.),4.);
      float back=smoothstep(middlePost-.026,middlePost+.036,cabin.z);
      float metres=length(vViewPosition)*69.;
@@ -152,6 +155,7 @@ function load(name: string, refresh: () => void) {
           if (mesh.material.name === "Smoked glass" && hasCabin(name))
             windscreen(mesh, refresh, name);
         }
+        if (hasCabin(name)) fitWheels(parts, name);
         for (const { mesh } of parts)
           if (!mesh.material.name.endsWith("leaves")) shadeModel(mesh.material);
         return parts;
@@ -234,15 +238,16 @@ export function props(
         inst.instanceMatrix.needsUpdate = true;
         if (!parked && inst.material.name === "Tail") {
           inst.material.emissive.setHex(0xe23122);
-          inst.material.emissiveIntensity = night.value ? 1.41 : 0.055;
+          inst.material.emissiveIntensity =
+            0.055 + (1.41 - 0.055) * night.value;
         }
         if (!parked && inst.material.name === "Headlight") {
           inst.material.emissive.setHex(0xddeeff);
-          inst.material.emissiveIntensity = night.value ? 1.8 : 0.09;
+          inst.material.emissiveIntensity = 0.09 + (1.8 - 0.09) * night.value;
         }
         if (inst.material.name === "LED panel") {
           inst.material.emissive.setHex(0xffedca);
-          inst.material.emissiveIntensity = night.value ? 2.8 : 0.09;
+          inst.material.emissiveIntensity = 0.09 + (2.8 - 0.09) * night.value;
         }
       }
     },

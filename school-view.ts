@@ -1,7 +1,7 @@
 import {siteOf} from "./sites.ts"
 import {compareTravel,type CompareMode,type TravelTable} from "./compare-travel.ts"
 import {assistance} from "./aid.ts"
-import {admissionDetails,admissionUrl,privateGuide} from "./admission.ts"
+import {admissionDetails,admissionUrl,privateGuide,privateDetails} from "./admission.ts"
 import {safe,catalog,frameText,numberLabel,maxAdmission,type Course,type School,type Filter} from "./catalog.ts"
 import {sources} from "./sources.ts"
 import {badge,bookUrl,dateCard,external,heart,icon,labelFor,model,options,pathFor,thumb} from "./ui.ts"
@@ -31,6 +31,7 @@ function course(s:School,c:Course,f:Filter,checked:boolean,match:boolean){
  return `<section class="course ${match?"matching":""}" data-course="${c.id}">
  <div class="between"><div>${match?'<b class="fit">検索条件に一致</b>':""}${!c.other?`<small>${c.track}</small>`:""}<h4>${safe(c.dept)}</h4></div>${target}</div>
  ${guide?`<p>${safe(guide.note)}</p>${c.track==="通信制"&&!s.private?.correspondence?'<p class="hint">本校の所在地を表示しています。実際の登校先・日数はコースや学習拠点によって異なります。</p>':""}
+ ${privateDetails(c,Date.now())}
  ${external(guide.url,guide.label)}
  ${center?`<div class="lesson-center">
     <b>${safe(center.name)}</b>
@@ -128,7 +129,7 @@ export function comparePage(ids:string[],filter:Filter,travel:TravelTable,mode:C
  `}
  ${controls.body}
  ${trow("問い合わせ",({s})=>`<a href="tel:${s.contact.phone}">${s.contact.phone}</a>`)}
- <tr class="no-print"><th scope="row">公式情報</th>${rows.map(({s,c})=>`<td>${external(admissionUrl(s,c),"入試情報")}</td>`).join("")}</tr>
+ <tr class="no-print"><th scope="row">公式情報</th>${rows.map(({s,c})=>`<td>${external(admissionUrl(s,c),privateGuide(s,c)?.label??"入試情報")}</td>`).join("")}</tr>
  <tr class="only-print"><th scope="row">学校の住所</th>${rows.map(({s})=>`<td>${safe(s.address.replace(/^沖縄県/,""))}</td>`).join("")}</tr>
  </tbody></table></div>
  <div class="comparison-notes">${panel?"":`

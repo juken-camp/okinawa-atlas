@@ -2,7 +2,7 @@ import type { WebGLProgramParametersWithUniforms } from "three";
 import { reflections } from "./skyline";
 import { glassTrees } from "./window-grove";
 import { movingGlass } from "./window-motion";
-import { reflectedSky, skyOffset } from "./sun";
+import { reflectedSky, skyOffset, solarRay, lowSun } from "./sun";
 
 // A single view of the opposite block for elevated and shop windows. No
 // extra renderer, environment probe or independent moving-actor timeline.
@@ -12,6 +12,8 @@ export function shareGlazing(shader: WebGLProgramParametersWithUniforms) {
   movingGlass(shader);
   shader.uniforms.glazing = reflectedSky;
   shader.uniforms.skyOffset = skyOffset;
+  shader.uniforms.solarRay = solarRay;
+  shader.uniforms.lowSun = lowSun;
 }
 
 // Inputs: eyePos, ray and reflection in the same units as streets(). The

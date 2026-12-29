@@ -9,7 +9,7 @@ import { Batch, coconut } from "./palm";
 // Coordinates in this scene are metres. +X is right of the street, -Z is towards Makishi.
 import * as T from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { night, wet } from "./light";
+import { evening, night, wet } from "./light";
 type Data = {
   origin: number[];
   angle: number;
@@ -1193,12 +1193,10 @@ export async function districtScene(baking = false) {
       wallPhoto.value = Number(canvas.dataset.hideWallPhoto !== "true");
       drawnPhotos = 0;
       submitted = 0;
-      afterDark.value =
-        night.value ||
-        ((document.getElementById("weather") as HTMLSelectElement).value ===
-        "sunset"
-          ? 0.36
-          : 0);
+      afterDark.value = Math.min(
+        1,
+        night.value + (evening.value - night.value) * (0.36 / 0.23),
+      );
       signMat.emissiveIntensity = 0.06 + afterDark.value * 0.86;
       lampMat.emissiveIntensity = afterDark.value * 2;
       if (lightPools) lightPools.visible = afterDark.value > 0;
