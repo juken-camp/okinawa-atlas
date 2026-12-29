@@ -2,7 +2,7 @@ import { readLand, type LandLevel } from "./land-contact";
 import { terrainView } from "./terrain-view";
 import { reflectedSky, skyOffset, skyUv } from "./sun";
 import { buildingView, shellRange, type Shell } from "./building-view";
-import { patchSamples, cropColour, lagoonResponse } from "./island-surface";
+import { patchSamples, cropColour, shoreWeights, littoral, shoreFinish, lagoonResponse } from "./island-surface";
 import { shoreRange } from "./coast";
 import { plotUniforms, plotUV } from "./plot-layer";
 import { reflections } from "./skyline";
@@ -709,7 +709,7 @@ function block(
           "#include <begin_vertex>\nground=position.xz*69.;photoUV=((modelMatrix*vec4(position,1.)).xz-photoOrigin)/12.;parcelUV="+plotUV+";",
         );
       shader.fragmentShader =
-        soilSamples + swatch +
+        soilSamples + swatch + shoreWeights +
         "uniform sampler2D aerial,detailPhoto,biome,localPlots,shore; varying vec2 ground,photoUV,parcelUV;\n" +
         shader.fragmentShader.replace(
           "#include <color_fragment>",
@@ -741,7 +741,7 @@ function block(
       float within=1.-smoothstep(.39,.49,max(limit.x,limit.y));
       // Keep the shoreline on the visible ground. A sea-level quad with
       // no terrain depth used to show cyan streaks through hillside streets.
-      vec2 coast=texture2D(shore,parcelUV).rg;
+      vec4 coast=texture2D(shore,parcelUV);
       float tideCoverage=within*smoothstep(.015,.34,coast.g);
       float shoreM=(coast.r*2.-1.)*(1.-coast.g)*${shoreRange}.;
       float seaSide=smoothstep(-.48,.48,shoreM);
@@ -804,11 +804,13 @@ function block(
       vec3 shoulder=vec3(.135,.14,.15)*variation*(.72+.56*street.r);
       colour=mix(colour,shoulder,boundary*.89);
       water*=1.-boundary;
+      ${littoral}
       ${soilResponse}
       // Camera-facing detail comes from the existing rough turf scan. Keep
       // GSI's macro colours in the overhead view, not the blurred capture.
       colour=mix(colour,worn*vec3(.39,.89,.295)*(.64+macro.g),
         clamp(meadow*vegetation*nearGround*.83,0.,1.));
+      ${shoreFinish}
       ${lagoonResponse}
       ${distant ? 'diffuseColor.a*=1.-smoothstep(3.62,7.13,length(vViewPosition));' : ''}`,
         ).replace("#include <normal_fragment_begin>",soilNormals);

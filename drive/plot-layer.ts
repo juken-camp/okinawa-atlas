@@ -1,6 +1,12 @@
 import { canopyStream } from "./canopy.ts";
 import { readSpaces, spaceCoverage, type GreenSite } from "./green-spaces.ts";
-import { coastField, seaAt, type ShoreRow } from "./coast";
+import {
+  coastField,
+  exposedAt,
+  seaAt,
+  type CoastCache,
+  type ShoreRow,
+} from "./coast";
 import * as T from "three";
 import index from "../map-index.json";
 import { packed } from "../locality.ts";
@@ -85,8 +91,10 @@ export function nearPlots(refresh: () => void) {
   const coastSize = 384;
   let previous: ShoreRow[] | undefined,
     edges = 0;
-  const sea = new Uint8Array(2 * coastSize * coastSize);
-  const edge = new T.DataTexture(sea, coastSize, coastSize, T.RGFormat);
+  const sea = new Uint8Array(4 * coastSize * coastSize);
+  const coastCache: CoastCache = {};
+  const finish = { sand: 0, hard: 0, rock: 0 };
+  const edge = new T.DataTexture(sea, coastSize, coastSize, T.RGBAFormat);
   edge.minFilter = edge.magFilter = T.LinearFilter;
   edge.needsUpdate = true;
   shore.value = edge;
@@ -122,7 +130,27 @@ export function nearPlots(refresh: () => void) {
       z = Math.round(oz / 3) * 3;
     if (previous !== rows || x !== x0 || z !== z0) {
       previous = rows;
-      const next = coastField(sea, coastSize, plotWidth, rows, x, z);
+      const next = coastField(
+        sea,
+        coastSize,
+        plotWidth,
+        rows,
+        x,
+        z,
+        coastCache,
+      );
+      finish.sand = finish.hard = finish.rock = 0;
+      if (next) {
+        // Count final land cells in the uploaded material mask. A coast
+        // file being present does not guarantee a visible finish.
+        for (let n = 0; n < sea.length; n += 4) {
+          if (sea[n] || sea[n + 1] < 158) continue;
+          if (sea[n + 2]) {
+            if (sea[n + 3]) finish.rock++;
+            else finish.sand++;
+          } else if (sea[n + 3]) finish.hard++;
+        }
+      }
       if (edges || next) edge.needsUpdate = true;
       edges = next;
     }
@@ -149,6 +177,10 @@ export function nearPlots(refresh: () => void) {
       canopyPages: crowns.ready,
       site: (x: number, z: number) => spaces.use(x + (ox - x0), z + (oz - z0)),
       edges,
+      finish,
+      exposed: (x: number, z: number) =>
+        edges > 0 &&
+        exposedAt(sea, coastSize, plotWidth, x + (ox - x0), z + (oz - z0)),
       water: (x: number, z: number) =>
         edges > 0 &&
         seaAt(sea, coastSize, plotWidth, x + (ox - x0), z + (oz - z0)),

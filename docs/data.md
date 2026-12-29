@@ -36,6 +36,8 @@ python scripts/admission-check.py koukou-index.html nyushi-index.html 09hijyu4.p
 
 ## 地図、標高、航空写真
 
+- `public/shore-materials.bin` は © OpenStreetMap contributors の海岸線・砂浜と、国土地理院 [地理院地図ベクトル提供実験](https://github.com/gsi-cyberjapan/gsimaps-vector-experiment)（experimental_bvmap、ズーム14、548枚）の海岸区分、桟橋、砂礫地を加工した派生データベース（ODbL 1.0）。基本測量成果ではありません。砂の範囲・人工岸の連続性・色・濡れ方は推定を含みます。[分類と再現手順](street-scene.md#波打ち際と桟橋)。
+
 - [地理院タイル](https://maps.gsi.go.jp/development/ichiran.html)を加工。[国土地理院コンテンツ利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html)に従います。広域地形は標高タイル（ズーム11）を平滑化。那覇周辺はDEM5Aのズーム15を2×2画素で平均し、約9m間隔の1,555,954標本を格納。標高は表示時に補間しています。色・地形の見え方には強調と縮尺による間引きがあります。
 - ３Ｄドライブの通常区間の遠景は[地理院の標高タイル](https://maps.gsi.go.jp/development/demtile.html)のズーム14（DEM10B、欠測部の一部にDEM5A・5B）の902枚と ESA WorldCover 2021 の103区画を加工。標高が確認できた442,188セルを約69m間隔、標高0.5m刻みで保存し、欠測は広域地形で補います。格納単位は測量精度を示しません。森林の高さや斜面の色、遠くの窓は演出です。詳細は[景観の検証方法](street-scene.md#遠景の検証)を参照してください。
 - 全国最新写真（シームレス）の2,582枚を同梱（ズーム13〜17の1,928枚と、より詳細な18の654枚）。学校周辺などを収録し、海上など一部の未配布区画には広域写真を適用します。カメラの視野に合わせ一度に4枚まで取得し、視野を覆う解像度を調整します。収録外では地理院タイルを直接取得することがあります。撮影日は地点により異なり、雲やつなぎ目、屋根の位置のずれがあります。

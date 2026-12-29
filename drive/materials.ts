@@ -70,9 +70,9 @@ export const soilResponse = `
       // Even faint colour variation in a JPEG used to trigger a full
       // concrete-to-gravel change. Keep changes in the normal, albedo
       // and roughness continuous, including at a three-material edge.
-      float dirt=smoothstep(.14,.94,loose);
+      float dirt=mix(smoothstep(.14,.94,loose),aggregate,strand);
       float scrub=smoothstep(.08,.88,undergrowth);
-      float turfMix=smoothstep(.05,.85,vegetation);
+      float turfMix=smoothstep(.05,.85,vegetation)*(1.-strand);
       // Break up the soil swatch without shifting parcel boundaries.
       // Both frequencies are continuous at x/z district boundaries.
       vec2 t=ground/5.52+vec2(.52,-.29)*fieldNoise;
@@ -98,9 +98,11 @@ export const soilResponse = `
 `;
 export const soilNormals = `
       #include <normal_fragment_begin>
-      vec2 facets=bump.rg*mix(.85,1.37,vegetation);
-      normal=normalize(normal+(viewMatrix[0].xyz*facets.x-viewMatrix[2].xyz*facets.y)*openLand*nearGround);
-      roughnessFactor=mix(.85,clamp(bump.b,.58,1.),openLand);
+      float finishStrength=max(openLand,strand);
+      vec2 facets=bump.rg*mix(mix(.85,1.37,vegetation),.71+1.72*stoneMask,strand);
+      normal=normalize(normal+(viewMatrix[0].xyz*facets.x-viewMatrix[2].xyz*facets.y)*finishStrength*nearGround);
+      roughnessFactor=mix(.85,clamp(bump.b,.58,1.),finishStrength);
       roughnessFactor=mix(roughnessFactor,.37,wet*(1.-.7*wildWeight));
+      roughnessFactor=mix(roughnessFactor,.32,damp*strand);
       ${lagoonNormals}
 `;

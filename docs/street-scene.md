@@ -418,3 +418,48 @@ BASE=http://127.0.0.1:4173/ PAN=-5 CONTACTS=required \
   TRIPS='{"n":["26.176741,127.291869","26.177197,127.291107"],"h":["24.345343,124.153401","24.344754,124.154048"]}' \
   node scripts/scene-gallery.mjs nw:3043 hw:3054
 ```
+
+## 波打ち際と桟橋
+
+- 出典は [地理院地図ベクトル提供実験](https://github.com/gsi-cyberjapan/gsimaps-vector-experiment)の
+  [地物の定義](https://maps.gsi.go.jp/help/pdf/vector/dataspec.pdf)と © OpenStreetMap contributors。
+  ズーム14の対象548枚はオフラインで加工。海岸からの距離、方向、記号と地形・砂浜の領域を
+  照合する。OSM の有向海岸線、道路の幅や高さは動かさない。
+- `shore-materials.bin` は gzip の `[1, {区画:[署名,属性列]}]`。
+  OSM の海岸線 130,268 辺を約10mごと（上限40分割）に分けた267,724標本。
+  海岸線が同じ順で同じ位置にあるかを読み込み時に検査。圧縮28,688バイト、100区画に
+  属性あり。ほかの区画・未分類地点・失敗・古い区画では元の海岸を使う。実線の位置の
+  計測精度や現在の海況を示すデータではない。
+- 2 岩等70,098、3 堤防等・桟橋38,139は地理院の記録に照合。4 砂礫地記号の近傍
+  21,933と 5 OSM砂浜付近20,692は範囲の目安。6 既知の人工岸に沿った狭い突出部
+  の連続性348と 7 両隣が砂で砂礫地記号もある8m以下の切れ目54は推定。
+  116,460は空欄または0で未分類。「通常部」を砂浜に読み替えない。
+- 384m四方の地表を1mずつ判定。曲がり角は隣同士の単位接線から海側を求める。
+  材質は海側判定と分離して、近傍の重みを合成。追加のテクスチャユニットは不要。
+  砂や岩の幅、濡れ、塩分による変色や反射は表現上の推定。`shoreSand`、`shoreRock`、
+  `shoreHard` は近傍で水際から約9m以内の陸側セル数で、画面のピクセル数とは異なる。
+- 移動時は整数ずれを使い、同一の海岸データを参照する重複範囲だけを再利用する。
+  旧区画・後着データ・大きく移動したときは再生成。北へ戻る・斜めに進む・遠くへ飛んで戻る
+  場合も全画素を比較。試験環境のNodeで10地点、各49回（384×384のマスク単体、
+  30m×21mの移動と周期的な折り返し）の中央値は全再計算1.34〜9.61ms、再利用0.09〜0.80ms。
+  これは端末の描画時間ではない。
+- 写真と突合した例は [慶留間](https://maps.gsi.go.jp/#17/26.176426/127.291278/&base=seamlessphoto&ls=seamlessphoto&disp=1)、
+  [伊良部](https://maps.gsi.go.jp/#17/24.832082/125.150336/&base=seamlessphoto&ls=seamlessphoto&disp=1)、
+  [新川](https://maps.gsi.go.jp/#17/24.351529/124.143152/&base=seamlessphoto&ls=seamlessphoto&disp=1)。
+  撮影時期による施工状況や潮位の違いがある。護岸の高さ、岩の個々の形、潮位・水深は再現していない。
+
+```sh
+# Python 3、Shapely 2、NumPy、Node 24、curl。既取得タイルは再使用。
+python scripts/shore-materials.py plan CACHE
+WORK=CACHE node scripts/coast-tiles.mjs --download
+python scripts/shore-materials.py pack CACHE OUTPUT
+# OUTPUT/shore-materials.bin と OUTPUT/audit.json を
+# public/shore-materials.bin、scripts/shore-materials-audit.json と比較。
+node --test tests/coast.test.mjs
+export BASE=http://127.0.0.1:4173/ AERIAL=1
+export TRIPS='{"n":["26.176741,127.291869","26.177197,127.291107"],"g":["24.832078,125.150548","24.832151,125.15014"],"m":["24.351632,124.142826","24.351388,124.143464"]}'
+SHORE=off node scripts/scene-gallery.mjs nw:3043
+SHORE=hold node scripts/scene-gallery.mjs nw:3043
+SHORE=bank node scripts/scene-gallery.mjs mw:5000
+SHORE=rock node scripts/scene-gallery.mjs gw:5000
+```

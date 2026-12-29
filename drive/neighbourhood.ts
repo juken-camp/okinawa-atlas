@@ -16,6 +16,7 @@ import { footTraffic, footfall, passOffset } from "./street-life";
 import { BRIDGE, NO_WALK } from "./street-profile";
 import { plotWalls } from "./plot-wall";
 import { nearPlots } from "./plot-layer";
+import { applyShore, shoreStudy } from "./shore-material";
 import { serviceLines } from "./service-lines";
 import { bakeSkyline } from "./skyline";
 import { localSky } from "./block-light.ts";
@@ -268,6 +269,20 @@ export function neighbourhood(
         localRows = result.flat();
         pageRevision++;
         refresh();
+        // Water and structures are usable immediately. The small shared
+        // finish catalogue may arrive on a slow connection, or never.
+        if (!localRows.some(r => r[0] === "coast")) return;
+        void shoreStudy().then((table) => {
+          if (!alive || request !== key || !table) return;
+          let changed = false;
+          for (let i = 0; i < ids.length; i++)
+            if (applyShore(ids[i], result[i], table)) changed = true;
+          if (changed) {
+            localRows = result.flat();
+            pageRevision++;
+            refresh();
+          }
+        });
       }
     });
   }
@@ -657,6 +672,9 @@ export function neighbourhood(
         bridgeRails(trim, sample, station, length, !!g.userData.walk, boundary),
       );
       canvas.dataset.shore = String(parcels.edges);
+      canvas.dataset.shoreSand = String(parcels.finish.sand);
+      canvas.dataset.shoreRock = String(parcels.finish.rock);
+      canvas.dataset.shoreHard = String(parcels.finish.hard);
       canvas.dataset.plots = String(parcels.surfaces);
       const fence = plotWalls(
         parcels.walls,
@@ -737,7 +755,7 @@ export function neighbourhood(
         mapped = false,
         cabinet = false,
       ) {
-        if (parcels.water(x, z)) return true;
+        if (parcels.water(x, z) || (!mapped && parcels.exposed(x, z))) return true;
         const u = (x + ox) / unit,
           v = (z + oz) / unit;
         const near = g.userData.nearLane;
@@ -854,6 +872,7 @@ export function neighbourhood(
         excluded: (x, z) =>
           !!parcels.at(x, z) ||
           parcels.water(x, z) ||
+          parcels.exposed(x, z) ||
           reserved.contains(x, z) ||
           !!g.userData.nearLane?.((x + ox) / unit, (z + oz) / unit, 0.8),
       };

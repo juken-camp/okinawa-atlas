@@ -134,12 +134,22 @@ try {
     let waitForRoofs = env.ROOFS === "hold";
     const pendingRoofs = [];
     let roofRequests = 0;
+    let holdShore = env.SHORE === "hold", shoreRequests = 0;
+    const delayedShore = [];
     let cloudRequests = 0, rainChosen = false;
     let fixtureRequests = 0;
     let surveyRequests = 0,
       fieldRequests = 0;
     await p.route("**/*", (r) => {
       const url = new URL(r.request().url());
+      if (url.pathname.endsWith("/shore-materials.bin")) {
+        shoreRequests++;
+        if (env.SHORE === "off") return r.abort();
+        if (holdShore) {
+          delayedShore.push(r);
+          return;
+        }
+      }
       if (url.pathname.includes("/roof-finish/")) {
         roofRequests++;
         if (env.ROOFS === "off") return r.abort();
@@ -218,9 +228,14 @@ try {
         await button.click();
         console.log("Selected", i, await ride("point").nth(i).innerText());
       }
-      await p.waitForSelector('[data-ride="start"]:enabled');
     } else if (id[0] !== "0") await ride("example").nth(+id[0]).click();
     if (id[1] === "w") await ride("walk").click();
+    if (custom) {
+      // A walk need not have a valid car route (e.g. a pedestrian path).
+      await p.waitForFunction(() => document.querySelector("#rideSummary") &&
+        !document.querySelector("#rideSummary .loading-spinner"));
+      assert.ok(await ride("start").isEnabled(), await p.locator("#rideSummary").innerText());
+    }
     await ride("start").click();
     await p.waitForSelector("#rideScreen.arrived,#rideMessage:not(:empty)");
     assert.equal(await p.locator("#rideMessage").innerText(), "");
@@ -304,6 +319,22 @@ try {
             const d = document.querySelector("#world canvas").dataset;
             return +d.distantCells > 0 && +d.distantSamples > 0;
           });
+        if (holdShore) {
+          await f.waitForFunction(() => +document.querySelector("#world canvas").dataset.shore > 0);
+          assert.equal(delayedShore.length, 1);
+          assert.ok(await f.evaluate(() => {
+            const d = document.querySelector("#world canvas").dataset;
+            return +d.shoreSand + +d.shoreHard + +d.shoreRock === 0;
+          }));
+          holdShore = false;
+          await delayedShore[0].continue();
+        }
+        if (env.SHORE && env.SHORE !== "off")
+          await f.waitForFunction((kind) => {
+            const d = document.querySelector("#world canvas").dataset;
+            return kind === "rock" ? +d.shoreRock > 0 :
+              kind === "bank" ? +d.shoreHard > 0 : +d.shoreSand > 0;
+          }, env.SHORE);
         if (waitForRoofs) {
           assert.ok(pendingRoofs.length > 0);
           assert.equal(await f.evaluate(() =>
@@ -609,6 +640,13 @@ try {
           assert.equal(+s.drinkCabinets + +s.parkSeats + +s.mailBoxes > 0,
             env.FIXTURES === "required");
           if (env.FIXTURES === "off") assert.equal(+s.furnitureCandidates, 0);
+        }
+        if (env.SHORE) {
+          assert.equal(shoreRequests, 1);
+          assert.ok(+sample.stats.shore > 0);
+          if (env.SHORE === "off")
+            for (const key of ["shoreSand", "shoreRock", "shoreHard"])
+              assert.equal(+sample.stats[key], 0);
         }
         if (env.CONTACTS === "required")
           assert.ok(+data.stats.landContacts > 0, "prop placement reads terrain triangles");

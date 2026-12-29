@@ -21,6 +21,65 @@ export const cropColour = `
       groundColor=mix(groundColor,fieldColour*soilPatch,field.b*activity);
 `;
 
+// Always decode before the wider blur. An average of opaque tags
+// would invent a rocky beach at the transition from sand to a quay.
+export const shoreWeights = `
+vec3 beachTypes(vec4 f){
+  float rocks=max(f.a+f.b-1.,0.);
+  return vec3(rocks,f.a-rocks,f.b-rocks);
+}
+`;
+
+// Resolve the two continuous material channels before applying noise.
+// The width of the transition and the tideline are visual estimates.
+// Preserve painted lots, rights of way, active paths, and park surfaces.
+export const littoral = `
+      vec3 kinds=beachTypes(coast);
+      if(tideCoverage>.001) {
+        // Only blend finishes, never the signed water boundary. At this
+        // resolution the extra taps are two metres away in world space.
+        vec2 stepUV=2./vec2(textureSize(shore,0));
+        vec2 ex=vec2(stepUV.x,0.), ey=vec2(0.,stepUV.y);
+        kinds=.36*kinds+.16*(
+            beachTypes(textureLod(shore,parcelUV+ex,0.))+
+            beachTypes(textureLod(shore,parcelUV-ex,0.))+
+            beachTypes(textureLod(shore,parcelUV+ey,0.))+
+            beachTypes(textureLod(shore,parcelUV-ey,0.)));
+      }
+      float shoreRock=kinds.x;
+      float shoreBank=kinds.y;
+      float shoreSand=kinds.z;
+      float dryMetres=max(-shoreM,0.);
+      float bankMask=shoreBank*(1.-smoothstep(9.5,15.,dryMetres));
+      float beachMask=shoreSand*(1.-smoothstep(5.,13.,dryMetres-5.*fineNoise-8.*fieldNoise));
+      float stoneMask=shoreRock*(1.-smoothstep(2.7,8.4,dryMetres-5.*fineNoise));
+      float unbuilt=1.-clamp(max(max(asphalt,boundary),max(stripe,max(garden,sealed)*within)),0.,1.);
+      float fringe=tideCoverage*unbuilt;
+      float drift=clamp(bankMask+beachMask+stoneMask,0.,1.);
+      float strand=fringe*drift;
+      float aggregate=clamp((beachMask+stoneMask)/max(drift,.001),0.,1.);
+      float damp=(1.-smoothstep(.3,2.95,dryMetres+.84*fineNoise+.63*fieldNoise))*aggregate;
+`;
+
+export const shoreFinish = `
+      // The same scanned concrete and pale aggregate used inland. No
+      // repeated white coastal line, no new sampler, no projection onto
+      // raised road slabs or walls. Values are linear reflectance.
+      if(strand>.001) {
+        vec3 lum=vec3(.29,.56,.15);
+        float grain=clamp(dot(worn,lum)*1.54+dot(macro,lum)*.51,.09,.91);
+        float variance=1.+fieldNoise*.37+fineNoise*.26;
+        float salt=(1.-smoothstep(.2,1.7,dryMetres+fineNoise));
+        vec3 embankment=vec3(.95,.922,.858)*(.114+grain*.68)*variance;
+        embankment*=1.-.34*salt;
+        vec3 coral=vec3(.985,.884,.702)*(.31+grain*.62)*variance;
+        vec3 rock=vec3(.97,.953,.872)*(.038+grain*grain*.42)*variance;
+        vec3 finish=(bankMask*embankment+beachMask*coral+stoneMask*rock)/max(.001,drift);
+        finish*=1.-.39*damp-.22*wet;
+        colour=mix(colour,finish,strand*(.94-.26*coverage));
+      }
+`;
+
 // Wind-driven slope and micro-normal for the same water mask used by the
 // ground. Offscreen ripples converge to the undisturbed normal via mipmaps.
 // In particular, never drive colour or specularity with a sand tile: even
@@ -53,7 +112,9 @@ export const lagoonResponse = `
         float runUp=abs(shoreM-.88-.31*ebb-.89*swell.b-.36*chop.b);
         float spray=1.-smoothstep(.028,.36+edgePixel,runUp);
         // Break the line against mapped sand. Suppress foam on quays.
-        waterColour+=spray*shelf*mix(.027,.38,mappedSand)*
+        waterColour*=1.-.34*shoreBank*shelf*(1.-smoothstep(0.,3.6,shoreM));
+        float breaker=mix(.027,.38,max(mappedSand,shoreSand))+.21*shoreRock;
+        waterColour+=spray*shelf*breaker*(1.-shoreBank)*
                     smoothstep(-.36,.3,.09+fineNoise+chop.b);
       }
       diffuseColor.rgb=mix(colour,waterColour,water);
