@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as T from "three";
 import { palmGeometry } from "../drive/palm-fronds.ts";
+import { night } from "../drive/day-cycle.ts";
 import { breeze, nextGust } from "../drive/breeze.ts";
 function tree(seed = 4921) {
   return palmGeometry(
@@ -60,7 +61,11 @@ test("ヤシは遠景と影だけを軽量化し、風と雨の変形は同じ�
   const { fine, proxy } = g.userData;
   breeze(mesh, "palm");
   const sample = (m) => {
-    const s = { uniforms: {}, vertexShader: "#include <begin_vertex>" };
+    const s = {
+      uniforms: {},
+      vertexShader: "#include <begin_vertex>",
+      fragmentShader: T.ShaderLib.standard.fragmentShader,
+    };
     m.onBeforeCompile(s, {});
     return s;
   };
@@ -88,4 +93,45 @@ test("ヤシは遠景と影だけを軽量化し、風と雨の変形は同じ�
   mesh.dispose();
   g.dispose();
   mat.dispose();
+});
+
+test("樹冠の中心と明暗は葉の位置に従い、風の影に色用の処理を持ち込まない", () => {
+  for (const points of [
+    [-8, 6, -8, 4, 10, 16, 3, 7, 9],
+    [4, 7, 9, 4, 7, 9, 4, 7, 9],
+  ]) {
+    const g = new T.BufferGeometry();
+    g.setAttribute("position", new T.Float32BufferAttribute(points, 3));
+    const base = new T.MeshStandardMaterial({ alphaTest: 0.32 });
+    const inst = new T.InstancedMesh(g, base, 1);
+    breeze(inst, "leaf");
+    const run = (m) => {
+      const { fragmentShader, vertexShader } = T.ShaderLib.lambert;
+      const s = { uniforms: {}, vertexShader, fragmentShader };
+      m.onBeforeCompile(s, {});
+      return s;
+    };
+    const color = run(inst.material),
+      depth = run(inst.customDepthMaterial);
+    assert.deepEqual(
+      color.uniforms.leafPivot.value.toArray(),
+      g.boundingBox.getCenter(new T.Vector3()).toArray(),
+    );
+    assert.ok(color.uniforms.leafScale.value.toArray().every(Number.isFinite));
+    assert.equal(color.uniforms.leafNight, night);
+    assert.ok(color.vertexShader.includes("leafPivot"));
+    assert.ok(color.fragmentShader.includes("radialLeaf"));
+    assert.equal(
+      color.fragmentShader.match(/uniform float leafNight/g).length,
+      1,
+    );
+    assert.equal(inst.material.alphaTest, 0.32);
+    assert.equal(color.uniforms.windSpan, depth.uniforms.windSpan);
+    assert.ok(!depth.fragmentShader.includes("leafNight"));
+    assert.ok(!depth.vertexShader.includes("leafPivot"));
+    assert.equal(depth.uniforms.leafNight, undefined);
+    inst.dispose();
+    base.dispose();
+    g.dispose();
+  }
 });

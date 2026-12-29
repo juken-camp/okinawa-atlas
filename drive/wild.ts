@@ -1,3 +1,4 @@
+import { leafResponse } from "./canopy-light.ts";
 import { avenueHeight, type StreetTree } from "./tree-lines.ts";
 import { crownBase } from "./enclosure.ts";
 import { Meadow, fieldWind, type loadMeadow } from "./meadow";
@@ -36,6 +37,7 @@ function leafMaterial(texture: string, refresh: () => void, cutoff: number) {
   });
   m.customProgramCacheKey = () => "grove-" + texture;
   m.onBeforeCompile = (s) => {
+    leafResponse(s);
     if (texture === "grove")
       s.fragmentShader = s.fragmentShader.replace(
         "#include <color_fragment>",

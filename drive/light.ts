@@ -8,10 +8,10 @@ import { readSky } from "./environment.ts";
 import { preparing, streetImage } from "./drive-assets.ts";
 import { shower } from "./shower";
 import { wetGlass } from "./windshield";
+import { night, evening } from "./day-cycle.ts";
+export { night, evening };
 export const light = { value: new T.Vector3(1, 1, 1) },
-  wet = { value: 0 },
-  night = { value: 0 },
-  evening = { value: 0 };
+  wet = { value: 0 };
 export function sky(
   scene: T.Scene,
   dome: T.Mesh<T.SphereGeometry, T.MeshBasicMaterial>,

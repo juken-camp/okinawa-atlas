@@ -1,3 +1,4 @@
+import { leafResponse } from "./canopy-light.ts";
 import * as T from "three";
 import { streetImage } from "./drive-assets";
 import { fieldWind } from "./meadow";
@@ -26,6 +27,7 @@ function leaves(refresh: () => void) {
   });
   material.customProgramCacheKey = () => "garden-season";
   material.onBeforeCompile = (s) => {
+    leafResponse(s);
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <color_fragment>",

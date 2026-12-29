@@ -20,10 +20,15 @@ const inform = (event: Signal) =>
 // texture caches, Web Workers and input handlers without reloading the map.
 async function run(ride: Ride) {
   const root = document.getElementById("world")!;
-  const renderer = new T.WebGLRenderer({ alpha: false, antialias: true });
+  // r180 requests an RGBA canvas even for {alpha:false} (which sets the
+  // clear colour's alpha). Leaves use alpha-to-coverage to soften the edges:
+  // a partially covered pixel must not reveal the page behind the sky.
+  const canvas = document.createElement("canvas");
+  const gl = canvas.getContext("webgl2", { alpha: false, antialias: true });
+  if (!gl) throw new Error("WebGL 2 を利用できません");
+  const renderer = new T.WebGLRenderer({ canvas, context: gl });
   // Software-only WebGL and phones have much less headroom than a desktop GPU.
   // Limit the framebuffer *before* the first draw as well as during playback.
-  const gl = renderer.getContext();
   const queue = "fenceSync" in gl ? gl : undefined;
   const info = gl.getExtension("WEBGL_debug_renderer_info");
   const software =
@@ -38,7 +43,6 @@ async function run(ride: Ride) {
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.toneMapping = T.NeutralToneMapping;
   renderer.toneMappingExposure = 1.08;
-  const canvas = renderer.domElement;
   root.append(canvas);
   let pending = 0,
     ended = false,

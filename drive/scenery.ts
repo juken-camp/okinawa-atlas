@@ -1,3 +1,4 @@
+import { leafResponse } from "./canopy-light.ts";
 import { backdropLight } from "./backdrop-light";
 import { backdropAt } from "./enclosure";
 import { breeze } from "./breeze";
@@ -119,6 +120,8 @@ export function scenery(
   bush.count = 0;
   batches.push(bush);
   const crown = batch(new T.PlaneGeometry(1, 1), 0xffffff, 240, tree);
+  const proxyLeaves = crown.material as T.MeshBasicMaterial;
+  proxyLeaves.onBeforeCompile = leafResponse;
   let seed = 4921;
   const model = coconut(
     () => (seed = (seed * 16807) % 2147483647) / 2147483647,
@@ -233,9 +236,11 @@ export function scenery(
       ),
     );
     const n = Math.floor((length * t) / 20);
-    (crown.material as T.MeshBasicMaterial).color.setRGB(
-      ...light.value.toArray(),
-    );
+    // The distant street tree is a sunlit cutout, not a lit GLB. Match
+    // the adjacent crowns in moonlight, including during model loading.
+    proxyLeaves.color
+      .setRGB(light.value.x, light.value.y, light.value.z)
+      .multiplyScalar(night.value ? 0.21 : 1);
     if (previousNight !== night.value) {
       previousNight = night.value;
       last = -1;

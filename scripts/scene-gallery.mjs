@@ -447,6 +447,14 @@ try {
           stats: { ...document.querySelector("#world canvas").dataset },
         }));
         const sample = { name, engine: engine.name(), width, height, ...data };
+        if (env.OPAQUE) {
+          sample.buffer = await f.evaluate(() => {
+            const gl = document.querySelector("#world canvas").getContext("webgl2");
+            const { alpha, antialias } = gl.getContextAttributes();
+            return { alpha, antialias, samples: gl.getParameter(gl.SAMPLES) };
+          });
+          assert.equal(sample.buffer.alpha, false, name + " leaks the page colour");
+        }
         if (env.CLOUDS) {
           console.log("Lighting", name, cloudRequests, sample.clouds);
           const wet = weather === "rain";

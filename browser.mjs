@@ -1974,6 +1974,10 @@ async function driveRecovery(p){
  await p.waitForSelector("#rideCancel")
  assert.equal(await p.locator(".ride-stages [aria-current]").innerText(),"地図")
  assert.equal(await p.locator("#rideFrame").evaluate(f=>f.inert),true)
+ // Opaque WebGL starts black. The loading cover must fill the viewport,
+ // including the corners, until the first rendered frame has arrived.
+ assert.ok(await p.evaluate(()=>[[1,1],[.5,.5],[0,0],[1,0],[0,1]].every(([x,y])=>
+   document.elementFromPoint(x*(innerWidth-2)+1,y*(innerHeight-2)+1)?.closest(".ride-starting"))))
  await snap(p,"drive-loading")
  await p.click("#rideCancel")
  release()
@@ -2037,6 +2041,7 @@ const playback=kind=>async(p,mobile,urls)=>{
       w:canvas.clientWidth,h:canvas.clientHeight,mode:document.querySelector("#tour").dataset.mode}
  })
  console.log(kind,ms+"ms",JSON.stringify(status))
+ assert.equal(await f.locator("#world canvas").evaluate(c=>c.getContext("webgl2").getContextAttributes().alpha),false)
  assert.equal(status.w,p.viewportSize().width)
  assert.equal(status.h,p.viewportSize().height)
  assert.equal(status.mode,mode)

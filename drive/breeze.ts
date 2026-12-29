@@ -1,4 +1,5 @@
 import * as T from "three";
+import { leafResponse } from "./canopy-light.ts";
 import { indexLevel } from "./index-level.ts";
 
 // Wind is local scene time: independent of route scrubbing and accelerated
@@ -82,29 +83,49 @@ export function breeze(mesh: T.InstancedMesh, kind: Branch) {
           }
         #endif`,
         );
+      if (material === m) leafResponse(s);
       if (material === m && kind === "leaf") {
+        // Evaluate the approximate volume at vertices in the GLB's own
+        // (possibly quantised) attribute space. Static pivots mean shadows
+        // and colour are not relit with every tiny gust.
+        const pivot = box.getCenter(new T.Vector3());
+        const scale = box.getSize(new T.Vector3());
+        scale.set(
+          2 / Math.max(1e-7, scale.x),
+          2 / h,
+          2 / Math.max(1e-7, scale.z),
+        );
+        s.uniforms.leafPivot = { value: pivot };
+        s.uniforms.leafScale = { value: scale };
         s.vertexShader =
-          "varying vec2 leafTint;\n" +
+          "uniform vec3 leafPivot, leafScale; varying vec2 leafTint; varying vec4 radialLeaf;\n" +
           s.vertexShader.replace(
             "#include <begin_vertex>",
             `#include <begin_vertex>
           leafTint=vec2(0.,.5);
+          radialLeaf=vec4(0.);
           #ifdef USE_INSTANCING
             leafTint.x=sin(dot(instanceMatrix[3].xz,vec2(179.,117.)));
             leafTint.y=clamp((position.y-windSpan.x)*windSpan.y,0.,1.);
+            vec3 centreOut=(position-leafPivot)*leafScale;
+            float rim=clamp(length(centreOut),0.,1.);
+            centreOut.y=max(-.22,.69*centreOut.y);
+            vec3 slope=mat3(modelViewMatrix)*mat3(instanceMatrix)*centreOut;
+            radialLeaf=vec4(slope*(rim/max(1e-7,length(slope))),rim);
           #endif`,
           );
         s.fragmentShader =
-          "varying vec2 leafTint;\n" +
+          "varying vec2 leafTint; varying vec4 radialLeaf;\n" +
           s.fragmentShader
             .replace(
               "#include <color_fragment>",
               `#include <color_fragment>
-            vec3 plantTone=vec3(.61,.725,.415)+leafTint.x*vec3(.086,.072,-.026);
+            vec3 plantTone=vec3(.52,.722,.52)+leafTint.x*vec3(.084,.069,-.045);
             // Correct colour loss at alpha-tested mip levels. No change to
             // the foliage silhouette or its cutout in the shadow map.
             vec3 leafColour=max(diffuseColor.rgb,vec3(.048,.126,.024));
-            diffuseColor.rgb=leafColour*plantTone*mix(.63,1.19,leafTint.y);
+            float cavity=mix(.46,1.04,smoothstep(.14,.94,radialLeaf.w));
+            diffuseColor.rgb=leafColour*plantTone*mix(.65,1.18,leafTint.y)*cavity;
           `,
             )
             .replace(
@@ -112,10 +133,10 @@ export function breeze(mesh: T.InstancedMesh, kind: Branch) {
               `#include <normal_fragment_maps>
             // Diffuse lobes follow the crown, not the edges of each leaf
             // cluster. A little transmitted skylight reaches the lower face.
-            normal=normalize(.45*faceDirection*normal+viewMatrix[1].xyz*.81);
+            normal=normalize(.32*faceDirection*normal+viewMatrix[1].xyz*.73+.64*radialLeaf.xyz);
             // Transmission in the upper canopy. Direct sunlight still
             // casts onto both sides, low foliage stays in shadow.
-            totalEmissiveRadiance+=diffuseColor.rgb*(.23+.24*leafTint.y)*min(vec3(.57),getAmbientLightIrradiance(ambientLightColor)*2.6);
+            totalEmissiveRadiance+=diffuseColor.rgb*(.21+.22*leafTint.y)*(1.-.698*leafNight)*min(vec3(.57),getAmbientLightIrradiance(ambientLightColor)*2.6);
           `,
             );
       }
