@@ -6,6 +6,14 @@ float band(float d,float halfSize,float pixel) {
  float w=max(.001,pixel);
  return clamp((halfSize-abs(d))/w+.5,0.,1.)*min(1.,2.*halfSize/w);
 }
+// Integrate a smooth pixel footprint across both edges of a stroke.
+// When a narrow stroke fits inside the pixel it still covers its full
+// area. A second fade for subpixel width would count that loss twice.
+float ink(float d,float halfSize,float pixel) {
+ float p=max(.001,pixel);
+ float w=p*mix(1.23,.68,smoothstep(.34,1.40,halfSize/p));
+ return smoothstep(-w,w,d+halfSize)-smoothstep(-w,w,d-halfSize);
+}
 float bars(float s,float period,float halfSize,float pixel){
  float r=mod(s+.5*period,period)-.5*period;
  return mix(band(r,halfSize,pixel),2.*halfSize/period,smoothstep(.42,1.,pixel/period));
@@ -25,11 +33,11 @@ float lines(float x,float s,float edge,float n,float flow,float spec,float inset
  if(spec==1. || (spec==0.&&n<1.))return 0.;
  float count=n<1.?(abs(flow)>7.?1.:2.):n;
  float span=2.*edge/count, margin=edge-abs(x);
- float outer=edge>2.4||abs(flow)>7.?band(margin-inset,.075,pixel.x):0.;
+ float outer=edge>2.4||abs(flow)>7.?ink(margin-inset,.075,pixel.x):0.;
  if(count<2. || margin<.5 ||(edge<2.72&&spec<2.))return outer;
  if(mod(count,2.)==1. && flow==0.)return outer;
  float stripe=mod(x+edge+.5*span,span)-.5*span;
- return max(outer, band(stripe,.065,pixel.x)*dash(s,pixel.y));
+ return max(outer, ink(stripe,.065,pixel.x)*dash(s,pixel.y));
 }
 // Coordinates of a transverse crossing in the road's frame (not the
 // walking route). The same inputs are used by both adjoining meshes.
@@ -41,7 +49,10 @@ vec3 crossingUV(vec4 axis,vec2 positionXZ){
 }
 float crossBars(vec3 uv,vec2 pixel){
  float clip=1.-smoothstep(uv.z-.38,uv.z-.18,abs(uv.x));
- return bars(uv.x,1.,.235,pixel.x)*band(uv.y,1.6,pixel.y)*clip;
+ // Include the neighbouring bar before resolving to mean coverage.
+ float d=abs(fract(uv.x+.5)-.5), p=min(.61,pixel.x);
+ float stripe=ink(d,.235,p)+ink(1.-d,.235,p);
+ return mix(stripe,.47,smoothstep(.45,.83,pixel.x))*ink(uv.y,1.6,pixel.y)*clip;
 }
 float stopLine(float along,float across,float edge,float n,vec4 mark,float zebra,float code,vec2 pixel) {
  float flow=mark.w;
@@ -49,10 +60,10 @@ float stopLine(float along,float across,float edge,float n,vec4 mark,float zebra
  float split=n>1.&&flow>0.&&!one?edge*(1.-2.*flow/n):0.;
  float signDir=one?sign(flow):sign(across-split);
  float d=signDir>0.?mark.y:mark.x;
- float line=band(along-d,.18,pixel.y);
+ float line=ink(along-d,.18,pixel.y);
  // The setback at an explicitly signal-controlled crossing is a visual
  // estimate. Do not put a stop line on every crossing or at lone lights.
- if(code==3. && abs(d-mark.z)>7.)line=max(line,band(zebra+signDir*3.18,.18,pixel.y));
+ if(code==3. && abs(d-mark.z)>7.)line=max(line,ink(zebra+signDir*3.18,.18,pixel.y));
  if(!one)line*=smoothstep(0.,.08+pixel.x,abs(across-split));
  return line;
 }

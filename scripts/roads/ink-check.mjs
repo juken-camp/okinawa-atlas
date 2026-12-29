@@ -1,0 +1,167 @@
+// Measure the actual paint GLSL on an unobstructed street. Sweep the
+// sampling lattice by one pixel without changing the physical widths.
+// Complement with temporal.mjs in moving full-scene frames.
+import assert from "node:assert/strict";
+import { chromium, webkit } from "playwright";
+import { paintShader } from "../../drive/roads/paint.ts";
+
+const browser = process.env.WEBKIT
+  ? await webkit.launch({ executablePath: webkit.executablePath() })
+  : await chromium.launch({
+      executablePath: process.env.CHROME || "/usr/bin/chromium",
+      args: ["--enable-unsafe-swiftshader", "--disable-dev-shm-usage"],
+    });
+try {
+  const page = await browser.newPage();
+  const result = await page.evaluate((shader) => {
+    const canvas = document.createElement("canvas");
+    const steps = 128,
+      w = 8 * steps,
+      h = 48;
+    canvas.width = w;
+    canvas.height = h;
+    const gl = canvas.getContext("webgl2", {
+      antialias: false,
+      premultipliedAlpha: false,
+    });
+    const p = gl.createProgram();
+    function attach(kind, text) {
+      const o = gl.createShader(kind);
+      gl.shaderSource(o, "#version 300 es\nprecision highp float;\n" + text);
+      gl.compileShader(o);
+      if (!gl.getShaderParameter(o, gl.COMPILE_STATUS))
+        throw Error(gl.getShaderInfoLog(o));
+      gl.attachShader(p, o);
+    }
+    attach(
+      gl.VERTEX_SHADER,
+      `
+      void main(){
+        vec2 corners[3]=vec2[3](vec2(-1.,-1.),vec2(3.,-1.),vec2(-1.,3.));
+        gl_Position=vec4(corners[gl_VertexID],0.,1.);
+      }
+    `,
+    );
+    attach(
+      gl.FRAGMENT_SHADER,
+      shader +
+        `
+      out vec4 colour;
+      uniform bool transverse;
+      void main(){
+       float p=(gl_FragCoord.y+2.5)*.01;
+       float delta=gl_FragCoord.x/128.-4.;
+       float across=p*delta;
+       float q=gl_FragCoord.x/1024.-.5;
+       vec2 px=vec2(p,.01);
+       float divider=lines(across,0.,3.,2.,0.,0.,.34,px);
+       float margin=lines(2.66+across,0.,3.,2.,0.,0.,.34,px);
+       float stop=stopLine(4.*across,1.4,3.,2.,vec4(0.,0.,0.,8.),0.,0.,vec2(.1,4.*p));
+       float zebra=crossBars(vec3(q,0.,4.),px);
+       if(transverse){
+         divider=lines(0.,q*8.,3.,2.,0.,0.,.34,vec2(.01,10.*p));
+         margin=lines(0.,q*8.,3.,2.,0.,1.,.34,vec2(.01,10.*p));
+       }
+       colour=vec4(divider,margin,stop,zebra);
+      }`,
+    );
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS))
+      throw Error(gl.getProgramInfoLog(p));
+    gl.useProgram(p);
+    const pixels = new Uint8Array(4 * w * h);
+    gl.disable(gl.DITHER);
+    const data = {
+      divider: [],
+      margin: [],
+      stop: [],
+      zebra: [],
+      dash: [],
+      absent: [],
+    };
+    for (const pass of [0, 1]) {
+      gl.uniform1i(gl.getUniformLocation(p, "transverse"), pass);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      if (gl.getError() || gl.isContextLost()) throw Error("WebGL error");
+      for (let j = 0; j < h; j++) {
+        const pixel = (j + 3) / 100;
+        const tap = (i, k) => pixels[4 * (w * j + i) + k] / 255;
+        const duty = (k) => {
+          let mean = 0;
+          for (let i = 0; i < w; i++) mean += tap(i, k) / w;
+          return mean;
+        };
+        if (pass) {
+          data.dash.push(duty(0));
+          data.absent.push(duty(1));
+          continue;
+        }
+        data.zebra.push(duty(3));
+        for (const [name, k, size, scale] of [
+          ["divider", 0, 0.13, 1],
+          ["margin", 1, 0.15, 1],
+          ["stop", 2, 0.36, 4],
+        ]) {
+          const pitch = pixel * scale;
+          const centre = [];
+          const integral = [];
+          for (let i = 0; i < steps; i++) {
+            const d = (i + 0.5) / steps;
+            centre.push(
+              tap(3 * steps + i, k) * d + tap(4 * steps + i, k) * (1 - d),
+            );
+            let sum = 0;
+            for (let offset = 0; offset < w; offset += steps)
+              sum += tap(offset + i, k);
+            integral.push((sum * pitch) / size);
+          }
+          data[name].push({
+            pitch,
+            width: size / pitch,
+            apparent: integral.reduce((a, b) => a + b) / steps,
+            peak: Math.max(...centre),
+            trough: Math.min(...centre),
+            variation: Math.max(...centre) - Math.min(...centre),
+          });
+        }
+      }
+    }
+    return data;
+  }, paintShader);
+  const q = (x) => Math.round(x * 1e4) / 1e4;
+  const report = {};
+  for (const k of ["divider", "margin", "stop"]) {
+    const xs = result[k];
+    assert.ok(xs[0].trough > 0.95);
+    const thin = xs.filter((x) => x.width <= 1);
+    const drift = xs.map((x) => Math.abs(x.apparent - 1));
+    report[k] = {
+      near: q(xs[0].trough),
+      peakError: q(Math.max(...drift)),
+      maxSwing: q(Math.max(...xs.map((x) => x.variation))),
+      thin: q(thin.reduce((a, b) => a + b.variation, 0) / thin.length),
+    };
+  }
+  for (const [k, ref] of [
+    ["zebra", 0.47],
+    ["dash", 0.5],
+    ["absent", 0],
+  ]) {
+    report[k] = q(Math.max(...result[k].map((x) => Math.abs(x - ref))));
+  }
+  console.log(
+    JSON.stringify({ report, ...(process.env.DETAIL ? { result } : {}) }),
+  );
+  assert.equal(report.absent, 0);
+  if (!process.env.MEASURE_ONLY) {
+    for (const name of ["divider", "margin", "stop"]) {
+      assert.ok(report[name].peakError < 0.01, name + " area");
+      assert.ok(report[name].maxSwing < 0.25, name + " peak flicker");
+      assert.ok(report[name].thin < 0.08, name + " subpixel flicker");
+    }
+    assert.ok(report.zebra < 0.005 && report.dash < 0.005, "repeat coverage");
+  }
+} finally {
+  await browser.close();
+}

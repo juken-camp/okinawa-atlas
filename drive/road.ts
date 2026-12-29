@@ -161,7 +161,7 @@ export function roadMaterial(
    vec2 paintPixel=vec2(pixel.x,pixel.y*paintScale);
    float line=lines(pathUV.x,stripeM,edge,lanes,controls.w,finish.z,lineInset,paintPixel);
    if(deckSpan&&lanes==2.&&finish.z!=1.){
-     line=max(band(abs(pathUV.x)-edge+lineInset,.075,pixel.x),band(pathUV.x,.065,pixel.x)*dash(stripeM,paintPixel.y));
+     line=max(ink(abs(pathUV.x)-edge+lineInset,.075,pixel.x),ink(pathUV.x,.065,pixel.x)*dash(stripeM,paintPixel.y));
    }
    road=mix(road,paint,line*strength);
  }
