@@ -1,5 +1,5 @@
 import { receiveBlockLight } from "./block-light.ts";
-import { streetImage } from "./drive-assets";
+import { streetImage } from "./drive-assets.ts";
 import * as T from "three";
 import { palmGeometry } from "./palm-fronds.ts";
 type V = [number, number, number];

@@ -203,3 +203,9 @@ https://www.openstreetmap.org/copyright
 https://github.com/juken-camp/okinawa-atlas/blob/main/docs/street-scene.md
 https://github.com/juken-camp/okinawa-atlas/tree/main/public/roof-finish
 地理院の個々の写真は撮影日・条件が異なります。色・勾配・表面の凹凸・経年変化・基礎などは推定を含みます。
+
+【住宅のベランダと設備】
+ベランダ、手すり、窓、植木や室外機の位置・材質・形は建物の輪郭や高さから補った例です。現況を示す実測値ではありません。
+室外機は Monsta3D 作 Exterior Aircon Unit の外装・格子・配管の部分をBlenderで再加工。
+Poly Haven、CC0　https://polyhaven.com/a/exterior_aircon_unit
+https://polyhaven.com/license

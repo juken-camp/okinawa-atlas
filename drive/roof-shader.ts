@@ -1,8 +1,6 @@
 // Metre UVs on each roof plane and on the narrow concrete cap. Frequency
 // fade avoids flicker in motion. Reuse the district's mineral/PBR samplers.
 export const roofFinishShader = /*glsl*/ `
-  vec2 ridgeSlope=vec2(0.);
-  float roofGloss=0.;
   if(facade.z< -44.5) {
     // RC fascia. Recess at the lower drip edge, fine efflorescence under
     // the flashing, rain streaks descending in the gravity direction.

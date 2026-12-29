@@ -1165,3 +1165,4 @@ import "./tests/street-shadow.test.mjs";
 import "./tests/amenities.test.mjs";
 import "./tests/furniture.test.mjs";
 import "./tests/route-access.test.mjs";
+import "./tests/gallery.test.mjs";

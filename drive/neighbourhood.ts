@@ -24,7 +24,9 @@ import { roadSurvey } from "./road-areas";
 import { gardens } from "./courtyard";
 import { gardenBed, type Entrance, type Survey } from "./setback";
 import { appearance } from "./frontage";
-import { buildingSeed, shellHeight } from "./elevations";
+import { buildingSeed, elevation, shellHeight } from "./elevations";
+import { galleryType, planterShelf, unitSite } from "./gallery-plan";
+import { mountUnit, trimMaterial } from "./split-system";
 import { roofFinish } from "./roof-finish";
 import { roofPlan } from "./roof-pitch";
 import { roofSite } from "./rooftop";
@@ -37,7 +39,7 @@ import * as T from "three";
 import { preparing, streetImage } from "./drive-assets";
 import { loadPlaces, points } from "../explore.ts";
 import { packed } from "../locality.ts";
-import { night } from "./light";
+import { night, wet } from "./light";
 import { amenityRows } from "../amenity-data.ts";
 import { furnish } from "./furniture";
 import {
@@ -377,7 +379,7 @@ export function neighbourhood(
       broad?.clear();
       lamps.clear();
       for (const model of Object.values(roofProps)) model.clear();
-      let rooftops = 0;
+      let rooftops = 0, splitUnits = 0, deckUnits = 0;
       fruit?.reset();
       walls.length = obstacles.length = fronts = homes = 0;
       const trim = new Batch(),
@@ -427,6 +429,7 @@ export function neighbourhood(
       );
       const used = new Set();
       const entries: Entrance[] = [];
+      const shelves: Parameters<typeof yard.shelf>[0][] = [];
       let retail: ReturnType<typeof arcade> | undefined;
       const limit = innerWidth < 800 ? 78 : 103;
       const blocks = [...local, ...more];
@@ -472,6 +475,7 @@ export function neighbourhood(
         const center = ring
           .reduce((a, b) => a.add(b), new T.Vector2())
           .multiplyScalar(1 / ring.length);
+        let longest = 0, longestEdge = 0;
         let best = -Infinity,
           edge:
             | {
@@ -479,6 +483,8 @@ export function neighbourhood(
                 z: number;
                 w: number;
                 y: number;
+                index: number;
+                width: number;
                 angle: number;
                 clear: number;
               }
@@ -487,6 +493,10 @@ export function neighbourhood(
           const a = ring[i],
             c = ring[(i + 1) % ring.length],
             width = a.distanceTo(c);
+          if (width > longest) {
+            longest = width;
+            longestEdge = i;
+          }
           walls.push(a.x, a.y, c.x, c.y);
           if (width < 3.2 || width > 65) continue;
           const x = (a.x + c.x) * 0.5,
@@ -509,6 +519,8 @@ export function neighbourhood(
           );
           if (clear < 0.47) continue;
           edge = {
+            index: i,
+            width,
             x,
             z,
             w,
@@ -528,7 +540,10 @@ export function neighbourhood(
           z - S * u + C * k,
         ];
         const hash = Math.abs(Math.imul(b[1], 733) ^ Math.imul(b[2], 371));
-        const top = roof - y - (roofPlan(b)?.rise ?? 0);
+        const height = shellHeight(b[0]);
+        const envelope = height - (roofPlan(b)?.rise ?? 0);
+        const base = roof - height - y;
+        const top = base + envelope;
         const poi = nearby
           .map((p) => ({
             p,
@@ -589,43 +604,42 @@ export function neighbourhood(
               seed,
               home: face.family >= 2,
             });
-          const shade = [0xede4d2, 0xc2c0b5, 0xc8d5db, 0xc7ae8a][hash % 4];
-          const box = (
-            u: number,
-            v: number,
-            k: number,
-            a: number,
-            b: number,
-            c: number,
-            color: number,
-          ) => trim.box(...pos(u, v, k), a, b, c, color, angle);
-          // Concrete drip edge, downpipe and split air conditioner with grille.
-          const pipe = w / 2 - 0.14;
-          box(pipe, top / 2, 0.09, 0.089, top, 0.09, shade);
-          box(0, top - 0.05, 0.23, w, 0.17, 0.49, shade);
-          const f = hash % 2 === 0 ? 1 : -1,
-            u = f * (w / 2 - 0.86),
-            v = top > 5.4 ? 3.9 : 2.21;
-          box(u, v, 0.22, 0.87, 0.59, 0.39, 0xe3ddcc);
-          box(u - 0.08, v, 0.423, 0.51, 0.48, 0.026, 0x464d53);
-          for (let l = -3; l <= 3; l++)
-            box(u - 0.08, v + l * 0.066, 0.442, 0.53, 0.017, 0.023, 0xc4c1b7);
-          if (top > 5.5 && clear > 0.92 && hash % 4 !== 0) {
-            const width = w * 0.56;
-            for (let j = 1; j <= Math.min(3, Math.round(top / 3.4) - 1); j++) {
-              const h = (top * j) / Math.round(top / 3.4);
-              box(0, h, 0.42, width, 0.17, 0.91, shade);
-              box(0, h + 1, 0.84, width, 0.06, 0.055, 0x42454a);
-              for (let i = 0; i <= Math.ceil(width / 0.42); i++)
-                box(
-                  width * (i / Math.ceil(width / 0.42) - 0.5),
-                  h + 0.53,
-                  0.84,
-                  0.03,
-                  0.96,
-                  0.032,
-                  0x626669,
-                );
+          // Use the same face index, true (unclipped) span and height
+          // as the wall rendered by city(). The footway can be lower.
+          const { index, width } = edge;
+          const wall = elevation(face, seed, index, width, height);
+          const kind = galleryType(face, wall, seed, index, longestEdge, width, envelope);
+          const ac = unitSite(face, wall, seed, width, envelope, base, clear, kind);
+          if (ac) {
+            const [ax, ay, az] = pos(ac.u, ac.y, .2);
+            const q = nearest(ax, az);
+            if (!q.under && ay - frontGround(ax, az, q) > 1.97 &&
+                q.d - q.w / 2 > (q.w < 2.6 ? 1.05 : 2.52)) {
+              mountUnit(trim, ac, pos, angle);
+              splitUnits++;
+              if (ac.onDeck) deckUnits++;
+            }
+          }
+          if (kind && x*x+z*z < 57*57) {
+            for (let floor = 1; floor < Math.min(wall.stories,5); floor++) {
+              const shelf = planterShelf(wall,kind,seed,width,envelope,floor);
+              if (!shelf) continue;
+              const {u,floorY,centre} = shelf;
+              const [x1,y1,z1] = pos(u,base+floorY,centre);
+              shelves.push({...shelf,x:x1,y:y1,z:z1,angle});
+            }
+          }
+          // A single downpipe outside the line of the window, held
+          // against the service end. Do not float above a low corner.
+          if (width <= 32 && width >= 4.3 && !face.schoolArea && (seed & 7) !== 0) {
+            const u = -(ac?.side ?? 1) * (width / 2 - (wall.piers ? .30 : .145));
+            const [dx,,dz] = pos(u,0,.067);
+            const lo = frontGround(dx,dz) - y;
+            if (top > lo + 1) {
+              const tint = [0xc9c5b8,0xb8b9b3,0x918476,0xd6d6cc][seed % 4];
+              trim.box(...pos(u, (top+lo)*.5, .059), .078, top-lo,.078,tint,angle);
+              for (const h of [lo+.28,top-.22])
+                trim.box(...pos(u,h,.055),.102,.044,.113,0x83817b,angle);
             }
           }
         }
@@ -891,6 +905,18 @@ export function neighbourhood(
           boundary([c[i], bed.y, c[i + 1]], [c[j], bed.y, c[j + 1]]);
         }
       }
+      // Prioritise the nearest qualifying balconies. Never displace
+      // a surveyed feature or compete with the entry planting budget.
+      shelves.sort((a, b) => a.x*a.x+a.z*a.z-b.x*b.x-b.z*b.z || a.key - b.key);
+      const made = Math.min(shelves.length,innerWidth < 800 ? 10 : 19);
+      for(let i=0;i<made;i++) {
+        const q = shelves[i];
+        yard.shelf(q);
+        trim.box(q.x,q.y+q.ledge*.5,q.z,q.length,q.ledge,q.depth,
+          [0xa56745,0x977261,0xaca491,0x96836d][q.key%4],q.angle);
+        trim.box(q.x,q.y+q.ledge+.01,q.z,q.length*.97,.042,q.depth*.93,0x43352a,q.angle);
+      }
+      canvas.dataset.galleryPots = String(made);
       const stats = yard.flush();
       canvas.dataset.entryBeds = String(stats.beds);
       canvas.dataset.entryScreens = String(stats.panels);
@@ -1060,11 +1086,14 @@ export function neighbourhood(
       canvas.dataset.roadAreas = String(surveyed);
       canvas.dataset.parked = String(parked);
       passage.reset(walls, obstacles);
-      trim.mesh(
-        new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.72 }),
-        fixed,
-      );
+      const service = trim.mesh(trimMaterial(splitUnits, redraw, wet), fixed);
+      canvas.dataset.unitPass = "0";
+      if (service && splitUnits) service.onAfterRender = () => {
+        if (canvas.dataset.unitPass !== "1") canvas.dataset.unitPass = "1";
+      };
       Object.assign(canvas.dataset, {
+        splitUnits: String(splitUnits),
+        deckUnits: String(deckUnits),
         streetHomes: String(homes),
         streetShops: String(fronts),
         streetObjects: String(

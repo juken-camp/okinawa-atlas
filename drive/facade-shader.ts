@@ -3,7 +3,8 @@
 // camera changes the screens, blind heights or wash of the wall.
 export const windowBays = `
           float packedFace=floor(facade.z+.5);
-          float layoutId=floor(packedFace/262144.);
+          bool galleryRC=packedFace>=2097152.;
+          float layoutId=mod(floor(packedFace/262144.),8.);
           float style=floor(mod(packedFace,262144.)/512.);
           float role=mod(style,8.);
           float panel=mod(packedFace,4.);
@@ -17,7 +18,11 @@ export const windowBays = `
           float mixID=fract(dot(indexRC,vec2(.618033,.41356))+seed*4.53+indexRC.x*indexRC.y*.173);
           float flip=step(.5,mixID);
           float upper=step(.46,fract(mixID*3.78+seed));
-          vec2 local=vec2(fract(facade.x),.5*(storeyY+upper));
+          // Behind real relief retain the photographed glazing and
+          // flowers but skip the guard painted into the image itself.
+          bool openBay=galleryRC && layoutId<1.5 && storey>.5;
+          float interior=openBay ? max(.365+.139*storeyY, storeyY) : storeyY;
+          vec2 local=vec2(fract(facade.x),.5*(interior+upper));
           local.x=mix(local.x,1.-local.x,flip);
           vec2 coord=origin+.008+.484*local;
           vec2 slope=.484*vec2(1.-2.*flip,1.);
@@ -136,6 +141,7 @@ export const windowBays = `
             vec3 plasterCast=mix(vec3(.90,.96,.87),vec3(1.,.95,.85),seed);
             float saturation=mix(.18,.87,fract(.234+seed*4.13));
             wall=mix(vec3(dot(wall,vec3(.26,.65,.09))),wall,saturation)*plasterCast;
+            if(openBay) wall*=.71+.29*smoothstep(.04,.32,storeyY);
             vec2 railing=vec2(1.-smoothstep(.18,.26,modUV.y),smoothstep(.77,.88,modUV.y));
             wall*=.94+.085*shadeID-.17*railing.y+.076*railing.x;
           }else{

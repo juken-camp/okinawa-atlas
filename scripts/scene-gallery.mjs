@@ -550,6 +550,17 @@ try {
               "actual street tree placements",
             );
         }
+        if (env.GALLERY) {
+          const { galleryStoreys, splitUnits, deckUnits, galleryPots, unitPass } =
+            sample.stats;
+          assert.ok(+galleryStoreys >= 0 && +galleryPots >= 0);
+          assert.ok(+galleryPots <= (width < 800 ? 10 : 19));
+          assert.ok(+deckUnits >= 0 && +deckUnits <= +splitUnits && +splitUnits <= 66);
+          if (env.GALLERY === "near") {
+            assert.ok(+galleryStoreys > 0 && +splitUnits > 0, "submitted housing and service batch");
+            assert.equal(unitPass, "1");
+          }
+        }
         if (env.SKY === "off") assert.equal(+sample.stats.skySites, 0);
         if (env.SPRAYS) {
           const hedges = +sample.stats.hedgeSprays;

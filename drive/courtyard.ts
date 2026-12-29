@@ -1,4 +1,5 @@
 import * as T from "three";
+import type { planterShelf } from "./gallery-plan.ts";
 import { type Bed } from "./setback";
 import { planter } from "./streetgarden";
 import { streetImage } from "./drive-assets";
@@ -219,7 +220,38 @@ export function gardens(parent: T.Group, redraw: () => void) {
       block.setMatrixAt(block.count++, matrix);
     }
   }
+  function shelf(
+    q: NonNullable<ReturnType<typeof planterShelf>> & {
+      x: number;
+      y: number;
+      z: number;
+      angle: number;
+    },
+  ) {
+    // Same CC0 crown bakes and wind as courtyards. Compress across
+    // the depth of the recess, leave clearance on the room side.
+    for (let i = 0; i < 2; i++) {
+      const key = (q.key + Math.imul(0x5851f42d, i)) >>> 0;
+      const off = (i - 0.5) * q.length * 0.49;
+      const h = 0.9 + ((key >>> 9) % 18) * 0.041;
+      matrix.makeRotationY(q.angle + Math.PI / 2 + ((key >>> 4) & 1) * Math.PI);
+      matrix.scale(scale.set(q.depth * 0.78, h, q.length * 0.36));
+      matrix.setPosition(
+        q.x + off * Math.cos(q.angle),
+        q.y + q.ledge,
+        q.z - off * Math.sin(q.angle),
+      );
+      tone.setRGB(
+        0.67 + (key % 13) * 0.029,
+        0.7 + (key % 17) * 0.018,
+        0.61 + (key % 23) * 0.014,
+      );
+      shrubs.setColorAt(shrubs.count, tone);
+      shrubs.setMatrixAt(shrubs.count++, matrix);
+    }
+  }
   return {
+    shelf,
     begin() {
       block.count = shrubs.count = basework.count = panels = beds = 0;
     },
