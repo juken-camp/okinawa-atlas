@@ -59,6 +59,11 @@ function shoreEdges(
         v,
         len: u * u + v * v,
         peak: reefs?.get(j / 4),
+        before: undefined,
+        after: undefined,
+        startSide: undefined,
+        endSide: undefined,
+        frontage: false,
       });
     }
   orientShore(edges);
@@ -410,6 +415,8 @@ export function shoreTrim(
   let built: Coast | undefined;
   const points: (Cut & { index: number })[] = [];
   const water: number[] = [];
+  let guard: Coast["claims"];
+  const weights: number[] = [];
   return (
     positions: {
       getY: (i: number) => number;
@@ -423,6 +430,7 @@ export function shoreTrim(
       built = c;
       points.length = 0;
       water.length = 0;
+      guard = undefined;
       // Group adjacent X samples in the same map cell. Only visit
       // the part of each row close to the coast.
       const end = xs
@@ -439,11 +447,15 @@ export function shoreTrim(
             continue;
           }
           const list = c.grid.get(id);
+          const amount =
+            last - i === 20 && zs[j + 1] - zs[j] < 0.06
+              ? c.tide.gridAmount
+              : c.tide.amount;
           for (; i < last; i++) {
             const x = left + xs[i];
             const index = j * xs.length + i;
             if (positions.getY(index) <= 0) continue;
-            const wet = c.tide.amount(x, z, 69 * positions.getY(index));
+            const wet = amount(x, z, 69 * positions.getY(index));
             if (wet > 0) water.push(x, z, index, wet);
             if (!list || wet >= 1) continue;
             const cut = section(list, x, z);
@@ -461,11 +473,20 @@ export function shoreTrim(
       positions.setY(k, y);
     }
     if (!c.claims) return;
+    // The wet strip depends on the current street graph, buildings and
+    // utilities, never the height of the active deck. The graph callback
+    // is replaced when any of these inputs changes.
+    if (guard !== c.claims) {
+      guard = c.claims;
+      weights.length = 0;
+      for (let i = 0; i < water.length; i += 4)
+        weights.push(water[i + 3] * guard(water[i], water[i + 1], Infinity));
+    }
     for (let i = 0; i < water.length; i += 4) {
       const k = water[i + 2],
         h = positions.getY(k);
       if (h <= 0) continue;
-      const mix = water[i + 3] * c.claims(water[i], water[i + 1], Infinity);
+      const mix = weights[i / 4];
       if (mix <= 0) continue;
       changed.push(k, h);
       positions.setY(k, h * (1 - mix));

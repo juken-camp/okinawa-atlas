@@ -99,19 +99,28 @@ export function tide(edges: Map<number, Edge[]>, guide: Set<number>) {
     groups.set(id, out);
     return out;
   }
-  function read(x: number, z: number, slope: boolean, raw = 0) {
+  function read(
+    x: number,
+    z: number,
+    slope: boolean,
+    raw = 0,
+    save?: Float64Array,
+    index = 0,
+  ) {
     if (!ocean.has(cell(x, z))) return slope ? 0 : -Infinity;
     let nearest: Edge | undefined;
-    let shortest = radius * radius,
-      side = 0;
+    let shortest = radius * radius;
     for (const e of list(x, z)) {
       const d = distance(x, z, e);
       if (d >= shortest) continue;
       shortest = d;
       nearest = e;
-      side = shoreSide(e, x - e.x, z - e.z);
     }
-    if (!nearest) return slope ? 0 : -Infinity;
+    if (!nearest) {
+      if (save) save[index] = 0;
+      return slope ? 0 : -Infinity;
+    }
+    const side = shoreSide(nearest, x - nearest.x, z - nearest.z);
     const d = Math.sqrt(shortest) * (side > 0 ? 69 : -69);
     if (!slope) return d;
     // A crossing can end on a different, unrelated bank. Leave
@@ -125,16 +134,50 @@ export function tide(edges: Map<number, Edge[]>, guide: Set<number>) {
         smoothstep(-d, 2.5, Math.min(25, Math.max(9, nearest.peak * 0.68)));
       return Math.max(0, 1 - limit / raw);
     }
-    if (!nearest.frontage && nearest.peak === undefined)
-      return smoothstep(d, 0, 3.6) * (1 - smoothstep(d, 190, 266));
+    const beach = nearest.frontage || nearest.peak !== undefined;
     // The shader starts colouring the water at the unrounded shoreline.
     // Its first interpolated pixel can see landward vertices one grid
     // diagonal away, in addition to the 1/32-unit shore quantisation.
     // Finish the descent on land before that pixel. Claims preserve
     // roads, walls and utilities on both sides of the mapped waterline.
-    return smoothstep(d, -11, -5.2) * (1 - smoothstep(d, 190, 266));
+    const amount =
+      (beach ? smoothstep(d, -11, -5.2) : smoothstep(d, 0, 3.6)) *
+      (1 - smoothstep(d, 190, 266));
+    if (save) save[index] = amount;
+    return amount;
+  }
+
+  // The finest street grid moves by 2 units but retains 6 of its 8
+  // rows of cells on a straight drive. Reuse only this exact lattice,
+  // never an arbitrary verge/vegetation query. A toroidal buffer keeps
+  // at most 64 x 400 doubles. Reef ceilings above depend on the input
+  // height and intentionally never enter it.
+  const recent: { id: number; values: Float64Array }[] = [];
+  function gridAmount(x: number, z: number, raw: number) {
+    const u = Math.round(x * 20),
+      v = Math.round(z * 20);
+    if (
+      Math.abs(x * 20 - u) > 1e-8 ||
+      Math.abs(z * 20 - v) > 1e-8 ||
+      !(raw > 0)
+    )
+      return read(x, z, true, raw);
+    const i = Math.floor(u / 20),
+      j = Math.floor(v / 20);
+    const id = i * 65536 + j,
+      slot = (i & 7) * 8 + (j & 7);
+    let cache = recent[slot];
+    if (!cache || cache.id !== id) {
+      const values = cache?.values ?? new Float64Array(400);
+      values.fill(NaN);
+      recent[slot] = cache = { id, values };
+    }
+    const k = (u - i * 20) * 20 + v - j * 20;
+    const t = cache.values[k];
+    return Number.isNaN(t) ? read(x, z, true, raw, cache.values, k) : t;
   }
   return {
+    gridAmount,
     amount: (x: number, z: number, raw?: number) => read(x, z, true, raw),
     ocean,
     signed: (x: number, z: number) => read(x, z, false),

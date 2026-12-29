@@ -55,3 +55,37 @@ test("狭い水路の陸側の勾配を反対側の護岸まで持ち込まな�
   assert.equal(sea.amount(0.9, 0.5), 0);
   assert.ok(sea.amount(0.1, 0.5) > 0.9);
 });
+
+test("移動中に繰り返す地形格子で海面の値が変わらず、岩の高さ上限は元の高さに応じて変わる", () => {
+  const rows = new Map(),
+    group = new Set();
+  for (const offset of [-64, -8, 0, 8, 64]) {
+    const rowsOfCell = [];
+    for (let i = 0; i < 24; i++) {
+      const x = offset + i / 32;
+      const z = i % 2 ? 0.6 : 0.5;
+      const e = { x, z, u: 1 / 32, v: 1.1 - 2 * z, frontage: i < 8 };
+      if (i >= 12 && i < 20) e.peak = 2.5;
+      rowsOfCell.push({ ...e, len: e.u ** 2 + e.v ** 2 });
+    }
+    rows.set(offset * 65536, rowsOfCell);
+    group.add(offset * 65536);
+  }
+  orientShore(rows);
+  const sea = tide(rows, group);
+  for (const raw of [23, 0.7, 51]) {
+    for (const offset of [0, 0, -64, 8, 64, -8, 0]) {
+      for (let j = -12; j <= 40; j++) {
+        for (let i = -9; i <= 30; i++) {
+          const x = offset + i * 0.05,
+            z = j * 0.05;
+          assert.equal(sea.gridAmount(x, z, raw), sea.amount(x, z, raw));
+        }
+      }
+    }
+  }
+  // No 1/20-cell snapping of the sparse 2/3-step grid, or of path queries.
+  for (const x of [1 / 3, -2 / 3, 0.473, 5, 5.001])
+    for (const z of [0.435, 1 / 3, 0.5])
+      assert.equal(sea.gridAmount(x, z, 4), sea.amount(x, z, 4));
+});

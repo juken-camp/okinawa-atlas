@@ -1,4 +1,5 @@
 import * as T from "three";
+import { streetPatch, terrainNormals } from "./roads/grid.ts";
 import { shoreTrim, coastalBank, coastChanged } from "./roads/foreshore.ts";
 import { terrainOrder } from "./roads/visibility.ts";
 type Deck = (t: number) => number;
@@ -132,16 +133,22 @@ function outside(
 }
 
 // Heights can arrive after a tile was built, even while the player is
-// paused. Keep only the points in the cut, not a second terrain grid.
+// paused. Keep the cut samples and one Float32 per vertex for comparisons.
 function retain(
   g: T.PlaneGeometry,
   deck: Deck,
   points: Float32Array,
   trim: (reset: boolean) => void,
+  previous: Float32Array,
 ) {
+  const v = g.getAttribute("position");
   const refresh = () => {
+    // Reuse the distance scratch after construction. Comparing the
+    // final cut also catches side streets or coastal claims that went
+    // away, without dirtying every tile on every neighbourhood change.
+    const raw = v.array;
+    for (let i = 0; i < previous.length; i++) previous[i] = raw[3 * i + 1];
     trim(true);
-    const v = g.getAttribute("position");
     for (let i = 0; i < points.length; i += 4) {
       const k = points[i],
         ground = points[i + 1],
@@ -149,8 +156,11 @@ function retain(
       v.setY(k, cut(ground, deck(points[i + 3]), d));
     }
     trim(false);
+    let i = 0;
+    while (i < previous.length && previous[i] === raw[3 * i + 1]) i++;
+    if (i === previous.length) return;
     v.needsUpdate = true;
-    g.computeVertexNormals();
+    terrainNormals(g);
     g.boundingBox = null;
     g.boundingSphere = null;
   };
@@ -196,7 +206,7 @@ export function streetGrid(
   };
   const xs = axis(left, cx),
     zs = axis(top, cz);
-  const g = new T.PlaneGeometry(128, 128, xs.length - 1, zs.length - 1);
+  const g = streetPatch(xs.length, zs.length);
   const v = g.getAttribute("position"),
     uv = g.getAttribute("uv");
   for (let j = 0; j < zs.length; j++)
@@ -256,8 +266,8 @@ export function streetGrid(
   const points = Float32Array.from(samples);
   const trim = outside(g, deck, xs, zs, left, top, points);
   trim(false);
-  g.computeVertexNormals();
-  retain(g, deck, points, trim);
+  terrainNormals(g);
+  retain(g, deck, points, trim, distance);
   terrainOrder(g, xs, zs, left, top, cx, cz, deck, at(t));
   return g;
 }
