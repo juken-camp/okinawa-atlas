@@ -122,13 +122,39 @@ export function accessGround(
     p.floor = raw - 0.35;
     const shelf = Math.min(p.level, p.bound) - 0.17;
     p.top = p.floor;
-    if (p.distance === Infinity || shelf < raw + 0.15) continue;
+    if (p.distance === Infinity) continue;
+    const shallow = shelf < raw + 0.15;
+    if (shallow && !batch.walkLandings.length) continue;
     const dry = water ? smoothstep(-water(x, z), 0.25, 2.8) : 1;
     const factor =
       dry *
       (1 - smoothstep(Math.sqrt(p.range), 17.8, 26.6)) *
       (1 - smoothstep(Math.sqrt(p.distance), 2.35, 7.35));
-    p.top += factor * (shelf - p.floor);
+    if (!shallow) p.top += factor * (shelf - p.floor);
+    // A driveway on the low side of the bank can pull the soil well
+    // below the end of the slab. Keep the fork in the road open. Only
+    // support a ramp that ended on the matching painted road edge.
+    for (const r of batch.walkLandings) {
+      const dx = p.x - r.x,
+        dz = p.z - r.z;
+      const along = dx * r.dx + dz * r.dz;
+      const lateral = Math.abs(dx * r.dz - dz * r.dx);
+      // Continue 2 m into the existing bank. On shallow cuts the soil
+      // is already close, so blend farther across the verges. On a high
+      // bank leave room for the lower road and its embankment.
+      const d = Math.hypot(lateral, Math.max(0, -along - 2, along - r.run));
+      if (d >= 5.4) continue;
+      const close = 1 - smoothstep(shelf - raw, 0.2, 1.5);
+      const blend = 1 - smoothstep(d, 1.7 + 0.85 * close, 4.8 + 0.6 * close);
+      const h = MathUtils.lerp(r.from, r.to, clamp(along / r.run, 0, 1));
+      // Aim for a 14 cm return below the slabs. The neighbouring road
+      // limits the lift near its edges. Relax the limit by at most the
+      // height of a kerb one cell farther down the slope.
+      const limit =
+        p.bound - 0.08 + 0.24 * smoothstep(Math.sqrt(p.distance), 0.4, 1.7);
+      const target = Math.min(limit, h - 0.14);
+      p.top += blend * dry * Math.max(0, target - p.top);
+    }
   }
   function vertex(p: Point) {
     if (p.i >= 0) return p.i;

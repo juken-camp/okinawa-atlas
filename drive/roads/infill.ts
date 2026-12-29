@@ -231,6 +231,15 @@ function walkRamp(
     [1, -0.19, 0x8d8576],
   ]);
   batch.walks.push(end, m + Math.sign(mid[2] - m) * (run + 0.45), 2, 16);
+  batch.walkLandings.push({
+    x: (ax - batch.ox) * 69,
+    z: (az - batch.oz) * 69,
+    dx: -dx,
+    dz: -dz,
+    run,
+    from: y,
+    to: top,
+  });
   batch.strip(start, end, 5);
   batch.cap(end, 5);
 }

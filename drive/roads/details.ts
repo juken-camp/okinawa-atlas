@@ -36,6 +36,17 @@ export class Details {
   banks: number[] = [];
   soil: number[] = [];
   aprons: number[] = [];
+  // Local metres from an independently matched walk to a marked
+  // crossing. Used once to finish the shoulder on either side.
+  walkLandings: {
+    x: number;
+    z: number;
+    dx: number;
+    dz: number;
+    run: number;
+    from: number;
+    to: number;
+  }[] = [];
   retaining: number[] = [];
   folded = -1;
   faces: number[] = [];
