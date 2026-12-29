@@ -70,6 +70,7 @@ export function localFloor(
   z: number,
   fallback: number,
   terrain: number,
+  onStation?: (index: number, offsetM: number) => void,
 ) {
   const p = g.getAttribute("position");
   if (!p || p.count < 4 || length <= 0) return fallback;
@@ -124,6 +125,7 @@ export function localFloor(
   if (!Number.isFinite(best)) return terrain;
   const distance = Math.sqrt(best);
   if (distance >= 27.6) return terrain;
+  onStation?.(ratio * count, distance);
   const surface =
     deck + eyeCorrection(g, length, ratio, left, x, z, deck) / metres;
   const mix = eased((distance - 5.865) / (27.6 - 5.865));

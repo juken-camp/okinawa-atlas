@@ -1,3 +1,4 @@
+import { enclosureAt } from "./enclosure";
 import { ambience } from "./ambience";
 import { bearings, steadyCamera, smoothReturn } from "./journey-camera";
 import { roadGeometry } from "./roads/ribbon.ts";
@@ -826,6 +827,7 @@ export function tour(
       bank,
       "YXZ",
     );
+    let shelter = city || roam.active ? 0 : enclosureAt(l.ribbon.geometry, atIndex);
     if (roam.active) {
       roam.step(dt, heading + yaw, Number(walkSpeed), (point) => {
         if (city) return city.groundAt(point);
@@ -837,6 +839,9 @@ export function tour(
           point.z,
           ground,
           height(point.x, point.z),
+          (station, distance) => {
+            shelter = enclosureAt(l.ribbon.geometry, station, distance);
+          },
         );
       });
       cam.rotation.x = tilt - 0.045;
@@ -862,7 +867,10 @@ export function tour(
       car && !roam.active,
       dir,
       T.MathUtils.clamp(rise / 0.23, -0.19, 0.19),
+      shelter,
     );
+    const shade = shelter.toFixed(3);
+    if (canvas.dataset.shelter !== shade) canvas.dataset.shelter = shade;
     canvas.dataset.litPools = String(glow?.lamps ?? 0);
     canvas.dataset.litSources = String(glow?.halos ?? 0);
     if (city) {
@@ -885,6 +893,7 @@ export function tour(
         walk: !car || roam.active,
         lift: blend,
         wet: Boolean(wet.value),
+        shelter,
         shore: decor?.shore(listener.x, listener.z),
         traffic: roadData.passing,
       });

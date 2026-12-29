@@ -1,3 +1,4 @@
+import { crownBase } from "./enclosure.ts";
 import { mappedStops, stopSites } from "./stop-placements.ts";
 import { stopSigns } from "./stop-signs.ts";
 import { walkingLine } from "./walk-flow.ts";
@@ -1066,6 +1067,7 @@ type Nearest = (
   x: number,
   z: number,
 ) => {
+  under?: number;
   w: number;
   d: number;
   y: number;
@@ -1107,7 +1109,9 @@ function landscape(
   const tree = (x: number, z: number, h: number) => {
     const p = nearest(x, z);
     if (p.d < p.w / 2 + 0.42) return;
-    const y = p.d < p.w / 2 + 2 ? p.y : ground(x, z);
+    const level = ground(x, z);
+    const y = crownBase(p, h, level, p.d < p.w / 2 + 2 ? p.y : level);
+    if (y === undefined) return;
     if (trees.place((x + ox) / unit, y / unit, (z + oz) / unit, h, x + ox)) {
       obstacles.push(x, z);
       used++;
@@ -1181,11 +1185,13 @@ function landscape(
         v = z + (dz * (j + 0.5)) / steps,
         q = nearest(u, v);
       if (q.d < q.w / 2 + 0.55 || Math.hypot(u, v) > 105) continue;
-      const y = q.d < q.w / 2 + 2 ? q.y : ground(u, v);
       if (k === "grove") {
         tree(u, v, 5.6);
         continue;
       }
+      const level = ground(u, v);
+      const y = crownBase(q, 1.52, level, q.d < q.w / 2 + 2 ? q.y : level);
+      if (y === undefined) continue;
       if (k === "hedge") bush(u, v, y, 1.4 + 0.09 * Math.cos(u + ox));
       else {
         trim.box(u, y + 0.41, v, 0.111, 0.86, 0.106, 0x727c80, yaw);

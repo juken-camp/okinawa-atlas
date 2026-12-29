@@ -1,3 +1,4 @@
+import { crownBase } from "./enclosure.ts";
 import { Meadow, fieldWind, type loadMeadow } from "./meadow";
 import { roadGrade } from "./verge";
 import * as T from "three";
@@ -18,7 +19,7 @@ import { excludedSpace } from "./green-spaces.ts";
 // Decisions are anchored to the map grid so a camera turn, seek or reversal
 // does not randomise the plants. The road centre and mapped parcels win.
 type Point = [number, number, number];
-type Line = (x: number, z: number) => { d: number; w: number; y: number };
+type Line = (x: number, z: number) => { d: number; w: number; y: number; under?: number };
 
 function leafMaterial(texture: string, refresh: () => void, cutoff: number) {
   const m = new T.MeshLambertMaterial({
@@ -314,6 +315,8 @@ export function wildPlants(
     const y = roadGrade(level, q);
     if (cover === 2 && trees < maxTrees) {
       const h = plantHeight(crown, seed);
+      const root = crownBase(q, h, level, y);
+      if (root === undefined) continue;
       if (crown) {
         if (crowded(x, z)) continue;
         estimated++;
@@ -322,13 +325,13 @@ export function wildPlants(
       if (
         closeTrees < (mobile ? 3 : 5) &&
         d < (crown ? 46 : 24) ** 2 &&
-        Math.abs(level - y) < 0.15 &&
+        Math.abs(level - root) < 0.15 &&
         mature(x, z, h, crown ? seed : 0)
       ) {
         closeTrees++;
         trees++;
       } else {
-        canopy(x, z, y, h, seed);
+        canopy(x, z, root, h, seed);
         if (d < 84 * 84) feet.push(x, z);
         trees++;
       }
@@ -343,7 +346,12 @@ export function wildPlants(
       (crop ? 0.78 + 0.63 * patch : cover === 2 ? 1.13 : 0.39) *
       (0.7 + (seed % 76) * 0.0085);
     if (cover === 1 && seed % 3) continue;
-    clump(x, z, y, h, seed, cover);
+    // A crossed shrub reaches 0.825 of its height sideways before wind.
+    // Test the offsets separately. Some field tufts are closer to the
+    // wall than the parent, even on the other side of a portal.
+    const base = crownBase(q, h * 1.3, level, y);
+    if (base === undefined) continue;
+    clump(x, z, base, h, seed, cover);
     low++;
     if (d < 52 * 52) {
       // Fill nearby field margins in short groups, keeping the same setbacks.
@@ -362,14 +370,11 @@ export function wildPlants(
           continue;
         const p = nearest(u, v);
         if (p.d < p.w * 0.5 + 2 || objectAt(u, v, 0.75)) continue;
-        clump(
-          u,
-          v,
-          roadGrade(ground(u, v), p),
-          h * (0.84 + 0.14 * Math.cos(a)),
-          seed + k,
-          cover,
-        );
+        const altitude = ground(u, v);
+        const scale = h * (0.84 + 0.14 * Math.cos(a));
+        const root = crownBase(p, scale * 1.3, altitude, roadGrade(altitude, p));
+        if (root === undefined) continue;
+        clump(u, v, root, scale, seed + k, cover);
         low++;
       }
     }

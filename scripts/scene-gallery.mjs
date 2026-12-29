@@ -1,6 +1,7 @@
 // Fixed stations on the same public sample routes, including ordinary islands.
 // Pass e.g. 3c:1850,4500 for Miyako by car at 18.5% and 45%.
 import { webkit, chromium } from "playwright";
+import { recordWeather, checkWeather } from "./weather-probe.mjs";
 import { recordEye, traceStroll } from "./stroll-check.mjs";
 import { mkdirSync, writeFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -85,6 +86,7 @@ try {
           return loc;
         };
       });
+    if (env.SHELTER) await p.addInitScript(recordWeather);
     if (env.MEASURE)
       await p.addInitScript(() => {
         if (!window.WebGL2RenderingContext) return;
@@ -324,9 +326,12 @@ try {
           station: document.querySelector("#seek").value,
           eye: window.__strollEye,
           sky: window.__sky,
+          atmosphere: window.__weather,
           stats: { ...document.querySelector("#world canvas").dataset },
         }));
         const sample = { name, engine: engine.name(), width, height, ...data };
+        if (env.SHELTER)
+          console.log("Portals", name, sample.stats.shelter, sample.atmosphere);
         if (env.SKY === "required") {
           assert.ok(
             data.sky.updates && data.sky.programs,
@@ -498,6 +503,7 @@ try {
           assert.equal(+data.stats.regionalBuildings, 0);
         }
         if (env.RELIEF === "off") assert.equal(+data.stats.distantCells, 0);
+        if (env.SHELTER === 'check') checkWeather(sample, !!env.AERIAL);
         assert.equal(data.station, pos);
         assert.deepEqual(errors, []);
       }

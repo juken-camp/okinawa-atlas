@@ -1,3 +1,5 @@
+import { backdropLight } from "./backdrop-light";
+import { backdropAt } from "./enclosure";
 import { breeze } from "./breeze";
 import {
   BRIDGE,
@@ -103,6 +105,7 @@ export function scenery(
   const green = batch(new T.CylinderGeometry(0.15, 0.15, 0.11, 18), 0x00ffdb);
   (green.material as T.MeshLambertMaterial).emissive.setHex(0x00ffc0);
   const liner = batch(new T.BoxGeometry(1, 1, 1), 0x525c62, 850);
+  const reflectFixtures = backdropLight(liner, redraw);
   const tube = batch(new T.BoxGeometry(1, 1, 1), 0xffedce, 150);
   (tube.material as T.MeshLambertMaterial).emissive.setHex(0xffe3ab);
   const wall = border(group, redraw);
@@ -287,14 +290,30 @@ export function scenery(
         const profile = tagsAt(i * 2);
         const width = widthAt(i * 2),
           roadY = geo.userData.deck((i * 2) / length);
-        if (
-          geo.userData.under[
-            Math.round(((i * 2) / length) * (widths.count / 2 - 1))
-          ]
-        ) {
+        const station = Math.round(((i * 2) / length) * (widths.count / 2 - 1));
+        if (geo.userData.under[station]) {
           const y = roadY,
-            edge = width * 0.5 + 0.84;
+            edge = backdropAt(geo, station, width);
+          const fallback = !geo.getAttribute("cover");
+          // Follow the central grade with the existing support panels.
+          // Horizontal panels on an incline showed an exposed lip every
+          // two metres, lit as a series of steps by passing headlights.
+          let grade = 0;
+          if (fallback) {
+            reflectFixtures(i * 2, edge);
+            const a = Math.max(0, i * 2 - 1);
+            const b = Math.min(length, i * 2 + 1);
+            const dy = geo.userData.deck(b / length) - geo.userData.deck(a / length);
+            if (b > a) grade = -Math.atan2(dy * 69, b - a);
+          }
           for (const s of [-1, 1]) {
+            if (fallback) {
+              // Keep a strolling visitor inside the fallback walls too.
+              const x = p.x + (s * (edge - 0.16) * dir.z) / 69;
+              const z = p.z - (s * (edge - 0.16) * dir.x) / 69;
+              const dx = dir.x * (1.3 / 69), dz = dir.z * (1.3 / 69);
+              boundaries.push(x - dx, z - dz, x + dx, z + dz);
+            }
             add(
               liner,
               p.x + (s * edge * dir.z) / 69,
@@ -304,6 +323,7 @@ export function scenery(
               5.7,
               2.6,
               yaw,
+              grade,
             );
             if (i % 5 === 0)
               add(
@@ -315,9 +335,10 @@ export function scenery(
                 0.14,
                 1.55,
                 yaw,
+                grade,
               );
           }
-          add(liner, p.x, y + 5.1 / 69, p.z, edge * 2 + 0.32, 0.37, 2.6, yaw);
+          add(liner, p.x, y + 5.1 / 69, p.z, edge * 2 + 0.32, 0.37, 2.6, yaw, grade);
           continue;
         }
         // Enhance separate footpaths without widening the path into a road.

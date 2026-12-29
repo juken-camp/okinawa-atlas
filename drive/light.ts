@@ -1,3 +1,4 @@
+import { portalLight } from "./enclosure";
 import { nightLights } from "./emitters";
 import { nextGust } from "./breeze";
 import * as T from "three";
@@ -109,7 +110,8 @@ export function sky(
         );
   };
   const still = matchMedia("(prefers-reduced-motion: reduce)");
-  let street = false;
+  let street = false, openDensity = 0;
+  const air = new T.Color(), interior = new T.Color(0x414956);
   function apply() {
     const w = mode.value;
     dusk.value = +(w === "sunset");
@@ -157,6 +159,8 @@ export function sky(
               ? 0.186
               : 0.149,
     );
+    openDensity = scene.fog.density;
+    air.copy(scene.fog.color);
     scene.environmentIntensity = dark ? 0.12 : r ? 0.45 : sunset ? 0.65 : 0.9;
     bounce.intensity = dark ? 0 : r ? 0.19 : sunset ? 0.39 : 0.59;
     if (!dark && !r) {
@@ -206,6 +210,7 @@ export function sky(
       driving: boolean,
       travel: T.Vector3,
       grade: number,
+      shelter = 0,
     ) {
       const p = cam.position,
         dir = cam.getWorldDirection(new T.Vector3());
@@ -229,16 +234,21 @@ export function sky(
       sun.position
         .copy(sun.target.position)
         .addScaledVector(sunlight.value, 3.49);
-      beams.intensity = driving
-        ? 5.65 * night.value * (1 - T.MathUtils.smoothstep(lift, 0, 0.25))
-        : 0;
+      const exposure = portalLight(shelter, lift, night.value);
+      beams.intensity = driving ? exposure.beam : 0;
+      if (scene.fog instanceof T.FogExp2) {
+        const aligned = shelter * (1 - lift);
+        scene.fog.color.copy(air).lerp(interior, 0.79 * aligned);
+        scene.fog.density = openDensity * (1 - 0.51 * aligned);
+      }
       beams.position.copy(p).addScaledVector(travel, 0.012);
       beams.position.y = deck + 0.016;
       beams.target.position.copy(beams.position).add(travel);
       beams.target.position.y = beams.position.y + grade - 0.027;
       rain.position.copy(p);
       rain.position.y -= 0.16;
-      rain.visible = !!wet.value && !high;
+      rain.material.opacity = 0.45 * exposure.drops;
+      rain.visible = !!wet.value && !high && rain.material.opacity > 0.001;
       if (playing && !still.matches && prev)
         nextGust(Math.min(0.1, (now - prev) / 1000), !!wet.value);
       if (playing && rain.visible) {
