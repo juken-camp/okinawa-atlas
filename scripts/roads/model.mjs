@@ -58,6 +58,7 @@ export async function runModel({
   height = () => 0,
   offline = [],
   delayPacketMs = 0,
+  trackArms = false,
   inspect = () => {},
 } = {}) {
   const saved = {
@@ -105,6 +106,7 @@ export async function runModel({
       : new Response(null, { status: 404 });
   };
   const g = roadGeometry(at, length, walking, height);
+  if (trackArms) g.userData.trackArms = true;
   if (utilities) g.userData.utilities = utilities;
   const scene = new Scene();
   const ribbon = withRibbon ? new Mesh(g) : undefined;

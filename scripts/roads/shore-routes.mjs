@@ -70,7 +70,9 @@ const pairs = [
   ],
   ["north", 0, "本島北部", 128.1267911, 26.6602117, 128.1028497, 26.6763666],
   ["motobu", 0, "本部半島", 127.9822469, 26.649832, 128.0017734, 26.6352893],
-  ["tokashiki", 0, "渡嘉敷島", 127.2869325, 26.1868764, 127.293005, 26.1792559],
+  // Preserve the original capture key. These coordinates are on Geruma
+  // Island in Zamami, starting at the south end of Aka Bridge.
+  ["tokashiki", 0, "慶留間島", 127.2869325, 26.1868764, 127.293005, 26.1792559],
 ];
 export function shoreRoutes() {
   const out = [];

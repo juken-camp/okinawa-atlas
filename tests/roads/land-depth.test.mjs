@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { throughRoutes } from "../../scripts/roads/tunnel-routes.mjs";
 import { inspectCourse } from "../../scripts/roads/geometry.mjs";
 import { landDepth } from "../../scripts/roads/land-depth.mjs";
+import { easeBranches } from "../../drive/roads/branch-grades.ts";
+import { setApproaches } from "../../drive/verge.ts";
 
 // Actual browser pose (393 x 852). A distant side road used to show
 // through the bank above the junction. The visible road in front of it
@@ -16,18 +18,48 @@ test("国頭の切土を透かして奥の脇道を描かず、手前の路面�
     fov: 83,
     buffer: [393, 852],
   };
-  await inspectCourse({ ...c, metres: pose.metres }, async (ctx) => {
-    await ctx.update(pose.metres / ctx.length);
-    const shot = landDepth(ctx, pose);
-    t.diagnostic(JSON.stringify(shot));
-    assert.ok(shot.behind > 3500);
-    assert.ok(shot.pixels - shot.behind > 120000);
-    assert.equal(shot.clipped, 0);
-    assert.equal(shot.through, 0);
-    assert.ok(shot.passes > 0);
-    assert.equal(shot.triangles, 0);
-    assert.ok(!ctx.scene.getObjectByName("road-land-depth"));
-  });
+  await inspectCourse(
+    { ...c, metres: pose.metres },
+    async (ctx) => {
+      await ctx.update(pose.metres / ctx.length);
+      const joined = landDepth(ctx, pose);
+      t.diagnostic(JSON.stringify({ joined }));
+      assert.ok(joined.behind > 0);
+      assert.ok(joined.pixels - joined.behind > 120000);
+      assert.equal(joined.clipped, 0);
+      assert.equal(joined.through, 0);
+      assert.ok(joined.passes > 0);
+      assert.equal(joined.triangles, 0);
+      assert.ok(!ctx.scene.getObjectByName("road-land-depth"));
+
+      // Preserve the original high-occlusion challenge too. Re-evaluate
+      // the same cuts treating each arm independently as in iteration 40,
+      // using the camera, terrain and depth adapter from the same run.
+      const b = ctx.scene.children.find(
+        (o) => o.geometry?.attributes.carriage,
+      ).geometry;
+      const { positions, state, pairs, terrain } = b.userData.gradingInput;
+      const cuts = easeBranches(
+        positions,
+        b.index.array,
+        state,
+        pairs,
+        ctx.height,
+      );
+      b.attributes.position.array.set(positions);
+      setApproaches(ctx.g.userData.deck, [...terrain, cuts]);
+      const shot = landDepth(ctx, pose);
+      t.diagnostic(JSON.stringify(shot));
+      assert.ok(shot.behind > 3500);
+      assert.ok(shot.pixels - shot.behind > 120000);
+      assert.equal(shot.clipped, 0);
+      assert.equal(shot.through, 0);
+      assert.ok(shot.passes > 0);
+      assert.equal(shot.triangles, 0);
+      assert.ok(!ctx.scene.getObjectByName("road-land-depth"));
+    },
+    { trackArms: true },
+  );
 });
 
 test("地形自身の描画だけで深度を更新し、別経路・影・解放済みの区画・他の描画処理に持ち越さない", async () => {

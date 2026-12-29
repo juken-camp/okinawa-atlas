@@ -39,6 +39,7 @@ export function easeBranches(
   state: number[],
   pairs: number[],
   height: (x: number, z: number) => number,
+  mouths: Iterable<number[]> = [],
 ) {
   const seeds: number[] = [];
   // Don't build the constraint graph in flat neighbourhoods.
@@ -52,6 +53,30 @@ export function easeBranches(
     ) {
       seeds.push(a, b, c);
     }
+  }
+  // Unmitred road ends overlap without sharing vertices. Check only ends
+  // with the same recorded node, all free to follow the cut. Widths and
+  // bearings can differ, so compare the centres, not individual corners.
+  const joints: number[][] = [];
+  // Each extended tip can be up to 0.38 m beyond the node. Two
+  // opposite 18% grades already separate those tips by 13.7 cm.
+  // Give that geometry some room before cutting the whole junction.
+  const allowance = limit / 69;
+  for (const group of mouths) {
+    if (
+      group.length < 2 ||
+      group.some((k) => state[k] !== FREE || state[k + 1] !== FREE)
+    )
+      continue;
+    joints.push(group);
+    let min = Infinity,
+      max = -Infinity;
+    for (const k of group) {
+      const mid = (p[k * 3 + 1] + p[k * 3 + 4]) * 0.5;
+      min = Math.min(min, mid);
+      max = Math.max(max, mid);
+    }
+    if (max - min > allowance) for (const k of group) seeds.push(k, k + 1);
   }
   if (seeds.length) {
     const y = new Float64Array(state.length),
@@ -122,7 +147,42 @@ export function easeBranches(
       edge(a, c, 0.126 * Math.sqrt(vx * vx + vz * vz));
       edge(b, c, 0.126 * Math.sqrt((ux - vx) ** 2 + (uz - vz) ** 2));
     }
-    for (let i = 0; i < 6; i++) {
+    const seams = joints
+      .map((group) => group.flatMap((k) => [map[k], map[k + 1]]))
+      .filter((ends) => ends.every((i) => state[i] === FREE));
+    const active = new Set<number[]>();
+    function spread(ends: number[]) {
+      let min = Infinity,
+        max = -Infinity;
+      for (let k = 0; k < ends.length; k += 2) {
+        const a = ends[k],
+          b = ends[k + 1];
+        const u = Math.min(low[a], y[a]),
+          v = Math.min(low[b], y[b]);
+        const mid = (u + v) * 0.5;
+        min = Math.min(min, mid);
+        max = Math.max(max, mid);
+      }
+      if (max - min <= allowance && !active.has(ends)) return;
+      active.add(ends);
+      for (let k = 0; k < ends.length; k += 2) {
+        const a = ends[k],
+          b = ends[k + 1];
+        const u = Math.min(low[a], y[a]),
+          v = Math.min(low[b], y[b]);
+        if ((u + v) * 0.5 - min > 0.01 / 69) {
+          low[a] = Math.min(u, min);
+          low[b] = Math.min(v, min);
+        }
+      }
+    }
+    // Let the ordinary cuts settle before transferring their grades
+    // across a T. Keep a bounded second sweep only for actual gaps.
+    for (let i = 0; i < 12; i++) {
+      if (i >= 6) {
+        for (const ends of seams) spread(ends);
+        if (!active.size) break;
+      }
       for (let j = 0; j < faces.length; j++)
         extend(faces[i % 2 ? faces.length - 1 - j : j]);
     }
@@ -187,6 +247,20 @@ export function easeBranches(
       changed = false;
       for (let j = 0; j < affected.length; j++)
         sweep(affected[iter % 2 ? affected.length - 1 - j : j]);
+      // Preserve the crossfall of each arm while aligning the centres.
+      for (const ends of active) {
+        let sum = 0;
+        for (const i of ends) sum += y[i];
+        const h = sum / ends.length;
+        for (let k = 0; k < ends.length; k += 2) {
+          const a = ends[k],
+            b = ends[k + 1];
+          const d = h - (y[a] + y[b]) * 0.5;
+          if (Math.abs(d) > 1e-6) changed = true;
+          y[a] += d;
+          y[b] += d;
+        }
+      }
       if (!changed) break;
     }
     for (let i = 0; i < state.length; i++)

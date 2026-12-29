@@ -247,11 +247,24 @@ export function buildBranches(
   }
   const widths = branchMargins(graph.links.values(), samples, walls);
   geo.userData.sideTapers = widths.size;
+  // Keep graph references only for the offline seam audit, never on a ride.
+  const arms = geo.userData.trackArms
+    ? ([] as { e: Link; first: number; last: number; a: number; b: number }[])
+    : undefined;
+  const mouths = new Map<Node, number[]>();
+  function mouth(p: Node, k: number, extend: number) {
+    if (!extend || p.links.length < 2) return;
+    const group = mouths.get(p);
+    if (group) group.push(k);
+    else mouths.set(p, [k]);
+  }
   const drawn = new Set<Link>();
   for (const row of visible) {
     const e = graph.links.get(row);
     if (!e || e.kind > 10) continue;
     drawn.add(e);
+    const first = idx.length,
+      a0 = vertices.length / 3;
     const { a, b, dx, dz, metres, bits } = e;
     const start = join(e, a, widths),
       end = join(e, b, widths);
@@ -332,6 +345,11 @@ export function buildBranches(
       }
       previous = k;
     }
+    if (!(bits & BRIDGE) && !e.detail?.layer && !e.structure) {
+      mouth(a, a0, start.extend);
+      mouth(b, previous, end.extend);
+    }
+    arms?.push({ e, first, last: idx.length, a: a0, b: previous });
   }
   let crossingSpans = 0;
   // Reuse the branch batch and its material. The road ribbon is still
@@ -362,10 +380,30 @@ export function buildBranches(
     }
     crossingSpans++;
   }
-  const cuts = easeBranches(vertices, idx, state, pairs, height);
+  // Offline comparison of independent and joined cuts. Capture before
+  // relaxation because it changes both the heights and the pin masks.
+  const input = arms && {
+    positions: vertices.slice(),
+    state: state.slice(),
+    pairs,
+    terrain: terrain.slice(),
+  };
+  const cuts = easeBranches(
+    vertices,
+    idx,
+    state,
+    pairs,
+    height,
+    mouths.values(),
+  );
   if (cuts.length) terrain.push(cuts);
   setApproaches(geo.userData.deck, terrain);
   const g = new T.BufferGeometry();
+  if (arms) {
+    g.userData.arms = arms;
+    g.userData.gradingInput = input;
+    g.userData.constraints = state;
+  }
   g.userData.earthcuts = cuts.length / 8;
   g.userData.refined = refined;
   g.userData.extraTriangles = extraTriangles;

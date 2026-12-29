@@ -116,7 +116,7 @@ for (const [id, m] of [
   );
 }
 
-test("渡嘉敷の道路から見える小岩礁に渡嘉敷島側の高さを引き継がない", async (testCase) => {
+test("慶留間の道路から見える小岩礁に慶留間島側の高さを引き継がない", async (testCase) => {
   const { surfaceAt } = await import("../../scripts/roads/contact.mjs");
   const { streetGrid } = await import("../../drive/verge.ts");
   const m = 1205,
