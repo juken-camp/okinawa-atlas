@@ -12,6 +12,7 @@ import { readSky } from "./environment.ts";
 import { instanceView } from "./instance-view.ts";
 import { prepareArrival, streets } from "./streets.ts";
 import { tour } from "./tour.ts";
+import { switchGoal } from "./ride-access.ts";
 import { makeIsland, project, type Elevation } from "../terrain.ts";
 import { loadDistricts } from "../locality.ts";
 import { validateRide, type Ride, type Signal } from "./state.ts";
@@ -109,18 +110,13 @@ async function run(ride: Ride) {
   const fringe = distant ? streetHorizon(scene, height, schedule) : undefined;
   const drawStreets = streets(scene, height, schedule, !!distant, arrival);
   const route = ride.route;
-  const goal = () => ({
-    area: ride.area,
-    to: { ...ride.to, campus: !!ride.to.campus },
-    noSteps: ride.noSteps,
-  });
   const player = tour(
     scene,
     project,
     height,
     schedule,
     backdrop,
-    goal,
+    (byCar) => switchGoal(ride, byCar),
     ride.walkPace,
     // Only a paused seek with outstanding data can spend this window.
     // CPU rasterisers take longer to stream geometry than to process

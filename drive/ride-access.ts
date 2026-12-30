@@ -1,10 +1,12 @@
 import { meters } from "../commute.ts";
 import { accessCheck } from "../route-access.ts";
-import { sourceLandmark, type Point } from "../explore.ts";
+import {
+  landmarkPoints, routeLocation, sourceLandmark, walkingPoint, type Point,
+} from "../explore.ts";
 import type { Route } from "../foot.ts";
 import { parkingLeg } from "../parking-legs.ts";
 import { parentPlace, walkLimit } from "../passenger-access.ts";
-import type { Mode } from "./state.ts";
+import type { Mode, Ride } from "./state.ts";
 
 type Existing = { from?: Point; to?: Point; walk?: Route; car?: Route };
 
@@ -29,6 +31,36 @@ export function ridePoints(
         ...(mode === "car" ? { motor: true } : { mode }),
       });
   return { from: leg?.from ?? origin, to: leg?.to ?? destination, route };
+}
+
+// A passenger may explicitly select a gate or a pin at the station. Keep
+// it fixed, including when the supplied route already ends at that gate.
+export function stationGoal(mode: Mode, selected: Point | undefined, end: Point) {
+  if (!selected || sourceLandmark(selected)?.kind !== "駅") return false;
+  const gate = walkingPoint(selected);
+  return gate !== selected && end === (mode === "car" ? selected : gate);
+}
+
+// Always derive both modes from the original trip. The embedded page has
+// its own copy of the station records. A stale or ambiguous pair stays fixed.
+export function switchGoal(ride: Ride, byCar: boolean) {
+  const { area, noSteps } = ride;
+  let { to, name } = ride;
+  if (ride.stationGoal && !to.campus && !to.facility) {
+    const matches = landmarkPoints.filter((station) => {
+      if (station.kind !== "駅") return false;
+      const gate = walkingPoint(station);
+      const start = ride.mode === "car" ? station : gate;
+      return gate !== station && start.name === name &&
+        start.lon === to.lon && start.lat === to.lat;
+    });
+    if (matches.length === 1) {
+      const point = byCar ? matches[0] : walkingPoint(matches[0]);
+      name = point.name;
+      to = routeLocation(point);
+    }
+  }
+  return { name, request: { area, noSteps, to: { ...to, campus: !!to.campus } } };
 }
 
 export function rideRepresentative(point?: Point) {

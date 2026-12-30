@@ -36,6 +36,7 @@ import { schools } from "../motifs.ts";
 import { district, packed } from "../locality.ts";
 import * as T from "three";
 import type { Route } from "../foot.ts";
+import type { switchGoal } from "./ride-access.ts";
 import "./tour.css";
 
 const el = (id: string) => document.getElementById(id)!;
@@ -63,9 +64,7 @@ export function tour(
   height: (x: number, z: number) => number,
   schedule: () => void,
   terrain: HTMLImageElement[],
-  goal: () =>
-    | { area: number; to: { lon: number; lat: number; campus: boolean } }
-    | undefined,
+  goal: (byCar: boolean) => ReturnType<typeof switchGoal>,
   walkPace = 80,
   previewMs = 96,
   carKph = 30,
@@ -160,10 +159,10 @@ export function tour(
       schedule();
       return;
     }
-    const dest = goal();
-    if (!active || !dest || switching || !currentRoute) return;
+    if (!active || switching || !currentRoute) return;
     const pos = currentRoute.at(fraction),
-      byCar = !car;
+      byCar = !car,
+      dest = goal(byCar);
     const wasPlaying = playing;
     pause();
     toggle.disabled = true;
@@ -195,7 +194,7 @@ export function tour(
           "付近に接続できる道がありません。位置を変えてお試しください";
         return;
       }
-      start(r, destination, byCar);
+      start(r, dest.name, byCar);
       if (!wasPlaying) pause();
       el("routeStatus").textContent =
         "ここから再計算" +
@@ -212,7 +211,7 @@ export function tour(
     worker.onerror = worker.onmessageerror = failed;
     switchTimeout = window.setTimeout(failed, 25000);
     worker.postMessage({
-      ...dest,
+      ...dest.request,
       from: unproject(pos),
       car: byCar,
       ticket: 1,

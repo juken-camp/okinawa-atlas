@@ -1559,8 +1559,19 @@ async function guide(p,mobile){
    assert.ok((await section.locator('.guide-source').getAttribute('href')).startsWith("https://"))
    await snap(p,name+"-guide")
  }
- await p.goto(path(catalog.find(s=>s.short==="沖縄中央").slug))
- assert.equal(await p.locator(".selection").count(),0)
+ // Private notes may be present, but must never inherit prefectural
+ // application dates or selection figures by sharing a details class.
+ const privateSchool=catalog.find(s=>s.short==="沖縄中央")
+ await p.goto(path(privateSchool.slug))
+ await p.waitForSelector(".school-info")
+ assert.equal(await p.locator("[data-guide]").count(),0)
+ const notice=p.locator(`[data-private-guide="${privateSchool.courses[0].id}"]`)
+ await notice.locator("summary").click()
+ await notice.evaluate(n=>n.scrollIntoView({block:"center"}))
+ await frames(p)
+ assert.match(await notice.innerText(),/広域通信制の出願前に/)
+ assert.match(await notice.innerText(),/学校へ確認/)
+ assert.doesNotMatch(await notice.innerText(),/特色選抜|一般選抜|Web出願/)
  await snap(p,"irabu-private")
 }
 async function links(p,mobile){
@@ -2374,10 +2385,31 @@ async function driveReview(p,mobile,urls){
  assert.ok(!await p.evaluate(()=>Object.values(localStorage).some(s=>/26\.349979|26\.42261|127\.745692|127\.735328/.test(s))))
  await ride(p,"close").click()
 }
+async function visibleMapControls(p){
+ const blocked=await p.evaluate(()=>{
+   const fail=[]
+   for(const n of document.querySelectorAll(".right-head button,#mobileSearch button,#display button,#tools button,#regions button")){
+     const r=n.getBoundingClientRect()
+     if(!r.width||!r.height||getComputedStyle(n).visibility==="hidden")continue
+     const label=n.getAttribute("aria-label")||n.textContent.trim()||n.id
+     if(r.left<-.5||r.right>innerWidth+.5||r.top<-.5||r.bottom>innerHeight+.5)fail.push(label+" outside screen")
+     for(const x of [.22,.5,.78]){
+       const hit=document.elementFromPoint(r.x+x*r.width,r.y+r.height*.5)
+       if(!n.contains(hit)){
+         fail.push(label+" covered by "+(hit?.closest("button")?.textContent||hit?.id||hit?.tagName))
+         break
+       }
+     }
+   }
+   return fail
+ })
+ assert.deepEqual(blocked,[],"Map buttons must respond across their width: "+blocked.join(" / "))
+}
 async function driveMenu(p,mobile,urls){
  await p.goto(base)
  await waitMap(p)
  assert.equal(urls.some(rideResource),false)
+ await visibleMapControls(p)
  await snap(p,"drive-header")
  await p.click(".ride-open")
  await rideComputed(p)

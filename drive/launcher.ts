@@ -1,6 +1,6 @@
 import { watchPaint } from "./start-clock.ts";
 import { parkingColors } from "../parking-legs.ts";
-import { rideEntryHint, rideGapLine, ridePoints, rideRepresentative } from "./ride-access.ts";
+import { rideEntryHint, rideGapLine, ridePoints, rideRepresentative, stationGoal } from "./ride-access.ts";
 import {legMinutes, type ParkMap} from "../parking-map.ts";
 import "./launcher.css";
 import { placeDistrict, type Point, routeLocation as coordinate } from "../explore.ts";
@@ -393,6 +393,7 @@ export function launch(input: Launch) {
         walkPace: input.pace,
         carKph: input.carKph,
       };
+      if (stationGoal(mode, ends[1], to)) prepared.stationGoal = true;
       arm(true);
     } catch {
       if (token === task)

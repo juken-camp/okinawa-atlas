@@ -1207,6 +1207,7 @@ import "./tests/porch-light.test.mjs";
 import "./tests/store-survey.test.mjs";
 import "./tests/walk-pose.test.mjs";
 import "./tests/passenger-access.test.mjs";
+import "./tests/passenger-switch.test.mjs";
 import "./tests/destination-names.test.mjs";
 import "./tests/numbered-addresses.test.mjs";
 import "./tests/atlas-bindings.test.mjs";

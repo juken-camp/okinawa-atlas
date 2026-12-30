@@ -9,6 +9,8 @@ export type Ride = {
   route: Route;
   to: Coord;
   mode: Mode;
+  // Only a selected station can switch between its point and reviewed gate.
+  stationGoal?: true;
   pilot?: boolean;
   noSteps?: boolean;
   walkPace?: number;
@@ -37,6 +39,8 @@ export function validateRide(data: Ride) {
       (!Number.isFinite(data.walkPace) ||
         data.walkPace < 20 ||
         data.walkPace > 200)) ||
+    (data.stationGoal !== undefined &&
+      (data.stationGoal !== true || data.pilot || data.parkingAhead || data.area !== 0)) ||
     (data.parkingAhead !== undefined &&
       (typeof data.parkingAhead !== "boolean" ||
         (data.parkingAhead && (data.mode !== "car" || data.pilot)))) ||
