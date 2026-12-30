@@ -1,5 +1,9 @@
 import { BufferAttribute, type Material, type PlaneGeometry } from "three";
 import { shoreDistance } from "./foreshore.ts";
+import { lateBridge, offshore, seaCell } from "./offshore.ts";
+
+// The shore and span packets can arrive after the first rendered tile.
+const waiting = new WeakMap<PlaneGeometry, (ready: () => void) => () => void>();
 
 // The 24 m shore stencil fades in the middle of a channel. The map
 // below it can contain the bridge's centreline even on a flat seabed.
@@ -14,27 +18,68 @@ export function shorePaint(
   cz: number,
 ) {
   const sea = shoreDistance(deck);
-  if (!sea) return;
   const p = g.attributes.position;
-  let water: Uint8Array | undefined;
-  for (let i = 0; i < p.count; i++) {
-    const x = left + p.getX(i);
-    if (Math.abs(x - cx) > 4) continue;
-    const z = top + p.getZ(i);
-    if (Math.abs(z - cz) > 4) continue;
-    const d = sea(x, z);
-    if (d < 6) continue;
-    water ??= new Uint8Array(p.count);
-    water[i] = Math.min(255, Math.round(32 * (d - 6)));
+  function update(late: boolean) {
+    const far = offshore(deck);
+    if (!sea && !far) return;
+    const before = g.attributes.channelWater;
+    let water = before?.array as Uint8Array | undefined;
+    let changed = false;
+    for (let i = 0; i < p.count; i++) {
+      const x = left + p.getX(i);
+      if (Math.abs(x - cx) > 4) continue;
+      const z = top + p.getZ(i);
+      if (Math.abs(z - cz) > 4) continue;
+      if (late && !far?.has(seaCell(x, z))) continue;
+      const d = sea?.(x, z) ?? -Infinity;
+      if (
+        d < 6 &&
+        !(
+          d === -Infinity &&
+          Math.abs(69 * p.getY(i)) < 0.08 &&
+          far?.has(seaCell(x, z))
+        )
+      )
+        continue;
+      const value =
+        d === -Infinity ? 255 : Math.min(255, Math.round(32 * (d - 6)));
+      if (water?.[i] === value) continue;
+      water ??= new Uint8Array(p.count);
+      water[i] = value;
+      changed = true;
+    }
+    if (!changed || !water) return;
+    if (before) before.needsUpdate = true;
+    else {
+      g.setAttribute("channelWater", new BufferAttribute(water, 1, true));
+      return true;
+    }
   }
-  if (water)
-    g.setAttribute("channelWater", new BufferAttribute(water, 1, true));
+  update(false);
+  waiting.set(g, (ready) =>
+    lateBridge(deck, () => {
+      if (update(true)) ready();
+    }),
+  );
 }
 
 // Attach only to the rendered road tile. Preserve the host texture and
 // its inset map. Elevation belongs to the final mesh, including any
 // late terrain cuts, not to the original DEM sampled at tile load.
 export function channelColour(g: PlaneGeometry, material: Material) {
+  const wait = waiting.get(g);
+  let off = attach(g, material);
+  if (!wait) return off;
+  const stop = wait(() => {
+    off ??= attach(g, material);
+  });
+  return () => {
+    stop();
+    off?.();
+  };
+}
+
+function attach(g: PlaneGeometry, material: Material) {
   if (!g.hasAttribute("channelWater")) return;
   const compile = material.onBeforeCompile;
   const cache = material.customProgramCacheKey;
@@ -48,6 +93,19 @@ export function channelColour(g: PlaneGeometry, material: Material) {
       !shader.fragmentShader.includes(shade)
     )
       return;
+    // Sample the interior of one swatch. Mirror its two axes instead
+    // of filtering across opposite edges of a coarse sand photograph.
+    // 128 * 69 / 4 = 2208 texture periods per terrain tile. Even
+    // multiples on both axes keep the reflection in phase across tiles.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "float ripples=(earth.r-.77)",
+      `
+      vec2 wave=vec2(dot(xy,vec2(.875,.375)), dot(xy,vec2(-.5,1.25)));
+      vec2 rippleUV=.06+.38*abs(fract(wave*.5)*2.-1.);
+      vec2 ddx=.38*dFdx(wave), ddy=.38*dFdy(wave);
+      float grain=water>0. ? textureGrad(terrainDetail,rippleUV,ddx,ddy).r : .77;
+      float ripples=(grain-.77)`,
+    );
     const varying = "varying vec2 roadTide;\n";
     shader.vertexShader =
       "attribute float channelWater;\n" +

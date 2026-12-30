@@ -3,6 +3,7 @@ import { boreGrades } from "./bore-grades.ts";
 import type { Bore } from "./bores.ts";
 import type { Station } from "./openings.ts";
 import { locate, levelAt, type Located, type Span } from "./spans.ts";
+import { bridgeCells } from "./offshore.ts";
 import { recut } from "../verge.ts";
 import { BRIDGE } from "../street-profile.ts";
 import type { Graph } from "./network.ts";
@@ -324,6 +325,7 @@ export function fitGrades(
   g.userData.landings = field.ends.size;
   g.userData.formations = fills.size;
   g.userData.bridgeCount = marks.size - field.ends.size;
+  if (marks.size) bridgeCells(g, marks);
   g.userData.gradeRevision = (g.userData.gradeRevision ?? 0) + 1;
   changedDeck(g, first, last);
 }

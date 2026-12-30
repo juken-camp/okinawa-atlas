@@ -9,6 +9,7 @@ import {
 } from "./tide.ts";
 import type { ShoreSupport } from "./shore-fill.ts";
 import anchors from "./shore-fixtures.json" with { type: "json" };
+import { shoreCells } from "./offshore.ts";
 import { earthworkFor } from "./earthwork-field.ts";
 import { BRIDGE } from "../street-profile.ts";
 const { clamp, lerp, smoothstep } = MathUtils;
@@ -149,6 +150,7 @@ export function registerShore(
 ) {
   const edges = shoreEdges(rows);
   if (!edges.size) return;
+  shoreCells(g.userData.deck, edges);
   const p = g.attributes.position,
     last = p.count / 2 - 1;
   const stride = Math.max(1, Math.round((7.5 * last) / length));
