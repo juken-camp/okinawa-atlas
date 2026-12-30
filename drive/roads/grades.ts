@@ -79,34 +79,69 @@ function project<T extends Pick<Span, "line">>(
   return [a, b];
 }
 
-function normalAt(
+// Same two triangles per station and same accumulation order as
+// roadGeometry's computeVertexNormals. Include the neighbouring faces
+// incident to a boundary vertex without touching the rest of the trip.
+function ribbonNormals(
   position: T.BufferAttribute,
   normal: T.BufferAttribute,
-  i: number,
-  n: number,
+  lo: number,
+  hi: number,
 ) {
-  const a = 2 * Math.max(0, i - 1),
-    b = 2 * Math.min(n, i + 1);
-  const dx =
-    (position.getX(b) +
-      position.getX(b + 1) -
-      position.getX(a) -
-      position.getX(a + 1)) *
-    0.5;
-  const dz =
-    (position.getZ(b) +
-      position.getZ(b + 1) -
-      position.getZ(a) -
-      position.getZ(a + 1)) *
-    0.5;
-  const dy = position.getY(b) - position.getY(a);
-  const u = position.getX(2 * i + 1) - position.getX(2 * i),
-    v = position.getZ(2 * i + 1) - position.getZ(2 * i);
-  const y = v * dx - u * dz;
-  if (y <= 0) return;
-  const scale = 1 / Math.hypot(dy * v, y, u * dy);
-  for (const k of [2 * i, 2 * i + 1])
-    normal.setXYZ(k, -v * dy * scale, y * scale, u * dy * scale);
+  const p = position.array,
+    n = normal.array;
+  const begin = lo * 6,
+    end = hi * 6;
+  n.fill(0, begin, end + 6);
+  function add(i: number, x: number, y: number, z: number) {
+    n[i] += x;
+    n[i + 1] += y;
+    n[i + 2] += z;
+  }
+  const last = Math.min(p.length - 12, end);
+  for (let i = Math.max(0, begin - 6); i <= last; i += 6) {
+    // Triangles ABC and CBD, sharing BC. Vertex B is the second
+    // vertex of both faces, so the three edges start there.
+    // Their normals are BC × BA and BD × BC, respectively.
+    const x = p[i + 3],
+      y = p[i + 4],
+      z = p[i + 5];
+    const ax = p[i] - x,
+      ay = p[i + 1] - y,
+      az = p[i + 2] - z;
+    const cx = p[i + 6] - x,
+      cy = p[i + 7] - y,
+      cz = p[i + 8] - z;
+    const dx = p[i + 9] - x,
+      dy = p[i + 10] - y,
+      dz = p[i + 11] - z;
+    const u = cy * az - cz * ay,
+      v = cz * ax - cx * az,
+      w = cx * ay - cy * ax;
+    const r = dy * cz - dz * cy,
+      s = dz * cx - dx * cz,
+      t = dx * cy - dy * cx;
+    if (i >= begin) {
+      add(i, u, v, w);
+      add(i + 3, u, v, w);
+      add(i + 3, r, s, t);
+    }
+    if (i < end) {
+      add(i + 6, u, v, w);
+      add(i + 6, r, s, t);
+      add(i + 9, r, s, t);
+    }
+  }
+  for (let i = begin; i < end + 6; i += 3) {
+    const x = n[i],
+      y = n[i + 1],
+      z = n[i + 2];
+    const length = Math.sqrt(x * x + y * y + z * z);
+    if (length > 0) {
+      const q = 1 / length;
+      normal.setXYZ(i / 3, x * q, y * q, z * q);
+    } else normal.setXYZ(i / 3, 0, -1, 0);
+  }
 }
 
 export function fitGrades(
@@ -337,7 +372,7 @@ export function changedDeck(g: T.BufferGeometry, first: number, last: number) {
   g.userData.graded = true;
   const lo = Math.max(0, first - 1),
     hi = Math.min(n, last + 1);
-  for (let i = lo; i <= hi; i++) normalAt(p, normal, i, n);
+  ribbonNormals(p, normal, lo, hi);
   for (const attr of [p, normal]) {
     attr.addUpdateRange(6 * lo, 6 * (hi - lo + 1));
     attr.needsUpdate = true;
