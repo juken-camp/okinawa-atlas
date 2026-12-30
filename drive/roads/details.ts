@@ -71,6 +71,8 @@ export class Details {
   cutWalls?: [number, number][];
   folded = -1;
   faces: number[] = [];
+  // Part of the ordinary index buffer, also drawn by the shadow camera.
+  deckFaces: number[] = [];
   colors = new Map<number, T.Color>();
   constructor(x: number, z: number) {
     this.ox = Math.floor(x);
@@ -91,9 +93,11 @@ export class Details {
     }
     return i;
   }
-  strip(a: number, b: number, n: number) {
-    for (let j = 0; j < n - 1; j++)
-      this.faces.push(a + j, b + j, a + j + 1, a + j + 1, b + j, b + j + 1);
+  strip(a: number, b: number, n: number, deck = -1) {
+    for (let j = 0; j < n - 1; j++) {
+      const faces = j === deck ? this.deckFaces : this.faces;
+      faces.push(a + j, b + j, a + j + 1, a + j + 1, b + j, b + j + 1);
+    }
   }
   cap(a: number, n: number) {
     for (let l = a, r = a + n - 1; r - l >= 2; l++, r--) {
@@ -221,7 +225,9 @@ export class Details {
     if (this.folded >= 0)
       for (let i = this.folded; i < uv.length / 2; i++) uv[2 * i + 1] = -1;
     g.setAttribute("uv", new T.BufferAttribute(uv, 2));
-    g.setIndex(this.faces);
+    g.setIndex(
+      this.deckFaces.length ? this.faces.concat(this.deckFaces) : this.faces,
+    );
     return g;
   }
 }
@@ -424,8 +430,22 @@ export function roadDetails(
   mesh.name = "road-details";
   mesh.visible = false;
   mesh.receiveShadow = true;
-  // Only the steel which actually passes overhead casts shadows. Do
-  // not submit a kilometre of the submerged foundation to a shadow map.
+  // Cast only the upper face of each surveyed box girder. The road
+  // ribbon includes invisible margins and is much wider than the deck.
+  // Keep the complete original surfaces for the eye and other consumers.
+  let first = 0,
+    deckSize = 0,
+    start = 0,
+    count = Infinity;
+  mesh.onBeforeShadow = () => {
+    if (!mesh.castShadow) return;
+    ({ start, count } = mesh.geometry.drawRange);
+    mesh.geometry.setDrawRange(first, deckSize);
+  };
+  mesh.onAfterShadow = () => {
+    if (mesh.castShadow) mesh.geometry.setDrawRange(start, count);
+  };
+  // Overhead steel and the smaller channel structures use a separate batch.
   const raised = new T.Mesh(new T.BufferGeometry(), material);
   raised.name = "road-steel";
   raised.scale.copy(mesh.scale);
@@ -530,6 +550,9 @@ export function roadDetails(
       slats.finish(batch.ox, batch.oz);
       mesh.geometry.dispose();
       mesh.geometry = batch.bake();
+      first = batch.faces.length;
+      deckSize = batch.deckFaces.length;
+      mesh.castShadow = deckSize > 0;
       if (begin < batch.folded)
         mesh.geometry.userData.retaining = [begin, batch.folded];
       mesh.position.set(batch.ox, 0, batch.oz);

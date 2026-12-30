@@ -51,7 +51,11 @@ function loft(
       n = section.length;
     const index = b.row(s, s.top, section);
     if (last >= 0) {
-      b.strip(last, index, n);
+      // Only the two surveyed box profiles register a girder row.
+      // Their middle edge is the continuous top sheet, bounded by
+      // the actual bearing stations, width and vertical alignment.
+      const top = b.girders.at(-3) === index ? n / 2 - 1 : -1;
+      b.strip(last, index, n, top);
       b.faces.push(
         last,
         index,
