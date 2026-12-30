@@ -96,3 +96,33 @@ export function easeCrests(
   }
   return result;
 }
+
+// Replacing the profile around a bore rebuilds the unsurveyed terrain
+// envelope. Retain the same per-face slope limits as the initial deck.
+// A contiguous correction is all or nothing. Keep both route ends,
+// the observed bore levels and the tangent at each portal unchanged.
+export function limitBoreApproaches(
+  points: ArrayLike<number>,
+  metres: number[],
+  step: number,
+  fixed: { has(i: number): boolean },
+) {
+  const input = metres.map((h) => h / 69);
+  const limited = cornerGrades(points, input, step);
+  if (input === limited) return;
+  let i = 0;
+  while (i < input.length) {
+    if (input[i] === limited[i]) {
+      i++;
+      continue;
+    }
+    const start = i;
+    let pinned = start === 0 || fixed.has(start - 1);
+    do {
+      if (fixed.has(i)) pinned = true;
+      i++;
+    } while (i < input.length && input[i] !== limited[i]);
+    if (pinned || i === input.length || fixed.has(i)) continue;
+    for (let j = start; j < i; j++) metres[j] = limited[j] * 69;
+  }
+}

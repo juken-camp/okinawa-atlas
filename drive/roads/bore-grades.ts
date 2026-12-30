@@ -1,4 +1,5 @@
 import * as T from "three";
+import { limitBoreApproaches } from "./corner-grades.ts";
 import { smoothProfile } from "../profile.ts";
 import { passFor, traceBore, portalLevels, type Bore } from "./bores.ts";
 
@@ -190,6 +191,7 @@ export function boreGrades(
     );
     for (let i = 0; i <= n; i++) if (!marks.has(i)) y[i] = guided[i] * 69;
   }
+  limitBoreApproaches(p.array, y, step, marks);
   for (let i = 0; i <= n; i++) {
     p.setY(i * 2, y[i] / 69);
     p.setY(i * 2 + 1, y[i] / 69);

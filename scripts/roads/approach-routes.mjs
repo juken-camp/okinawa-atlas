@@ -65,3 +65,14 @@ export function checkPassRoute() {
     },
   };
 }
+
+/** Re-run the walk planner. The reverse path may have different junctions. */
+export function reverseApproaches() {
+  return approachRoutes().map((c) => ({
+    ...c,
+    id: c.id + "-walk-rev",
+    mode: "walk",
+    from: c.to,
+    to: c.from,
+  }));
+}
