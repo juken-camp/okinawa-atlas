@@ -1,3 +1,4 @@
+import { packed } from "../locality.ts";
 import { attachStores, storeAt } from "./store-survey.ts";
 import { attachStructures } from "./structure-use.ts";
 import { districtFinishes } from "./roof-finish.ts";
@@ -80,11 +81,22 @@ export function combine(rows: number[][], data?: Frontage, key?: string) {
   return all;
 }
 
+// The departure block can be requested before the WebGL scene exists.
+// Only these two files are useful before the material and landmark tables
+// are ready. Keep the response local to the caller and consume it once.
+export function primaryFacades(key: string) {
+  return Promise.all([
+    packed<number[][]>("blocks/" + key),
+    packed<Frontage>("frontage/" + key).catch(() => undefined),
+  ]).catch(() => undefined);
+}
+
 // Start optional survey and baseline concurrently. If the first frame is
 // ready, late data can update its own cells, never stall or replace a scene.
 export async function district(
   key: string,
   later?: (rows: number[][], finishOnly?: boolean) => void,
+  earlyPair?: ReturnType<typeof primaryFacades>,
 ) {
   let ready = false;
   let early: number[][] = [];
@@ -98,22 +110,15 @@ export async function district(
       if (ready && rows.length) later?.(rows);
       else early = rows;
     });
-  const load = async (dir: string) => {
-    const r = await fetch("./" + dir + "/" + key + ".bin");
-    if (!r.ok || !r.body) throw Error(key);
-    return new Response(
-      r.body.pipeThrough(new DecompressionStream("gzip")),
-    ).json();
-  };
-  const [base, data] = await Promise.all([
-    load("blocks"),
-    load("frontage").catch(() => undefined),
-  ]);
+  // A failed early attempt must not poison the ordinary request.
+  const pair = (earlyPair && (await earlyPair)) || (await primaryFacades(key));
+  if (!pair) throw Error(key);
+  const [base, data] = pair;
   if (!later) await Promise.all([more, finish.ready]);
   markSurvey(key, base);
   const rows = combine(base, data, key);
   finish.add(0, base);
-  if (rows !== base) {
+  if (data && rows !== base) {
     attachStores(key, 1, data[1]);
     finish.add(1, data[1]);
   }

@@ -22,7 +22,8 @@ import { buildingSeed, elevation, shellHeight } from "./elevations";
 import { roofFinish } from "./roof-finish";
 import { emitPitch, roofPlan } from "./roof-pitch";
 import { roofFinishShader } from "./roof-shader";
-import { appearance, district } from "./frontage";
+import { appearance, district, primaryFacades } from "./frontage";
+import { coverKey } from "./cover.ts";
 import { groundContact, parkingDetail } from "./daylight";
 import { streetGrid } from "./verge";
 import { bounds, overlaps, supplement } from "./infill";
@@ -1005,7 +1006,28 @@ export async function mapFeatures(key: string) {
   return source.get(key);
 }
 
-export function streets(scene: T.Scene, height: Height, redraw: () => void, distant = false) {
+function sandLayer() {
+  return preparing(
+    packed<Record<string, number[][]>>("shores").catch(
+      (): Record<string, number[][]> => ({}),
+    ),
+  );
+}
+
+// The starting district is known before the first camera is created.
+// Reuse the vector, measured buildings, frontage and coastal fill that
+// the first street view already requests. Never prefetch an entire route.
+export function prepareArrival({ x, z }: { x: number; z: number }) {
+  const key = coverKey(Math.floor(x / 128), Math.floor(z / 128));
+  if (!index.includes(key)) return;
+  void mapFeatures(key);
+  return { key, sand: sandLayer(), pair: primaryFacades(key) };
+}
+
+export function streets(
+  scene: T.Scene, height: Height, redraw: () => void, distant = false,
+  arrival?: ReturnType<typeof prepareArrival>,
+) {
   const loaded = new Map<string, ReturnType<typeof block>>();
   const terrain: LandLevel = (x,z) => {
     const u = 3504 + Math.floor(x / 8832), v = 1736 + Math.floor(z / 8832);
@@ -1177,8 +1199,10 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
               lastCell = "";
               redraw();
             }
+            const pair = arrival?.key === key ? arrival.pair : undefined;
+            if (pair) arrival = undefined;
             preparing(
-              district(key,later)
+              district(key,later,pair)
                 .catch(() => ({ rows: source.get(key)?.build || [], lots: [] }))
                 .then(({ rows, lots }) => {
                   for (const b of rows) cell(idAt(b[1], b[2])).rows.push(b);
@@ -1249,7 +1273,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
   }
   const loadingGround = new Map<string, ReturnType<typeof groundSources>>();
   let lastTour = "";
-  let beaches: Promise<Record<string, number[][]>> | undefined;
+  let beaches = arrival?.sand;
   const draw = (
     cam: T.Camera,
     px: number,
@@ -1387,13 +1411,7 @@ export function streets(scene: T.Scene, height: Height, redraw: () => void, dist
     }
     timer = window.setTimeout(
       async () => {
-        const shores = tour
-          ? await (beaches ??= preparing(
-              packed<Record<string, number[][]>>("shores").catch(
-                (): Record<string, number[][]> => ({}),
-              ),
-            ))
-          : undefined;
+        const shores = tour ? await (beaches ??= sandLayer()) : undefined;
         if (ticket !== task) return;
         for (let start = 0; start < updates.length;) {
           // A stalled peripheral tile should not block the very first one.

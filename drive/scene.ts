@@ -8,7 +8,7 @@ import { shadowBudget, shadowResolution } from "./shadow-budget.ts";
 import * as T from "three";
 import { readSky } from "./environment.ts";
 import { instanceView } from "./instance-view.ts";
-import { streets } from "./streets.ts";
+import { prepareArrival, streets } from "./streets.ts";
 import { tour } from "./tour.ts";
 import { makeIsland, project, type Elevation } from "../terrain.ts";
 import { loadDistricts } from "../locality.ts";
@@ -89,7 +89,14 @@ async function run(ride: Ride) {
   // Wait for the matching island, never the full prefecture.
   void readSky().catch(() => {});
   const districts = loadDistricts().catch(() => {});
-  const terrain = await makeIsland(ride.area, scene, samples);
+  const island = makeIsland(ride.area, scene, samples);
+  // The pilot has a separate, fixed city. Ordinary trips can request
+  // their departure map behind the island images and before extra art.
+  const first = ride.route.path[0];
+  const arrival = ride.pilot
+    ? undefined
+    : prepareArrival(project(first.lon, first.lat));
+  const terrain = await island;
   if (ended) return;
   inform("terrain");
   const backdrop: HTMLImageElement[] = [];
@@ -98,7 +105,7 @@ async function run(ride: Ride) {
     ? undefined
     : landscape(scene, ride.area, height, sun, schedule);
   const fringe = distant ? streetHorizon(scene, height, schedule) : undefined;
-  const drawStreets = streets(scene, height, schedule, !!distant);
+  const drawStreets = streets(scene, height, schedule, !!distant, arrival);
   const route = ride.route;
   const goal = () => ({
     area: ride.area,
