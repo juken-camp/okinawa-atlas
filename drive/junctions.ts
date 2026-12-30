@@ -116,12 +116,22 @@ export function junctions(
     s.uniforms.blockOrigin = blockOrigin;
     s.vertexShader =
       "uniform vec2 blockOrigin;attribute vec4 carriage,markings,crossPaint;flat varying vec4 paintBits,stripes;varying vec4 strip;varying vec2 worldPt;\n" +
-      s.vertexShader.replace(
-        "#include <uv_vertex>",
-        `#include <uv_vertex>
-        ${asphaltVertex}
-        strip=carriage;paintBits=markings;stripes=crossPaint;worldPt=position.xz;`,
-      );
+      s.vertexShader
+        // Flat-shaded branches have no vertex normals. Give only the
+        // shadow receiver a finite up direction for Three's normal bias.
+        .replace(
+          "#include <shadowmap_vertex>",
+          `#ifdef USE_SHADOWMAP
+          transformedNormal=normalMatrix*vec3(0.,1.,0.);
+          #endif
+          #include <shadowmap_vertex>`,
+        )
+        .replace(
+          "#include <uv_vertex>",
+          `#include <uv_vertex>
+          ${asphaltVertex}
+          strip=carriage;paintBits=markings;stripes=crossPaint;worldPt=position.xz;`,
+        );
     s.fragmentShader =
       paintShader +
       concreteSamplers(s.uniforms) +
