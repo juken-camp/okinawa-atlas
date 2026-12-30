@@ -351,7 +351,10 @@ export function withRelief(
       lerp(values[k + n + 1], values[k + n + 2], b - v),
       a - u,
     );
-    return h + clamp(d, -h * 0.97, h * 0.82);
+    // Shield the final surface only. Changing the route scan would
+    // move unrelated terrain through the longitudinal limiter.
+    const w = limits && field.deckWeight ? field.deckWeight(x, z) : 1;
+    return h + clamp(d, -h * 0.97, h * 0.82) * w;
   }
   // The route scan populated some cells before the longitudinal
   // limits were known. Apply the same final step as on a cache miss.

@@ -1,4 +1,5 @@
 import { BufferAttribute, MathUtils, type BufferGeometry } from "three";
+import upperSpans from "./through-arch.json" with { type: "json" };
 import levelGround from "./level-ground.json" with { type: "json" };
 import { cornerGrades } from "./corner-grades.ts";
 import { smoothProfile } from "../profile.ts";
@@ -143,6 +144,46 @@ export function groundRows(id: string, packet?: unknown[]): Page | undefined {
   return { nodes, fixed, coast, reefs };
 }
 
+// The island datum is shared with buildings, side roads and short
+// trips. Ground samples beneath an arch cannot determine its deck. Keep
+// that datum through the walks and blend gently into adjoining terrain.
+function deckProtection(rows: Map<string, Page>) {
+  const spans = upperSpans
+    .filter(({ line: [x, z] }) =>
+      rows.has(`${7008 + Math.floor(x / 8192)}-${3472 + Math.floor(z / 8192)}`),
+    )
+    .map(({ line: [x, z, u, v], width }) => {
+      const d = Math.hypot(u - x, v - z);
+      return {
+        x: x / 128,
+        z: z / 128,
+        dx: (u - x) / d,
+        dz: (v - z) / d,
+        length: (d * 69) / 128,
+        half: width / 2 + 1.5,
+      };
+    });
+  if (!spans.length) return;
+  return (x: number, z: number) => {
+    let weight = 1;
+    for (const a of spans) {
+      const u = (x - a.x) * 69,
+        v = (z - a.z) * 69;
+      const m = u * a.dx + v * a.dz,
+        r = Math.abs(u * a.dz - v * a.dx);
+      const end = Math.max(-m, m - a.length);
+      if (end >= 52 || r >= 40) continue;
+      // The 7 m half-window of the last blur reaches past the
+      // abutments. Fade over about three shared grid intervals along
+      // the road, two across, keeping the adjustment at nearby junctions.
+      const along = 1 - MathUtils.smoothstep(end, 9, 52);
+      const across = 1 - MathUtils.smoothstep(r, a.half, 40);
+      weight = Math.min(weight, 1 - along * across);
+    }
+    return weight;
+  };
+}
+
 // Compare the broad island mesh with nearby ground controls along the
 // network. Keep the compact support smooth at its rim, and return to the
 // existing terrain rather than extrapolating across missing coastlines.
@@ -226,7 +267,7 @@ export function groundField(rows: Map<string, Page>) {
     const trust = 1 - MathUtils.smoothstep(best, 0.75, 2.78);
     if (trust > 0) return (level - base) * trust;
   };
-  return { strength, heightAt };
+  return { strength, heightAt, deckWeight: deckProtection(rows) };
 }
 
 // Two passes of a moving average. Very long legs can have 100k stations.
@@ -336,6 +377,7 @@ function apply(
     shift[i] = delta;
     strength[i] =
       sample.strength(x, z) *
+      (sample.deckWeight?.(x, z) ?? 1) *
       (1 - (coastal?.[i] ?? 0)) *
       MathUtils.smoothstep(Math.min(i, last - i) * step, 34, 120);
     if (strength[i] && delta) any = true;
