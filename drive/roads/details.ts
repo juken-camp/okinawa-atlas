@@ -1,3 +1,4 @@
+import { girderFinish } from "./girder-finish.ts";
 import { branchWalks, type MarginInput } from "./branch-walks.ts";
 import { shoreFinish, shoreGrain, shoreMask } from "./shore-finish.ts";
 import { shoreFill, type ShoreBanks } from "./shore-fill.ts";
@@ -55,6 +56,8 @@ export class Details {
     from: number;
     to: number;
   }[] = [];
+  // First vertex, bridge chainage and section size of a box girder.
+  girders: number[] = [];
   retaining: number[] = [];
   folded = -1;
   faces: number[] = [];
@@ -186,6 +189,17 @@ export class Details {
         uv[2 * (first + k)] = u;
         uv[2 * (first + k) + 1] =
           -2 - (k === 0 || k === 5 ? depth : k === 1 || k === 4 ? 0.12 : 0);
+      }
+    }
+    // Both box profiles have the top of the web at vertex 2.
+    // Encode metres below it in (-0.5, 0), clear of zinc and soil.
+    for (let i = 0; i < this.girders.length; i += 3) {
+      const k = this.girders[i],
+        n = this.girders[i + 2];
+      const top = this.position[3 * (k + 2) + 1];
+      for (let j = k; j < k + n; j++) {
+        uv[2 * j] = this.girders[i + 1];
+        uv[2 * j + 1] = (this.position[3 * j + 1] - top - 1) / 16;
       }
     }
     if (this.folded >= 0)
@@ -363,6 +377,7 @@ export function roadDetails(
     s.fragmentShader = s.fragmentShader.replace(
       "#include <normal_fragment_begin>",
       `#include <normal_fragment_begin>
+        ${girderFinish}
         normal=normalize(normal+pathBump+viewMatrix[0].xyz*facets.x-viewMatrix[2].xyz*facets.y);`,
     );
     s.fragmentShader = s.fragmentShader

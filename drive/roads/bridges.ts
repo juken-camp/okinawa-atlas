@@ -410,6 +410,7 @@ function pairedDeck(
   const base = pair.tower ? 8.4 : 9.1;
   loft(b, mid, knots, (s) => {
     const w = width + room(s) * 0.5 - 0.13;
+    b.girders.push(b.position.length / 3, s.m, 10);
     return [
       [-base + 0.22, -pair.depth, 0x686c69],
       [-base, -pair.depth + 0.18, 0x898e8d],
@@ -535,6 +536,7 @@ function render(
   if (girder.length > 1)
     loft(b, at, girder, (s) => {
       const y = -apron(s.m);
+      b.girders.push(b.position.length / 3, s.m, 8);
       return [
         [r - w + 0.27, y, 0x656c6f],
         [r - w, y + 0.18, 0x8f9696],
