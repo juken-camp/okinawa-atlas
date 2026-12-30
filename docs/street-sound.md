@@ -32,3 +32,9 @@ AUDIO_ENGINE=webkit node --test tests/acoustic-offline.test.mjs
 ```
 
 Chromium の実行ファイルを指定する場合は `CHROME` を設定します。実画面の操作とトンネルの出入りは `scripts/scene-audio.mjs` で確認します。
+
+## 視点の高さと再開
+
+上空へ移るにつれ、近くの足音、タイヤとエンジンの音量を下げ、車内でこもっていた外の音を戻す。目線から約4.5m上がると近接音のゲインは約半分になる。高さによる聞こえ方は演出で、音源の実測値ではない。
+
+音を切るときは表示を即座に変え、短い減衰の後に音声処理を解放する。音声装置が中断したときは、端末の音声時計が停止しても再開時に以前の音が飛び出さないようにする。状態の検査は `node --test tests/ambience-lifecycle.test.mjs`、波形の検査は `AUDIO_ENGINE=webkit node --test tests/acoustic-offline.test.mjs` と chromium の２通り。実機のスピーカーやイヤホンでの試聴は別に必要。

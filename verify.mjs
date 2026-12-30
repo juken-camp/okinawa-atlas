@@ -1233,3 +1233,4 @@ import "./tests/ambience-lifecycle.test.mjs";
 import "./tests/actor-posture.test.mjs";
 import "./tests/spoken-addresses.test.mjs";
 import "./tests/venue-inputs.test.mjs";
+import "./tests/airport-car.test.mjs";

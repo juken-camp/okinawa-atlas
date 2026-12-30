@@ -10,7 +10,8 @@ import { areaOf } from "../map-state.ts";
 import { request, savedPlaces } from "../session.ts";
 import { bookmarked, findSaved } from "../place-book.ts";
 import { attachPlaces } from "../place-library.ts";
-import { icon, options } from "../ui.ts";
+import { external, icon, options } from "../ui.ts";
+import { nahaAirport, nahaRoadGuide } from "../airport-car.ts";
 import { meters, separation } from "../commute.ts";
 import { safe } from "../catalog.ts";
 import { sameAccess } from "../route-access.ts";
@@ -366,22 +367,24 @@ export function launch(input: Launch) {
         route = result.route;
       }
       if (token !== task) return;
+      const airport = mode === "car" && [from, to].some(nahaAirport);
+      const hint = rideEntryHint(mode, from, to);
+      const note = hint ? `<span>${safe(hint)}${airport ? " " + external(...nahaRoadGuide) : ""}</span>` : "";
       if (route && sameAccess(route)) {
         // Available for inspection, never for 3D playback.
         reviewOnly=route;
-        summary.innerHTML=sharedAccessView(route,input.pin ? "drive" : "noMap");
+        summary.innerHTML=sharedAccessView(route,input.pin ? "drive" : "noMap") + (airport ? note : "");
         return;
       }
       if (!route || route.length < 1 || route.path.length < 2) {
         summary.innerHTML =
           `<strong>移動できる道が見つかりません。</strong>
            <span>道路に近い場所を選ぶか、移動手段を変更してください。</span>
+           ${airport ? note : ""}
            ${input.pin ? `<div class="ride-relocate">${title.map((t,i) => `<button data-ride="adjust" data-i="${i}">${icon("pin", 16)}${t}を調整</button>`).join("")}</div>` : ""}`;
         return;
       }
-      const hint = rideEntryHint(mode, from, to);
-      summary.innerHTML = checkSummary(route, mode, !!input.pin) +
-        (hint ? "<span>" + safe(hint) + "</span>" : "") +
+      summary.innerHTML = checkSummary(route, mode, !!input.pin) + note +
         (input.noSteps && mode === "walk" ? "<span>階段の回避を適用（記録のある範囲）</span>" : "");
       prepared = {
         area,

@@ -1,3 +1,4 @@
+import { nahaCarHint } from "../airport-car.ts";
 import { meters } from "../commute.ts";
 import { accessCheck } from "../route-access.ts";
 import {
@@ -85,11 +86,10 @@ export function rideGapLine(route: Pick<Route, "gaps" | "length">) {
 
 export function rideEntryHint(mode: Mode, from: Point, to: Point) {
   const gates = [from, to].filter((p) => parentPlace(p) && p.kind !== "港");
-  if (!gates.length) return "";
   if (mode === "car")
-    return gates.some((p) => parentPlace(p) === "那覇空港")
-      ? "選んだ出入口は歩行者用です。那覇空港の一般車用車寄せは3階・乗降専用です。"
-      : "歩行者用の目印です。車の乗降場所は現地でご確認ください。";
+    return nahaCarHint([from, to]) ||
+      (gates.length ? "歩行者用の目印です。車の乗降場所は現地でご確認ください。" : "");
+  if (!gates.length) return "";
   const bridge = gates.find((p) => p.kind === "通路");
   return bridge ? walkLimit(bridge) : "駅や施設の中の移動は含みません。";
 }

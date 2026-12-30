@@ -9,7 +9,8 @@ import type { Route } from "./foot.ts";
 import type { Planner } from "./route-view.ts";
 import { areaOf } from "./map-state.ts";
 import { safe } from "./catalog.ts";
-import { icon, options } from "./ui.ts";
+import { external, icon, options } from "./ui.ts";
+import { nahaCarHint, nahaRoadGuide } from "./airport-car.ts";
 import { meters, separation } from "./commute.ts";
 import { busDayInput } from "./bus-days-view.ts";
 import type { BusCheck } from "./bus-days.ts";
@@ -65,14 +66,12 @@ function entryChoice(end: "from" | "to", p?: Point) {
 }
 
 export function entryAdvice(p: Planner) {
-  const points = [p.origin, p.destination].filter((point): point is Point => !!point);
-  const airport = points.some(point =>
-    (parentPlace(point) ?? sourceLandmark(point)?.name) === "那覇空港");
+  // A parking trip's car leg ends at the lot, before the walk to a door.
+  const points = [p.origin, p.motor && p.via ? p.via : p.destination].filter((point): point is Point => !!point);
   if (p.motor) {
-    if (airport) {
-      const door = points.some(point => parentPlace(point) === "那覇空港");
-      return `<p class="entry-note">${door ? "選んだ出入口は歩行者用です。" : ""}那覇空港の一般車用車寄せは3階・乗降専用です。出迎えで待つ場合は駐車場をご利用ください。</p>`;
-    }
+    const airport = nahaCarHint(points);
+    if (airport)
+      return `<p class="entry-note">${safe(airport)} ${external(...nahaRoadGuide)}</p>`;
     if (points.some(point => parentPlace(point) && point.kind !== "港"))
       return '<p class="entry-note">歩行者用の目印です。車の乗降や駐車ができる場所は現地でご確認ください。</p>';
     return "";
