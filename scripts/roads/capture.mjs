@@ -21,6 +21,8 @@ const viewport = { width: +(env.WIDTH || 393), height: +(env.HEIGHT || 852) };
 const touch = viewport.width <= 840 || viewport.height <= 480;
 const wk = env.ENGINE === "webkit",
   seed = 20261228;
+const lookSteps = Number(env.LOOK_STEPS ?? 9);
+assert.ok(Number.isInteger(lookSteps) && lookSteps > 0 && lookSteps <= 21);
 const browser = wk
   ? await webkit.launch({ executablePath: webkit.executablePath() })
   : await chromium.launch({
@@ -477,25 +479,33 @@ async function capture(course) {
           });
       }
       if (course.id === "itoman" || env.SIDE === "1") {
-        await render("left", () => {
-          for (let i = 0; i < 9; i++)
-            document
-              .getElementById("look")
-              .dispatchEvent(
-                new KeyboardEvent("keydown", { key: "ArrowLeft" }),
-              );
-        });
+        await render(
+          "left",
+          (steps) => {
+            for (let i = 0; i < steps; i++)
+              document
+                .getElementById("look")
+                .dispatchEvent(
+                  new KeyboardEvent("keydown", { key: "ArrowLeft" }),
+                );
+          },
+          lookSteps,
+        );
         await f.evaluate(toggle, "front");
       }
       if (env.BOTH_SIDES === "1") {
-        await render("right", () => {
-          for (let i = 0; i < 9; i++)
-            document
-              .getElementById("look")
-              .dispatchEvent(
-                new KeyboardEvent("keydown", { key: "ArrowRight" }),
-              );
-        });
+        await render(
+          "right",
+          (steps) => {
+            for (let i = 0; i < steps; i++)
+              document
+                .getElementById("look")
+                .dispatchEvent(
+                  new KeyboardEvent("keydown", { key: "ArrowRight" }),
+                );
+          },
+          lookSteps,
+        );
         await f.evaluate(toggle, "front");
       }
       await renderWeather(env.WEATHER);

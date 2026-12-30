@@ -1,7 +1,7 @@
 import { BufferAttribute, MathUtils, type BufferGeometry } from "three";
 import type { Graph, Link } from "./network.ts";
 import type { Station } from "./openings.ts";
-import type { Details } from "./details.ts";
+import type { Details, SectionPoint } from "./details.ts";
 import { BRIDGE } from "../street-profile.ts";
 import { channelRails, channelSection } from "./channel-edge.ts";
 import { join } from "./branches.ts";
@@ -240,13 +240,92 @@ export function soffits(
   const n = Math.ceil(e.metres / 7.2);
   // Check every terrain station, even if the beam below it can share
   // one plane with its neighbours. Never bridge a cut or an opening.
-  const rows = Array.from({ length: n + 1 }, (_, i) => {
+  const profileAt = (i: number) => {
     const m = (i / n) * (e.metres + a.extend + b.extend) - a.extend;
     const x = e.a.x + (e.dx * m) / 69,
       z = e.a.z + (e.dz * m) / 69;
     const y = deck(x, z);
-    return y - height(x, z) * 69 < 0.32 ? undefined : { x, z, y };
+    return { x, z, y, gap: y - height(x, z) * 69 };
+  };
+  const rows = Array.from({ length: n + 1 }, (_, i) => {
+    const p = profileAt(i);
+    return p.gap < 0.32 ? undefined : p;
   });
+
+  // At a true landing the final beam can end one full bay before
+  // the asphalt touches ground. Run only its shallow slab into dry
+  // grade. Reject internal cuts, steep drops and crossing paths.
+  function landing(i: number, step: number) {
+    for (let k = i + step; k >= 0 && k <= n; k += step) if (rows[k]) return;
+    const strip: (SectionPoint & { y: number; half: number })[] = [];
+    let width = 0,
+      skew = 1;
+    for (let j = 0; j <= 2; j++) {
+      const k = i + j * step;
+      if (k < 0 || k > n || masks[k]) return;
+      const { x, z, y, gap } = rows[k] ?? profileAt(k);
+      if (gap > 1.4 || gap < 0.035 || y - gap < 0.12) return;
+      const t = k / n,
+        half = lerp(a.w, b.w, t),
+        nx = lerp(a.x, b.x, t) / half,
+        nz = lerp(a.z, b.z, t) / half;
+      // The centre can already touch a cross slope where the outer
+      // edge is still airborne or the opposite edge has risen above it.
+      for (const d of [-half, half]) {
+        const u = x + (nx * d) / 69,
+          v = z + (nz * d) / 69;
+        const soil = height(u, v) * 69;
+        if (
+          soil < 0.12 ||
+          Math.abs(y - deck(u, v)) > 0.06 ||
+          (gap <= 0.1 && y - soil > 0.14)
+        )
+          return;
+      }
+      width = Math.max(width, half);
+      skew = Math.max(skew, Math.abs(nx * e.dx + nz * e.dz) * half);
+      strip.push({ x, z, y, nx, nz, half });
+      if (gap <= 0.1) break;
+      if (j === 2) return;
+    }
+    // Bound the full swept width between samples, including the
+    // skew of both mitres. Test shorter steps to leave parallel
+    // ramps clear without missing a road crossing between rows.
+    const r = Math.hypot(width + 0.12, skew);
+    for (let j = 1; j < strip.length; j++) {
+      const p = strip[j - 1],
+        q = strip[j];
+      for (let k = j === 1 ? 0 : 1; k <= 4; k++) {
+        const x = lerp(p.x, q.x, k / 4),
+          z = lerp(p.z, q.z, k / 4);
+        if (
+          graph.nearLane(x, z, r, (v) => v !== e) ||
+          samples.some(
+            (v) =>
+              ((x - v.x) * 69) ** 2 + ((z - v.z) * 69) ** 2 <
+              (r + v.width * 0.5) ** 2,
+          )
+        )
+          return;
+      }
+    }
+    if (step < 0) strip.reverse();
+    let end = -1;
+    for (const p of strip) {
+      const w = p.half;
+      const id = batch.row(p, p.y, [
+        [-w, -0.1, 0x919893],
+        [-w, -0.39, 0x666c69],
+        [w, -0.39, 0x666c69],
+        [w, -0.1, 0x919893],
+      ]);
+      if (end >= 0) {
+        batch.strip(end, id, 4);
+        batch.faces.push(end, id, end + 3, end + 3, id, id + 3);
+      }
+      end = id;
+    }
+  }
   let previous = -1;
   for (let i = 0; i <= n; i++) {
     const row = rows[i];
@@ -259,6 +338,8 @@ export function soffits(
       open = masks[i],
       left = rows[i - 1],
       right = rows[i + 1];
+    if (!left && right && i > 0) landing(i, -1);
+    if (!right && left && i < n) landing(i, 1);
     // Equal-width mitres differ only along the link: a level sweep
     // stays planar. On a grade require a pure translation as well.
     if (
