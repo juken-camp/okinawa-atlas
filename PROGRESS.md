@@ -6,7 +6,16 @@
 
 ## 現在地
 
-- **2026-12-30 12:53 JST**。本番3921b58。建物推定高・晴天空・カメラと車両の一部を中間保存。旧街区比較、樹幹とカーブ補正、全件試験と再公開を継続する。道路領域の変更なし。
+- **2026-12-30 12:56 JST 一時中断**。利用枠温存のため本人の指示で停止。再開の明示を待つ。ゴールと分担は維持。**再開は `checkpoint/atlas-20261230-1255` の最新コミットから**。`origin/main` と公開版は `3921b58e9cdbe2030148059a1956aff2c2989fb6`。この退避版は未公開で、試験途中。下の旧記録よりこの節を優先する。
+
+### 再開手順と保存範囲
+
+1. `git status -sb`、`git log -5 --oneline` と `docs/road-integration.md` を確認。必要に応じて退避ブランチを取得。手元の main が 0d6e78b の場合も退避ブランチを使う。公開main更新があれば差分を確認し、強制pushしない。**下記4コミットは既に退避ブランチに収録。パッチの再適用不要**。
+2. `0d6e78b` は建物推定高・晴天空・車内と旋回・上空からの遷移。`c0f4176` は視線、倍速、角でハンドルに隠れる進路線の対策。実WebKit北谷、同時点の中央帯で見える経路0→24.18m。合同の関連30件合格。隔離側の追加型検査は成功、56件の最終試験は中断のため未確定。
+3. `30bd320` 車両p5は試験候補。設定速度を出発時から渡し、すぐ消える車と歩行者に接近する追越しを抑える。隔離試験26件合格。車が減りすぎる区間（那覇0w:1208、糸満徒歩復路）と宮古徒歩復路の1404m付近の追い越し、名護、停止・逆シークの実画面確認を再開。**`tests/traffic-window.test.mjs` は単独実行し、採用時にverify.mjsへ登録**。
+4. `bccfc7b` はCC0島樹2種の断面を基にした中景の樹形・樹皮E案。既存7件合格。4,096種×3距離で色の折返し1,982頂点→0、幹枝の反転0。E案の画面比較未実施。`TRIPS='{"c":["24.798096,125.276136","24.798267,125.275626"],"i":["24.833928,125.189765","24.833690,125.190232"]}' CROWNS=on PARK_PEAKS=required PAN=0 WEATHER=sun node scripts/scene-gallery.mjs cw:2567 iw:2086` と幅393高さ852の雨・晴れを比較。旧街区（名護・石垣）は変更前のみ撮影済み。`TRIPS='{"b":["26.588419,127.985254","26.588029,127.985527"],"k":["24.345493,124.156061","24.345098,124.156657"]}' PAN=0 WEATHER=sun node scripts/scene-gallery.mjs bw:1182 kw:753`。いずれもBASEで対象を選択、SHOTSで格納先を分ける。天空は`docs/street-scene.md` の3地点。写真と同視点の前後比較を継続。海外の建物高・自治体DSMの調査は未完で採用なし。
+5. 型・全体・ビルド・分担の結合確認を再実行する。`npm run check`、`npm test`、`node --test scripts/road-scope.test.mjs`、`node scripts/check-road-scope.mjs --main d2a88ade162cd471f45e1c1939751ce65cf22638`、`npm run build`。WebKit/Chromiumのスマホ幅・PCで #drive、#route、入試日程、施設からの車と徒歩・駐車、学校検索、バス乗降を再確認。実機iPhoneは未確認。直前の公開版は71校・179課程・164ガイド、本番650件照合済み。採用分だけをmainへ安全に統合し、GitHub反映・Vercel READY・本番ファイルと操作の検証後に本記録を更新。
+6. 追加資料は `/workspace/output/okinawa-map/resume-20261230.zip` と `/workspace/work/city30/fresh/`（一時パス）。作業再開はGitで可。試験メモは`acoustic-src/shots/source-audit/camera-study`、`canopy-src/shots/vehicle-window-p5.md`。比較用のサーバー・並行処理は終了。道路担当は引き渡しを待ち、専用パスは変更しない。無料、既存の高校・日常の検索・通学機能、バスは乗降案内のみを維持。実測と推定を分けて県内共通の写実性を上げる。
 
 - **2026-12-28 12:29 JST 並行作業の境界**。本体のこのスレッドは main で高校選び・通学と３Ｄドライブ試験版の保守を継続。**３Ｄは車と徒歩だけ**。直通バスは乗降データと地図で案内し、車窓や乗降の再生は復活させない。道路の改良は別スレッドで行う予定。分岐元は `d2a88ade162cd471f45e1c1939751ce65cf22638`、候補は `feature/drive-roads-v1`。道路作業は別cloneで開始し、自動統合しない。専用領域は `drive/roads/`、`public/roads/`、`scripts/roads/`、`tests/roads/`、`docs/roads/` と `drive/{road,junctions,street-profile,profile,verge,crossings,bridge,road-areas}.ts`。本体側からの編集を留保。受け入れ前の本体の変更は `node scripts/check-road-scope.mjs --main d2a88ade162cd471f45e1c1939751ce65cf22638` で検査。詳細は[道路開発の依頼文](docs/road-lab-goal.md)・[引き渡しと統合](docs/road-integration.md)。専用領域の変更が必要になったら境界を見直し、共通インターフェースに影響する変更は両側で確認する。
 
