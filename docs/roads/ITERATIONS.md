@@ -2747,3 +2747,11 @@ COURSES=naha STATION=960.337 START_M=945.337 FRAMES=5 FLANK=5.3 HEIGHT_M=1.28 AI
 COURSES=shuri STATION=2009.96 FRAMES=0 FLANK=5.7 HEIGHT_M=1.5 AIM=.08 FOCUS_EAST=-63.2 FOCUS_SOUTH=-49.8 ORBIT_DEG=-51 node scripts/roads/capture.mjs
 COURSES=kume-school STATION=369.993 FRAMES=0 FLANK=5.1 HEIGHT_M=-1.47 AIM=-2.78 FOCUS_EAST=-91 FOCUS_SOUTH=60.15 ORBIT_DEG=78 node scripts/roads/capture.mjs
 ```
+
+## 85　記録のある敷石の歩道
+
+[同じ位置・姿勢での比較](paver.jpg)。左から北谷 1,810 m・石垣 175 m の側方、首里の 1,246 m 前進・1,250 m 左・雨。沿道の歩道線 s1（[出典](SOURCES.md#車道に沿う別線の歩道-s1)）で `code & 7 = 5` は分割後532線分、線分長×69の合計約12.71 km、うち橋以外530線分。地理院写真で北谷と石垣の舗装帯は比較できるが目地は読めない。元の記録は素材のみ。長辺20 cm、短辺10 cm、半目ずらし、4 mm目地、色、粗さは推定。全延長が見える、同じ敷き方だとする根拠ではない。
+
+- 普通の床板の画像がそのまま出ていた。照合された本線の歩道と枝道の歩道だけに同じ関数を適用。縁石、道路横断、材質の不明な歩道、独立歩道は一律置換しない。距離で目地の被覆率を平均し、法線と色むらの振幅を抑える。描画用の追加画像、分割、常駐テクスチャなし。
+- `node scripts/roads/blocks-check.mjs` と `WEBKIT=1` でGLSL実行。最初の色むら係数0.21は近接列の平均195.59と遠方188の差が6を超えたため0.13に修正。近接193.06、面平均188.35 / 188.36、遠方188。1 mm/pxで幅4 px、横100 px・縦200 px、交互に100 pxずれる。向き反転の差は最大1、8 m折り返し0、目地を含む輝度範囲109→44→2→0。
+- `capture.mjs`、393×852。Chromium の `shuri` 885（開始880）、`chatan` 1810（1805）、`ishigaki` 175（172）各7枚と WebKit の `shuri` 1250（1246）5枚。Chromium両側は反復84の前で固定、WebKit両側は反復84と下記の受信修正込み。静止32・前進26対、カメラと回転の差0。前進の計1,339回・5,088,430三角形は不変。`temporal.mjs` の強い明暗反転は順に0/2577、230/2356、76/2354、0/1059で増減なし。すべてが舗装上の標本ではない。石垣の排水口位置から外側に延びる細い線は両版に残る。

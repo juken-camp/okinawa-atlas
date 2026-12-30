@@ -14,7 +14,7 @@ import { paintShader } from "./roads/paint.ts";
 import { roadSpan } from "./street-profile";
 import { reflections } from "./skyline";
 import * as T from "three";
-import { streetTile, pavingTiles } from "./roads/walk-finish.ts";
+import { streetTile, pavingTiles, pavingStones } from "./roads/walk-finish.ts";
 import { groundContact } from "./daylight";
 import { wet } from "./light";
 
@@ -98,6 +98,7 @@ export function roadMaterial(
       );
     s.fragmentShader =
       vary +
+      pavingStones +
       acrossShader +
       paintShader +
       "uniform float guide,overhead,wet,paintScale;uniform bool walking;uniform sampler2D stone,slabs,pores,soilColour,soilNormal;\n" +
@@ -216,9 +217,15 @@ export function roadMaterial(
     }
     road=mix(road,channel,gutter);
  }
+ vec4 paver=vec4(0.);
+ bool blocks=paving&&!foot&&surface==5.&&side>=.17;
  if(paving){
    road=texture2D(stone,slabUV).rgb*vec3(1.12,1.18,1.21);
    if(!foot&&side>=0.){
+     if(blocks){
+        paver=paverFinish(vec2(x,stripeM),pixel);
+        road=mix(vec3(.329,.284,.228),road,.11)*paver.x;
+     }
      if(surface==4.)road=roadBase*1.18;
      if(side<.17)road=paint*jointShade*.59*tone;
      road*=.73+.27*smoothstep(.16,.39,side);
@@ -250,8 +257,8 @@ export function roadMaterial(
  ${asphaltResponse}
  if(paving){
    vec3 stoneARM=texture2D(pores,slabUV).rgb;
-   roughnessFactor=mix(stoneARM.g,.52,roadWet);
-   coverAO=stoneARM.r;
+   roughnessFactor=mix(blocks?paver.y:stoneARM.g,.52,roadWet);
+   coverAO=blocks?mix(1.,stoneARM.r,.15):stoneARM.r;
  }
  roughnessFactor=mix(roughnessFactor,.46-.18*roadWet,grate);
  `,
@@ -270,6 +277,7 @@ export function roadMaterial(
           vec3 surfaceN=grain;
           if(paving){
             surfaceN=texture2D(slabs,slabUV).xyz*2.-1.;
+            if(blocks)surfaceN=vec3(surfaceN.xy*.14+paver.zw*vec2(sign(pathUV.x),1.),1.);
             if(onPath)surfaceN.xy*=sign(finish.xy);
             surfaceN.xy=mat2(rightAxis,vec2(-rightAxis.y,rightAxis.x))*surfaceN.xy;
           }

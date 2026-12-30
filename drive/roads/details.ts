@@ -17,7 +17,7 @@ import { underfill } from "./underfill.ts";
 import type { Segment } from "./network.ts";
 import type { Station } from "./openings.ts";
 import { groundContact } from "../daylight";
-import { pavingTiles, walkFinish } from "./walk-finish.ts";
+import { pavingTiles, walkFinish, pavingStones } from "./walk-finish.ts";
 import { wet } from "../light";
 import { soilSamples, soilTextures } from "../materials";
 import { plotUniforms, plotUV } from "../plot-layer";
@@ -260,6 +260,7 @@ export function roadDetails(
       );
     s.fragmentShader =
       soilSamples +
+      pavingStones +
       `
       varying vec2 kerbUV,bedUV,bedPlot;
       uniform sampler2D localPlots,stone,slabs,pores;

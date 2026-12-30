@@ -20,6 +20,8 @@ export function pavingTiles(redraw: () => void) {
   };
 }
 
+export { pavingStones } from "./blocks.ts";
+
 // UV.y separates the independent pavement on the fill from the
 // different poured finish of a bridge. The latter keeps its saw cuts.
 // dFdx(-vViewPosition) and dFdy are in view space. Reconstruct the axis
@@ -30,7 +32,7 @@ export const walkFinish = `
  bool pathBed=kerbUV.y>15.5;
  if(pathBed) {
     // Slab band 16 carries the mapped bank path. Wider offsets mark
-    // side walks: 24 ordinary, 32 concrete, 40 tagged asphalt.
+    // side walks: 24 ordinary, 32 concrete, 40 asphalt, 48 paving stones.
     float band=floor((kerbUV.y+.1)*.125)*8.;
     float inset=kerbUV.y-band;
     vec2 pathUV=vec2(inset-1.,kerbUV.x)/1.8;
@@ -50,7 +52,14 @@ export const walkFinish = `
        float dark=1.-smoothstep(.0,.25,inset);
        float fine=1.-smoothstep(.005,.022,max(px.x,px.y));
        float aggregate=(granular(floor(kerbUV*98.))-.5)*fine;
-       if(band>39.5){
+       if(band>47.5){
+          vec4 block=paverFinish(vec2(inset,kerbUV.x),px.yx);
+          diffuseColor.rgb=mix(vec3(.329,.284,.228)*(1.-.308*wet),diffuseColor.rgb,.11)*block.x;
+          roughnessFactor=mix(block.y,.52,wet);
+          pathBump=pathBump*.14+(block.z*u+block.w*v)*orient*inversesqrt(max(1e-22,scale))
+                   *.56*(1.-.45*wet);
+          pathAO=mix(1.,pathAO,.15);
+       }else if(band>39.5){
           float grain=poresARM.g-.55;
           diffuseColor.rgb=vec3(.105,.102,.097)*(.94+.26*grain+.43*aggregate)*(1.-.32*wet);
           roughnessFactor=mix(.86+.14*aggregate,.54,wet);

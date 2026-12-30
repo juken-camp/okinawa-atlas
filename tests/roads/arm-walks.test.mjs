@@ -101,7 +101,7 @@ test("脇道の向きにかかわらず記録側だけに舗装し、素材指�
       [82, 24],
       [83, 32],
       [84, 40],
-      [85, 24],
+      [85, 48],
     ]) {
       const { runs, marks } = await sideFixture({
         paths: [trace(5, code)],

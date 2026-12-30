@@ -500,7 +500,8 @@ function build(
   // Keep the surface type constant over the run. Unknown sections
   // use the ordinary walk finish. No tactile or lane markings are inferred.
   const material = rows[lo].code & 7;
-  const band = material === 4 ? 40 : material === 3 ? 32 : 24;
+  const band =
+    material === 5 ? 48 : material === 4 ? 40 : material === 3 ? 32 : 24;
   let previous = -1;
   for (const i of spans(rows, lo, hi, collar, height)) {
     const s = rows[i];
