@@ -14,6 +14,8 @@ import {
 import { selected, plan, pathAt } from "./courses.mjs";
 import { surfaceAt } from "./contact.mjs";
 
+import { profileRays } from "./profile-rays.mjs";
+const checkSight = process.env.SIGHT === "1";
 const dirs = process.argv.slice(2);
 const rays =
   process.env.WALKERS === "1"
@@ -60,6 +62,7 @@ function reader(dir, pivot) {
     maxBuffer: 128 * 1024 * 1024,
   });
   let cursor = 0;
+  const sight = checkSight && profileRays(samples);
   const frames = rows.map((r) => {
     const [w, h] = r.buffer;
     const rgb = bytes.subarray(cursor, (cursor += w * h * 3));
@@ -101,7 +104,12 @@ function reader(dir, pivot) {
         }
       return sum;
     }
-    return { m: r.metres, luma, occluded: rays?.(r, camera) };
+    return {
+      m: r.metres,
+      luma,
+      occluded: rays?.(r, camera),
+      sight: sight && sight(camera, r.buffer),
+    };
   });
   assert.equal(cursor, bytes.length, "JPEG size differs from WebGL buffer");
   function pointAt(x, z, m, side) {
@@ -121,6 +129,11 @@ function reader(dir, pivot) {
   return { frames, pinned: !!pinned, pointAt, metrics: summary() };
 }
 const pulses = [];
+const sightBands = ["behind", "uncertain", "wide", "local"];
+const sightCounts = dirs.map(() =>
+  Object.fromEntries(sightBands.map((k) => [k, summary()])),
+);
+const matchedLocal = dirs.map(summary);
 const coverage = dirs.map(() => ({ body: summary(), open: summary() }));
 const totals = dirs.map(summary),
   detail = [];
@@ -180,6 +193,16 @@ for (const c of selected()) {
           runs.forEach((r) => r.metrics.skips++);
           continue;
         }
+        const sight =
+          checkSight &&
+          runs.map((r) => {
+            const y = r.pointAt(x, z, m, offset);
+            const bands = [i - 1, i, i + 1].map((f) =>
+              r.frames[f].sight(x, z, y),
+            );
+            return sightBands.find((b) => bands.includes(b));
+          });
+        const local = sight && sight.every((b) => b === "local");
         runs.forEach((r, k) => {
           const [a, b, c] = values[k],
             s = r.metrics;
@@ -193,6 +216,12 @@ for (const c of selected()) {
             band.trials++;
             band.deltas.push(Math.abs(b - a));
           }
+          const tested = sight ? [sightCounts[k][sight[k]]] : [];
+          if (local) tested.push(matchedLocal[k]);
+          for (const p of tested) {
+            p.trials++;
+            p.deltas.push(Math.abs(b - a));
+          }
           s.deltas.push(Math.abs(b - a));
           if (
             (b - a) * (b - c) > 0 &&
@@ -200,6 +229,7 @@ for (const c of selected()) {
           ) {
             s.pulses++;
             if (band) band.pulses++;
+            for (const p of tested) p.pulses++;
             if (process.env.DETAIL === "1") {
               const uv = [],
                 y = r.pointAt(x, z, m, offset);
@@ -208,6 +238,7 @@ for (const c of selected()) {
               pulses.push({
                 uv,
                 id: courseID,
+                ...(sight ? { sight: sight[k], matchedLocal: local } : {}),
                 run: k,
                 ...(band
                   ? {
@@ -246,6 +277,16 @@ console.log(
               body: summarize(q.body),
               open: summarize(q.open),
             })),
+          }
+        : {}),
+      ...(checkSight
+        ? {
+            sight: sightCounts.map((groups) =>
+              Object.fromEntries(
+                sightBands.map((b) => [b, summarize(groups[b])]),
+              ),
+            ),
+            matchedLocal: matchedLocal.map(summarize),
           }
         : {}),
       ...(pulses.length ? { pulses } : {}),

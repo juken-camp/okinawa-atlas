@@ -42,7 +42,17 @@ for (const [id, ...metrics] of detail) {
     const walkers = events.every((p) => p.footprint);
     const counts = { centre: 0, tapOnly: 0, shadowCandidate: 0, unresolved: 0 };
     const labels = {};
-    for (const { m, lateral, frame, uv, body, footprint, luma } of events) {
+    for (const {
+      m,
+      lateral,
+      frame,
+      uv,
+      body,
+      footprint,
+      luma,
+      sight,
+      matchedLocal,
+    } of events) {
       const xz = at(m / route.length);
       const d = at((m + 1) / route.length)
         .sub(at((m - 1) / route.length))
@@ -91,6 +101,7 @@ for (const [id, ...metrics] of detail) {
           group,
           hits,
           consecutive,
+          ...(sight ? { sight, matchedLocal } : {}),
         });
     }
     overlaps.push({ id, run, motion, walkers, ...counts, labels });
