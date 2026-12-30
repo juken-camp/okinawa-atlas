@@ -6,6 +6,7 @@ import {
   routeDistance,
   tapStation,
 } from "../drive/route-playback.ts";
+import { cueGraphic, guidance } from "../drive/guidance.ts";
 import { guide } from "../drive/street-guide.ts";
 
 function polyline(pairs) {
@@ -145,4 +146,31 @@ test("地図上の移動先を調べても現在地の案内を変えず、別�
   assert.equal(station().address, "出発地");
   street.preview(target, Math.PI / 2, "car", "町", target);
   assert.equal(station(), undefined);
+});
+
+test("進行方向、折り返し、目的地、到着の図を端末の記号フォントに依存させない", () => {
+  const cues = [
+    guidance([], 0, 450, "到着します"),
+    ...["↰", "↱", "↶"].map((icon) =>
+      guidance(
+        [{ distance: 45, icon, action: "曲がります" }],
+        18,
+        570,
+        "到着します",
+      ),
+    ),
+    guidance([], 30, 45, "到着します"),
+    { icon: "✓" },
+  ];
+  assert.deepEqual(
+    cues.map((c) => c.icon),
+    ["↑", "↰", "↱", "↶", "◎", "✓"],
+  );
+  const art = cues.map((c) => cueGraphic(c.icon));
+  assert.equal(new Set(art).size, 6);
+  for (const icon of art) {
+    assert.match(icon, /^<svg [^>]+><path d="[MLHVQCSvcmlaZ0-9. ,-]+"\/><\/svg>$/);
+  }
+  assert.equal(cueGraphic(""), "");
+  assert.equal(cueGraphic('<svg onload="">'), "");
 });

@@ -10,6 +10,8 @@ const mix = MathUtils.lerp;
 // Share a 20° allowance with the turn damper. At fast-forward speeds
 // the spatial average does more of the work and the camera lags less.
 const maxLag = (metresPerSecond: number) => 0.16 / (1 + metresPerSecond / 100);
+// A half-second at 55 km/h already covers nearly eight metres.
+const fastDrive = (kph: number) => MathUtils.smoothstep(kph, 55, 75);
 export const laneReach = 1.56;
 export const wrap = (radians: number) =>
   Math.atan2(Math.sin(radians), Math.cos(radians));
@@ -233,9 +235,10 @@ export function steadyCamera() {
         if (near > 0.001 && lift < 1) {
           // The minimum real-time step is longer at high driving speeds.
           // Leave room for that turn before adding a view of the exit.
+          const reach = car ? 18 + 4 * fastDrive(pace) : 9;
           const correction = 0.4 - 0.1 * MathUtils.smoothstep(pace, 35, 75);
           pose.yaw += near * (1 - lift) * lookAhead(
-            path, fraction, pose.yaw, car ? 18 : 9, 0.14, correction,
+            path, fraction, pose.yaw, reach, 0.14, correction,
           );
         }
         return { fraction, speed, pace, near, ...pose };
@@ -308,8 +311,11 @@ export function steadyCamera() {
       // A direct seek resets validity so it goes straight to its target.
       if (valid && nearWeight > 0.001 && delta > 0.00001) {
         const turn = wrap(next - heading);
+        // A half-second step at 80 km/h advances at least eleven metres.
+        // Allow four more degrees to keep up with the exit on a phone.
+        const peak = 0.53 + 0.07 * fastDrive(lookKph);
         heading = next - nearWeight * limit(
-          turn - limit(turn, -0.53, 0.53), -0.48, 0.48,
+          turn - limit(turn, -peak, peak), -0.48, 0.48,
         );
       } else heading = next;
       if (direct) {

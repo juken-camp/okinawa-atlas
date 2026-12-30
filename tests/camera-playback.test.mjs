@@ -262,3 +262,36 @@ test("動きの軽減中も低fpsの自動再生だけ旋回を抑え、停止�
     close(from, 0.83);
   }
 });
+
+test("時速80km・2fpsの早送りでも左右の急カーブで出口を画角内に保つ", () => {
+  for (const side of [-1, 1]) {
+    const angle = side * 105 * Math.PI / 180;
+    const route = polyline([
+      [0, 0], [0, -70], [300 * Math.sin(angle), -70 - 300 * Math.cos(angle)],
+    ]);
+    for (const instant of [false, true]) {
+      const camera = steadyCamera();
+      const total = route.length * 3.6 / 80;
+      let from = 0, heading = 0;
+      // A 393 × 852 phone sees about 22° to each side. Keep a point
+      // 18 m down the street in view before and after crossing the turn.
+      for (let i = 0; from * route.length < 100; i++) {
+        const elapsed = i ? 500 : 0;
+        const dt = Math.min(180, elapsed);
+        const step = camera.follow(route, from, {
+          car: true, kph: 80, rate: 5, total, dt, elapsed, instant, lift: 0,
+        });
+        const t = step.fraction, m = t * route.length;
+        const pose = camera.advance(step.yaw, 0, m, dt, instant);
+        const target = route.at(t + 18 / route.length).sub(route.at(t));
+        const aim = Math.atan2(-target.x, -target.z);
+        assert.ok(Math.abs(wrap(pose.heading - aim)) < 0.38);
+        assert.ok(Math.abs(wrap(pose.heading - heading)) < 0.63);
+        assert.ok(t >= from + elapsed / 1000 / total - 1e-10);
+        assert.ok(t <= from + 5 * elapsed / 1000 / total + 1e-10);
+        from = t;
+        heading = pose.heading;
+      }
+    }
+  }
+});

@@ -2624,6 +2624,8 @@ const playback=kind=>async(p,mobile,urls)=>{
    await f.click("#view")
    await f.waitForSelector('#tour[data-lift="0.000"]')
    assert.equal(await f.inputValue("#seek"),atRest)
+   assert.equal(await f.locator("#cueIcon svg path").count(),1)
+   assert.equal(await f.locator('#speed option[value="60"]').textContent(),"最大60倍")
    await f.selectOption("#speed","0")
    const usable=selector=>f.locator(selector).evaluate(b=>{
      const r=b.getBoundingClientRect()

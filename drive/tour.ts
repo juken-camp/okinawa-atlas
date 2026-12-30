@@ -15,7 +15,7 @@ import { seekPreview } from "./frame-budget.ts";
 import { assetsPending, dashboard } from "./drive-assets";
 import type { districtScene } from "./kokusai";
 type District = Awaited<ReturnType<typeof districtScene>>;
-import { maneuvers, guidance } from "./guidance";
+import { cueGraphic, maneuvers, guidance } from "./guidance";
 import { sky, wet, evening } from "./light";
 import { vegetationAt } from "./relief";
 import { instruments, movable } from "./cockpit";
@@ -84,7 +84,7 @@ export function tour(
  <div class="cockpit"><div id="tripTools"><button id="moveControls" aria-label="操作パネルを移動。ドラッグまたはタップ">⠿ 移動</button><div id="lookTip"></div><button id="tripSound" aria-label="環境音" title="街や車、足音などの環境音を切り替え" aria-pressed="false"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4 5.5 9H2v6h3.5l5.5 5Z"/><path class="muted" d="m16 9 6 6m0-6-6 6"/><path class="audible" d="M15.5 8a6 6 0 0 1 0 8M19 4a11 11 0 0 1 0 16"/></svg><span>音なし</span></button><select id="weather" aria-label="時間帯・天候の演出"><option value="sun">昼</option><option value="sunset">夕暮れ</option><option value="night">夜</option><option value="rain">雨</option></select><button id="fold" aria-expanded="true" aria-label="操作をたたむ">⌄</button></div><span id="routeStatus" role="status"></span><div><b id="remain"></b><span id="clock"></span></div>
  <input id="seek" type="range" aria-label="再生位置" min="0" max="10000" value="0">
  <div class="playRow"><button id="play"></button><label><span id="paceLabel">徒歩</span> <input id="pace" aria-label="移動速度（km/h）" type="number" min="1" max="12" step=".1" value="4.8"> km/h</label>
- <select id="speed" aria-label="再生速度"><option value="1">等速</option><option value="2">2倍</option><option value="5" selected>5倍</option><option value="10">10倍</option><option value="30">30倍</option><option value="60">60倍</option><option value="0">全体を1分</option></select>
+ <select id="speed" aria-label="再生速度"><option value="1">等速</option><option value="2">最大2倍</option><option value="5" selected>最大5倍</option><option value="10">最大10倍</option><option value="30">最大30倍</option><option value="60">最大60倍</option><option value="0">全体を1分</option></select>
  <button id="view">上空</button></div>
  <div class="tourInfo"><span id="notice"></span><button id="extraBuildings" aria-pressed="false">建物補完 ・ 切</button></div><small><span>© OpenStreetMap contributors</span> <span>· 国土地理院 · PLATEAU</span> <span class="coverBy">· © ESA WorldCover 2021</span> <a id="pilotSources" href="./kokusai/credits.txt" target="_blank" rel="noopener" hidden>出典詳細</a></small></div>`;
   document.querySelector("main")!.append(panel);
@@ -1147,16 +1147,10 @@ export function tour(
         : cue.text;
     if (el("cueText").textContent !== cueLabel)
       el("cueText").textContent = cueLabel;
-    const bend = cue.icon === "↰" || cue.icon === "↱";
-    // Keep the arrow in place between instruction changes.
-    if (el("cueIcon").dataset.symbol !== cue.icon) {
-      el("cueIcon").dataset.symbol = cue.icon;
-      if (!bend) el("cueIcon").textContent = cue.icon;
-      else
-        el("cueIcon").innerHTML =
-          '<svg width="28" height="28" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round"><path transform="' +
-          (cue.icon === "↱" ? "translate(24 0) scale(-1 1)" : "") +
-          '" d="M18 21V10Q18 7 15 7H4M9 2L4 7L9 12"/></svg>';
+    const arrow = el("cueIcon");
+    if (arrow.dataset.symbol !== cue.icon) {
+      arrow.dataset.symbol = cue.icon;
+      arrow.innerHTML = cueGraphic(cue.icon);
     }
     label("stage", done ? "到着地点" : car ? "車で街を進む" : "徒歩で街を進む");
     label(
@@ -1172,15 +1166,15 @@ export function tour(
           : (car ? "車" : "徒歩") + "　" + destination + " まで",
     );
     label("remain", "残り " + routeDistance(remaining));
-    // A short landscape screen has the speed selector directly below
-    // the clock. Leave the narrow space beside the move control for time.
+    // Speed limits stay on the selector even with a folded panel.
+    // The one-minute option is the only one without its own multiplier.
     const compactClock = w <= 680 && h <= 520;
     label(
       "clock",
       format(progress * total) +
         " / " +
         format(total) +
-        (compactClock ? "" : (rate > 1 ? "　最大" : "　") + rateLabel(factor)),
+        (compactClock || rate !== 0 ? "" : "　" + rateLabel(factor)),
     );
     const tick = Math.round(progress * 10000);
     if (seek.valueAsNumber !== tick) seek.valueAsNumber = tick;

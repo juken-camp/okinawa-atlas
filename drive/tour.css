@@ -298,7 +298,7 @@ body.touring header,
   #tour[data-mode="car"] .cockpit {
     left: 14px;
     transform: none;
-    width: min(33vw, 410px);
+    width: clamp(350px, 33vw, 410px);
     background: #f7fcffff;
   }
 }
@@ -823,7 +823,6 @@ body.touring header,
 }
 #tour .compact #remain {font-size:13px}
 #tour .compact #tripTools {margin:0}
-#tour .compact #speed {max-width:69px}
 #tour .compact small {margin:0;width:100%}
 #tour .compact #routeStatus:not(:empty) {order:1}
 #tour .wheel {opacity:var(--cab-opacity,1)}
@@ -1130,9 +1129,6 @@ body.touring header,
   #tour[data-mode=car] #lookTip {display:none}
   #tour[data-mode=car] #moveControls {margin-right:auto}
 }
-@media(max-width:360px) {
-  #tour .cockpit #speed {font-size:12px;padding-inline:5px 17px;background-position:right 2px center}
-}
 
 /* Leave a view through the windscreen above controls on small phones. */
 #tour #cueText {text-wrap:balance}
@@ -1187,7 +1183,6 @@ body.touring header,
  #tour .cockpit #seek{height:24px}
  #tour .cockpit .playRow{gap:4px}
  #tour .cockpit .playRow button,#tour .cockpit #speed{font-size:12px;padding-inline:8px;min-height:37px}
- #tour .cockpit #speed{padding-right:19px;max-width:70px;background-position:right 3px center}
  #tour .cockpit #notice{line-height:1.32}
  #tour .cockpit .tourInfo{margin:3px 0}
  #tour .cockpit small{margin-top:1px}
@@ -1212,6 +1207,16 @@ body.touring header,
  #tour #mini{width:13vw}
 }
 
+
+/* Keep the longest Japanese speed label clear of the custom arrow,
+   including when the control panel is folded. */
+#tour .cockpit #speed {
+  flex: none;
+  width: 6.5em;
+  max-width: none;
+  padding-inline: 5px 15px;
+  background-position: right 1px center;
+}
 
 /* Stable hit areas while switching between 再生, 一時停止 and 再び. */
 #tour .cockpit #play {

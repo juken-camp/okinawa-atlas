@@ -66,3 +66,23 @@ export function guidance(
     distance < 8 ? "まもなく" : "約" + distanceText(distance) + "先で";
   return { icon: turn?.icon ?? "◎", text: prefix + (turn?.action ?? end) };
 }
+
+// Cue shapes must also work in WebKit without a font that covers ↶ or
+// ◎. Only trusted paths are used. The adjacent text conveys the action.
+const strokes = new Map([
+  ["↑", "M12 21V3M4.8 10.2 12 3l7.2 7.2"],
+  ["↰", "M18 21V10Q18 7 15 7H4M9 2 4 7l5 5"],
+  ["↱", "M6 21V10Q6 7 9 7H20M15 2l5 5-5 5"],
+  ["↶", "M18.5 21V9a6.5 6.5 0 0 0-13 0v7M1.7 12l3.8 4L10 12"],
+  [
+    "◎",
+    "M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z",
+  ],
+  ["✓", "M3.8 12.1 9.5 18 20.6 6"],
+]);
+export function cueGraphic(icon: string) {
+  const d = strokes.get(icon);
+  return d
+    ? `<svg width="27" height="27" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.3" fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${d}"/></svg>`
+    : "";
+}
