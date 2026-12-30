@@ -511,6 +511,7 @@ function render(
     seats.push(start);
   }
   knots.push(start);
+  const web = (length: number) => Math.min(4.1, Math.max(1.46, length * 0.043));
   const apron = (m: number) => {
     if (a && m >= a.start - 1.5 && m <= a.end + 1.5)
       return a.kind === "deck" ? 1.78 : 1.5;
@@ -518,8 +519,19 @@ function render(
     const d = span.supports[k],
       t = k < 0 ? 0.5 : (seats[k] - m) / d;
     if (k < 0) return 1.6;
-    const girder = Math.min(4.1, Math.max(1.46, d * 0.043));
-    return girder + 0.24 * (2 * t - 1) ** 4;
+    const girder = web(d),
+      x = Math.abs(2 * t - 1);
+    const thickening = 0.24 * x ** 4;
+    if (a || span.pair) return girder + thickening;
+    // Use one depth at each common pier, regardless of which way
+    // the centreline runs. Ease the haunches into the shallower
+    // middle of an isolated long span. Sample the same profile for
+    // the bearing and the actual girder, even at extra map vertices.
+    const left = web(span.supports[k - 1] ?? d),
+      right = web(span.supports[k + 1] ?? d);
+    const mid = Math.min(girder, Math.max(left, right));
+    const seat = Math.max(girder, t > 0.5 ? left : right);
+    return mid + (seat - mid) * x * x * (3 - 2 * x) + thickening;
   };
   // Box, tapered webs, cantilever of the slab. Cast in a single batch
   // with the parapets. Do not add any fill to the sea surface.

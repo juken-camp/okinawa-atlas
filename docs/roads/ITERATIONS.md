@@ -2908,3 +2908,11 @@ COURSES=chatan,nago DETAIL=1 WALKERS=1 node scripts/roads/temporal.mjs "$A" "$B"
 DETAIL=1 node scripts/roads/occlusion.mjs /tmp/pulses.json "$A" "$B"
 node --test tests/roads/{record-clock,traffic-rays,walker-rays}.test.mjs
 ```
+
+## 100　橋脚の前後で続く箱桁の厚さ
+
+県『沖縄県の離島架橋2016』[慶留間橋13〜16頁](https://www.pref.okinawa.lg.jp/_res/projects/default_project/_page_/001/020/538/bridge_2016-6.pdf)の橋梁一般図・側面写真で、50＋80＋50 mの航路を挟む橋脚付近を確認した。地理院空中写真では桁の下面は見えない。旧版は片側の支間長で厚さを決め、P3から2.779 mで2.39→3.62 m、P4から2.918 mで3.68→2.30 mと急変した。
+
+- `bridges.ts` で支点の左右の推定桁厚を比較し、同じ支点に同じ厚さを与える。支間の中央へ滑らかに変化させ、支承と横梁の上端も同じ関数で合わせる。アーチと一体の桁を持つ対は従来通り。形状は資料からの推定。慶留間・来間・浜比嘉の3試験で失敗を確認し、修正後は型検査と関連29試験合格。`node --test tests/roads/girder-profile.test.mjs`。
+- 慶留間の最大桁厚変化量／水平距離94.47→7.99%、最大の折れ44.62→6.45°。ほか7橋も縮小。14橋計1,599断面・53,524三角形、336支承中央で6 cmのかかりを維持。実際の路面高や支持位置は変えない。模型の航路幅58 mで桁下の最小高さ10.337→10.589 m。全支間を見ると、来間で16.858→16.672 m、池間で13.377→13.372 mへ局所的に低下。実際の潮位や通航可能高を表さない。
+- [慶留間の対岸からの比較](girder-depth.jpg)。旧厚さの段差を解消。Chromiumで `channel-geruma-walk` m210（203から7枚、FLANK=29、昼・夕・雨・夜）、`bridge-geruma-car` m110（92から7枚、920×548、FLANK=55）、WebKitで `bridge-geruma-walk-rev` m110（FLANK=-29、昼・雨）。その他393×852。静止25枚、移動14枚の姿勢・画角・距離が絶対座標で一致。合計293呼出し・1,106,893三角形と158呼出し・779,386三角形は不変。明滅は前後とも徒歩0/1,484、車0/1,581。次に浜比嘉で橋の向きを照合。
