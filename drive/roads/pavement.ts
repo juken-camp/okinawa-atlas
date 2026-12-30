@@ -136,10 +136,12 @@ function footway(g: T.BufferGeometry, s: Station, side: number) {
 // to the existing footway top. This is not evidence of a marked crossing.
 // The line has been fitted for the entire window, not the current eye.
 function entries(run: Section[], side: number) {
+  const lo = -0.38,
+    hi = 0.54;
   for (const r of run) {
     if (r.s.span) continue;
     const gap = side * r.s.offset - r.inner;
-    if (gap >= -0.38 && gap <= 0.54) r.kerb = r.lift;
+    if (gap >= lo && gap <= hi) r.kerb = r.lift;
   }
   for (const dir of [-1, 1]) {
     for (
@@ -150,7 +152,16 @@ function entries(run: Section[], side: number) {
       const r = run[i],
         p = run[i - dir];
       if (r.s.span) continue;
-      const ramp = Math.abs(r.s.m - p.s.m) * 0.045;
+      // The path enters the flush band between sample rows. Start the
+      // slope at the actual crossing of the interpolated gap.
+      let ramp = Math.abs(r.s.m - p.s.m) * 0.045;
+      const gap = side * r.s.offset - r.inner;
+      if (!p.s.span && (gap < lo || gap > hi)) {
+        const old = side * p.s.offset - p.inner;
+        const boundary = gap < lo ? lo : hi;
+        const f = gap === old ? 1 : (gap - boundary) / (gap - old);
+        if (f > 0 && f < 1) ramp *= f;
+      }
       r.kerb = Math.max(r.lift, Math.min(r.kerb, p.kerb + ramp));
     }
   }

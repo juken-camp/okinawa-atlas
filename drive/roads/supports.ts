@@ -1,6 +1,6 @@
 import type { BufferGeometry, Vector3 } from "three";
 import { HISTORICAL, ROAD_CLASS } from "./width.ts";
-import { BRIDGE, ONE_WAY } from "../street-profile.ts";
+import { BRIDGE, ONE_WAY, UNPAVED } from "../street-profile.ts";
 import type { Station } from "./openings.ts";
 
 // scenery.ts places these read-only supports, including both ends of
@@ -175,8 +175,34 @@ export function turnMargins(
 ) {
   const span = Math.ceil(6 / step);
   const room = new Float32Array(samples.length);
+  const narrow = (s: Station) =>
+    s.link?.kind === 3 &&
+    !s.link.detail?.layer &&
+    !(s.bits & UNPAVED) &&
+    s.width <= 3.6 &&
+    !s.sideR &&
+    !s.paveR &&
+    edgeRoom(s, source[s.index]);
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i];
+    // A chicane can shorten a diagonal section even without a junction.
+    // Restore the projected margin of a narrow unmarked street. Keep
+    // the same taper as the junction shoulders and the same exclusions.
+    if (s.link && narrow(s)) {
+      const cosine = Math.abs(s.link.dx * s.nz - s.link.dz * s.nx);
+      if (cosine < 0.92) {
+        const half = s.width * 0.5 + Math.min(s.vergeL, s.vergeR);
+        const extra = Math.min(0.75, half * (1 / Math.max(0.5, cosine) - 1));
+        const reach = Math.floor(extra / (step * 0.19));
+        for (
+          let k = Math.max(0, i - reach);
+          k <= Math.min(samples.length - 1, i + reach);
+          k++
+        )
+          if (narrow(samples[k]))
+            room[k] = Math.max(room[k], extra - 0.19 * step * Math.abs(k - i));
+      }
+    }
     if (Math.max(s.left, s.right) < 0.6 || !edgeRoom(s, source[s.index]))
       continue;
     const a = samples[Math.max(i - span, 0)],

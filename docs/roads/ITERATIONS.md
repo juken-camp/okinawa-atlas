@@ -2662,3 +2662,30 @@ COURSES=route58 STATION=534.097 START_M=519.097 FOCUS_EAST=1.7 FOCUS_SOUTH=-16.4
 COURSES=shuri STATION=758.096 START_M=743.096 FOCUS_EAST=12 FOCUS_SOUTH=-4.1 FLANK=10 ORBIT_DEG=-70.93 HEIGHT_M=20 FRAMES=7 node scripts/roads/capture.mjs
 COURSES=nago STATION=911.02 START_M=896.02 FOCUS_EAST=2.8 FOCUS_SOUTH=-11 FLANK=9 ORBIT_DEG=-13.86 HEIGHT_M=20 FRAMES=5 node scripts/roads/capture.mjs
 ```
+
+## 82　曲がり角のタイヤと歩道の出入り
+
+[同じ姿勢の比較](swept-corners.jpg)。左から那覇の折返し、首里の縁石と排水口、久米島の角。国土地理院の航空写真（全国最新写真 z18、224038–224039/111275、127.6713103°E 26.2202102°N）で波上宮側は舗装された広い空地。道路縁から車道の幅を実測できない。幅員がなく道路種別から仮定した狭い生活道に限定し、斜めの断面で短くなる分を左右の路肩に片側最大75 cm、延長1 m当たり最大19 cmずつ補った。久米島の角では前後を結ぶ方向と枝のリンク方向のずれで内側に戻る縁石を修正。すでに25 cm補った肩を、歩道1.15 m以上・歩道軸まで42 cm以上残る場合だけ50 cmに拡張。首里は歩道出入りの切下げを、断面の間で実際に歩行線が縁石に近づく位置から4.5%で接続した。5試験で変更前の問題を再現後、型・関連43試験通過。
+
+交通モデルの前後車軸±1.34 m、タイヤ中心±79 cm、外側±91 cmを借り、2 cmごとに位置を変えて路面・枝道・歩道・縁石の三角形を検査。表は各位置で左右・前後の各点を個別に数えた候補数。縁石は車道・歩道の高い方より6.4 cm超、歩道は1 cm超を判定。本人視点の車体や靴の姿勢は仮定。衝突判定や実際の事故の記録には使えない。
+
+| 区間 m | 位置数 | 軌跡の前後1.34 mを結ぶ向き | 本線の前後2 mを結ぶ向き | その他 |
+|---|---:|---|---|---|
+| 那覇 1198～1275 | 3,851 | 路面外 中心4→0・外端43→0 | 中心1→0・外端55→0 | 交通車両の横位置では中心16→0。幅3 mで対向車なし |
+| 久米島 50～70 | 1,001 | 外端の縁石30→0 | 外端14→0 | 対向位置0を維持。視線をそのまま車体角とすれば中心33→9・外端46→45、歩道に外端61→7 |
+| 首里 2～14 | 601 | 徒歩 | 徒歩 | 中心と±14 cmは0を維持。前後16・横17 cmの靴先は揺れなし5→0、揺れあり0→0。仮に上半身幅まで地面に投影すると37→0、揺れあり38→0 |
+| 石垣 148～170 | 1,101 | 0→0 | 0→0 | 対向も0 |
+
+那覇の枝道635本の端・幅・種別と頂点7,053点の水平位置は一致。高さは3点で最大0.87 mm差。角の折れはなお見える。見えない車体のために歩道の余裕をさらに削る変更は見送った。
+
+Chromium 393×852。静止21・連写24組、カメラ位置・向き・画角・距離一致。比較画像は81の停止線と83の補間を併せた試作、上の数値は本項だけを切替。静止の合計619→620描画・1,988,366→1,996,670三角形、連写715回のまま2,020,797→2,020,909三角形。再投影の明滅候補は順に0/35・9/744・6/880のまま。那覇は有効点が少ない。
+
+```sh
+COURSES=kume,shuri,naha,ishigaki node scripts/roads/sweep-body.mjs
+node --test tests/roads/{shoulder,stepping,narrow}-contact.test.mjs
+# SHOTS は各別、後の版では PIN_VIEW に比較元を指定。
+export COSTS=1 SPACE=1 SIDE=1 BOTH_SIDES=1
+COURSES=naha STATION=1264 START_M=1249 FRAMES=7 FLANK=8 HEIGHT_M=6 AIM=.2 FOCUS_EAST=-.4 FOCUS_SOUTH=0 ORBIT_DEG=39 node scripts/roads/capture.mjs
+COURSES=shuri STATION=7 START_M=1 FRAMES=7 FLANK=6 HEIGHT_M=3 AIM=.1 FOCUS_EAST=-1 FOCUS_SOUTH=0 ORBIT_DEG=43 node scripts/roads/capture.mjs
+COURSES=kume STATION=59.97 START_M=47.97 FRAMES=10 FLANK=9 HEIGHT_M=5.5 AIM=.02 node scripts/roads/capture.mjs
+```

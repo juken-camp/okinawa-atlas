@@ -149,11 +149,24 @@ export function cornerShoulder(
   const cosine = Math.abs(s.dx * s.nz - s.dz * s.nx);
   const skew = half * (1 / Math.max(0.5, cosine) - 1);
   const verge = left ? s.vergeL : s.vergeR;
-  const shoulder =
+  let shoulder =
     0.25 * Math.min(2, Math.round(4 * skew), Math.floor(4 * (verge - 1.15)));
   if (shoulder <= 0) return false;
   const path = left ? s.walkL : s.walkR;
   if (path !== undefined && path - half < shoulder + 0.42) return false;
+  // A chord across the junction averages the two arms. Keep an existing
+  // quarter metre return if the corresponding link needs no more, or
+  // if its full projected shoulder would consume the footway.
+  if (
+    shoulder === 0.25 &&
+    verge >= 1.15 + 0.5 &&
+    (path === undefined || path - half >= 0.5 + 0.42) &&
+    Math.abs(s.dx * s.link.dx + s.dz * s.link.dz) > 0.9
+  ) {
+    const align = Math.abs(s.link.dx * s.nz - s.link.dz * s.nx);
+    if (Math.round(4 * half * (1 / Math.max(0.5, align) - 1)) >= 2)
+      shoulder = 0.5;
+  }
   if (left) s.shoulderL = shoulder;
   else s.shoulderR = shoulder;
   return true;
