@@ -1,4 +1,9 @@
-import { BufferAttribute, type Material, type PlaneGeometry } from "three";
+import {
+  BufferAttribute,
+  ShaderChunk,
+  type Material,
+  type PlaneGeometry,
+} from "three";
 import { shoreDistance } from "./foreshore.ts";
 import { lateBridge, offshore, seaCell } from "./offshore.ts";
 
@@ -79,6 +84,20 @@ export function channelColour(g: PlaneGeometry, material: Material) {
   };
 }
 
+// The sun map fits the road ahead. Its hard rectangular limit is
+// conspicuous on long spans. Ease only mapped water at the outer
+// edge, using the perspective-divided sun coordinates from Three.
+const shoreLights = ShaderChunk.lights_fragment_begin.replace(
+  "directionalLightShadow = directionalLightShadows[ i ];",
+  `$&
+  if (channel*water > 0.) {
+    vec4 seaClip = vDirectionalShadowCoord[ i ];
+    vec2 seaUV = abs(seaClip.xy / max(.001,seaClip.w) - .5);
+    directionalLightShadow.shadowIntensity *=
+      1. - channel*water*smoothstep(.36,.5,max(seaUV.x,seaUV.y));
+  }`,
+);
+
 function attach(g: PlaneGeometry, material: Material) {
   if (!g.hasAttribute("channelWater")) return;
   const compile = material.onBeforeCompile;
@@ -114,6 +133,10 @@ function attach(g: PlaneGeometry, material: Material) {
         vertex,
         vertex + "\nroadTide=vec2(channelWater,position.y*69.);",
       );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <lights_fragment_begin>",
+      shoreLights,
+    );
     shader.fragmentShader =
       varying +
       shader.fragmentShader.replace(
