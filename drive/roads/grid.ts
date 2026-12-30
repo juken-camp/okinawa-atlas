@@ -1,5 +1,10 @@
 import { BufferAttribute, PlaneGeometry } from "three";
 
+// A host may swap g.index for a compact visible stream. A later recut
+// still needs every face, including the side currently behind the eye.
+// Keep the producer's live array, not a copy or the changing draw range.
+const splitOrder = new WeakMap<PlaneGeometry, ArrayLike<number>>();
+
 // Same PlaneGeometry contract. Building a second copy of the flat quad
 // grid as JS number arrays only to replace every element was a sizeable
 // part of the 138 m terrain refresh. Both the positions and the complete
@@ -23,6 +28,7 @@ export function streetPatch(
       1,
     ),
   );
+  if (extra) splitOrder.set(g, g.index!.array);
   for (const name of ["position", "normal", "uv"]) {
     const size = name === "uv" ? 2 : 3;
     g.setAttribute(name, new BufferAttribute(new Float32Array(n * size), size));
@@ -44,7 +50,7 @@ export function terrainNormals(g: PlaneGeometry) {
   if (normal.count > cols * (g.parameters.heightSegments + 1)) {
     // Irregular cells on raised shores have additional points. Follow
     // the actual indices, retaining area weighting and the same buffers.
-    const indices = g.index!.array;
+    const indices = splitOrder.get(g) ?? g.index!.array;
     for (let k = 0; k < indices.length; k += 3) {
       const a = indices[k] * 3,
         b = indices[k + 1] * 3,
