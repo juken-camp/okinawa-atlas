@@ -108,14 +108,14 @@ export function junctions(
     forceSinglePass: true,
   });
   sideRoad.normalMap!.wrapS = sideRoad.normalMap!.wrapT = T.RepeatWrapping;
-  const blockOrigin = asphaltFrame(sideRoad);
+  const frame = asphaltFrame(sideRoad);
   sideRoad.onBeforeCompile = (s) => {
     reflections(s, redraw);
     Object.assign(s.uniforms, soilTextures(redraw));
     s.uniforms.wet = wet;
-    s.uniforms.blockOrigin = blockOrigin;
+    frame(s);
     s.vertexShader =
-      "uniform vec2 blockOrigin;attribute vec4 carriage,markings,crossPaint;flat varying vec4 paintBits,stripes;varying vec4 strip;varying vec2 worldPt;\n" +
+      "attribute vec4 carriage,markings,crossPaint;flat varying vec4 paintBits,stripes;varying vec4 strip;varying vec2 worldPt;\n" +
       s.vertexShader
         // Flat-shaded branches have no vertex normals. Give only the
         // shadow receiver a finite up direction for Three's normal bias.

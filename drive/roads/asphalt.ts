@@ -1,4 +1,10 @@
-import { ShaderChunk, Vector2, type MeshStandardMaterial } from "three";
+import {
+  ShaderChunk,
+  Vector2,
+  Vector3,
+  type MeshStandardMaterial,
+  type WebGLProgramParametersWithUniforms,
+} from "three";
 
 // Poly Haven asphalt_02 is 3 m square. Keep both streets in one local
 // frame without losing grain to Float32 on the western islands. The
@@ -10,13 +16,31 @@ export function asphaltFrame(
   scale?: { value: number },
 ) {
   const value = new Vector2();
-  m.onBeforeRender = (_r, _s, _c, g) => {
+  const eye = new Vector3();
+  m.onBeforeRender = (_r, _s, _c, g, mesh) => {
     if (scale) scale.value = g.userData.paintScale ?? 1;
     const o = g.userData.asphaltOrigin;
     if (o) value.copy(o);
     else value.set(0, 0);
+    // Three has already set modelViewMatrix. Transform the shared
+    // anchor in double precision before the uniforms become floats.
+    eye.set(value.x, 0, value.y).applyMatrix4(mesh.modelViewMatrix);
   };
-  return { value };
+  return (s: WebGLProgramParametersWithUniforms) => {
+    s.uniforms.blockOrigin = { value };
+    s.uniforms.blockEye = { value: eye };
+    // These road sheets are ordinary meshes. Project offsets from the
+    // anchor to avoid subtracting island-scale positions in view space.
+    // Leave world position and shadow coordinates unchanged.
+    s.vertexShader =
+      "uniform vec2 blockOrigin;uniform vec3 blockEye;\n" +
+      s.vertexShader.replace(
+        "#include <project_vertex>",
+        `vec3 eyeOffset=mat3(modelViewMatrix)*(transformed-vec3(blockOrigin.x,0.,blockOrigin.y));
+        vec4 mvPosition=vec4(eyeOffset+blockEye,1.);
+        gl_Position=projectionMatrix*mvPosition;`,
+      );
+  };
 }
 export const asphaltVertex = `
  vNormalMapUv=(position.xz-blockOrigin)*23.;

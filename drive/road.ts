@@ -47,12 +47,12 @@ export function roadMaterial(
  flat varying vec4 sweep, grad, stripes;
 `;
   const paintScale = { value: 1 },
-    blockOrigin = asphaltFrame(m, paintScale);
+    frame = asphaltFrame(m, paintScale);
   m.onBeforeCompile = (s) => {
     reflections(s, redraw);
+    frame(s);
     Object.assign(s.uniforms, soilTextures(redraw), {
       wet,
-      blockOrigin,
       paintScale,
       ...tiles,
       overhead,
@@ -61,7 +61,7 @@ export function roadMaterial(
     });
     s.vertexShader =
       vary +
-      "uniform bool walking;uniform vec2 blockOrigin;attribute vec2 crossAxis,cover;attribute vec4 vergeM;attribute vec4 sweepChange,paving,markM,stationChange,crossPaint;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
+      "uniform bool walking;attribute vec2 crossAxis,cover;attribute vec4 vergeM;attribute vec4 sweepChange,paving,markM,stationChange,crossPaint;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
       s.vertexShader.replace(
         "#include <uv_vertex>",
         `
