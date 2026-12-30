@@ -276,3 +276,9 @@ node --test tests/roads/hillside.test.mjs
 ```
 
 両案の地表または舗装で5 mm超変わる地点を同じ母集団として集計。出力配列は絶対差の平均、中央値、P95、最大（m）。`uncutGap` は元地表と造成後の路面との差で、切土・盛土を作った後の隙間の測定は別の `short-bank-contact` を使う。
+
+### またきな大橋（2026-12-30）
+
+- [名護市 管理施設の計画](https://www.city.nago.okinawa.jp/kurashi/2018071800601/)。[修繕計画](https://www.city.nago.okinawa.jp/kurashi/2018071800601/file_contents/712.pdf)と[もう一方の計画](https://www.city.nago.okinawa.jp/kurashi/2018071800601/file_contents/kyouryousyuuzenkeikaku.pdf)の市道羽地大川線、151番を照合。国土交通省[令和4年度道路メンテナンス年報](https://www.mlit.go.jp/road/sisaku/yobohozen/yobohozen_maint_r04.html)の点検表01-3、143745行でも2000年、橋長200m、幅11.3m。市資料2025年11月版の11頁は22・30頁と径間数が食い違う。旧版と詳細な設計・完成後の資料から2径間と判断。[PC建協 橋梁管理DB](https://www.pcken.or.jp/publications/database/)で旧工事名を照合。0118261と0125013の全幅は8.6mと6.5mで市の値と異なり、位置・幅員には使わない。
+- 川崎秀明ほか「[羽地ダム湖水橋の設計](https://jpci.or.jp/data/symposium/1998/0810110.pdf)」1998年第8回プレストレストコンクリートの発展に関するシンポジウム論文集569〜570頁。同「[またきな大橋の動的解析による耐震設計と振動実験](https://jpci.or.jp/data/symposium/2000/1014130.pdf)」2000年第10回691頁。工事概要、支間、主塔と定着部の寸法、桁の勾配と常時満水位を照合。寸法の事実のみ使用。図面・写真・資料本文は配布しない。
+- © OpenStreetMap contributors、ODbL 1.0。既存 lanes/3504-1733.bin の行4225と東側の2691、[way 164171568](https://www.openstreetmap.org/way/164171568)。整数座標を既存ローカル格子に直し、上の寸法と方向の推定を添えた1件。`python3 scripts/roads/extradosed.py | cmp - drive/roads/extradosed.json`。生成条件とデータは同梱。別の経路や追加の通信は不要。写真と図上の端の比較は[橋の資料](BRIDGES.md#またきな大橋の東側の取付け)参照。
