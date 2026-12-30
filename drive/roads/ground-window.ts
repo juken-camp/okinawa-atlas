@@ -1,4 +1,4 @@
-import { Frustum, Matrix4, type Camera, type PlaneGeometry } from "three";
+import { Frustum, Matrix4, type BufferGeometry, type Camera } from "three";
 import { orderStart } from "./visibility.ts";
 
 // A road tile is a single draw, including both side views, everything
@@ -6,7 +6,7 @@ import { orderStart } from "./visibility.ts";
 // the established back-to-front order. Skip a run only if a clip plane
 // excludes its entire box, including the highest vertex on a slope.
 const step = 24 * 3; // indices per run
-export function groundWindow(g: PlaneGeometry) {
+export function groundWindow(g: BufferGeometry) {
   const index = g.index!,
     source = index.array,
     position = g.getAttribute("position");

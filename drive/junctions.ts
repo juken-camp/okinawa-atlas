@@ -10,6 +10,7 @@ import {
 import { reflections } from "./skyline";
 import { overpasses } from "./roads/overpasses.ts";
 import { roadRelief } from "./roads/land-depth.ts";
+import { groundWindow } from "./roads/ground-window.ts";
 import { focusTerrain } from "./roads/visibility.ts";
 import { buildingWalls } from "./roads/facades.ts";
 import { earthworkFor } from "./roads/earthwork-field.ts";
@@ -195,6 +196,22 @@ export function junctions(
   surface.receiveShadow = true;
   surface.renderOrder = 2;
   surface.frustumCulled = false;
+  // The branch mesh covers a full neighbourhood. Keep its triangle
+  // order and full CPU index, restricting only the live road view.
+  let visibleBranches: ReturnType<typeof groundWindow>;
+  surface.onBeforeRender = (_renderer, root, camera, g, material) => {
+    const deck = geometry?.userData.deck;
+    if (
+      deck &&
+      camera.userData.road?.deck === deck &&
+      root === scene &&
+      g === surface.geometry &&
+      material === sideRoad &&
+      !sideRoad.wireframe
+    )
+      visibleBranches?.draw(camera, surface.matrixWorld);
+  };
+  surface.onAfterRender = () => visibleBranches?.restore();
   scene.add(surface);
   const details = roadDetails(scene, height, redraw);
   const lining = tunnels(scene, redraw);
@@ -304,6 +321,7 @@ export function junctions(
     surface.geometry.dispose();
     mesh.userData.asphaltOrigin = geo.userData.asphaltOrigin;
     surface.geometry = mesh;
+    visibleBranches = groundWindow(mesh);
     return true;
   }
   return {
@@ -324,6 +342,7 @@ export function junctions(
       details.dispose();
       lining.dispose();
       relief.dispose();
+      visibleBranches = undefined;
       surface.removeFromParent();
       surface.geometry.dispose();
       surface.material.dispose();
