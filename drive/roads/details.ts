@@ -1,4 +1,5 @@
 import { branchWalks, type MarginInput } from "./branch-walks.ts";
+import { shoreFinish, shoreGrain, shoreMask } from "./shore-finish.ts";
 import { shoreFill, type ShoreBanks } from "./shore-fill.ts";
 import { retainLots } from "./retaining.ts";
 import { guardFaces } from "./guards.ts";
@@ -22,6 +23,7 @@ import { wet } from "../light";
 import { soilSamples, soilTextures } from "../materials";
 import { plotUniforms, plotUV } from "../plot-layer";
 
+const toe = [1, 0.49, 0.08, 0, 0, 0.08, 0.49, 1];
 type Section = [number, number, number][];
 export type SectionPoint = Pick<Station, "x" | "z" | "nx" | "nz">;
 // Keep vertex coordinates in local metres. At the ends of the archipelago
@@ -36,6 +38,7 @@ export class Details {
   // Five profile vertices on a walk. First, chainage, width, material band.
   walks: number[] = [];
   banks: number[] = [];
+  shores: number[] = [];
   soil: number[] = [];
   aprons: number[] = [];
   // Endpoint bedding, vertex followed by metres along and across.
@@ -160,8 +163,17 @@ export class Details {
     }
     for (const k of this.banks)
       for (let i = 0; i < 8; i++) {
-        uv[2 * (k + i)] = [1, 0.49, 0.08, 0, 0, 0.08, 0.49, 1][i];
+        uv[2 * (k + i)] = toe[i];
         uv[2 * (k + i) + 1] = 0.5;
+      }
+    // The outer face follows the road station. Move the inner
+    // face across the fill so the end caps also have a usable U.
+    // Preserve the toe in a free UV band for the sloping faces.
+    for (let i = 0; i < this.shores.length; i += 3)
+      for (let j = 0; j < 8; j++) {
+        const k = 2 * (this.shores[i] + j);
+        uv[k + 1] = 0.8 + 0.1 * toe[j];
+        uv[k] = this.shores[i + 1] + (j < 4 ? 0 : this.shores[i + 2]);
       }
     for (let i = 0; i < this.retaining.length; i += 3) {
       const [first, u, depth] = [
@@ -269,6 +281,7 @@ export function roadDetails(
         v+=dot(v,v.yxz+33.33);
         return fract((v.x+v.y)*v.z);
       }
+      ${shoreGrain}
       ` +
       s.fragmentShader.replace(
         "#include <roughnessmap_fragment>",
@@ -305,7 +318,8 @@ export function roadDetails(
           roughnessFactor=clamp(.85+.12*grit,.74,.96);
        }
        vec2 facets=vec2(0.);
-       if(kerbUV.y>.02 && kerbUV.y<.75){
+       ${shoreMask}
+       if((kerbUV.y>.02 && kerbUV.y<.75)||(coastal && wall<1.)){
           vec2 tile=vec2(1.);
           vec3 rock=soilSample(soilColour,bedUV,tile);
           vec3 small=soilSample(soilNormal,bedUV,tile);
@@ -317,7 +331,7 @@ export function roadDetails(
           float visible=1.-smoothstep(.39,.49,max(d.x,d.y));
           float sealed=smoothstep(1.04,1.91,lot.g+lot.b);
           float wild=clamp(lot.r+lot.g+lot.b,0.,1.)*(1.-sealed)*visible;
-          float toe=clamp(kerbUV.x,0.,1.);
+          float toe=clamp(coastal?(kerbUV.y-.8)*10.:kerbUV.x,0.,1.);
           float patchy=smoothstep(.15,.71,toe+.8*(plants.g-fines.g));
           float growth=patchy*(.13+.84*wild)*(1.-sealed*visible);
           vec3 granularBed=rock*(.64+min(fines.g*2.,.71))*vec3(.90,.98,1.08);
@@ -328,6 +342,7 @@ export function roadDetails(
           roughnessFactor=clamp(bump.b,.74,1.);
           facets=(bump.rg*2.-1.)*.50*(1.-smoothstep(.29,1.85,length(vViewPosition)));
        }
+       ${shoreFinish}
        if(kerbUV.y< -1.5){
          vec2 m=vec2(kerbUV.x,-kerbUV.y-2.);
          vec2 block=vec2(2.24,.92);

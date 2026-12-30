@@ -130,7 +130,7 @@ export function shoreFill(b: Details, banks: ShoreBanks) {
         [side * inboard, -0.36 * drop, 0x655f56],
         [side * inboard, -drop, 0x4e4c44],
       ]);
-      b.banks.push(row);
+      b.shores.push(row, s.m, outer - inboard + toe * 0.5);
       if (last >= 0) {
         b.strip(last, row, 8);
         segments++;

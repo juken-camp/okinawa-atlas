@@ -342,6 +342,21 @@ async function capture(course) {
       }
       await p.screenshot({ path: dir + "/" + name + ".jpg", quality: 94 });
     }
+    async function renderWeather(list, prefix = "") {
+      if (!list) return;
+      for (const weather of list.split(",").filter(Boolean).concat("sun")) {
+        await render(
+          prefix + weather,
+          (mode) => {
+            const el = document.getElementById("weather");
+            el.value = mode;
+            if (el.value !== mode) throw new Error("unknown weather: " + mode);
+            el.dispatchEvent(new Event("change"));
+          },
+          weather,
+        );
+      }
+    }
     await render("eye", () =>
       document.getElementById("seek").dispatchEvent(new Event("input")),
     );
@@ -446,6 +461,8 @@ async function capture(course) {
         await render("flank", () =>
           document.getElementById("seek").dispatchEvent(new Event("input")),
         );
+        // Keep this diagnostic camera through relighting, then return to day.
+        await renderWeather(env.FLANK_WEATHER, "flank-");
         if (!pin)
           await f.evaluate(() => {
             roadProbe.pin = null;
@@ -473,19 +490,7 @@ async function capture(course) {
         });
         await f.evaluate(toggle, "front");
       }
-      for (const weather of (env.WEATHER || "")
-        .split(",")
-        .filter(Boolean)
-        .concat(env.WEATHER ? ["sun"] : []))
-        await render(
-          weather,
-          (mode) => {
-            const el = document.getElementById("weather");
-            el.value = mode;
-            el.dispatchEvent(new Event("change"));
-          },
-          weather,
-        );
+      await renderWeather(env.WEATHER);
       await f.evaluate(toggle, "panorama");
       await render("above", toggle, "view");
       assert.equal(views.above.fov, 60);
