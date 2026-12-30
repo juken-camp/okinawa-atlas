@@ -1221,3 +1221,4 @@ import "./tests/journey-camera.test.mjs";
 import "./tests/camera-look.test.mjs";
 import "./tests/camera-playback.test.mjs";
 import "./tests/vehicle-pose.test.mjs";
+import "./tests/fixture-materials.test.mjs";

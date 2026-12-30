@@ -31,7 +31,7 @@ import { gardenBed, type Entrance, type Survey } from "./setback";
 import { appearance } from "./frontage";
 import { buildingSeed, elevation, shellHeight } from "./elevations";
 import { galleryType, planterShelf, unitSite } from "./gallery-plan";
-import { mountUnit, trimMaterial } from "./split-system";
+import { mountUnit } from "./split-system";
 import { roofFinish } from "./roof-finish";
 import { roofPlan } from "./roof-pitch";
 import { roofSite } from "./rooftop";
@@ -51,7 +51,7 @@ import { loadPlaces, points } from "../explore.ts";
 import { packed } from "../locality.ts";
 import { wet } from "./light";
 import { amenityRows } from "../amenity-data.ts";
-import { furnish } from "./furniture";
+import { fixtureMaterials, furnish } from "./furniture";
 import {
   fixtureIndex,
   nearbyFixtures,
@@ -91,11 +91,11 @@ function streetPage(key: string) {
   }
   return cache.get(key)!;
 }
-function clean(group: T.Group) {
+function clean(group: T.Group, keep?: (material: T.Material) => boolean) {
   group.traverse((obj) => {
     if (obj instanceof T.Mesh) {
       obj.geometry.dispose();
-      obj.material.dispose();
+      if (!keep?.(obj.material)) obj.material.dispose();
       if (obj instanceof T.InstancedMesh) obj.dispose();
     }
   });
@@ -119,6 +119,7 @@ export function neighbourhood(
   const indirect = localSky(redraw);
   const surveyLight = blockSurvey();
   const enamel = stopSigns();
+  const finishes = fixtureMaterials(redraw, wet);
   let dirty = true,
     alive = true,
     last = "",
@@ -384,7 +385,7 @@ export function neighbourhood(
       ox = Math.round(cx);
       oz = Math.round(cz);
       root.position.set(ox / unit, 0, oz / unit);
-      clean(fixed);
+      clean(fixed, finishes.owns);
       trees.clear();
       broad?.clear();
       lamps.clear();
@@ -961,7 +962,7 @@ export function neighbourhood(
       });
       Object.assign(
         canvas.dataset,
-        furnish(furniture, fixed, trim, low.bases, redraw),
+        furnish(furniture, fixed, trim, low.bases, finishes.panels),
         { furnitureCandidates: candidates.length },
       );
       // Outside all measured footprints and mapped property uses. Check
@@ -1200,7 +1201,9 @@ export function neighbourhood(
       canvas.dataset.roadAreas = String(surveyed);
       canvas.dataset.parked = String(parked);
       passage.reset(walls, obstacles);
-      const service = trim.mesh(trimMaterial(splitUnits, redraw, wet), fixed);
+      const service = trim.p.length
+        ? trim.mesh(finishes.trim(splitUnits), fixed)
+        : undefined;
       canvas.dataset.unitPass = "0";
       if (service && splitUnits) service.onAfterRender = () => {
         if (canvas.dataset.unitPass !== "1") canvas.dataset.unitPass = "1";
@@ -1406,7 +1409,11 @@ export function neighbourhood(
       enamel.dispose();
       lamps.dispose();
       for (const model of Object.values(roofProps)) model.dispose();
-      clean(fixed);
+      try {
+        clean(fixed, finishes.owns);
+      } finally {
+        finishes.dispose();
+      }
       clean(market);
       clean(moving);
       contact.map?.dispose();

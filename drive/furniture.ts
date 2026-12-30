@@ -1,9 +1,10 @@
 import * as T from "three";
-import { Batch } from "./palm";
+import { Batch } from "./palm.ts";
+import { trimMaterial } from "./split-system.ts";
 import { registerDisplays } from "./emitters.ts";
 import { receiveBlockLight } from "./block-light.ts";
-import { night, wet } from "./light";
-import { streetImage } from "./drive-assets";
+import { night } from "./day-cycle.ts";
+import { streetImage } from "./drive-assets.ts";
 import type { PlacedFixture } from "./furniture-sites.ts";
 
 type V = [number, number, number];
@@ -11,7 +12,7 @@ type V = [number, number, number];
 // The lit display is a separate surface from the metal cabinet so that
 // directional shadows, reflections and night lighting can change in motion.
 // Slats, vents and post plates share the same sampler and draw submission.
-function surfaceMaterial(redraw: () => void) {
+function surfaceMaterial(redraw: () => void, wet: { value: number }) {
   const mat = new T.MeshStandardMaterial({
     map: streetImage("street/refreshments.webp", "#b8aea0", redraw),
     vertexColors: true,
@@ -62,12 +63,40 @@ function surfaceMaterial(redraw: () => void) {
   return mat;
 }
 
+// Keep a single owner across cell rebuilds. The last material.dispose()
+// releases its shader program even if the next batch has the same key.
+// Only allocate the variants this neighbourhood actually draws.
+export function fixtureMaterials(redraw: () => void, wet: { value: number }) {
+  type Part = "plain" | "split" | "panels";
+  let stock: Partial<Record<Part, T.MeshStandardMaterial>> | undefined = {};
+  function active() {
+    if (!stock) throw new Error("Fixture materials already disposed");
+    return stock;
+  }
+  return {
+    trim(units: number) {
+      return (active()[units ? "split" : "plain"] ??= trimMaterial(units, redraw, wet));
+    },
+    panels() {
+      return (active().panels ??= surfaceMaterial(redraw, wet));
+    },
+    owns(m: T.Material) {
+      return m === stock?.plain || m === stock?.split || m === stock?.panels;
+    },
+    dispose() {
+      const parts = stock;
+      stock = undefined;
+      if (parts) for (const material of Object.values(parts)) material.dispose();
+    },
+  };
+}
+
 export function furnish(
   placed: PlacedFixture[],
   parent: T.Group,
   trim: Batch,
   contact: number[],
-  redraw: () => void,
+  panelMaterial: () => T.MeshStandardMaterial,
 ) {
   const panels = new Batch();
   const lightBoxes: { at: T.Vector3; axis: T.Vector3 }[] = [];
@@ -319,7 +348,7 @@ export function furnish(
     }
   }
   if (panels.p.length) {
-    const mesh = panels.mesh(surfaceMaterial(redraw), parent, false);
+    const mesh = panels.mesh(panelMaterial(), parent, false);
     if (mesh) registerDisplays(mesh, lightBoxes);
   }
   return {
