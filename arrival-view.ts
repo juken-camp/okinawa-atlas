@@ -52,6 +52,7 @@ export function planClock(p:Planner){
  ${minutePicker("boarding",trip.kind==="rail"?"駅に早く着く時間":"バス停に早く着く時間",g.boarding)}
  <h4>${trip.kind==="rail"?"調べた列車の時刻を入れる（任意）":"調べたバスの時刻を入れる"}</h4>
  <p>${safe(trip.board)} → ${safe(trip.exit)}</p>
+ ${trip.service?'<p class="hint">この乗り場と降り場の時刻を公式案内で調べてください。逆算の日付は到着目標を基準にします。</p>':""}
  <div class="clock-fields">${timeInput("depart","乗車時刻",service?.depart??"")}${timeInput("arrive","降車時刻",service?.arrive??"")}</div>
  ${trip.kind==="rail"?'<p class="hint">降車時刻が空欄のときは標準乗車時間で計算します。</p>':""}
  </div>`:""}

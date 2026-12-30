@@ -1,5 +1,8 @@
 import { safe, type School } from "./catalog.ts";
-import { icon } from "./ui.ts";
+import { external, icon } from "./ui.ts";
+import { hasBusData } from "./bus-days.ts";
+import { busCoverage, busDayInput } from "./bus-days-view.ts";
+import type { SchoolBuses } from "./school-bus.ts";
 import type { Goal } from "./arrival.ts";
 import { walkStart } from "./arrival-view.ts";
 import { meters, walkEstimate, walkingTime, type Summary } from "./commute.ts";
@@ -11,6 +14,7 @@ export type Transit = Trip["kind"];
 export type TravelTable = {
   walks: Map<number, Summary>;
   routes: Record<Transit, Map<number, Trip | null>>;
+  buses?: SchoolBuses;
   pending: Set<Transit>;
   pace: number;
   noSteps: boolean;
@@ -24,6 +28,10 @@ export type TravelTable = {
 export function supportsTransit(mode: Transit, area?: number) {
   return area === 0 || (mode === "bus" && area === 1);
 }
+// Calendar availability does not widen the list of shareable journeys.
+export function canCompareTransit(mode: Transit, area?: number) {
+  return supportsTransit(mode, area) || (mode === "bus" && hasBusData(area));
+}
 export const travelLabel = {
   walk: "徒歩",
   rail: "ゆいレール",
@@ -34,7 +42,7 @@ export function compareTravel(
   t: TravelTable,
   mode: CompareMode,
 ) {
-  const { pace, noSteps, walks, routes, area, goal, status } = t;
+  const { pace, noSteps, walks, routes, area, goal, status, buses } = t;
   const here = schools.filter((s) => s.island === area);
   const paper = mode === "paper";
   const panel = mode === "travel";
@@ -45,7 +53,7 @@ export function compareTravel(
   const has = (mode: Transit) => here.some((s) => routes[mode].has(s.index));
   const any = (mode: Transit) => here.some((s) => routes[mode].get(s.index));
   const eligible = (mode: Transit) =>
-    here.length > 0 && supportsTransit(mode, area);
+    here.length > 0 && canCompareTransit(mode, area);
   const link = (s: School, mode: Travel, value: string) =>
     paper
       ? value
@@ -54,8 +62,9 @@ export function compareTravel(
     if (!eligible(mode)) return "";
     const busy = t.pending.has(mode);
     const done = here.every((s) => routes[mode].has(s.index));
+    const retry = mode === "bus" && buses && here.some(s => buses.retry(s.index));
     const name = travelLabel[mode];
-    return `<button class="light" data-act="${mode === "rail" ? "compareRail" : "compareBus"}" ${busy ? "disabled" : ""} aria-busy="${busy}">${icon(mode, 16)}${name}${busy ? "を確認中" : done ? "を見る" : "を調べる"}</button>`;
+    return `<button class="light" data-act="${mode === "rail" ? "compareRail" : "compareBus"}" ${busy ? "disabled" : ""} aria-busy="${busy}">${icon(mode, 16)}${name}${busy ? "を確認中" : retry ? "を再取得" : done ? "を見る" : "を調べる"}</button>`;
   }
   const toolbar = paper
     ? ""
@@ -67,7 +76,8 @@ export function compareTravel(
      ? `<div class="compare-places">
  <button class="from-place" data-act="origin">${icon("flag", 16)}<span>${safe(t.origin ?? "出発地")}から</span>${icon("edit", 14)}変更</button>
  ${transitAction("rail")}${transitAction("bus")}
- </div>${status ? `<p class="hint" role="status">${safe(status)}</p>` : ""}`
+ </div>${buses && eligible("bus") ? busDayInput(buses.day, true) : ""}
+ ${status ? `<p class="hint" role="status">${safe(status)}</p>` : ""}`
      : ""
  }`;
   if ((!panel && !paper) || area == null)
@@ -123,7 +133,7 @@ export function compareTravel(
     const trips = routes[mode];
     const title = rail
       ? "ゆいレール＋徒歩（待ち時間別）"
-      : "直通バスの前後（乗車・待ち時間別）";
+      : "直通バスの前後（乗車・待ち時間別）" + (buses ? "　乗る日 " + safe(buses.day) : "");
     let content = paper ? "" : band(title);
     content += row(
       rail
@@ -133,6 +143,12 @@ export function compareTravel(
           : "バス前後<small>徒歩の合計</small>",
       (s) => {
         const trip = trips.get(s.index);
+        const record = rail ? undefined : buses?.details.get(s.index);
+        if (!paper && record && !trip) {
+          if (record.manual) return link(s, mode, "地図資料") + "<small>日付未確認</small>";
+          if (record.check.state === "unavailable") return "資料を再取得";
+          if (record.check.state === "expired") return "資料の対象外";
+        }
         if (!trip)
           return paper
             ? "—"
@@ -146,11 +162,12 @@ export function compareTravel(
           last = walkingTime(b.length, pace);
         const total = first + last + (trip.fare?.[1] ?? 0);
         const value = total ? `約${total}分` : "1分未満";
-        if (paper) return value;
+        const source = record ? `<small>${trip.service ? "事業者資料" : "地図・日付未確認"}</small>` : "";
+        if (paper) return value + source;
         const onFoot = (n: number) => (n ? n + "分" : "0分");
         return (
           link(s, mode, value) +
-          `<small>徒歩 ${onFoot(first)} ＋ ${onFoot(last)}</small>`
+          `<small>徒歩 ${onFoot(first)} ＋ ${onFoot(last)}</small>` + source
         );
       },
     );
@@ -171,6 +188,30 @@ export function compareTravel(
     return content;
   }
   const transit = rides("rail") + rides("bus");
-  const notes = `<p>徒歩は道路上12kmまで。敷地内・道路までの区間・信号待ちなどは含みません。登りは地表からの推定で、階段の記録には漏れがあります。</p>${transit ? `<p>駅・バス停の前後は徒歩。待ち時間と駅構内の移動${any("bus") ? "、バスの乗車時間" : ""}を除きます。${paper ? "" : "表示できるのは一部の候補です。運行状況は事業者でご確認ください。"}</p>` : ""}${panel && !here.length ? "<p>同じ地域の学校と出発地を選んでください。</p>" : ""}${panel && here.length && !supportsTransit("bus", area) ? "<p>この地域には直通バスの経路データがありません。学校詳細の「近くの駅・バス停」から時刻表を確認できます。</p>" : ""}`;
-  return { toolbar, body: walking + transit, notes };
+  const busNotes = () => {
+    if (!buses || !has("bus")) return "";
+    const records = here.flatMap(s => buses.details.get(s.index) ?? []);
+    if (!records.length) return "";
+    const check = records.find(r => r.check.state !== "unavailable")?.check ?? records[0].check;
+    const published = here.some(s => routes.bus.get(s.index)?.service);
+    if (paper) return published ? `<p>事業者資料は ${safe(buses.day)} 設定分。運行は要確認。OTTOP・各事業者の公開資料を加工（CC BY 4.0）。https://okinawa-map.jp/bus-days/NOTICE.txt</p>` : "";
+    const status = check.state === "expired"
+      ? `この地域の資料は ${safe(check.end)} までです。`
+      : check.state === "none"
+        ? "この地域で収録した便には選択日の設定がありません。"
+        : check.yearEnd ? "年末年始の変更も公式案内でご確認ください。" : "";
+    const sources = new Map<string,string>();
+    for (const s of here) {
+      const p = routes.bus.get(s.index)?.service;
+      if (p) sources.set(p.id, external(p.url,p.brand));
+    }
+    const notices = check.notices.filter(n => n.exclude || sources.has(n.id))
+      .map(n => `<p>${external(n.url,n.brand)}　${safe(n.note)}</p>`).join("");
+    const attribution = published
+      ? `<p>${[...sources.values()].join("　")}　${external("./bus-days/NOTICE.txt","OTTOP・各事業者の資料を加工（CC BY 4.0）")}</p>`
+      : "";
+    return `<p>${status}${busCoverage(check)}事業者資料は指定日の便の設定を確認。地図資料は日付・乗降制限が未確認です。最終便の後も表示されます。</p>${notices}${attribution}`;
+  };
+  const notes = `<p>徒歩は道路上12kmまで。敷地内・道路までの区間・信号待ちなどは含みません。登りは地表からの推定で、階段の記録には漏れがあります。</p>${transit ? `<p>駅・バス停の前後は徒歩。待ち時間と駅構内の移動${any("bus") ? "、バスの乗車時間" : ""}を除きます。${paper ? "" : "表示できるのは一部の候補です。運行状況は事業者でご確認ください。"}</p>` : ""}${panel && !here.length ? "<p>同じ地域の学校と出発地を選んでください。</p>" : ""}${panel && here.length && !canCompareTransit("bus", area) ? "<p>この地域には直通バスの経路データがありません。学校詳細の「近くの駅・バス停」から時刻表を確認できます。</p>" : ""}`;
+  return { toolbar, body: walking + transit, notes: notes + busNotes() };
 }

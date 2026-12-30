@@ -12,7 +12,7 @@ import type {AccessPoint} from "./school-access.ts"
 import {siteOf,entries,siteTitle} from "./sites.ts"
 import {blankGrades,type GradeDraft} from "./grades.ts"
 import {bindCalculator} from "./grade-view.ts"
-import {createClock} from "./arrival.ts"
+import {createClock,resetBusTimes} from "./arrival.ts"
 import {updateClock,resetClock} from "./arrival-view.ts"
 import {syncMetadata} from "./seo.ts"
 import {renderSVG} from "uqr"
@@ -24,7 +24,7 @@ import {searchAt} from "./place-search.ts"
 import {placeTimes} from "./nearby-view.ts"
 import {stopRecords,schoolPoint,placeDistrict,routeLocation as toCoord,type Point} from "./explore.ts"
 import {areaOf,type MapState,type Action,type DisplayRoute} from "./map-state.ts"
-import {calendarFile,milestones} from "./calendar.ts"
+import {calendarFile,milestones,todayJST} from "./calendar.ts"
 import {shell,all,el,val,icon,heart,thumb,external,pathFor,url,badge,dateCard} from "./ui.ts"
 import {searchHead,resultRow,filterTags,filterContent,zoneSub,mobileSearch,legend} from "./search-view.ts"
 import {detailPage,comparePage,chooser,coursesById,maxCompare} from "./school-view.ts"
@@ -37,7 +37,8 @@ import {keys,store,savedPlaces,readCompare,readNotes,myHome,savedSchools,filterC
 import {bindPhoto} from "./photos.ts"
 import {profile,separation,walkingTime,type Summary} from "./commute.ts"
 import type {Trip} from "./transit.ts"
-import {supportsTransit,travelLabel,type Transit,type CompareMode,type TravelTable} from "./compare-travel.ts"
+import {canCompareTransit,travelLabel,type Transit,type CompareMode,type TravelTable} from "./compare-travel.ts"
+import {SchoolBuses,schoolBusIndex} from "./school-bus.ts"
 import type {Coord} from "./foot.ts"
 import type {Launch} from "./drive/launcher.ts"
 import {routeCheck,type RouteCheck} from "./route-check.ts"
@@ -64,7 +65,8 @@ let selected=-1,region=0,metric=0,target:Point|undefined,journey:DisplayRoute|un
 let parkMap:ParkMap|undefined
 let picked:Point|undefined,picking=false,mapOnly=false,mapFailed=false,pointCard:Point|undefined,schoolCard:School|undefined
 let results:Match[]=[],times=new Map<number,number>(),walks=new Map<number,Summary>()
-const routes:TravelTable["routes"]={rail:new Map<number,Trip|null>(),bus:new Map<number,Trip|null>()}
+let schoolBuses=new SchoolBuses()
+const routes:TravelTable["routes"]={rail:new Map<number,Trip|null>(),bus:schoolBuses.routes}
 const pending=new Set<Transit>()
 type Scroll={x:number;y:number;outer:number}
 let comparisonReturn:{guest:string[]|null;scroll:Scroll}|undefined
@@ -592,6 +594,7 @@ function updateChoices(){
 function resetTransport(active:Planner=plan){
  parkMap=undefined
  active.car=undefined
+ active.busCheck=undefined
  inspection=undefined
  routing++
  gradeIndex=0;active.busy=false;active.walk=undefined;active.trips=[];active.tripIndex=0;active.error=""
@@ -615,7 +618,7 @@ function renderSummary(){
 }
 async function batchWalk(){
  const current=++batch
- times.clear();walks.clear();routes.rail.clear();routes.bus.clear();pending.clear();batchStatus=""
+ times.clear();walks.clear();routes.rail.clear();schoolBusCache(true);pending.clear();batchStatus=""
  const o=plan.origin
  if(!o){renderSummary();return}
  const area=areaOf(o)
@@ -907,6 +910,7 @@ function clearOrigin(){
  const fromDialog=modal.open&&modal.dataset.kind==="places-dialog"
  locating++
  plan.origin=undefined;plan.previousOrigin=undefined
+ plan.busDay=undefined
  plan.clock=createClock()
  resetTransport()
  f.minutes="";if(f.sort==="near")f.sort="kana"
@@ -996,6 +1000,7 @@ async function meetingDialog(fragment?:string){
      outing.origin=ownOrigin?undefined:route?.from
      outing.destination=to
      outing.clock=createClock()
+     outing.busDay=undefined
      if(route){
        outing.motor=route.mode==="car"
        outing.mode=route.mode==="car"?"walk":route.mode
@@ -1008,6 +1013,69 @@ async function meetingDialog(fragment?:string){
    onOrigin="to";setOrigin(to)
  })
 }
+function schoolBusCache(reset=false){
+ if(reset||!schoolBuses.matches(plan.busDay)){
+   schoolBuses=new SchoolBuses(plan.busDay)
+   routes.bus=schoolBuses.routes
+   pending.delete("bus")
+ }
+ return schoolBuses
+}
+function changeBusDay(day=todayJST(),comparison=false){
+ const field=el(comparison?"compareBusDay":"busDay") as HTMLInputElement|null
+ const active=comparison?plan:itinerary()
+ const current=page==="commute"&&itinerary()===active&&active.mode==="bus"&&!active.motor
+ if(!field||(!comparison&&!current))return
+ const today=todayJST()
+ field.min=today
+ if(!day||day<today){
+   field.value=active.busDay??today
+   toast("今日以降の乗車日を選んでください。")
+   return
+ }
+ field.value=day
+ const selected=day===today?undefined:day
+ const changed=active.busDay!==selected
+ if(changed)resetBusTimes(active.clock)
+ active.busDay=selected
+ if(active===plan)schoolBusCache()
+ if(current&&changed){
+   const visible=el("busDay") as HTMLInputElement|null
+   if(visible)visible.value=day
+   void compute()
+ }
+ if(comparison)void checkTransit("bus")
+}
+// A suspended or restored tab may skip the midnight timer.
+let busRollover=0,lastBusDate=todayJST()
+function refreshBusDay(){
+ window.clearTimeout(busRollover)
+ const today=todayJST()
+ if(lastBusDate!==today){
+   lastBusDate=today
+   const active=itinerary()
+   const update=!active.busDay||active.busDay<=today
+   const compared=schoolBuses.routes.size>0||pending.has("bus")
+   for(const p of [plan,outing]){
+     if(!p.busDay||p.busDay<today)resetBusTimes(p.clock)
+     if(p.busDay&&p.busDay<=today)p.busDay=undefined
+   }
+   schoolBusCache()
+   const field=el("busDay") as HTMLInputElement|null
+   if(field){
+     field.min=today
+     field.value=active.busDay??today
+     if(update)void compute()
+   }
+   if(modal.open&&modal.dataset.kind==="compare"&&panel==="travel"){
+     if(compared)void checkTransit("bus")
+     else compare()
+   }
+ }
+ busRollover=window.setTimeout(refreshBusDay,Date.parse(today+"T00:00:00+09:00")+86400200-Date.now())
+}
+window.addEventListener("pageshow",refreshBusDay)
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshBusDay()})
 function startOuting(via?:Point){
  outing.via=via
  close()
@@ -1017,6 +1085,7 @@ function startOuting(via?:Point){
    if(isSearchPage())prevScroll=listTarget()?.scrollTop??0
  }
  everyday=true
+ if(outing.busDay&&outing.busDay<=todayJST())outing.busDay=undefined
  comparisonReturn=undefined
  clearMap();resetTransport(outing)
  page="commute"
@@ -1024,11 +1093,13 @@ function startOuting(via?:Point){
  target=outing.destination??outing.origin
  if(target)region=Math.max(0,areaOf(target))
  paint(target&&!routePoints()?"target":"keep")
+ refreshBusDay()
  void compute()
 }
 function startPlan(s?:School){
  close()
  everyday=false
+ if(plan.busDay&&plan.busDay<=todayJST())plan.busDay=undefined
  if(page!=="commute"){
    priorPage=page
    if(page==="school")plan.reverse=false
@@ -1039,6 +1110,7 @@ function startPlan(s?:School){
  if(s){selected=s.index;region=s.region}
  else if(plan.origin){target=plan.origin;region=areaOf(plan.origin)}
  paint(s?"school":target?"target":"region")
+ refreshBusDay()
  void compute()
 }
 function routePoints(){
@@ -1074,7 +1146,11 @@ async function compute(){
  const pts=routePoints()
  if(!pts||page!=="commute")return
  const {from,to}=pts,area=areaOf(from)
+ const previousBus=plan.mode==="bus"&&plan.busCheck&&journey&&!picking
  resetTransport(plan)
+ // A new service date can have no matching route. Never keep yesterday's
+ // full-screen path or boarding card while the next request is pending.
+ if(previousBus){mapOnly=false;cards();draw()}
  const current=routing
  const out=el("travelResult")
  const issue=plan.daily?routeProblem(from,to):""
@@ -1083,13 +1159,23 @@ async function compute(){
    plan.error="異なる地域を結ぶ経路は対象外です。学校と同じ島の出発地を選んでください。"
  }else{
    plan.busy=true;out.innerHTML=travelResult(plan)
-   const result=await request({from:toCoord(from),to:toCoord(to),mode:plan.motor?"car":plan.mode,area,pace:plan.pace,noSteps:plan.noSteps})
+   const busDay=plan.mode==="bus"&&!plan.motor?
+     (plan.daily?(plan.busDay??todayJST()):schoolBusCache().day):undefined
+   const result=await request({from:toCoord(from),to:toCoord(to),mode:plan.motor?"car":plan.mode,area,pace:plan.pace,noSteps:plan.noSteps,busDay})
    if(current!==routing||page!=="commute"||plan!==itinerary())return
    plan.busy=false;plan.error=result.error?"経路データを取得できませんでした。通信環境をご確認ください。":""
    if(plan.motor)plan.car=result.route??undefined
    else plan.walk=result.route??undefined
    plan.trips=result.trips??[]
-   if(!result.error&&!plan.daily&&plan.mode!=="walk"&&!plan.reverse)routes[plan.mode].set(selected,plan.trips[0]??null)
+   plan.busCheck=result.busCheck
+   // Do not silently substitute a map record for an unset/expired day.
+   if(plan.daily&&plan.busCheck&&plan.trips.length&&!plan.trips[0].service&&
+      (plan.busDay||plan.busCheck.yearEnd||!["current","unavailable"].includes(plan.busCheck.state)))plan.tripIndex=-1
+   if(!result.error&&!plan.daily&&plan.mode==="bus"){
+     plan.tripIndex=schoolBusIndex(plan.busDay,plan.trips,plan.busCheck)
+     if(!plan.reverse)schoolBusCache().save(selected,plan.trips,plan.busCheck)
+   }
+   if(!result.error&&!plan.daily&&plan.mode==="rail"&&!plan.reverse)routes.rail.set(selected,plan.trips[0]??null)
  }
  if(el("travelResult"))el("travelResult").innerHTML=travelResult(plan)
  applyRoute()
@@ -1271,7 +1357,7 @@ function compareCode(){
 }
 function comparisonTravel(paper=false):TravelTable{
  const {origin,pace,noSteps,clock}=plan
- return {walks,routes,pending,pace,noSteps,status:batchStatus,area:origin?areaOf(origin):undefined,
+ return {walks,routes,buses:schoolBusCache(),pending,pace,noSteps,status:batchStatus,area:origin?areaOf(origin):undefined,
          origin:paper?undefined:origin?.name,goal:paper?undefined:clock.there}
 }
 function tableScroll(){
@@ -1292,6 +1378,7 @@ function compare(pos?:Scroll){
  const same=modal.open&&modal.dataset.kind==="compare"
  const scroll=pos??(same?tableScroll():undefined)
  const active=same?(document.activeElement as HTMLElement)?.dataset?.act:undefined
+ const focusedDay=same&&document.activeElement?.id==="compareBusDay"
  if(!plan.origin)panel="study"
  show(shared?"共有された学科比較":"高校・学科を比較",(shared?'<p class="shared">共有された比較表です。<button class="text-link" data-act="takeShared">自分の比較に取り込む</button></p>':"")+comparePage(ids(),f,comparisonTravel(),panel),"compare")
  const table=modal.querySelector(".table-wrap")
@@ -1299,7 +1386,8 @@ function compare(pos?:Scroll){
    table.scrollLeft=scroll.x
    table.scrollTop=scroll.y
    modal.querySelector(".dialog-body")!.scrollTop=scroll.outer
-   if(active&&["studyTab","travelTab","compareRail","compareBus"].includes(active)){
+   if(focusedDay)el("compareBusDay")?.focus({preventScroll:true})
+   if(active&&["studyTab","travelTab","compareRail","compareBus","compareToday"].includes(active)){
       const button=modal.querySelector<HTMLButtonElement>(`button[data-act="${active}"]:not(:disabled)`)
       ;(button??(table as HTMLElement)).focus({preventScroll:true})
    }
@@ -1353,9 +1441,10 @@ function toggleCourse(id:string){
  toast(yes?"比較に追加しました（"+compared.length+"/4）":"比較から外しました")
 }
 async function checkTransit(mode:Transit){
+ const buses=mode==="bus"?schoolBusCache():undefined
  if(!plan.origin||pending.has(mode))return
  const from=toCoord(plan.origin),area=areaOf(from)
- if(!supportsTransit(mode,area))return
+ if(!canCompareTransit(mode,area))return
  const current=batch
  const list=Array.from(new Set(ids().map(id=>coursesById.get(id)!.s))).filter(s=>s.island===area)
  if(!list.length)return
@@ -1364,10 +1453,13 @@ async function checkTransit(mode:Transit){
  compare()
  let failed=false
  for(const s of list){
-   if(cache.has(s.index))continue
-   const r=await request({mode,area,from,to:toCoord(schoolEndpoint(s.index)),pace:plan.pace,noSteps:plan.noSteps})
-   if(batch!==current)return
+   if(cache.has(s.index)&&!buses?.retry(s.index))continue
+   const r=await request({mode,area,from,to:toCoord(schoolEndpoint(s.index)),pace:plan.pace,noSteps:plan.noSteps,busDay:buses?.day})
+   if(batch!==current||(buses&&buses!==schoolBusCache()))return
    if(r.error)failed=true
+   else if(buses){
+     if(!buses.save(s.index,r.trips,r.busCheck)||buses.retry(s.index))failed=true
+   }
    else cache.set(s.index,r.trips?.[0]??null)
  }
  pending.delete(mode)
@@ -1384,7 +1476,8 @@ async function checkTransit(mode:Transit){
  }
  if(failed){toast("一部の経路データを取得できませんでした。もう一度お試しください。");return}
  const found=list.filter(s=>cache.get(s.index)).length
- if(!found)toast(travelLabel[mode]+"の候補は見つかりませんでした。対象路線や検索範囲には限りがあります。")
+ if(!found&&buses&&list.some(s=>buses.details.get(s.index)?.manual))toast("日付未確認の地図資料は、学校ごとに開けます。")
+ else if(!found)toast(travelLabel[mode]+"の候補は見つかりませんでした。対象路線や検索範囲には限りがあります。")
 }
 
 const action=(a:string,b:HTMLElement)=>{
@@ -1564,7 +1657,9 @@ const action=(a:string,b:HTMLElement)=>{
  case "outingGPS":onOrigin="from";geolocate();break
  case "outingHome":if(plan.home){onOrigin="from";setOrigin(plan.home)}break
  case "swapPoints":[outing.origin,outing.destination]=[outing.destination,outing.origin];startOuting();break
- case "resetPoints":outing.origin=outing.destination=undefined;outing.clock=createClock();startOuting();break
+ case "resetPoints":outing.origin=outing.destination=undefined;outing.clock=createClock();outing.busDay=undefined;startOuting();break
+ case "busToday":changeBusDay();break
+ case "compareToday":changeBusDay(todayJST(),true);break
  case "parking": parkingChoice();break
  case "parkMap":if(b instanceof HTMLButtonElement)void showParkMap(b);break
  case "parkPreview":if(parkMap&&(key==="car"||key==="walk"))void drive(true,key);break
@@ -1675,7 +1770,7 @@ const action=(a:string,b:HTMLElement)=>{
  case "deleteData":show("端末の保存データを削除",'<p>保存した高校と場所、学科の比較、自宅、メモをこのブラウザから削除します。操作は取り消せません。</p><div class="row-actions"><button class="light" data-act="close">キャンセル</button><button class="danger" data-act="confirmDelete">すべて削除</button></div>');break
  case "confirmDelete":{
     if(!Object.values(keys).every(k=>persist(k,null)))break
-    outing.origin=outing.destination=outing.via=undefined;outing.clock=createClock();resetTransport(outing)
+    outing.origin=outing.destination=outing.via=undefined;outing.busDay=undefined;outing.clock=createClock();resetTransport(outing)
     comparisonReturn=undefined;entryPins.clear();plan.adjusted=false;saved.clear();compared=[];shared=null;notes={};plan.home=undefined;clearOrigin();resetSearch();toast("この端末の保存データを削除しました");break
  }
  case "reverse":plan.reverse=!plan.reverse;startPlan(plan.school);break
@@ -1764,6 +1859,8 @@ document.addEventListener("change",event=>{
     outing.kph=Number(input.value)
     if(isOuting()&&outing.car)el("travelResult").innerHTML=travelResult(outing)
     break
+   case "busDay":changeBusDay(input.value);break
+   case "compareBusDay":changeBusDay(input.value,true);break
    case "pace":case "noSteps":
     if(isOuting()){
       outing.pace=Number(val("pace"));outing.noSteps=(el("noSteps") as HTMLInputElement).checked
@@ -1774,6 +1871,7 @@ document.addEventListener("change",event=>{
    case "lineChoice":
     itinerary().tripIndex=Number(input.value)
     el("travelResult").innerHTML=travelResult(itinerary())
+    el("lineChoice")?.focus({preventScroll:true})
     applyRoute();break
  }
 })

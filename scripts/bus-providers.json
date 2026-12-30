@@ -1,0 +1,172 @@
+{
+  "edition": "2026-12-30",
+  "providers": [
+    {
+      "id": "2360001000457",
+      "name": "沖縄バス（株）",
+      "brand": "沖縄バス",
+      "area": 0,
+      "url": "https://okinawabus.com/wp/rb/rb_routelist/",
+      "routes": "116,139,191,194,196,206,208,210,212,213,226,231,233,235,290,328,372,409,416,418,434,436,438,440,489,546,606,609,610,612,630,634,636,637,770,776,790,791,832,834,836,838,840,843",
+      "sha256": "a3fdac5fa6cfaa68f4e40673b4ab6c0400374536d6744fb33bbeec45b6ea1036",
+      "notices": [
+        {
+          "start": "2026-12-31",
+          "end": "2027-01-02",
+          "note": "祝日ダイヤです。",
+          "url": "https://okinawabus.com/wp/ma_news/16316/"
+        },
+        {
+          "start": "2027-01-03",
+          "end": "2027-01-03",
+          "note": "日曜ダイヤです。",
+          "url": "https://okinawabus.com/wp/ma_news/16316/"
+        }
+      ]
+    },
+    {
+      "id": "2360001015810",
+      "name": "東陽バス（株）",
+      "brand": "東陽バス",
+      "area": 0,
+      "url": "https://toyo-bus.com/busline/",
+      "routes": "136,155,157,159,160,161,162,167,168,169,292,293,295,296,385,677,678,880,881,882",
+      "sha256": "16488dac214fd5f2acb596159f9f9dd586600b4f268cb4a56debc4a5644848e2",
+      "notices": [
+        {
+          "start": "2026-12-31",
+          "end": "2027-01-03",
+          "note": "日祝ダイヤです。",
+          "url": "https://toyo-bus.com/topics/4388/"
+        }
+      ]
+    },
+    {
+      "id": "1360001007585",
+      "name": "平安座総合開発株式会社",
+      "brand": "平安座総合開発",
+      "area": 0,
+      "url": "https://www.city.uruma.lg.jp/1009001000/contents/463.html",
+      "routes": "32",
+      "sha256": "30c47a009b58a42514a0df006690325091b227fcc7ee9bc4be8d08357ffe8e5c"
+    },
+    {
+      "id": "5000020472115",
+      "name": "沖縄市循環バス",
+      "brand": "沖縄市循環バス",
+      "area": 0,
+      "url": "https://www.city.okinawa.okinawa.jp/k036-001/chiikikankyou/koukyoukoutsuu/shibus/25042.html",
+      "routes": "1,2,3,4",
+      "sha256": "d3ac43ff72fdf4f9029403bf172f1a7f7f0b5f6b6c7c37c9b0d340d1b373a30b",
+      "notices": [
+        {
+          "start": "2027-01-01",
+          "end": "2027-01-03",
+          "note": "1月1日〜3日は運休です。",
+          "exclude": true
+        }
+      ]
+    },
+    {
+      "id": "3000020472158",
+      "name": "Ｎバス　南城市",
+      "brand": "南城市 Nバス",
+      "area": 0,
+      "url": "https://nbus-nanjo.jp/timetable/",
+      "routes": "10,20,30,40,50,60,70,80,90,100",
+      "sha256": "4cb29df37cfade34c05bd2180a8226d1068a7a34b2e524f57a391f695fb2a186",
+      "notices": [
+        {
+          "start": "2026-12-31",
+          "end": "2026-12-31",
+          "note": "土日祝日ダイヤです。配布資料と異なるため候補から外しました。",
+          "url": "https://nbus-nanjo.jp/",
+          "exclude": true
+        },
+        {
+          "start": "2027-01-01",
+          "end": "2027-01-01",
+          "note": "知念方面の初日の出の渋滞で、遅延や欠便のおそれがあります。",
+          "url": "https://nbus-nanjo.jp/"
+        },
+        {
+          "start": "2027-01-02",
+          "end": "2027-01-03",
+          "note": "土日祝日ダイヤです。",
+          "url": "https://nbus-nanjo.jp/"
+        }
+      ]
+    },
+    {
+      "id": "7000020473243",
+      "name": "読谷村",
+      "brand": "読谷村",
+      "area": 0,
+      "url": "https://www.vill.yomitan.okinawa.jp/soshiki/seikatsukankyo/gyomu/doro_kotsu/7100.html",
+      "routes": "2,3,6,7,10,11,12",
+      "sha256": "3887517cc50b19319d575f47a8b7654f7b50f79e6eb4473a4e55429497176f63",
+      "notices": [
+        {
+          "start": "2026-12-30",
+          "end": "2027-01-03",
+          "note": "鳳バスは休日南北ルートです。"
+        }
+      ]
+    },
+    {
+      "id": "4000020473618",
+      "name": "久米島町",
+      "brand": "久米島町営バス",
+      "area": 1,
+      "url": "https://www.town.kumejima.okinawa.jp/docs/bus/timeline.html",
+      "routes": "860,862,864,866,867,868",
+      "sha256": "f33cdb85c920232091e7bf177d709451c4c10908167c7844bb8f49fb3cb71d10",
+      "caution": "空港線は飛行機のダイヤに合わせて変わることがあります。",
+      "notices": [
+        {
+          "start": "2027-01-01",
+          "end": "2027-01-01",
+          "note": "元日は全便運休です。",
+          "exclude": true
+        }
+      ]
+    },
+    {
+      "id": "7360001012745",
+      "name": "中央交通株式会社",
+      "brand": "中央交通",
+      "area": 2,
+      "url": "https://ck-okinawa.com/distinations/shimojishima/",
+      "routes": "885",
+      "sha256": "dabfcf752f3a334103f4081299e0c4975769e3a07ad022598d12e59cdcdea749",
+      "caution": "航空便に接続する路線です。下地島空港行きの途中停留所は乗車のみ、下地島空港発は降車のみです。"
+    },
+    {
+      "id": "7360003005301",
+      "name": "宮古協栄バス合資会社",
+      "brand": "宮古協栄バス",
+      "area": 2,
+      "url": "https://385kyoei.com/route/",
+      "routes": "530,531,532,534,667",
+      "sha256": "ecc7da3dc4abbe58de108eef4a80dc9a43843807a9818791157912c5cb2013c0"
+    },
+    {
+      "id": "3360002008754",
+      "name": "有限会社カリー観光",
+      "brand": "カリー観光",
+      "area": 3,
+      "url": "https://karrykanko.com/ishigaki/",
+      "routes": "287",
+      "sha256": "a559bf0792b6429ee302d068c31c87588cfb235541d85f8a636462b99686d9e0"
+    },
+    {
+      "id": "9360001013023",
+      "name": "東バス",
+      "brand": "東バス",
+      "area": 3,
+      "url": "https://www.ishigaki-airport.co.jp/access/bus-taxi/index.html",
+      "routes": "45,60,63",
+      "sha256": "8f0c67a4c98e29f730b8a38c0854ed9e74c222999e09f1f0502212934a0ea297"
+    }
+  ]
+}

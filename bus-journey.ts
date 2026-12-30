@@ -25,14 +25,18 @@ export function busJourney(trip: Trip, pace: number) {
         progress.distance < ride.length
           ? progress.distance
           : undefined;
-      return `<li><span>${safe(name)}</span>${at != null ? `<small>約${meters(at)}</small>` : ""}</li>`;
+      const rule = progress?.restriction === 1 ? "降車のみ" : progress?.restriction === 2 ? "乗車のみ" : "";
+      return `<li><span>${safe(name)}${rule ? `<b class="stop-rule">${rule}</b>` : ""}</span>${at != null ? `<small>約${meters(at)}</small>` : ""}</li>`;
     })
     .join("");
   return `<div class="bus-journey">
     <div class="bus-line">${icon("bus", 19)}<b>${safe(trip.line)}</b></div>
+    ${trip.service ? `<p class="bus-heading">終点　${safe(trip.service.heading)}</p>` : ""}
+    ${trip.service?.caution ? `<p class="hint">${safe(trip.service.caution)}</p>` : ""}
     ${walk(true)}
     <div class="stop-list">
      ${stop(trip.board, true)}
+     ${trip.service && trip.stops.length ? `<p class="stop-next">次の停留所　${safe(trip.stops[0])}</p>` : ""}
      ${
        via
          ? `<details class="stop-via"><summary>途中の停留所 <span>${trip.stops.length}か所</span>${icon("down", 16)}</summary>

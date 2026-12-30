@@ -4,15 +4,18 @@ import {listedStops,accessFromStops,type AccessPoint} from "./school-access.ts"
 import type {Point} from "./explore.ts"
 import {Network,type Coord,type Route} from "./foot.ts"
 import {direct,railway,type Trip,type Line} from "./transit.ts"
+import {busCalendar,type BusCheck} from "./bus-days.ts"
 import {profile,cutOff,type Summary} from "./commute.ts"
 import {routeEstimates,type NearbyRequest,type NearbyValue} from "./nearby.ts"
-type Input={ticket:number; area:number; from:Coord;noSteps:boolean;pace:number}&(NearbyRequest|{mode:"guide";refs:number[]}|{mode:"access"}|{mode:"reach"}|{mode:"batch";targets:Coord[]}|{mode:"walk"|"bus"|"rail"|"car";to:Coord})
+type Input={ticket:number; area:number; from:Coord;noSteps:boolean;pace:number}&(NearbyRequest|{mode:"guide";refs:number[]}|{mode:"access"}|{mode:"reach"}|{mode:"batch";targets:Coord[]}|{mode:"walk"|"bus"|"rail"|"car";to:Coord;busDay?:string})
 export type RequestData=Input extends infer I?I extends Input?Omit<I,"ticket">:never:never
-export type Results={ticket:number;nearby?:NearbyValue[];guide?:RoadNote[];reach?:WalkingArea|null;access?:AccessPoint[];route?:Route|null;trips?:Trip[];summaries?:(Summary|null)[];error?:boolean}
+export type Results={ticket:number;nearby?:NearbyValue[];guide?:RoadNote[];reach?:WalkingArea|null;access?:AccessPoint[];route?:Route|null;trips?:Trip[];busCheck?:BusCheck;summaries?:(Summary|null)[];error?:boolean}
 let cache:{area:number;motor:boolean;loaded:Promise<Network>}|undefined
 let buses:Promise<Line[]>|undefined
 let stops:Promise<Point[]>|undefined
 const guides=new WeakMap<Network,Promise<RoadIndex>>()
+const published=busCalendar(name=>load(name).then(r=>r.json()))
+const mapLines=()=>buses??=load("bus").then(r=>r.json())
 async function load(name:string) {
  const url=new URL(name+".bin",self.location.href.replace(/assets\/[^/]*$/,""))
  const res=await fetch(url)
@@ -60,8 +63,17 @@ self.onmessage=async ({data}:{data:Input})=>{
      const rail=railway(net,from,data.to,pace,noSteps)
      reply({trips:rail?[rail]:[]})
    }else if(data.mode==="bus"){
-     const lines=await(buses??=load("bus").then(r=>r.json()))
-     reply({trips:direct(lines,net,from,data.to,noSteps)})
+     if(data.busDay!==undefined){
+       // Independent sources. An optional feed outage must not remove the
+       // existing map choices. The OSM route file covers areas 0 and 1 only.
+       const [{check,lines},reference]=await Promise.all([
+         published(area,data.busDay),
+         area<2?mapLines().catch(()=>{buses=undefined;return undefined}):[],
+       ])
+       const verified=direct(lines,net,from,data.to,noSteps)
+       const map=direct(reference??[],net,from,data.to,noSteps)
+       reply({busCheck:{...check,mapMissing:!reference},trips:[...verified,...map]})
+     }else reply({trips:direct(await mapLines(),net,from,data.to,noSteps)})
    }else reply({route:net.route(from,data.to,noSteps)})
  }catch{
    if(cache?.area===area&&cache.motor===(data.mode==="car"||data.mode==="nearby"&&data.motor))cache=undefined

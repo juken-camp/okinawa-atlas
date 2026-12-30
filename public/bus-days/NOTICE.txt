@@ -1,0 +1,36 @@
+このアプリは以下の著作物を改変して利用しています。
+GTFSオープンデータ（バス）、特定非営利活動法人OTTOP・下記の情報提供者
+クリエイティブ・コモンズ・ライセンス 表示4.0国際
+https://creativecommons.org/licenses/by/4.0/deed.ja
+OTTOPの配信元 https://www.ottop.org/gtfs-opendata
+配信元の詳細 https://api3.ottop.org/agencies
+旧規約の配信元　一般社団法人沖縄オープンラボラトリ（OOL）
+取得日　2026-12-30（日本時間）
+停留所・系統・停車順・乗降制限・設定日・路線形状の一部を抽出し、
+表示名の整理、路線図上の位置合わせ、座標の丸めと圧縮を行いました。
+年末年始に公式告知と異なる設定日を除外し、注意事項を追記しました。
+正確性・運行の保証はありません。運行日や時刻は各事業者にご確認ください。
+事業者別の原資料（配信元ID、事業者名、対象期間の末日、事業者等の案内）
+
+2360001000457  沖縄バス（株）  2027-03-31
+https://okinawabus.com/wp/rb/rb_routelist/
+2360001015810  東陽バス（株）  2027-03-31
+https://toyo-bus.com/busline/
+1360001007585  平安座総合開発株式会社  2027-03-31
+https://www.city.uruma.lg.jp/1009001000/contents/463.html
+5000020472115  沖縄市循環バス  2027-03-31
+https://www.city.okinawa.okinawa.jp/k036-001/chiikikankyou/koukyoukoutsuu/shibus/25042.html
+3000020472158  Ｎバス　南城市  2027-03-31
+https://nbus-nanjo.jp/timetable/
+7000020473243  読谷村  2027-09-30
+https://www.vill.yomitan.okinawa.jp/soshiki/seikatsukankyo/gyomu/doro_kotsu/7100.html
+4000020473618  久米島町  2027-01-31
+https://www.town.kumejima.okinawa.jp/docs/bus/timeline.html
+7360001012745  中央交通株式会社  2027-03-27
+https://ck-okinawa.com/distinations/shimojishima/
+7360003005301  宮古協栄バス合資会社  2027-03-27
+https://385kyoei.com/route/
+3360002008754  有限会社カリー観光  2027-03-31
+https://karrykanko.com/ishigaki/
+9360001013023  東バス  2027-03-31
+https://www.ishigaki-airport.co.jp/access/bus-taxi/index.html

@@ -435,6 +435,25 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 .bus-journey{margin:14px 0 16px;border:1px solid #cadfe4;border-radius:16px;overflow:hidden;background:#fff;line-height:1.55;text-align:left;color:var(--navy);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .bus-line,.stop-walk,.stop-end,.bus-journey .stop-via summary,.stop-via li{display:flex;align-items:center;gap:8px}
 .bus-line{background:#eaf5f7;padding:11px 14px;color:#095263;font-size:14px}
+.bus-day{display:grid;grid-template-columns:max-content minmax(0,1fr) auto;gap:6px 10px;align-items:center;margin:8px 0 13px}
+.bus-day label span{display:block;font-size:11px;color:var(--muted)}
+.bus-day input[type=date]{padding:8px 7px;font-size:16px;min-height:44px}
+.bus-day button{min-height:44px;min-width:44px}
+.bus-day small{grid-column:1/-1}
+.bus-notice{margin:10px 0;padding:9px 12px;border-radius:10px;text-align:left;font-size:13px;color:#713f12;background:#fff3dd;line-height:1.65}
+.bus-notice.published{color:#085355;background:#e8f7f4}
+.bus-notice b,.bus-notice strong,.bus-notice span{display:block;color:inherit}
+.bus-notice strong{margin-top:4px}
+.bus-notice .text-link{min-height:42px;display:flex}
+.bus-notice .bus-bulletin{margin-top:5px}
+.bus-notice .bus-bulletin .text-link{font-size:13px;text-decoration:underline}
+.bus-journey .bus-heading,.bus-journey>p.hint{padding:5px 14px;font-size:13px}
+.bus-heading{background:#eaf5f7;color:#095263;margin-top:-6px}
+.bus-journey .stop-rule{display:inline-block;white-space:nowrap;font-size:11px;color:#89350b;margin-left:5px}
+.bus-journey .stop-next{margin:0 4px 9px 24px;color:#426071;font-size:12px}
+.bus-sources{margin-bottom:14px;border-top:1px solid #dae7eb;border-bottom:1px solid #dae7eb}
+.bus-sources p{margin-bottom:10px;font-size:12px;color:#426071;overflow-wrap:anywhere}
+.bus-sources .text-link{display:inline;font-size:inherit;line-height:inherit}
 .bus-journey svg{flex:none}
 .stop-end strong,.bus-line b,.stop-via li span{text-wrap:balance;line-break:strict;min-width:0}
 .stop-walk{margin:12px 14px;color:#476578;font-size:13px}
@@ -1038,6 +1057,9 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 .compare-places .from-place{margin-right:auto;color:var(--deep);min-width:0;max-width:100%;padding-left:0}
 .from-place span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .compare-places button:disabled{opacity:1;background:#f2f5f6;color:#506777}
+.compare .bus-day{margin:5px 0;max-width:460px;gap:2px 8px}
+.compare .bus-day small{font-size:12px;line-height:1.5}
+.comparison-notes a.text-link{display:inline;font-size:inherit;overflow-wrap:anywhere}
 .compare-table .compare-route{min-height:39px;padding:5px 10px 5px 13px;border-radius:11px;background:#e2f4f2;color:#005b5c;gap:3px}
 .compare-route:hover,.compare-route:focus-visible{background:#cdf0e9}
 .compare-stops{line-height:1.5;font-weight:600}

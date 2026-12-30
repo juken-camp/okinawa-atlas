@@ -1201,3 +1201,5 @@ import "./tests/atlas-bindings.test.mjs";
 import "./tests/solar-time.test.mjs";
 import "./tests/wheels.test.mjs";
 import "./tests/private-admission.test.mjs";
+import "./tests/bus-days.test.mjs";
+import "./tests/school-buses.test.mjs";

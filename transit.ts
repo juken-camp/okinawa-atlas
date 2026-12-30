@@ -2,11 +2,15 @@ import type { Network, Coord, Route } from "./foot.ts";
 import rail from "./rail.json" with {type:"json"}
 import {separation,walkingTime} from "./commute.ts"
 import {stationAccess} from "./passenger-access.ts"
-export type Stop=[string,number,number,number]
-export type Line={line:string,path:[number,number][],stops:Stop[]}
+import type {BusService} from "./bus-days.ts"
+// GTFS only: 1 forbids boarding, 2 forbids alighting. The four-column
+// OSM records do not carry any information about these restrictions.
+export type Stop=[string,number,number,number,(1|2)?]
+export type Line={line:string,path:[number,number][],stops:Stop[],service?:BusService}
 export type Trip={
  kind:"bus"|"rail"; line:string; board:string; exit:string
- stops:string[]; stopProgress?:{name:string;distance:number}[]; legs:[Route,Route,Route];
+ stops:string[]; stopProgress?:{name:string;distance:number;restriction?:1|2}[]; legs:[Route,Route,Route];
+ service?:BusService
  station?:string;fare?:number[]; // adult, standard minutes, student 1 month, student 3 months
 }
 const coord=(s:Stop)=>({lon:s[2],lat:s[3]})
@@ -40,14 +44,15 @@ export function railway(net:Network,from:Coord,to:Coord,pace=80,noSteps=false):T
  }
  return result
 }
-// Only continuous parts of OSM route relations with increasing stop order.
+// Continuous OSM route sections or one published, directed GTFS pattern.
 // Report candidate lines, not a timetable or an assurance a service operates.
 export function direct(lines:Line[],net:Network,from:Coord,to:Coord,noSteps=false):Trip[]{
  const options:{cost:number;r:Line;a:Stop;b:Stop}[]=[]
  for(const r of lines){
-    const ends=r.stops.filter(b=>separation(to,coord(b))<=850)
+    const ends=r.stops.filter(b=>b[4]!==2&&separation(to,coord(b))<=850)
     if(!ends.length)continue
     for(const a of r.stops){
+      if(a[4]===1)continue
       const start=separation(from,coord(a))
       if(start>850)continue
       for(const b of ends){
@@ -61,9 +66,10 @@ export function direct(lines:Line[],net:Network,from:Coord,to:Coord,noSteps=fals
  const candidates:typeof order=[]
  const lineCount=new Map<string,number>()
  for(const pair of order){
-   const times=lineCount.get(pair.r.line)??0
+   const lineId=pair.r.service?.key??pair.r.line
+   const times=lineCount.get(lineId)??0
    if(times>=4)continue
-   candidates.push(pair);lineCount.set(pair.r.line,times+1)
+   candidates.push(pair);lineCount.set(lineId,times+1)
    if(candidates.length>=60)break
  }
  if(!candidates.length)return []
@@ -88,12 +94,12 @@ export function direct(lines:Line[],net:Network,from:Coord,to:Coord,noSteps=fals
    const cumulative=[0]
    for(let i=1;i<segment.path.length;i++)
      cumulative.push(cumulative[i-1]+separation(segment.path[i-1],segment.path[i]))
-   const stopProgress=via.map(s=>({name:s[0],distance:cumulative[s[1]-a[1]]}))
-   hits.push({cost:f.length+l.length+segment.length/5,trip:{kind:"bus",line:r.line,board:a[0],exit:b[0],stops:via.map(s=>s[0]),stopProgress,legs:[f,segment,l]}})
+   const stopProgress=via.map(s=>({name:s[0],distance:cumulative[s[1]-a[1]],...(s[4]?{restriction:s[4]}:{})}))
+   hits.push({cost:f.length+l.length+segment.length/5,trip:{kind:"bus",line:r.line,board:a[0],exit:b[0],stops:via.map(s=>s[0]),stopProgress,legs:[f,segment,l],...(r.service?{service:r.service}:{})}})
  }
  const seen=new Set<string>()
  return hits.sort((a,b)=>a.cost-b.cost).flatMap(({trip})=>{
-   const k=trip.line.replace(/[ (（].*$/,"")
+   const k=trip.service?.key??trip.line.replace(/[ (（].*$/,"")
    if(seen.has(k))return []
    seen.add(k);return [trip]
  }).slice(0,4)

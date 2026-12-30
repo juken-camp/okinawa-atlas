@@ -11,6 +11,8 @@ import { areaOf } from "./map-state.ts";
 import { safe } from "./catalog.ts";
 import { icon, options } from "./ui.ts";
 import { meters, separation } from "./commute.ts";
+import { busDayInput } from "./bus-days-view.ts";
+import type { BusCheck } from "./bus-days.ts";
 
 export type OutingFields = {
   daily?: boolean;
@@ -19,6 +21,8 @@ export type OutingFields = {
   motor?: boolean;
   car?: Route;
   kph?: number;
+  busDay?: string;
+  busCheck?: BusCheck;
 };
 
 export const switchRoutes = (daily: boolean) =>
@@ -155,6 +159,7 @@ export function outingPage(
           )}</select></label>`
         : settings
     }
+    ${mode === "bus" ? busDayInput(p.busDay) : ""}
     <div id="travelResult" aria-live="polite">${
       ready
         ? result

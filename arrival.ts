@@ -12,7 +12,13 @@ export function createClock():ClockState {
 }
 export function serviceKey(t:Trip){
  // Never reuse entered times on a different service, direction or stop pair.
- return JSON.stringify([t.kind,t.line,t.board,t.exit,t.legs[1].path[0],t.legs[1].path.at(-1)])
+ const published=t.service?[t.service.key,t.service.pattern,t.service.day]:[]
+ return JSON.stringify([t.kind,t.line,t.board,t.exit,t.legs[1].path[0],t.legs[1].path.at(-1),...published])
+}
+export function resetBusTimes(clock:ClockState){
+ // All entries use serviceKey. A bus date change must leave manually
+ // entered rail times, walking targets and other settings intact.
+ for(const key of clock.services.keys())if(JSON.parse(key)[0]==="bus")clock.services.delete(key)
 }
 
 const day=1440
