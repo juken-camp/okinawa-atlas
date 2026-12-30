@@ -501,6 +501,7 @@ export function roadDetails(
         station,
         near,
         geo,
+        walls,
       );
       extradosed(steel, batch, slats, samples, geo);
       throughArches(steel, slats, branches, samples);

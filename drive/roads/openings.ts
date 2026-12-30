@@ -28,6 +28,7 @@ export type Station = Point & {
   halfStrip?: number;
   narrowed?: boolean;
   span?: Located;
+  onWalkway?: Located;
   bankPath?: { station: number; rate: number };
   fillet?: number;
   shoulderL?: number;

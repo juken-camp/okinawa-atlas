@@ -6,6 +6,7 @@ import {
   landingRoutes,
   shoreRoutes,
 } from "./shore-routes.mjs";
+import { bridgeWalks } from "./bridge-walks.mjs";
 import { shelfRoutes } from "./shelf-routes.mjs";
 import { channelRoutes } from "./channel-routes.mjs";
 import { heightRoutes } from "./height-routes.mjs";
@@ -171,6 +172,7 @@ export function selected() {
         ...shoreRoutes(),
         ...channelRoutes(),
         ...shelfRoutes(),
+        ...bridgeWalks(),
         ...heightRoutes(),
         ...approachRoutes(),
         ...reverseApproaches(),

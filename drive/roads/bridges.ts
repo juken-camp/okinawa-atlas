@@ -11,6 +11,7 @@ import type { Segment } from "./network.ts";
 type Frame = SectionPoint & { m: number; top: number };
 export type Alignment = (m: number) => Frame;
 type Profile = [number, number, number][];
+type RailWalls = (span: Span) => number[] | undefined;
 
 // The exact same horizontal and vertical datum in both directions,
 // including when the route covers only the middle of the structure.
@@ -269,6 +270,7 @@ export function externalDeck(
   at: Alignment,
   knots: number[],
   slabOnly = false,
+  walls?: number[],
 ) {
   const [road, l, r, walkL, walkR] = span.section;
   const left = road * 0.5 + l,
@@ -294,6 +296,18 @@ export function externalDeck(
       for (let i = 0; i < knots.length; i++) {
         const s = at(knots[i]);
         b.walks.push(first + 5 * i, s.m, walk, 8);
+        // The walking graph uses this side of an existing span. Record
+        // only the inside of its top rail, never a curb or an end cap.
+        if (walls && i) {
+          const p = at(knots[i - 1]),
+            offset = (sign * (r - 0.065)) / 69;
+          walls.push(
+            p.x + p.nx * offset,
+            p.z + p.nz * offset,
+            s.x + s.nx * offset,
+            s.z + s.nz * offset,
+          );
+        }
         slats.edge(s, b.ox, b.oz, s.top + y, sign * r, i === 0);
       }
       section([
@@ -353,6 +367,7 @@ function pairedDeck(
   span: Span,
   mate: Span,
   off: Map<number, unknown>,
+  rail?: RailWalls,
 ) {
   const pair = span.pair!;
   const a = alignment(span),
@@ -399,9 +414,18 @@ function pairedDeck(
     )
     .sort((a, b) => a - b)
     .filter((m, i, v) => !i || m - v[i - 1] > 0.01);
-  if (off.has(span.way)) externalDeck(span, b, slats, a, knots);
+  if (off.has(span.way))
+    externalDeck(span, b, slats, a, knots, false, rail?.(span));
   if (off.has(mate.way))
-    externalDeck(mate, b, slats, z, knots.map((m) => total - m).reverse());
+    externalDeck(
+      mate,
+      b,
+      slats,
+      z,
+      knots.map((m) => total - m).reverse(),
+      false,
+      rail?.(mate),
+    );
   loft(b, mid, knots, (s) => {
     const w = room(s) * 0.5;
     return [
@@ -491,6 +515,7 @@ function render(
   from: number,
   to: number,
   offRoute = false,
+  rail?: RailWalls,
 ) {
   const at = alignment(span);
   const [road, l, h, p, q] = span.section;
@@ -567,7 +592,7 @@ function render(
       ];
     });
   if (offRoute && boundaries.length > 1)
-    externalDeck(span, b, slats, at, boundaries);
+    externalDeck(span, b, slats, at, boundaries, false, rail?.(span));
   // Even a trip starting exactly on the first expansion joint must have
   // something beneath the end of the deck. Bury the foot below terrain.
   for (const dir of [1, -1]) {
@@ -665,7 +690,15 @@ export function bridges(
   station: number,
   near: Iterable<Segment> = [],
   geo?: BufferGeometry,
+  walls?: number[],
 ) {
+  const rail: RailWalls | undefined =
+    walls && geo?.userData.walk && geo.userData.bridgeCount
+      ? (span) =>
+          samples.some((s) => s.onWalkway?.span.way === span.way)
+            ? walls
+            : undefined
+      : undefined;
   const ranges = new Map<number, { span: Span; from: number; to: number }>();
   for (const s of samples) {
     if (!s.span || s.m < station - 470 || s.m > station + 620) continue;
@@ -698,8 +731,9 @@ export function bridges(
     const other = span.pair && all.get(span.pair.mate)?.span;
     if (other) {
       if (span.way < other.way)
-        count += pairedDeck(b, steel, slats, span, other, off);
-    } else count += render(span, b, steel, slats, from, to, off.has(span.way));
+        count += pairedDeck(b, steel, slats, span, other, off, rail);
+    } else
+      count += render(span, b, steel, slats, from, to, off.has(span.way), rail);
   }
   return count;
 }

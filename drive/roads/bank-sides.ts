@@ -14,7 +14,11 @@ type Grade = (x: number, z: number, e: Link, y: number) => number;
 // too low. Carry a lower envelope along the recorded side road, enough
 // for a short level entrance followed by a ramp. Never transfer height
 // by proximity to the bank or across a second bridge or a grade change.
-export function entries(graph: Graph, banks = true): Grade | undefined {
+export function entries(
+  graph: Graph,
+  banks = true,
+  walks?: Set<number>,
+): Grade | undefined {
   const rise = new Map<Node, Leg[]>();
   function add(node: Node, leg: Leg) {
     const list = rise.get(node);
@@ -34,7 +38,11 @@ export function entries(graph: Graph, banks = true): Grade | undefined {
     // continuation and release the grade before the first fork.
     const deck =
       root.links.length === 2 &&
-      root.links.find((e) => e.structure?.span.bearings);
+      root.links.find(
+        (e) =>
+          e.structure &&
+          (walks ? walks.has(e.structure.span.way) : e.structure.span.bearings),
+      );
     if (deck && deck.structure) {
       const { span, start, end } = deck.structure;
       const m = deck.a === root ? start : end;
@@ -44,7 +52,7 @@ export function entries(graph: Graph, banks = true): Grade | undefined {
       let p = root,
         d = 0,
         edge = deck;
-      while (d < 67 && p.links.length === 2 && !path.has(p)) {
+      while (d < (walks ? 16 : 67) && p.links.length === 2 && !path.has(p)) {
         const next = p.links[0] === edge ? p.links[1] : p.links[0];
         if (!side(next) || next.kind !== deck.kind) break;
         if (
@@ -60,7 +68,7 @@ export function entries(graph: Graph, banks = true): Grade | undefined {
         edge = next;
       }
       const ramp = {
-        end: Math.min(d, 67),
+        end: Math.min(d, walks ? 16 : 67),
         grade: levelAt(span, m) - levelAt(span, m + (m === 0 ? 1 : -1)),
       };
       if (d > 12)
@@ -113,11 +121,15 @@ export function entries(graph: Graph, banks = true): Grade | undefined {
         // The leg is directed. Projecting the next node back on this
         // edge would raise an uphill approach twice at its entrance.
         if (a && a.edge !== e) continue;
-        const t = MathUtils.smoothstep(d, a ? a.end * 0.6 : 5, a?.end ?? 67);
-        high = Math.max(
-          high,
-          MathUtils.lerp(p.level + (a?.grade ?? 0) * d, 69 * h, t),
+        const t = MathUtils.smoothstep(
+          d,
+          walks ? 2 : a ? a.end * 0.6 : 5,
+          a?.end ?? 67,
         );
+        // With the walk on its own graph this road is secondary.
+        // Match its existing recessed asphalt in either direction.
+        const y = MathUtils.lerp(p.level + (a?.grade ?? 0) * d, 69 * h, t);
+        high = walks ? y : Math.max(high, y);
       }
     }
     approach(e.a, m);

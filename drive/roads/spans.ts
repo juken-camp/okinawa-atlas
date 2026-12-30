@@ -344,10 +344,11 @@ export function locate<T extends { line: Knot[] }>(
   z: number,
   dx: number,
   dz: number,
+  reach = 1.15,
 ) {
   if (dx === 0 && dz === 0) return;
   const { line } = span;
-  let best = ((1.15 * 128) / 69) ** 2,
+  let best = ((reach * 128) / 69) ** 2,
     result: { span: T; m: number; along: boolean } | undefined;
   for (let j = 1; j < line.length; j++) {
     const [a, b, start] = line[j - 1],

@@ -273,7 +273,7 @@ export function buildBranches(
   const carry = new Set<Link>(),
     fillRanges: number[] = [],
     groundRanges: number[] = [];
-  const project = surface(
+  const baseProject = surface(
     graph,
     carry,
     samples,
@@ -283,6 +283,23 @@ export function buildBranches(
     paths,
     levels,
   );
+  // On a separate sidewalk, also seat the neighbouring carriageway
+  // to its own abutment. Only connected links qualify, never crossings.
+  let ways: Set<number> | undefined;
+  if (geo.userData.walk && geo.userData.bridgeCount)
+    for (const s of samples)
+      if (s.onWalkway) (ways ??= new Set()).add(s.onWalkway.span.way);
+  const seats = ways ? entries(graph, false, ways) : undefined;
+  const project: typeof baseProject = seats
+    ? (x, z, e, supported = carry) => {
+        const p = baseProject(x, z, e, supported);
+        if (p.pin === STRUCTURE) return p;
+        const y = seats(x, z, e, p.y);
+        if (Math.abs(y - p.y) < 0.001 / 69) return p;
+        if (y > height(x, z) + 0.18 / 69) supported.add(e);
+        return { ...p, y, pin: FIXED };
+      }
+    : baseProject;
   // At this point only isolated ground continuations have been marked.
   // Later projections add unrelated crossing arms to the same fill set.
   const landings = carry.size

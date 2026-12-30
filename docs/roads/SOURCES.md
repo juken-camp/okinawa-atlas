@@ -315,3 +315,11 @@ done
 ```
 
 5m間隔、橋と坑内を除き、主路面から舗装の設定値0.138mを引いた標高の絶対差と、5mずつずらした30mの勾配の絶対差。開発13本は5A 822点、5B 256点、照合SHA256 `26308a7667e1498e4b0cb315ad9ccf43818502283cc51e7cdd0776f1990b7d54`。事後4本は227点、86点、`2ceace9d75267dd8b4d69e1824cdf8fc1c38d9d18308eb277c9cd0fc06e742a9`。1mmの位置ずれ、経路の不足や群の混在、DEM欠測での中断も確認した。
+
+### 橋と独立して記録された歩道
+
+2026-12-30 UTC に既存の徒歩網、OSM 12月21日版の橋属性、[沖縄県の幅員・縦断](BRIDGES.md)を突き合わせた。OpenStreetMap contributors、ODbL 1.0。地図データであり歩道中心の現地測量ではない。既存登録16車道の周辺の歩行用道1,319本から、橋の全区間で `highway=footway`、`bridge=yes`、`layer=1`、位置・向き・長さ・歩道側と幅が整合した6橋8本だけに限定。路肩側の街路、短い接近、立体交差は対象外。
+
+- [変換](../../scripts/roads/span-footways.mjs)の先頭に車道と歩道の way、始終点、節点数を明記。基点の walk・walk-info を実際に探索し、構造・歩道フラグを確認、既存 b2 の橋測点へ写す。1m以下の間隔で横断上の余裕を検査し、最も狭い来間でも25.6cm。実際の歩行者位置はさらに調整する。軸と断面を含む [対応表](../../drive/roads/span-footways.json) は2,396バイト、旧版の違う断面・軸や欠測時には使用しない。
+- `node scripts/roads/span-footways.mjs | cmp - drive/roads/span-footways.json` で再生成確認。元の歩行経路に変更があれば抽出条件から再確認する。b2の縦断は推定を含み、地図の歩道中心に標高観測値があるわけではない。
+- 瀬底は沖縄県『沖縄の橋梁2016』7〜10頁、国土地理院「全国最新写真（シームレス）」z18 [東](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/224191/110925.jpg)・[中央](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/224189/110926.jpg)・[西](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/224186/110926.jpg)で高欄・橋脚・アーチ・車道と歩道の並びを確認。画像や図面の転用なし。撮影年・現況や通行許可の保証なし。

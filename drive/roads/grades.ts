@@ -1,4 +1,5 @@
 import * as T from "three";
+import { footway } from "./span-footways.ts";
 import { boreGrades } from "./bore-grades.ts";
 import type { Bore } from "./bores.ts";
 import type { Station } from "./openings.ts";
@@ -20,7 +21,7 @@ type Field = {
   fills: Map<number, PointOn<Formation>>;
   ramps: Map<number, PointOn<Formation>>;
   seen: Set<number>;
-  stations: Map<number, Located>;
+  stations: Map<number, PointOn<Span>>;
   ends: Map<number, Located>;
 };
 const fields = new WeakMap<T.BufferGeometry, Field>();
@@ -36,6 +37,7 @@ function project<T extends Pick<Span, "line">>(
   count: number,
   step: number,
   trace: Pick<Span, "line"> = span,
+  distance = 1.15,
 ) {
   const p = g.attributes.position;
   let x0 = Infinity,
@@ -62,7 +64,7 @@ function project<T extends Pick<Span, "line">>(
     }
     const h = Math.max(0, i - 1),
       j = Math.min(count, i + 1);
-    const found = locate(trace, u, v, x(j) - x(h), z(j) - z(h));
+    const found = locate(trace, u, v, x(j) - x(h), z(j) - z(h), distance);
     const s = found && {
       ...found,
       span,
@@ -179,6 +181,31 @@ export function fitGrades(
         first = Math.min(first, a);
         last = Math.max(last, b);
       }
+      // Register only a sustained match to an independently mapped
+      // sidewalk, never a path that crosses or grazes this bridge.
+      if (g.userData.walk) {
+        const path = footway(s);
+        if (path) {
+          const hits = new Map<number, PointOn<Span>>();
+          const [i, j] = project(g, s, hits, n, step, path, 0.18);
+          for (let k = i; k <= j; k++) {
+            if (!hits.has(k)) continue;
+            const a = k,
+              start = hits.get(a)!;
+            while (k < j && hits.get(k + 1)?.along === start.along) k++;
+            // A short trip may lie entirely on the footway.
+            if (
+              Math.abs(hits.get(k)!.m - start.m) < 9 &&
+              (a !== 0 || k !== n || length < 3)
+            )
+              continue;
+            for (let t = a; t <= k; t++)
+              if (!marks.has(t)) marks.set(t, hits.get(t)!);
+            first = Math.min(first, a);
+            last = Math.max(last, k);
+          }
+        }
+      }
       // The adjoining causeway is supported on land. Match its grade
       // by the same continuous alignment but keep it out of the bridge
       // stations, which control sidewalks, guardrails and structural cuts.
@@ -255,13 +282,28 @@ export function fitGrades(
       (span.m === 0 || span.m === span.span.line[span.span.line.length - 1][2]);
     const s = outside ? bank : (span ?? bank);
     if (!s) continue;
-    write(i, levelAt(s.span, s.m));
+    // The shared sidewalk is 17 mm above the span datum, including
+    // its raised curb relative to the recessed background asphalt.
+    write(i, levelAt(s.span, s.m) + (span?.path ? 0.029 : 0));
     if (!held(i - 1) || !held(i + 1)) active.push(i);
   }
   // A real route may cross the median on a separate link, then go
   // along the other line. Independent tapers to the low DEM would
   // overwrite each other across that short walk. Interpolate between
   // the two known grades only where the route already connects them.
+  // A separately mapped footway can leave the surveyed causeway
+  // briefly before its matching bridge. Tie only this span's own bank
+  // on that end, not a different sidewalk or nearby structure.
+  const meetsWalk = (i: number, j: number) => {
+    const deck = marks.get(i),
+      land = fills.get(j);
+    if (!deck?.path || !land?.path || !deck.span.banks?.includes(land.span))
+      return false;
+    const end = land.span.end
+      ? deck.span.line[deck.span.line.length - 1][2]
+      : 0;
+    return Math.abs(deck.m - end) < step * 1.6;
+  };
   const joined = new Set<number>();
   for (let k = 1; k < active.length; k++) {
     const a = active[k - 1],
@@ -277,7 +319,12 @@ export function fitGrades(
       continue;
     const left = fills.get(a),
       right = fills.get(b);
-    if (!left || !right || !sameBank(left.span, right.span)) continue;
+    if (
+      !(left && right && sameBank(left.span, right.span)) &&
+      !meetsWalk(a, b) &&
+      !meetsWalk(b, a)
+    )
+      continue;
     const y = (i: number) => 69 * p.getY(2 * i);
     const low = y(a),
       gap = y(b) - low;
@@ -444,6 +491,12 @@ export function spanSection(g: T.BufferGeometry, s: Station) {
   const field = fields.get(g);
   if (field?.ends.has(s.index)) return;
   const p = field?.stations.get(s.index);
+  if (p?.path) {
+    s.onWalkway = p;
+    s.bits |= BRIDGE;
+    s.width = 2;
+    return;
+  }
   if (!p || !(s.bits & BRIDGE)) return;
   s.span = p;
   section(s, p);

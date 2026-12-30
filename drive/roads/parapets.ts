@@ -11,7 +11,8 @@ type Height = (s: Station) => number;
 const radius = (s: Station, side: number) =>
   s.width * 0.5 + (side > 0 ? s.vergeL : s.vergeR);
 const path = (s: Station, side: number) => (side > 0 ? s.sideL : s.sideR) === 2;
-const live = (s: Station) => !!(s.bits & BRIDGE) && (s.link?.kind ?? 0) < 10;
+const live = (s: Station) =>
+  !s.onWalkway && !!(s.bits & BRIDGE) && (s.link?.kind ?? 0) < 10;
 
 // Continuous concrete upstand and chamfered rails. The reference line is
 // the *outside* of the path/shoulder, never a fixed distance from a lane.
@@ -288,7 +289,7 @@ export function structures(
   const soil = new Float32Array(samples.length);
   const lift = new Float32Array(samples.length);
   const levels = samples.map((s, i) => {
-    if (live(s)) return 0;
+    if (live(s) || s.onWalkway) return 0;
     const level = y(s);
     const rise = initial ? Math.max(0, level - 69 * initial(s.m / length)) : 0;
     if (rise > 0.04) lift[i] = rise;

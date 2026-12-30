@@ -34,3 +34,5 @@ https://www.pref.okinawa.lg.jp/machizukuri/dorokotsu/1012976/1013000/1035613/102
 道路・歩道の地図記録には欠測や時期の差があります。
 塗装の寸法、舗装の質感や欠測時の幅は推定です。実際の交通規制や
 通行可否の確認、運転案内には使用できません。
+
+橋の独立歩道 drive/roads/span-footways.json は上記 ODbL 1.0 の対象です。© OpenStreetMap contributors。既存の徒歩網・橋の横断と軸から変換（scripts/roads/span-footways.mjs）。
