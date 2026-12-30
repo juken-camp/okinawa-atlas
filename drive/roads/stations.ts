@@ -1,5 +1,5 @@
 import { softCorners, cornerCode } from "./soft-corners.ts";
-import { fillets, guideBend, returnCode } from "./fillets.ts";
+import { fillets, guideBend, returnCode, returnGuide } from "./fillets.ts";
 import * as T from "three";
 import { cornerShoulder, roundTurns } from "./round-turns.ts";
 import {
@@ -325,6 +325,11 @@ export function describe(
     const corner = cornerShoulder(samples, n - start, data.source[n], onDeck);
     const prev = samples[Math.max(0, n - start - 1)];
     const bend = returnCode(s, prev, step) || cornerCode(corners, n - start);
+    // Borrow only a vacant stop slot. Keep the other sentinel intact.
+    if (bend > 0 && r === -1000 && l === -1000) {
+      const code = returnGuide(samples, n - start);
+      if (code) r = code;
+    }
     for (let v = 2 * n; v <= 2 * n + 1; v++) {
       roadWidth.setX(v, s.width);
       offsetM.setX(v, s.offset);

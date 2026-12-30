@@ -9,3 +9,15 @@ export function curveShift(code, t, side) {
   const power = side ? 14 : 4;
   return -(a * (1 - t) ** power + b * t ** power) / (8 * power);
 }
+
+// Pair of projected slopes for a left return. A regular stop
+// distance never carries a negative code below -1000.
+export function returnShift(mark, t) {
+  if (!(mark <= -2048)) return 0;
+  const pair = -2048 - mark;
+  return (
+    ((Math.floor(pair / 256) - 128) * (1 - t) ** 4 +
+      ((pair % 256) - 128) * t ** 4) /
+    512
+  );
+}

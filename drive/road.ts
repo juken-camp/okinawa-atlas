@@ -93,6 +93,12 @@ export function roadMaterial(
    // Reserve the second flat component for the channel slope.
    finish.x=-1.-mod(paving.x,8.)-8.*mod(paving.y,8.);
    finish.y=(floor(vergeM.z/2048.)-2048.)/1024.;
+   if(markM.x<=-2048.){
+     // Six low bits carry the two materials. A further pair of
+     // bytes encodes the guide at the ends of the swept interval.
+     finish.x-=64.*(-2048.-markM.x);
+     mark.xy=vec2(uv.y,float(gl_VertexID/2)/max(.01,uv.y));
+   }
  }else if(!walking&&vergeM.z<0.&&paving.w<64.){
    // A plain, unmarked car strip has no side materials or paint.
    // Its two triangles end on the same indexed station pair.
@@ -137,6 +143,15 @@ export function roadMaterial(
    float materials=-1.-finish.x;
    surface=pathUV.x<0.?materials:floor(materials*.125);
    if(pathUV.x>=0.)shoulder+=finish.y*(pathUV.y-station);
+   if(materials>=64.){
+     float pair=floor(materials/64.);
+     vec2 change=vec2(floor(pair/256.),mod(pair,256.))-128.;
+     float t=clamp(1.+(along-mark.x)*mark.y,0.,1.);
+     vec2 f=vec2(1.-t,t);
+     f*=f;
+     sizeM.x+=dot(change,f*f)/512.;
+     controls.xy=vec2(-1000.);
+   }
  }
  float specification=finish.z,midFade=.5;
  if(!walking&&finish.x>255.){

@@ -1,7 +1,7 @@
 // Isolate the two triangle interpolation error at a known section of
 // an unwrapped road. Reconstruct at t=.25,.5,.75 from actual Float32
 // positions and attributes. This is a CPU diagnostic, paired with captures.
-import { curveShift } from "./curve-sample.mjs";
+import { curveShift, returnShift } from "./curve-sample.mjs";
 import { guideBend } from "../../drive/roads/fillets.ts";
 import { pathToFileURL } from "node:url";
 import { selected, plan, pathAt } from "./courses.mjs";
@@ -39,7 +39,13 @@ function measure(a, b, c, dx, dz, sx, sz, p, q, expected) {
     Math.abs(mix("across") - expected),
     Math.abs(local - expected),
     Math.abs(local - mix("track")),
-    Math.abs(local - mix("track") - h * c.gradient - curveShift(c.code, t, 0)),
+    Math.abs(
+      local -
+        mix("track") -
+        h * c.gradient -
+        curveShift(c.code, t, 0) -
+        returnShift(c.turn, t),
+    ),
   ];
 }
 export function interpolation(g, track = false, first = 0, last = Infinity) {
@@ -52,6 +58,7 @@ export function interpolation(g, track = false, first = 0, last = Infinity) {
     const station = uv.getY(i);
     return {
       code,
+      turn: g.attributes.markM?.getX(i) ?? -1000,
       station,
       rate: (i >> 1) / Math.max(0.01, station),
       x: p.getX(i) * 69,
@@ -74,7 +81,12 @@ export function interpolation(g, track = false, first = 0, last = Infinity) {
     const [a, b, c, f] = [i - 2, i - 1, i, i + 1].map(vertex);
     for (const t of [0.25, 0.5, 0.75]) {
       for (const x of track
-        ? [a.track + (c.track - a.track) * t + curveShift(c.code, t, 0)]
+        ? [
+            a.track +
+              (c.track - a.track) * t +
+              curveShift(c.code, t, 0) +
+              returnShift(c.turn, t),
+          ]
         : [-2, -1, 0, 1, 2]) {
         if (Math.min(b.across, f.across) < Math.abs(x)) continue;
         const r = 0.5 + (0.5 * x) / b.across,

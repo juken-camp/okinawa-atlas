@@ -1,7 +1,7 @@
 // Recover three paths on the actual rendered triangles of the Ishigaki T.
 // Evaluate shader varyings at their barycentric weights with sweepUV's
 // station correction. Distances in this diagnostic are in scene metres.
-import { curveShift } from "./curve-sample.mjs";
+import { curveShift, returnShift } from "./curve-sample.mjs";
 import { courses } from "./courses.mjs";
 import { inspectCourse, ribbonFilter } from "./geometry.mjs";
 import { surfaceAt } from "./contact.mjs";
@@ -76,7 +76,8 @@ const result = await inspectCourse(
           offset == null
             ? mix(guide) +
               shift * stationChange.getX(c) +
-              curveShift(code(c), phase, 0)
+              curveShift(code(c), phase, 0) +
+              returnShift(g.attributes.markM.getX(c), phase)
             : row.w / 2 + mix(returnWidth) - shift * rate + offset;
         return true;
       });
@@ -103,7 +104,8 @@ const result = await inspectCourse(
         const m = mix(uv.getY(a), uv.getY(b));
         const target =
           offset == null
-            ? mix(guide(a), guide(b))
+            ? mix(guide(a), guide(b)) +
+              returnShift(g.attributes.markM.getX(b), f)
             : mix(width(a), width(b)) + offset;
         const xy = (x, y = x) =>
           point(a, x).map((v, i) => mix(v, point(b, y)[i]));

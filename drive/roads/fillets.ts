@@ -80,3 +80,45 @@ export function fillets(samples: Station[], step: number, source: Uint8Array) {
     }
   }
 }
+
+// Match the guide tangents u-kN and v+kN across a skewed return.
+// Supply a short fourth-power correction, centred on the knot. Its
+// value there is -k/4. Keep out of the inner gutter and the median.
+function tangent(
+  p: Station | undefined,
+  s: Station | undefined,
+  q: Station | undefined,
+) {
+  if (!p?.fillet || !s?.fillet || !q?.fillet) return 0;
+  const a = p.offset + guideBend(p.fillet),
+    b = s.offset + guideBend(s.fillet),
+    c = q.offset + guideBend(q.fillet);
+  const x = 69 * (s.x - p.x) + s.nx * b - p.nx * a,
+    z = 69 * (s.z - p.z) + s.nz * b - p.nz * a;
+  const u = 69 * (q.x - s.x) + q.nx * c - s.nx * b,
+    v = 69 * (q.z - s.z) + q.nz * c - s.nz * b;
+  const cross = x * v - z * u,
+    dot = x * u + z * v,
+    den = (x + u) * s.nz - (z + v) * s.nx;
+  if (
+    dot <= 0.05 ||
+    Math.abs(cross) < 0.025 * dot ||
+    Math.abs(den) < 0.6 ||
+    Math.min(x * x + z * z, u * u + v * v) < 0.24
+  )
+    return 0;
+  const cap = Math.max(
+    0,
+    Math.min(
+      80,
+      Math.floor(512 * Math.min(b - 0.45, s.width * 0.5 - b - 0.45)),
+    ),
+  );
+  return Math.max(-cap, Math.min(cap, Math.round((128 * cross) / den)));
+}
+
+export function returnGuide(samples: Station[], i: number) {
+  const a = tangent(samples[i - 2], samples[i - 1], samples[i]),
+    b = tangent(samples[i - 1], samples[i], samples[i + 1]);
+  return a || b ? -2048 - ((a + 128) * 256 + b + 128) : 0;
+}
