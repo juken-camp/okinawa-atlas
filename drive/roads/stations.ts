@@ -1,3 +1,4 @@
+import { softCorners, cornerCode } from "./soft-corners.ts";
 import { fillets, guideBend, returnCode } from "./fillets.ts";
 import * as T from "three";
 import { cornerShoulder, roundTurns } from "./round-turns.ts";
@@ -278,6 +279,9 @@ export function describe(
     : 0;
   fitFacades(samples, geo, step, limits);
   if (!data.walk) fillets(samples, step, data.source);
+  const corners = data.walk
+    ? undefined
+    : softCorners(samples, data.source, limits);
   const first = Math.max(0, Math.floor((t * length - 482) / step));
   const last = Math.min(count, Math.ceil((t * length + 632) / step));
   data.surveyCount = 0;
@@ -320,7 +324,7 @@ export function describe(
     }
     const corner = cornerShoulder(samples, n - start, data.source[n], onDeck);
     const prev = samples[Math.max(0, n - start - 1)];
-    const bend = returnCode(s, prev, step);
+    const bend = returnCode(s, prev, step) || cornerCode(corners, n - start);
     for (let v = 2 * n; v <= 2 * n + 1; v++) {
       roadWidth.setX(v, s.width);
       offsetM.setX(v, s.offset);

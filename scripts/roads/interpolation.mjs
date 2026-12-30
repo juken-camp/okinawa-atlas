@@ -1,6 +1,7 @@
 // Isolate the two triangle interpolation error at a known section of
 // an unwrapped road. Reconstruct at t=.25,.5,.75 from actual Float32
 // positions and attributes. This is a CPU diagnostic, paired with captures.
+import { curveShift } from "./curve-sample.mjs";
 import { guideBend } from "../../drive/roads/fillets.ts";
 import { pathToFileURL } from "node:url";
 import { selected, plan, pathAt } from "./courses.mjs";
@@ -30,11 +31,15 @@ function measure(a, b, c, dx, dz, sx, sz, p, q, expected) {
     Z = nz + h * sz;
   const local =
     ((x - h * dx) * X + (z - h * dz) * Z) / Math.max(0.001, X * X + Z * Z);
+  const t = Math.max(
+    0,
+    Math.min(1, 1 + (mix("station") + h - c.station) * c.rate),
+  );
   return [
     Math.abs(mix("across") - expected),
     Math.abs(local - expected),
     Math.abs(local - mix("track")),
-    Math.abs(local - mix("track") - h * c.gradient),
+    Math.abs(local - mix("track") - h * c.gradient - curveShift(c.code, t, 0)),
   ];
 }
 export function interpolation(g, track = false, first = 0, last = Infinity) {
@@ -43,7 +48,12 @@ export function interpolation(g, track = false, first = 0, last = Infinity) {
     const across = (uv.getX(i) - 0.5) * 16.8,
       nx = axis.getX(i),
       nz = axis.getY(i);
+    const code = g.userData.walk ? 0 : g.attributes.vergeM.getZ(i);
+    const station = uv.getY(i);
     return {
+      code,
+      station,
+      rate: (i >> 1) / Math.max(0.01, station),
       x: p.getX(i) * 69,
       z: p.getZ(i) * 69,
       nx,
@@ -51,9 +61,7 @@ export function interpolation(g, track = false, first = 0, last = Infinity) {
       across,
       track:
         g.attributes.offsetM.getX(i) +
-        (g.userData.walk
-          ? 0
-          : guideBend((g.attributes.vergeM.getZ(i) % 2048) / 1000)),
+        (code > 0 ? guideBend((code % 2048) / 1000) : 0),
       gradient: g.attributes.stationChange?.getX(i) ?? 0,
       px: nx * across,
       pz: nz * across,
@@ -66,7 +74,7 @@ export function interpolation(g, track = false, first = 0, last = Infinity) {
     const [a, b, c, f] = [i - 2, i - 1, i, i + 1].map(vertex);
     for (const t of [0.25, 0.5, 0.75]) {
       for (const x of track
-        ? [a.track + (c.track - a.track) * t]
+        ? [a.track + (c.track - a.track) * t + curveShift(c.code, t, 0)]
         : [-2, -1, 0, 1, 2]) {
         if (Math.min(b.across, f.across) < Math.abs(x)) continue;
         const r = 0.5 + (0.5 * x) / b.across,

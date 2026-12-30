@@ -93,6 +93,10 @@ export function roadMaterial(
    // Reserve the second flat component for the channel slope.
    finish.x=-1.-mod(paving.x,8.)-8.*mod(paving.y,8.);
    finish.y=(floor(vergeM.z/2048.)-2048.)/1024.;
+ }else if(!walking&&vergeM.z<0.&&paving.w<64.){
+   // A plain, unmarked car strip has no side materials or paint.
+   // Its two triangles end on the same indexed station pair.
+   finish.xyz=vec3(-vergeM.z/2048.,uv.y,float(gl_VertexID/2)/max(.01,uv.y));
  }
  `,
       );
@@ -133,6 +137,19 @@ export function roadMaterial(
    float materials=-1.-finish.x;
    surface=pathUV.x<0.?materials:floor(materials*.125);
    if(pathUV.x>=0.)shoulder+=finish.y*(pathUV.y-station);
+ }
+ float specification=finish.z,midFade=.5;
+ if(!walking&&finish.x>255.){
+   surface=0.;
+   specification=0.;
+   vec2 knots=vec2(floor(finish.x/4096.),mod(finish.x,4096.));
+   float t=clamp(1.+(along-finish.y)*finish.z,0.,1.);
+   vec2 f=vec2(1.-t,t),sq=f*f,w=sq*sq;
+   sizeM.x+=dot(w,vec2(8.)-floor(knots/256.))/32.;
+   // Only redistribute opacity *inside* the existing 16 cm feather.
+   // The opaque strip and the clipping boundary do not move.
+   vec2 slope=vec2(8.)-mod(floor(knots/(pathUV.x<0.?1.:16.)),16.);
+   midFade+=dot(w*w*w*sq,slope)/(112.*.16);
  }
  surface=mod(surface,8.);
  bool deckSpan=shoulder>.0;
@@ -180,8 +197,8 @@ export function roadMaterial(
    float strength=1.-smoothstep(.04,.53,open);
    strength*=smoothstep(1.7,2.46,approach==0.?abs(crossing):-approach*crossing);
    vec2 paintPixel=vec2(pixel.x,pixel.y*paintScale);
-   float line=lines(pathUV.x,stripeM,edge,lanes,controls.w,finish.z,lineInset,paintPixel);
-   if(deckSpan&&lanes==2.&&finish.z!=1.){
+   float line=lines(pathUV.x,stripeM,edge,lanes,controls.w,specification,lineInset,paintPixel);
+   if(deckSpan&&lanes==2.&&specification!=1.){
      line=max(ink(abs(pathUV.x)-edge+lineInset,.075,pixel.x),ink(pathUV.x,.065,pixel.x)*dash(stripeM,paintPixel.y));
    }
    road=mix(road,paint,line*strength);
@@ -246,6 +263,11 @@ export function roadMaterial(
    road=mix(road,paint,marks*(.78+.22*smoothstep(.035,.145,patches.r)));
  }
  float feather=smoothstep(lip-(foot?.085:.16),lip,across);
+ if(midFade!=.5&&across>lip-.16){
+   float t=clamp(1.+(across-lip)/.16,0.,1.);
+   float v=t*(1.-midFade);
+   feather=smoothstep(0.,1.,v/(v+(1.-t)*midFade));
+ }
  diffuseColor.a*=1.-feather;
  diffuseColor.rgb=mix(road,roadBase,edgeBlend*smoothstep(-.48,.1,across)*.58);
  `,

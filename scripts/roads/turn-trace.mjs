@@ -1,6 +1,7 @@
 // Recover three paths on the actual rendered triangles of the Ishigaki T.
 // Evaluate shader varyings at their barycentric weights with sweepUV's
 // station correction. Distances in this diagnostic are in scene metres.
+import { curveShift } from "./curve-sample.mjs";
 import { courses } from "./courses.mjs";
 import { inspectCourse, ribbonFilter } from "./geometry.mjs";
 import { surfaceAt } from "./contact.mjs";
@@ -37,7 +38,7 @@ const result = await inspectCourse(
     const centre = at(t);
     const road = surfaceAt(g, centre.x, centre.z, 0, 0, 32);
     const code = (i) => (vergeM.itemSize === 3 ? vergeM.getZ(i) : 0);
-    const edge = (i) => (code(i) % 2048) / 1000;
+    const edge = (i) => (code(i) > 0 ? (code(i) % 2048) / 1000 : 0);
     const returnWidth = (i) =>
       Math.max(Math.floor(paving.getY(i) / 8) * 0.25, edge(i));
     const guide = (i) => offsetM.getX(i) + 0.4 * edge(i) ** 3;
@@ -63,9 +64,19 @@ const result = await inspectCourse(
         const shift = row.m - mix((i) => uv.getY(i));
         const rate =
           code(c) > 0 ? (Math.floor(code(c) / 2048) - 2048) / 1024 : 0;
+        const finish = uv.getY(c);
+        const phase = Math.max(
+          0,
+          Math.min(
+            1,
+            1 + ((row.m - finish) * (c >> 1)) / Math.max(0.01, finish),
+          ),
+        );
         row.target =
           offset == null
-            ? mix(guide) + shift * stationChange.getX(c)
+            ? mix(guide) +
+              shift * stationChange.getX(c) +
+              curveShift(code(c), phase, 0)
             : row.w / 2 + mix(returnWidth) - shift * rate + offset;
         return true;
       });
