@@ -4,8 +4,8 @@ import { enclosureAt } from "./enclosure";
 import { streetWalls } from "./skyline";
 import { ambience } from "./ambience";
 import { streetClock } from "./street-clock.ts";
-import { bearings, cameraPath, steadyCamera, smoothReturn } from "./journey-camera";
-import { eyeFov, lookDrag } from "./camera-look";
+import { advanceLift, bearings, cameraPath, steadyCamera, smoothReturn } from "./journey-camera";
+import { canLook, eyeFov, lookDrag, lookTilt } from "./camera-look";
 import { roadGeometry } from "./roads/ribbon.ts";
 import { tripMap } from "./trip-map";
 import { openingRate, rateLabel, routeDistance } from "./route-playback";
@@ -450,6 +450,9 @@ export function tour(
   const stabilize = steadyCamera(),
     recenter = smoothReturn();
   function faceForward(animate = true) {
+    // Ignore subsequent moves from a finger still on the old view.
+    drag = undefined;
+    if (animate && recenter.active && !reduced.matches) return;
     recenter.start(yaw, tilt, !animate || reduced.matches);
     if (recenter.active) cameraTime = performance.now();
     else yaw = tilt = 0;
@@ -459,16 +462,16 @@ export function tour(
     faceForward();
   };
   look.onpointerdown = (e) => {
-    if (!e.isPrimary || drag) return;
+    if (drag || !canLook(e, roam.active)) return;
     if (switching) cancelSwitch();
-    pause();
-    recenter.cancel();
+    if (roam.active) recenter.cancel();
+    else pause();
     look.setPointerCapture(e.pointerId);
     drag = lookDrag(e, yaw, tilt, look.clientWidth, look.clientHeight, cam.fov);
   };
   look.onpointermove = (e) => {
     if (!drag || drag.id !== e.pointerId) return;
-    const next = drag.move(e.clientX, e.clientY, high);
+    const next = drag.move(e.clientX, e.clientY, high, lift);
     if (next.yaw === yaw && next.tilt === tilt) return;
     ({ yaw, tilt } = next);
     schedule();
@@ -486,15 +489,12 @@ export function tour(
     if (!e.key.startsWith("Arrow")) return;
     e.preventDefault();
     pause();
-    recenter.cancel();
+    drag = undefined;
     yaw += e.key === "ArrowLeft" ? 0.15 : e.key === "ArrowRight" ? -0.15 : 0;
-    tilt = high
-      ? 0
-      : T.MathUtils.clamp(
-          tilt + (e.key === "ArrowUp" ? 0.1 : e.key === "ArrowDown" ? -0.1 : 0),
-          -0.95,
-          1.1,
-        );
+    tilt = lookTilt(
+      tilt, e.key === "ArrowUp" ? 0.1 : e.key === "ArrowDown" ? -0.1 : 0,
+      high, lift,
+    );
   };
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const touchLook = matchMedia("(pointer: coarse)");
@@ -704,6 +704,7 @@ export function tour(
   }
   el("endTour").onclick = () => stop();
   function pause() {
+    recenter.cancel();
     audio.mute();
     playing = false;
     last = 0;
@@ -718,9 +719,9 @@ export function tour(
       timeline.reset();
       previousProgress = 0;
     }
-    playing = !playing;
-    if (playing) faceForward();
-    else audio.mute();
+    if (playing) return pause();
+    playing = true;
+    faceForward();
     last = 0;
     schedule();
   };
@@ -798,15 +799,14 @@ export function tour(
     const l = currentRoute;
     const total = duration() || 1;
     const rate = Number(speed.value);
+    // Play stays cancellable during the return. Keep progress, the
+    // street clock, sound and instruments still until facing forward.
+    const advancing = playing && !recenter.aligning;
     const elapsed =
-      !warming && last && playing ? T.MathUtils.clamp(now - last, 0, 500) : 0;
+      !warming && last && advancing ? T.MathUtils.clamp(now - last, 0, 500) : 0;
     const dt = cameraTime ? T.MathUtils.clamp(now - cameraTime, 0, 180) : 0;
     cameraTime = now;
-    const slide = (current: number, target: number, ms: number) =>
-      reduced.matches
-        ? target
-        : current + T.MathUtils.clamp(target - current, -dt / ms, dt / ms);
-    lift = slide(lift, Number(high), 1150);
+    lift = advanceLift(lift, high, dt, reduced.matches);
     const blend = T.MathUtils.smootherstep(lift, 0, 1);
     const kph = Number(car ? carSpeed : walkSpeed);
     const {
@@ -937,6 +937,7 @@ export function tour(
       ({ yaw, tilt } = recenter.step(dt, forward + yaw - cam.rotation.y));
       if (recenter.active) schedule();
     }
+    if (lift === 1) tilt = 0;
     cam.rotation.set(
       T.MathUtils.lerp(
         (city ? grade + (car ? 0.105 : 0.093) : grade + 0.041) + tilt,
@@ -973,7 +974,7 @@ export function tour(
     // Only actual travel advances the street. The observer can walk away
     // from a paused route while keeping its original station and speed.
     timeline.advance(
-      !warming && !document.hidden, playing, (progress - previousProgress) * total, dt, walked,
+      !warming && !document.hidden, advancing, (progress - previousProgress) * total, dt, walked,
     );
     previousProgress = progress;
     const streetTime = timeline.seconds;
@@ -1068,7 +1069,7 @@ export function tour(
     if (toggle.textContent !== next) toggle.textContent = next;
     toggle.disabled = (done && !follow) || !!switching;
     if (car)
-      gauge(playing && !warming ? kph : 0, l.length * fraction);
+      gauge(advancing && !warming && !done ? kph : 0, l.length * fraction);
     const facing = cam.getWorldDirection(new T.Vector3());
     if (lift === 1)
       facing.set(-Math.sin(heading + yaw), 0, -Math.cos(heading + yaw));
@@ -1109,9 +1110,11 @@ export function tour(
         "°",
     );
     el("front").hidden = !yaw && !tilt;
+    label("front", recenter.active ? "戻り中" : "正面へ");
     label(
       "lookTip",
-      done ? "再生で出発点へ" : touchLook.matches ? "指で見回す" : "ドラッグで見回す",
+      done ? "再生で出発点へ" : recenter.aligning ? "正面に戻ります"
+        : touchLook.matches ? "指で見回す" : "ドラッグで見回す",
     );
     panel.classList.toggle("looking", !!yaw || !!tilt);
     const traveled = l.length * fraction;
@@ -1186,7 +1189,7 @@ export function tour(
           walking: mode === "walk",
         },
         now,
-        playing,
+        advancing && !done,
       );
     last = warming ? 0 : now;
     if (playing && !warming) schedule();

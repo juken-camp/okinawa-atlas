@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { eyeFov, lookDrag } from "../drive/camera-look.ts";
+import { canLook, eyeFov, lookDrag, lookTilt } from "../drive/camera-look.ts";
 import { smoothReturn } from "../drive/journey-camera.ts";
 
 const point = { clientX: 13, clientY: 245, pointerId: 4, pointerType: "touch" };
@@ -87,5 +87,34 @@ test("画角は縦長・横長で元の値を保ち、正方形をまたいで�
       previous = fov;
     }
     assert.equal(previous, 62);
+  }
+});
+
+test("散策中は左指で移動しながら右指で見回せる。車内の追加タッチは無視", () => {
+  for (const pointerType of ["touch", "mouse", "pen"]) {
+    const primary = { pointerType, isPrimary: true };
+    const second = { pointerType, isPrimary: false };
+    assert.equal(canLook(primary, false), true);
+    assert.equal(canLook(primary, true), true);
+    assert.equal(canLook(second, false), false);
+    assert.equal(canLook(second, true), pointerType === "touch");
+  }
+});
+
+test("上空への移行中は画面に触れても傾きを維持し、真上でのみ解除", () => {
+  for (const tilt of [-0.95, 0, 0.25, 1.1]) {
+    const drag = lookDrag(point, 0, tilt, 393, 852, 83);
+    for (const lift of [0, 0.1, 0.5, 0.99]) {
+      const nudge = drag.move(point.clientX + 1, point.clientY, true, lift);
+      close(nudge.tilt, tilt);
+      close(nudge.yaw, 0);
+      const pan = drag.move(point.clientX + 60, point.clientY + 40, true, lift);
+      assert.ok(pan.yaw > 0);
+      close(pan.tilt, tilt);
+      close(lookTilt(tilt, 0.1, true, lift), tilt);
+    }
+    close(drag.move(100, 180, true, 1).tilt, 0);
+    close(lookTilt(tilt, -0.1, true, 1), 0);
+    close(lookTilt(tilt, 0.1, false, 0.8), Math.min(1.1, tilt + 0.1));
   }
 });

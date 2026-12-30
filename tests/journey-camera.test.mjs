@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Camera, Scene, Vector3 } from "three";
 import {
+  advanceLift,
   bearings,
   cameraPath,
   smoothReturn,
@@ -180,4 +181,47 @@ test("散策は着地したフレームの目線から開始。待機中は移�
   key("keyup");
   close(frame(), 0);
   walk.leave();
+});
+
+test("目線と上空の切替は通常1.15秒。遅い端末でも一度に大きく動かさない", () => {
+  for (const fps of [60, 30, 15, 10, 5, 2]) {
+    const dt = 1000 / fps;
+    for (const high of [false, true]) {
+      let value = Number(!high), frames = 0;
+      while (value !== Number(high)) {
+        const next = advanceLift(value, high, dt, false);
+        assert.ok(high ? next > value : next < value);
+        assert.ok(Math.abs(value - next) <= 120 / 1150 + 1e-9);
+        value = next;
+        assert.ok(++frames < 80);
+      }
+      assert.ok(Math.abs(frames - 1150 / Math.min(dt, 120)) <= 1);
+      close(advanceLift(0.35, high, dt, true), Number(high));
+      close(advanceLift(0.35, high, -1, false), 0.35);
+    }
+    close(advanceLift(advanceLift(0.35, true, dt, false), false, dt, false), 0.35);
+  }
+});
+
+test("正面に戻るまで早送りを保留し、小さな見回しと動作軽減ではすぐ再生", () => {
+  for (const [yaw, tilt] of [[Math.PI, 0], [-1.2, 0.3], [0, 0.6], [0.15, 0]]) {
+    const recenter = smoothReturn();
+    recenter.start(yaw, tilt, false);
+    let frames = 0;
+    while (recenter.active) {
+      assert.equal(recenter.aligning, Math.hypot(yaw, tilt) > 10 * rad);
+      const next = recenter.step(1000 / 30);
+      if (!recenter.active) {
+        close(next.yaw, 0);
+        close(next.tilt, 0);
+      }
+      assert.ok(++frames <= 31);
+    }
+    assert.equal(recenter.aligning, false);
+    recenter.start(yaw, tilt, true);
+    assert.equal(recenter.aligning, false);
+    recenter.start(yaw, tilt, false);
+    recenter.cancel();
+    assert.equal(recenter.aligning, false);
+  }
 });

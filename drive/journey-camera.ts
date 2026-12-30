@@ -276,9 +276,20 @@ export function steadyCamera() {
   };
 }
 
+export function advanceLift(
+  current: number, high: boolean, dt: number, reduced: boolean,
+) {
+  if (reduced) return Number(high);
+  // Preserve the 1.15 s ascent at normal frame rates. A delayed frame
+  // should not cross a third of the height in a single jump.
+  const step = limit(dt, 0, 120) / 1150;
+  return limit(current + (high ? step : -step), 0, 1);
+}
+
 export function smoothReturn() {
   let savedYaw = 0,
     savedTilt = 0,
+    alignFirst = false,
     elapsed = 0,
     duration = 0;
   return {
@@ -286,14 +297,20 @@ export function smoothReturn() {
       savedYaw = wrap(yaw);
       savedTilt = tilt;
       elapsed = 0;
-      duration =
-        reduced || !(yaw || tilt) ? 0 : 235 + 235 * Math.hypot(savedYaw, tilt);
+      const distance = Math.hypot(savedYaw, tilt);
+      // A small nudge (including one arrow-key press) can settle in
+      // motion. From a side or rear view, show the route before moving.
+      alignFirst = distance > MathUtils.degToRad(10);
+      duration = reduced || !distance ? 0 : 235 + 235 * distance;
     },
     cancel() {
       duration = 0;
     },
     get active() {
       return elapsed < duration;
+    },
+    get aligning() {
+      return alignFirst && elapsed < duration;
     },
     step(ms: number, travel = 0) {
       // When the route is already turning toward the front, avoid

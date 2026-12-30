@@ -12,6 +12,27 @@ function arc(x: number, rise: number, fine: number, fast: number) {
   return x * (fine + (fast - fine) * t * t * (1 - 0.5 * t));
 }
 
+export function canLook(
+  pointer: Pick<PointerEvent, "isPrimary" | "pointerType">,
+  roaming: boolean,
+) {
+  // A thumb on the walk stick can own the primary touch. The caller
+  // still allows only one pointer on the view itself.
+  return pointer.isPrimary || (roaming && pointer.pointerType === "touch");
+}
+
+export function lookTilt(
+  current: number,
+  delta: number,
+  high: boolean,
+  lift: number,
+) {
+  // On the way up the user's pitch still contributes to the view.
+  // Clearing it at the first touch can drop the horizon by 60°.
+  if (high) return lift < 1 ? current : 0;
+  return MathUtils.clamp(current + delta, -0.95, 1.1);
+}
+
 export function lookDrag(
   start: Pick<PointerEvent, "pointerId" | "pointerType" | "clientX" | "clientY">,
   yaw: number,
@@ -34,7 +55,7 @@ export function lookDrag(
   const distance = (d: number) => Math.max(0, Math.abs(d) - slop);
   return {
     id: pointerId,
-    move(x: number, y: number, high: boolean) {
+    move(x: number, y: number, high: boolean, lift = Number(high)) {
       // Use displacement from the original press. Coalescing move events
       // cannot change the final angle or introduce drift on the way back.
       const dx = x - clientX;
@@ -46,7 +67,7 @@ export function lookDrag(
       const pitch = arc(distance(dy), vertical * 0.4, fine, 1.45 / vertical);
       return {
         yaw: yaw + Math.sign(dx) * angle,
-        tilt: high ? 0 : MathUtils.clamp(tilt + Math.sign(dy) * pitch, -0.95, 1.1),
+        tilt: lookTilt(tilt, Math.sign(dy) * pitch, high, lift),
       };
     },
   };
