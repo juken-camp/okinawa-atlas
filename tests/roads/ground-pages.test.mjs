@@ -36,7 +36,7 @@ test("地形の補助区画の個数・座標・保護地点・海岸方向の�
   }
   assert.deepEqual(
     [files.h1.length, n, fixed, shore],
-    [257, 155832, 2405, 80523],
+    [257, 155832, 2418, 80523],
   );
 });
 
@@ -207,4 +207,39 @@ test("岩礁の補助標高は同じ区画の対応する海岸片だけに付�
       assert.equal(groundRows(id, [...data.slice(0, 5), bad]), undefined);
   }
   assert.deepEqual([pages, edges], [86, 3111]);
+});
+
+test("橋と坑道の全線分に対応する保護セルを h1 に含める", () => {
+  const fixed = new Set();
+  for (const id of files.h1) {
+    const page = groundRows(id, unpack(id));
+    for (const p of page.fixed)
+      if (p.y === 3) fixed.add(Math.floor(p.x) * 65536 + Math.floor(p.z));
+  }
+  const missing = new Set();
+  // Check the intervals used to compile the controls. Some lines span
+  // more than one h1 tile and their endpoints alone are insufficient.
+  for (const family of ["b2", "t1"])
+    for (const id of files[family]) {
+      const page = JSON.parse(
+        gunzipSync(readFileSync("public/roads/" + family + "/" + id + ".bin")),
+      );
+      for (const { line } of page[3]) {
+        for (let i = 1; i < line.length; i++) {
+          const [x, z] = line[i - 1],
+            [u, v] = line[i];
+          const n = Math.max(
+            1,
+            Math.ceil((Math.hypot(u - x, v - z) * 3) / 128),
+          );
+          for (let j = 0; j <= n; j++) {
+            const a = Math.floor((x + ((u - x) * j) / n) / 128);
+            const b = Math.floor((z + ((v - z) * j) / n) / 128);
+            if (!fixed.has(a * 65536 + b))
+              missing.add([family, id, a, b].join("/"));
+          }
+        }
+      }
+    }
+  assert.deepEqual([...missing], []);
 });
