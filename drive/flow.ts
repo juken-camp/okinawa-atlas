@@ -20,6 +20,37 @@ export function routeStyle(p: Pick<Vector3, "x" | "z">) {
 const unit = (m: number, len: number) => MathUtils.clamp(m / len, 0, 1);
 const clamp = MathUtils.clamp;
 
+export type TrafficEntry = {
+  id: number;
+  index: number;
+  station: number;
+  direction: LaneDirection;
+  speed: number;
+  distance: number;
+};
+const cruise = (d: LaneDirection) => (d < 0 ? 7.38 : 6.62);
+function motion(id: number, nominal: number, seconds: number) {
+  const omega = 0.19 + Math.sin(id * 0.393) * 0.038;
+  const phase = id * 6.27 + id * 0.877;
+  const angle = phase + omega * seconds;
+  const distance = seconds * nominal + 4.3 * (Math.sin(angle) - Math.sin(phase));
+  const speed = nominal + 4.3 * omega * Math.cos(angle);
+  return { distance, speed };
+}
+
+// Invert the same monotone odometer used for wheel spin. A moving target
+// starts at station at time zero. Subtract its pace to find the meeting time.
+export function trafficArrival(car: TrafficEntry, station: number, pace = 0) {
+  const goal = car.distance + car.direction * (station - car.station);
+  const nominal = cruise(car.direction) - car.direction * pace;
+  let t = goal / nominal;
+  for (let i = 0; i < 4; i++) {
+    const { distance, speed } = motion(car.id, nominal, t);
+    t += (goal - distance) / speed;
+  }
+  return t;
+}
+
 // Station is in metres. A traveller's own pace is not traffic speed. Keep
 // identities stable as the camera moves, scrubs, goes overhead or waits.
 export function trafficFlow(
@@ -28,18 +59,11 @@ export function trafficFlow(
   walk: boolean,
   style = 0,
 ) {
-  const entries: {
-    id: number;
-    index: number;
-    station: number;
-    direction: LaneDirection;
-    speed: number;
-    distance: number;
-  }[] = [];
+  const entries: TrafficEntry[] = [];
   for (const direction of (walk ? [-1, 1] : [-1]) as LaneDirection[]) {
     const opposing = direction < 0,
       period = opposing ? 84 : 122;
-    const nominal = opposing ? 7.38 : 6.62;
+    const nominal = cruise(direction);
     const around = (cursor - direction * seconds * nominal) / period;
     for (let i = Math.floor(around) - 2; i <= Math.floor(around) + 3; i++) {
       const id = i * 2 + (opposing ? 0 : 1);
@@ -47,14 +71,9 @@ export function trafficFlow(
         i * period +
         (opposing ? 26 : 43) +
         13 * Math.sin(i * 3.781 + direction + style * 0.187);
-      const omega = 0.19 + Math.sin(id * 0.393) * 0.038;
-      const phase = id * 6.27 + id * 0.877;
-      const angle = phase + omega * seconds;
-      const distance =
-        seconds * nominal + 4.3 * (Math.sin(angle) - Math.sin(phase));
+      const { distance, speed } = motion(id, nominal, seconds);
       const station = initial + direction * distance;
       if (station < cursor - 93 || station > cursor + 158) continue;
-      const speed = nominal + 4.3 * omega * Math.cos(angle);
       const index = Math.floor(
         MathUtils.euclideanModulo(
           Math.sin(id * 738.53 + 113.909 + style * 0.753) * 1234,

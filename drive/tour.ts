@@ -980,7 +980,10 @@ export function tour(
     panel.dataset.streetTime = streetTime.toFixed(3);
     const here = unproject(roam.active ? cam.position : p);
     timeOfDay.frame(here, streetTime);
-    decor?.update(l.at, l.length, fraction, l.ribbon.geometry, !!changed, streetTime);
+    decor?.update(
+      l.at, l.length, fraction, l.ribbon.geometry, !!changed, streetTime,
+      roam.active ? 0 : Number(car ? carSpeed : walkSpeed) / 3.6,
+    );
     canvas.dataset.oncoming = String(roadData.oncoming ?? 0);
     canvas.dataset.compacts = String(roadData.compacts ?? 0);
     canvas.dataset.roadTags = String(roadData.tags[Math.round(atIndex)]);

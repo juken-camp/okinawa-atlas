@@ -1,10 +1,12 @@
 import { routeStyle, trafficFlow, vehiclePose } from "./flow";
+import { trafficWindows } from "./traffic-window";
 import { props } from "./props";
 import { light, night, wet } from "./light";
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 // Decorative oncoming traffic follows the replay clock, including pauses and seeks.
 export function traffic(scene: T.Scene, redraw: () => void) {
+  const windowsAt = trafficWindows();
   const garage = new T.Group();
   scene.add(garage);
   const kei = props(garage, "street/kei", redraw),
@@ -99,6 +101,7 @@ export function traffic(scene: T.Scene, redraw: () => void) {
     seconds: number,
     walk: boolean,
     pathOffset: (m: number) => number,
+    pace: number,
   ) {
     kei.clear();
     hatch.clear();
@@ -122,15 +125,10 @@ export function traffic(scene: T.Scene, redraw: () => void) {
       };
     }[] = [];
     const route = { at, length, widthAt, tagsAt, deck };
+    const admit = windowsAt(route, cursor, seconds, walk, pace);
     let compacts = 0;
-    for (const {
-      id,
-      index: n,
-      direction,
-      speed,
-      distance,
-      station,
-    } of trafficFlow(cursor, seconds, walk, routeStyle(at(0)))) {
+    for (const car of trafficFlow(cursor, seconds, walk, routeStyle(at(0)))) {
+      const { id, index: n, direction, speed, distance, station } = car;
       const cab = n % 10 < 2,
         compact = !cab && n % 10 < 6;
       const body = cab ? taxi : compact ? hatch : kei;
@@ -151,6 +149,7 @@ export function traffic(scene: T.Scene, redraw: () => void) {
         )
       )
         continue;
+      if (!admit(car)) continue;
       if (direction < 0) oncoming++;
       passing.push({ x: px * 69, y: py * 69, z: pz * 69, speed, id });
       function part(

@@ -223,6 +223,7 @@ export function scenery(
     geo: T.BufferGeometry,
     changed: boolean,
     seconds: number,
+    pace: number,
   ) {
     const widths = geo.getAttribute("roadWidth");
     const widthAt = (distance: number) =>
@@ -243,6 +244,7 @@ export function scenery(
         Boolean(geo.userData.walk),
         (m) =>
           offsets.getX(2 * Math.round((m / length) * (widths.count / 2 - 1))),
+        pace,
       ),
     );
     const n = Math.floor((length * t) / 20);
