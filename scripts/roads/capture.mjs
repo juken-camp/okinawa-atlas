@@ -9,6 +9,7 @@ import { installRays } from "./pixels.mjs";
 import { installRoots } from "./roots.mjs";
 import { installSpace } from "./space.mjs";
 import { installCosts } from "./costs.mjs";
+import { installAtlasAudit } from "./atlas-audit.mjs";
 import { installMovingShapes } from "./moving-shapes.mjs";
 import { installProbe } from "./probe.mjs";
 
@@ -124,13 +125,20 @@ async function capture(course) {
     blocked = [];
   p.on("pageerror", (e) => errors.push(String(e)));
   p.on("console", (m) => {
-    if (m.type() === "error" && !m.text().includes("Failed to load resource")) {
+    if (
+      (m.type() === "error" && !m.text().includes("Failed to load resource")) ||
+      (m.type() === "warning" &&
+        /\b(INVALID_OPERATION|INVALID_ENUM|INVALID_VALUE|OUT_OF_MEMORY|INVALID_FRAMEBUFFER_OPERATION)\b/i.test(
+          m.text(),
+        ))
+    ) {
       console.error(course.id, m.text().slice(0, 2000));
       errors.push(m.text());
     }
   });
   await p.addInitScript(installProbe, seed);
   if (env.COSTS) await p.addInitScript(installCosts);
+  if (env.ATLAS === "1") await p.addInitScript(installAtlasAudit);
   if (env.WALKERS === "1") await p.addInitScript(installMovingShapes);
   if (env.SPACE) await p.addInitScript(installSpace);
   if (env.ROOTS) await p.addInitScript(installRoots);
@@ -604,6 +612,12 @@ async function capture(course) {
         Buffer.from(b, "base64"),
       ),
     );
+    if (env.ATLAS === "1") {
+      const usage = await f.evaluate(() => window.roadAtlases());
+      save(dir + "/atlas.json", usage);
+      assert.deepEqual(usage.errors, []);
+      assert.ok(usage.programs.length > 0, "No active soil bindings");
+    }
     const stats = {
       course,
       length: trip.route.length,

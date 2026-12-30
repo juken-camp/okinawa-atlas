@@ -1,3 +1,23 @@
+// Shared scene versions expose four independent slices. Use the concrete
+// slice directly in that case. Reading a legacy uniform's .value on those
+// versions would allocate a second 2x2 texture and its whole mip chain.
+export function concreteSamplers(uniforms: Record<string, { value: unknown }>) {
+  const layered = (name: string) =>
+    (uniforms[name]?.value as { isDataArrayTexture?: boolean } | undefined)
+      ?.isDataArrayTexture === true;
+  if (layered("soilColourLayers") && layered("soilNormalLayers"))
+    return `
+ uniform highp sampler2DArray soilColourLayers,soilNormalLayers;
+ #define roadDye(p,l) textureLod(soilColourLayers, vec3((p)*2.-vec2(0.,1.),2.), l)
+ #define roadGrain(p,l) textureLod(soilNormalLayers, vec3((p)*2.-vec2(0.,1.),2.), l)
+`;
+  return `
+ uniform sampler2D soilColour,soilNormal;
+ #define roadDye(p,l) textureLod(soilColour, p, l)
+ #define roadGrain(p,l) textureLod(soilNormal, p, l)
+`;
+}
+
 // The concrete quadrant of the existing ground atlas. The source
 // scan is 5 m square, so one 345 m change of origin is 69 tiles here.
 // Avoid the other three ground finishes in the atlas' coarser mips.
@@ -15,12 +35,12 @@ export const concrete = `
     float split=(1.-mixA*(1.-blend))*mixB;
     float cementLOD=max(0.,chipsLOD-1.76);
     float detailWeight=(1.-smoothstep(1.55,4.1,cementLOD))*max(mixA,mixB);
-    vec3 concreteBase=mix(textureLod(soilColour,first,min(cementLOD,2.)).rgb,
-                          textureLod(soilColour,second,min(cementLOD,2.)).rgb,split);
+    vec3 concreteBase=mix(roadDye(first,min(cementLOD,2.)).rgb,
+                          roadDye(second,min(cementLOD,2.)).rgb,split);
     float stain=mix(.059,dot(concreteBase,vec3(.29,.55,.16)),detailWeight);
     float bumpLOD=clamp(poresLOD-1.76,0.,2.);
-    vec3 ab=textureLod(soilNormal,first,bumpLOD).rgb;
-    vec3 cd=textureLod(soilNormal,second,bumpLOD).rgb;
+    vec3 ab=roadGrain(first,bumpLOD).rgb;
+    vec3 cd=roadGrain(second,bumpLOD).rgb;
     vec3 aggregate=mix(ab,vec3(cd.g,1.-cd.r,cd.b),split);
     vec2 flecks=(aggregate.rg*2.-1.)*detailWeight;
     grain=vec3(flecks+.26*grain.xy,1.);

@@ -8,7 +8,7 @@ import {
   occlusion,
 } from "./roads/asphalt.ts";
 import { acrossShader } from "./roads/sections.ts";
-import { concrete } from "./roads/concrete.ts";
+import { concrete, concreteSamplers } from "./roads/concrete.ts";
 import { soilTextures } from "./materials";
 import { paintShader } from "./roads/paint.ts";
 import { roadSpan } from "./street-profile";
@@ -101,7 +101,8 @@ export function roadMaterial(
       pavingStones +
       acrossShader +
       paintShader +
-      "uniform float guide,overhead,wet,paintScale;uniform bool walking;uniform sampler2D stone,slabs,pores,soilColour,soilNormal;\n" +
+      concreteSamplers(s.uniforms) +
+      "uniform float guide,overhead,wet,paintScale;uniform bool walking;uniform sampler2D stone,slabs,pores;\n" +
       s.fragmentShader
         // Reuse the spare UV pair rather than exceed the interpolator
         // budget on a mobile GPU. The ARM map follows the normal map.

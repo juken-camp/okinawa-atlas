@@ -17,7 +17,7 @@ import { fitGrades } from "./roads/grades.ts";
 import { tunnels } from "./roads/tunnels.ts";
 import { roadDetails } from "./roads/details.ts";
 import { roadSurvey } from "./road-areas.ts";
-import { concrete } from "./roads/concrete.ts";
+import { concrete, concreteSamplers } from "./roads/concrete.ts";
 import { soilTextures } from "./materials";
 import { paintShader } from "./roads/paint.ts";
 import { buildBranches } from "./roads/branches.ts";
@@ -118,7 +118,8 @@ export function junctions(
       );
     s.fragmentShader =
       paintShader +
-      "uniform sampler2D soilColour,soilNormal;uniform float wet;flat varying vec4 paintBits,stripes;varying vec4 strip;varying vec2 worldPt;\n" +
+      concreteSamplers(s.uniforms) +
+      "uniform float wet;flat varying vec4 paintBits,stripes;varying vec4 strip;varying vec2 worldPt;\n" +
       s.fragmentShader
         .replace(
           "#include <map_fragment>",
