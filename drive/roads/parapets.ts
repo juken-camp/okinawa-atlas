@@ -3,6 +3,7 @@ import type { Details } from "./details.ts";
 import type { Pickets } from "./pickets.ts";
 import type { Station } from "./openings.ts";
 import { simplifyRails } from "./chords.ts";
+import { gradeSlopes, type Slopes } from "./bank-slope.ts";
 import { joinBanks, type BankContext } from "./bank-gaps.ts";
 
 type Row = [number, number, number][];
@@ -237,6 +238,7 @@ function bank(
   drop: number,
   height: Ground,
   lift: number,
+  slopes?: Slopes,
 ) {
   // Roll off the lip into graded gravel, not the concrete side of a
   // bridge. Vary the toe on the two sides to return to solid ground.
@@ -252,17 +254,19 @@ function bank(
   const knee = lift ? Math.min(5.6, (lift + 0.52) * 0.72) : run * 0.43;
   const bend = (d: number) =>
     lift ? Math.min(lift + 0.52, d - 0.04) : d * 0.39;
-  const a = depth(-r - run),
-    c = depth(l + run);
+  const left = slopes?.left,
+    right = slopes?.right;
+  const a = depth(-r - (right?.run ?? run)),
+    c = depth(l + (left?.run ?? run));
   const row = b.row(s, y, [
-    [-r - run, -a, 0x656143],
-    [-r - knee, -bend(a), 0x867e64],
-    [-r - ledge, lip, 0x514d44],
+    [-r - (right?.run ?? run), -a, 0x656143],
+    [-r - (right?.knee ?? knee), -bend(a), 0x867e64],
+    [-r - (right?.ledge ?? ledge), right?.lip ?? lip, 0x514d44],
     [-r + 0.16, -0.084, 0x534e44],
     [l - 0.16, -0.084, 0x534e44],
-    [l + ledge, lip, 0x514d44],
-    [l + knee, -bend(c), 0x867e64],
-    [l + run, -c, 0x656143],
+    [l + (left?.ledge ?? ledge), left?.lip ?? lip, 0x514d44],
+    [l + (left?.knee ?? knee), -bend(c), 0x867e64],
+    [l + (left?.run ?? run), -c, 0x656143],
   ]);
   b.banks.push(row);
   return row;
@@ -295,10 +299,19 @@ export function structures(
     soil[i] = depth;
     return depth > 0.38 ? depth : 0;
   });
-  if (land)
-    joinBanks(land, samples, y, soil, levels, (s) =>
-      earthwork(s, y(s), height, 0, true),
+  let slopes: Map<number, Slopes> | undefined;
+  if (land) {
+    const gaps = joinBanks(
+      land,
+      samples,
+      y,
+      soil,
+      levels,
+      (s) => earthwork(s, y(s), height, 0, true),
+      lift,
     );
+    if (gaps.length) slopes = gradeSlopes(land, samples, soil, gaps, height, y);
+  }
   const canFill = (i: number) =>
     !!samples[i] && (live(samples[i]) || levels[i] > 0.04);
   // Include a tie-in sample on both sides. Preserve every approach
@@ -321,7 +334,7 @@ export function structures(
       const s = samples[k];
       const at =
         soil[k] > 0
-          ? bank(b, s, y(s), soil[k], height, lift[k])
+          ? bank(b, s, y(s), soil[k], height, lift[k], slopes?.get(k))
           : foundation(b, s, y(s), levels[k]);
       if (previous >= 0) {
         b.strip(previous, at, 8);
