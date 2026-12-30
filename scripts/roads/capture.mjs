@@ -136,34 +136,75 @@ async function capture(course) {
   if (env.ROOTS) await p.addInitScript(installRoots);
   if (env.RAYS) await p.addInitScript(installRays);
   if (env.TRACE_IO)
-    await p.addInitScript(() => {
-      if (window === parent) return;
-      const native = window.fetch.bind(window);
-      const io = (window.roadIO = []);
-      window.fetch = async (resource, init) => {
-        const url = String(resource);
-        if (!/^\.\/(roads|lanes|tran)\//.test(url))
-          return native(resource, init);
-        const entry = { url, start: performance.now() };
-        io.push(entry);
-        init?.signal?.addEventListener(
-          "abort",
-          () => {
-            entry.abort = performance.now();
-          },
-          { once: true },
-        );
-        try {
-          const response = await native(resource, init);
-          entry.headers = performance.now();
-          entry.status = response.status;
-          return response;
-        } catch (error) {
-          entry.error = error.name;
-          throw error;
-        }
-      };
-    });
+    await p.addInitScript(
+      (defer) => {
+        if (window === parent) return;
+        const native = window.fetch.bind(window);
+        const io = (window.roadIO = []);
+        const timeouts = (window.roadTimers = []);
+        const nativeTimer = window.setTimeout.bind(window);
+        window.setTimeout = (callback, delay, ...args) => {
+          if (
+            ![2700, 340, 1800, 15000, 4500].includes(delay) ||
+            typeof callback !== "function"
+          )
+            return nativeTimer(callback, delay, ...args);
+          const timer = { start: performance.now(), delay };
+          timeouts.push(timer);
+          return nativeTimer(
+            function (...a) {
+              timer.fired = performance.now();
+              timer.known = performance
+                .getEntriesByType("resource")
+                .filter((e) => /\/roads\/(a1|h1)\//.test(e.name))
+                .map((e) => [
+                  new URL(e.name).pathname,
+                  e.responseEnd,
+                  e.encodedBodySize,
+                ]);
+              callback.apply(this, a);
+            },
+            delay,
+            ...args,
+          );
+        };
+        window.fetch = async (resource, init) => {
+          const url = String(resource);
+          if (!/^\.\/(roads|lanes|tran)\//.test(url))
+            return native(resource, init);
+          const entry = { url, start: performance.now() };
+          io.push(entry);
+          init?.signal?.addEventListener(
+            "abort",
+            () => {
+              entry.abort = performance.now();
+            },
+            { once: true },
+          );
+          try {
+            const response = await native(resource, init);
+            entry.headers = performance.now();
+            entry.status = response.status;
+            // Fault injection in this probe only. Keep the original streaming
+            // Response and let the browser finish the same-origin transfer.
+            if (defer > 0 && /^\.\/roads\/(a1|h1)\//.test(url)) {
+              await new Promise((resolve) =>
+                nativeTimer(
+                  resolve,
+                  Math.max(0, entry.start + defer - performance.now()),
+                ),
+              );
+              entry.forward = performance.now();
+            }
+            return response;
+          } catch (error) {
+            entry.error = error.name;
+            throw error;
+          }
+        };
+      },
+      Number(env.DEFER_ROAD_HEADERS || 0),
+    );
   let seeking = false;
   await p.route("**/*", async (route) => {
     const u = new URL(route.request().url());
@@ -350,6 +391,7 @@ async function capture(course) {
           return {
             now: performance.now(),
             fetch: window.roadIO,
+            timers: window.roadTimers,
             events: performance
               .getEntriesByType("resource")
               .filter((r) => /\/(roads|lanes|tran)\//.test(r.name))

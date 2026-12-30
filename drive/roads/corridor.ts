@@ -69,22 +69,63 @@ export function corridor<T>(
       life.abort();
       apply();
     };
-    let headers = 0;
-    // Keep the original budget when even one response is missing.
-    // When every tile has answered, give the small compressed bodies
-    // a separate, bounded window to drain off a busy render queue.
-    let timer = setTimeout(() => {
-      if (headers === ids.length) timer = setTimeout(cancel, 1800);
+    const pending = new Set(ids);
+    // On a busy frame the initial timer and the fetch callbacks can be
+    // delivered out of order. A same-origin resource entry may already
+    // record a completed transfer. Never count a previous trip, a stalled
+    // response or an empty payload as a completed download.
+    const requested = performance.now();
+    const transferred = () => {
+      if (typeof document === "undefined" || !performance.getEntriesByName)
+        return false;
+      for (const id of pending) {
+        const url = new URL(
+          "./roads/" + type + "/" + id + ".bin",
+          document.baseURI,
+        );
+        const hit = performance
+          .getEntriesByName(url.href, "resource")
+          .at(-1) as PerformanceResourceTiming | undefined;
+        if (
+          !hit ||
+          hit.startTime < requested ||
+          !(hit.responseEnd > 0) ||
+          !(hit.encodedBodySize > 0)
+        )
+          return false;
+      }
+      return true;
+    };
+    const check = () => {
+      if (life.signal.aborted) return;
+      // Reuse the existing body deadline. The received data still goes
+      // through the ordinary decoder, page checks and cancellation guard.
+      if (
+        !pending.size ||
+        (performance.now() - requested < 9000 && transferred())
+      )
+        timer = setTimeout(cancel, 1800);
       else cancel();
+    };
+    let timer = setTimeout(() => {
+      if (life.signal.aborted) return;
+      const elapsed = performance.now() - requested;
+      // A long WebGL task can queue the expired timer immediately before
+      // a response already received by the browser. Yield once in that
+      // case, leaving room for the body before initial scene preparation
+      // ends. On a normal network timeout keep the original deadline.
+      if (pending.size && elapsed > 2920 && elapsed < 9000 && !transferred())
+        timer = setTimeout(check, 340);
+      else check();
     }, 2700);
     const jobs = ids.map((id) => {
       const cached = prepared?.get(id);
       if (cached !== undefined) {
-        headers++;
+        pending.delete(id);
         return Promise.resolve(cached);
       }
       return optionalPage(type, id, life.signal, () => {
-        headers++;
+        pending.delete(id);
       }).then((data) => receive(id, data));
     });
     void preparing(
