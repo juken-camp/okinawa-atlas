@@ -1158,6 +1158,7 @@ import "./tests/street-guide.test.mjs";
 import "./tests/street-gsi.test.mjs";
 import "./tests/street-resource-audit.test.mjs";
 import "./tests/route-playback.test.mjs";
+import "./tests/start-clock.test.mjs";
 import "./tests/route-steps.test.mjs";
 import "./tests/footing.test.mjs";
 import "./tests/enclosure.test.mjs";

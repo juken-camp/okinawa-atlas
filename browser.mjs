@@ -2490,6 +2490,76 @@ async function driveMenu(p,mobile,urls){
  await snap(p,"bus-stops-expanded")
  assert.equal(await p.locator("#driveDialog").count(),0)
 }
+// Isolate the cover from the GPU. The embedded frame supplies one known
+// canvas pixel so that an empty block or a cross-origin request can't pass.
+async function driveCover(p){
+ const doc="**/drive.html"
+ await p.route(doc,r=>r.fulfill({contentType:"text/html",body:`<!doctype html>
+ <div id="mini"><canvas width="220" height="220"></canvas></div>
+ <script>
+   const c=document.querySelector("canvas").getContext("2d")
+   c.fillStyle="#20a7ae";c.fillRect(0,0,220,220)
+   window.plays=0
+   window.addEventListener("message",e=>{
+     if(e.data?.ride)window.allowed=true
+     if(e.data?.action==="play")window.plays++
+   })
+   parent.postMessage({player:"ready"},location.origin)
+ </script>`}))
+ await p.goto(base+"#drive")
+ await rideComputed(p)
+ await ride(p,"start").click()
+ const frame=p.frameLocator("#rideFrame")
+ await frame.locator("canvas").waitFor()
+ await p.waitForFunction(()=>document.querySelector("#rideFrame").contentWindow.allowed)
+ const send=type=>frame.locator("canvas").evaluate((_,player)=>parent.postMessage({player},location.origin), type)
+ const state=async label=>{
+   await p.waitForFunction(name=>document.querySelector(".ride-stages [aria-current]")?.textContent===name,label)
+   assert.equal(await p.locator("#rideFrame").evaluate(f=>f.inert),true)
+   assert.ok(await p.evaluate(()=>{
+     const card=document.querySelector(".ride-loading")
+     const rect=card.getBoundingClientRect()
+     const cancel=document.getElementById("rideCancel").getBoundingClientRect()
+     return rect.top>=0&&rect.left>=0&&rect.bottom<=innerHeight+.5&&rect.right<=innerWidth+.5&&
+       (cancel.bottom<=rect.top||cancel.left>=rect.right)&&
+       card.scrollWidth<=card.clientWidth+1&&card.scrollHeight<=card.clientHeight+1&&
+       [[0,0],[1,1],[1,0],[0,1],[.5,.5]].every(([x,y])=>
+         document.elementFromPoint(x*(innerWidth-2)+1,y*(innerHeight-2)+1)?.closest(".ride-starting"))
+   }),"Loading card and cancel action fit")
+ }
+ await state("地図")
+ assert.match(await read(p,".ride-card"),/国際通り/)
+ await snap(p,"ticket-start")
+ await send("terrain")
+ await state("街並み")
+ await send("rendering")
+ await state("描画")
+ const inset=p.locator(".ride-glance canvas")
+ await snap(p,"ticket-draw")
+ assert.equal(await inset.isVisible(),true)
+ assert.deepEqual(await inset.evaluate(c=>[...c.getContext("2d").getImageData(70,40,1,1).data]),[32,167,174,255])
+ await send("terrain")
+ await frames(p)
+ await state("描画")
+ await send("painted")
+ await p.waitForFunction(()=>document.querySelector("#rideFrame")?.contentWindow.plays===1)
+ assert.equal(await p.locator("#rideFrame").evaluate(f=>f.inert),false)
+ assert.equal(await p.locator(".ride-starting").isVisible(),false)
+ await send("painted")
+ await frames(p)
+ await frames(p)
+ assert.equal(await frame.locator("canvas").evaluate(()=>window.plays),1)
+ await send("ended")
+ await p.waitForSelector("#rideFrame",{state:"detached"})
+ await ride(p,"start").click()
+ await p.waitForFunction(()=>document.querySelector("#rideFrame")?.contentWindow?.allowed)
+ await send("terrain")
+ await state("街並み")
+ await p.click("#rideCancel")
+ assert.equal(await p.locator("#rideFrame").count(),0)
+ await rideComputed(p)
+}
+
 async function driveRecovery(p){
  await p.route("**/drive-preview.jpg",r=>r.abort())
  await p.goto(base+"#drive")
@@ -2799,6 +2869,7 @@ try{
    await run("outingEnds",w,outingEnds)
    await run("driveReview",w,driveReview)
    await run("driveMenu",w,driveMenu)
+   await run("driveCover",w,driveCover)
    await run("driveRecovery",w,driveRecovery)
    for(const kind of ["pilot","car","walk","itoman","school"]){
      const name="drive"+kind[0].toUpperCase()+kind.slice(1)

@@ -49,6 +49,7 @@ async function run(ride: Ride) {
   let pending = 0,
     ended = false,
     painted = false,
+    announced = false,
     playing = false,
     awaitingStart = false;
   function stop(signal: Signal) {
@@ -163,7 +164,15 @@ async function run(ride: Ride) {
         w = W;
         h = H;
       }
-      if (!painted) inform("rendering");
+      // Publish the actual departure map and let the parent paint the
+      // last loading step before the first WebGL material compilation.
+      // Keep the frame stationary, inert and covered until it is ready.
+      if (!announced) {
+        announced = true;
+        inform("rendering");
+        schedule();
+        return;
+      }
       terrain.visible = !player.city && !Number(canvas.dataset.tiles);
       try {
         cabinView.drivers = cabinView.parked = 0;

@@ -1,3 +1,4 @@
+import { watchPaint } from "./start-clock.ts";
 import {carDeparture, parkingColors} from "../parking-legs.ts";
 import {legMinutes, type ParkMap} from "../parking-map.ts";
 import "./launcher.css";
@@ -487,12 +488,27 @@ export function launch(input: Launch) {
     const screen = document.createElement("dialog");
     screen.id = "rideScreen";
     screen.setAttribute("aria-label", "３Ｄドライブ 試験版");
+    const origin = ride.pilot ? "那覇市" : input.parking
+      ? (ride.mode === "walk" ? input.parking.parking.point : input.parking.from).name
+      : ends[0]?.name;
+    const metres = ride.pilot ? "約500 m" : meters(ride.route.length);
+    const incomplete = !ride.pilot && Math.max(...ride.route.gaps) >= 5;
     screen.innerHTML = `<div class="ride-starting">
-     <div class="ride-loading" role="status" aria-atomic="true">
-      <span class="ride-goal">${icon(ride.mode, 19)} ${safe(ride.name)}${ride.pilot ? "　約500 m" : " まで"}</span>
-      <strong>地図を読み込んでいます</strong>
-      <div class="ride-stages"><span aria-current="step">地図</span><span>街並み</span><span>描画</span></div>
-      <small>試験版 ・ 運転案内には使えません</small>
+     <div class="ride-loading">
+      <div class="ride-card">
+       <div class="ride-glance" aria-hidden="true">${icon(ride.mode, 47)}<canvas width="220" height="220" hidden></canvas></div>
+       <div class="ride-itinerary">
+        <span>${icon(ride.mode, 16)} ${label[ride.mode]}<i></i>${metres}</span>
+        <b>${safe(ride.name)}${ride.pilot ? "" : " まで"}</b>
+        <span class="ride-origin">${ride.pilot ? "那覇市の実証区間" : origin ? safe(origin) + " から" : "出発地点"}</span>
+       </div>
+      </div>
+      <div role="status" aria-atomic="true">
+       <strong>地図を読み込んでいます</strong>
+       <div class="ride-stages"><span aria-current="step">地図</span><span>街並み</span><span>描画</span></div>
+      </div>
+      <small>試験版 ・ 運転案内には使えません${incomplete ? "<br>計算できた区間のみを再生します" : ""}</small>
+      <div class="ride-courtesy" hidden>出発地点付近　© OpenStreetMap contributors</div>
      </div>
      <button class="light" id="rideCancel">中止</button>
    </div>`;
@@ -516,7 +532,6 @@ export function launch(input: Launch) {
       if (session.signal.aborted) return;
       cancelPlayback = undefined;
       session.abort();
-      clearTimeout(limit);
       screen.close();
       screen.remove();
       if (finished) return;
@@ -528,7 +543,25 @@ export function launch(input: Launch) {
         .querySelector<HTMLButtonElement>("[data-ride=start]")
         ?.focus({ preventScroll: true });
     };
-    const limit = window.setTimeout(() => exit(true), 100000);
+    // Copy the actual departure inset once. It already has the neighbourhood
+    // streets, north arrow and course. No extra tile request or GPU context.
+    // Keep the ticket usable with an older or unavailable embedded player.
+    function departure() {
+      try {
+        const host = screen.querySelector<HTMLCanvasElement>(".ride-glance canvas");
+        const mini = frame.contentDocument?.querySelector<HTMLCanvasElement>("#mini canvas");
+        if (!host || !mini || mini.width < 100 || mini.width !== mini.height) return;
+        const ctx = host.getContext("2d");
+        if (!ctx) return;
+        ctx.drawImage(mini, 0, 0, 220, 220);
+        host.hidden = false;
+        screen.querySelector<HTMLElement>(".ride-courtesy")!.hidden = false;
+      } catch {
+        // Even a discarded or detached canvas can't stop a launch.
+      }
+    }
+    const stage = watchPaint(session.signal, () => exit(true));
+    let phase = 0;
     cancelPlayback = () => exit();
     box("rideCancel").onclick = cancelPlayback;
     screen.addEventListener("cancel", (e) => {
@@ -548,18 +581,29 @@ export function launch(input: Launch) {
           case "ready":
             if (!sent) {
               sent = true;
+              stage(1);
               frame.contentWindow?.postMessage({ ride }, location.origin);
             }
             break;
           case "terrain":
-            if (sent) advance(1);
+            if (sent && phase < 1) {
+              phase = 1;
+              stage(2);
+              advance(1);
+            }
             break;
           case "rendering":
-            if (sent) advance(2);
+            if (sent && phase < 2) {
+              phase = 2;
+              stage(3);
+              advance(2);
+              departure();
+            }
             break;
           case "painted":
-            if (!sent) return;
-            clearTimeout(limit);
+            if (!sent || phase === 3) return;
+            phase = 3;
+            stage(4);
             screen.classList.add("arrived");
             frame.inert = false;
             frame.focus();
