@@ -1,4 +1,4 @@
-import { BRIDGE, NO_WALK, UNPAVED } from "../street-profile.ts";
+import { BRIDGE, NO_WALK, SIDEWALK, UNPAVED } from "../street-profile.ts";
 import type { Station } from "./openings.ts";
 import { AREA } from "./width.ts";
 
@@ -120,5 +120,65 @@ function tangent(
 export function returnGuide(samples: Station[], i: number) {
   const a = tangent(samples[i - 2], samples[i - 1], samples[i]),
     b = tangent(samples[i - 1], samples[i], samples[i + 1]);
+  return a || b ? -2048 - ((a + 128) * 256 + b + 128) : 0;
+}
+
+// A mapped raised kerb has its own physical front face. Match that
+// chord exactly and only ease the adjacent flush channel inside the
+// interval. An inferred shoulder never displaces a mapped sidewalk.
+function flush(s: Station) {
+  return !s.sideL && !(s.bits & SIDEWALK);
+}
+const drainWidth = (s: Station) =>
+  s.width * 0.5 + Math.max(s.shoulderL ?? 0, s.fillet ?? 0);
+
+function drainHandle(
+  p: Station | undefined,
+  s: Station,
+  q: Station | undefined,
+  start: boolean,
+) {
+  if (!p?.fillet || !s.fillet || !q?.fillet) return 0;
+  const a = drainWidth(p),
+    b = drainWidth(s),
+    c = drainWidth(q);
+  const x = 69 * (s.x - p.x) + s.nx * b - p.nx * a,
+    z = 69 * (s.z - p.z) + s.nz * b - p.nz * a;
+  const u = 69 * (q.x - s.x) + q.nx * c - s.nx * b,
+    v = 69 * (q.z - s.z) + q.nz * c - s.nz * b;
+  const cross = x * v - z * u,
+    dot = x * u + z * v;
+  // Match the cross products of the incoming and outgoing tangents.
+  // At a raised segment the handle on that side is constrained to zero.
+  const before = x * s.nz - z * s.nx,
+    after = u * s.nz - v * s.nx;
+  const den =
+    start && !flush(p) && !flush(s)
+      ? before
+      : !start && !flush(s) && !flush(q)
+        ? after
+        : before + after;
+  if (
+    dot <= 0.05 ||
+    Math.abs(cross) < 0.025 * dot ||
+    Math.abs(den) < 0.35 ||
+    Math.min(x * x + z * z, u * u + v * v) < 0.24
+  )
+    return 0;
+  const spare = Math.max(0, s.fillet - (s.shoulderL ?? 0));
+  return Math.max(
+    -Math.min(104, Math.floor(512 * spare)),
+    Math.min(104, Math.round((-128 * cross) / den)),
+  );
+}
+
+export function returnChannel(samples: Station[], i: number) {
+  const p = samples[i - 1],
+    q = samples[i];
+  if (!p?.fillet || !q?.fillet || (!flush(p) && !flush(q))) return 0;
+  const a = drainHandle(samples[i - 2], p, q, true),
+    b = drainHandle(p, q, samples[i + 1], false);
+  // The curve is t(1-t) times the interpolation between the two
+  // handles. Endpoints do not move. At most 20.32 cm between stations.
   return a || b ? -2048 - ((a + 128) * 256 + b + 128) : 0;
 }

@@ -97,6 +97,7 @@ export function roadMaterial(
      // Six low bits carry the two materials. A further pair of
      // bytes encodes the guide at the ends of the swept interval.
      finish.x-=64.*(-2048.-markM.x);
+     if(markM.y<=-2048.)finish.z+=4.*(-2048.-markM.y);
      mark.xy=vec2(uv.y,float(gl_VertexID/2)/max(.01,uv.y));
    }
  }else if(!walking&&vergeM.z<0.&&paving.w<64.){
@@ -137,6 +138,7 @@ export function roadMaterial(
  float stripeM=along*paintScale+codeM/1024.;
  bool softRoad=profile.w>.5;
  float lip=pathUV.x<0.?sizeM.z:sizeM.w;
+ float specification=finish.z,midFade=.5;
  float surface=pathUV.x<0.?finish.x:finish.y;
  float shoulder=pathUV.x<0.?vRoughnessMapUv.x:vRoughnessMapUv.y;
  if(!walking&&finish.x<0.){
@@ -150,10 +152,18 @@ export function roadMaterial(
      vec2 f=vec2(1.-t,t);
      f*=f;
      sizeM.x+=dot(change,f*f)/512.;
+     if(finish.z>=4.){
+       // The low two bits still select the original lane paint.
+       specification=mod(finish.z,4.);
+       if(pathUV.x>=0.){
+         float ends=floor(finish.z*.25);
+         vec2 h=vec2(floor(ends/256.),mod(ends,256.))-128.;
+         shoulder-=mix(h.x,h.y,t)*t*(1.-t)/128.;
+       }
+     }
      controls.xy=vec2(-1000.);
    }
  }
- float specification=finish.z,midFade=.5;
  if(!walking&&finish.x>255.){
    surface=0.;
    specification=0.;

@@ -21,3 +21,14 @@ export function returnShift(mark, t) {
     512
   );
 }
+
+export function channelShift(mark, t) {
+  if (!(mark <= -2048)) return 0;
+  const pair = -2048 - mark;
+  return (
+    (t *
+      (1 - t) *
+      ((Math.floor(pair / 256) - 128) * (1 - t) + ((pair % 256) - 128) * t)) /
+    128
+  );
+}
