@@ -11,6 +11,7 @@ import { channelRows, type ChannelReach } from "./channels.ts";
 import { shoreDistance, openChannelJoints } from "./foreshore.ts";
 import { fittedPair, roadbed, uneven } from "./roadbed.ts";
 import type { Levels } from "./overpasses.ts";
+import { leadEdges, fitLeads } from "./bridge-lead.ts";
 import { approachBanks } from "./approach-banks.ts";
 import { landward } from "./landward.ts";
 import { continuation } from "./continuation.ts";
@@ -288,6 +289,7 @@ export function buildBranches(
         [...carry].map((e) => [e, undefined]),
       )
     : undefined;
+  const leads = leadEdges(samples, geo);
   const refine = uneven(geo, samples);
   let refined = 0,
     extraTriangles = 0;
@@ -546,6 +548,11 @@ export function buildBranches(
       mouth(a, a0, start.extend, first, leadEnd);
       mouth(b, previous, end.extend, tailStart, idx.length);
     }
+    const leadIn = leads?.get(e);
+    if (leadIn) {
+      leadIn.first = a0;
+      leadIn.last = vertices.length / 3;
+    }
     if (landings?.has(e)) landings.set(e, [first, idx.length]);
     if (e.fill || carry.has(e)) fillRanges.push(first, idx.length);
     else if (!(bits & BRIDGE) && !e.detail?.layer && !e.structure) {
@@ -723,6 +730,7 @@ export function buildBranches(
   g.setAttribute("markings", new T.Float32BufferAttribute(paint, 4));
   g.setAttribute("crossPaint", new T.Float32BufferAttribute(crosses, 4));
   g.setIndex(idx);
+  if (leads) fitLeads(g, leads, graph, paths, walls, height, terrain, shore);
   if (landings) approachBanks(g, landings, height, graph, walls, paths, shore);
   return g;
 }

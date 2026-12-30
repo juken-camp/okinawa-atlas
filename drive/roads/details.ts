@@ -4,6 +4,7 @@ import {
   cutCoordinates,
   fillFinish,
 } from "./fill-finish.ts";
+import { drawLeads } from "./bridge-lead.ts";
 import { girderFinish } from "./girder-finish.ts";
 import { branchWalks, type MarginInput } from "./branch-walks.ts";
 import { shoreFinish, shoreGrain, shoreMask } from "./shore-finish.ts";
@@ -516,6 +517,7 @@ export function roadDetails(
         land,
         station,
       );
+      if (branches?.userData.leads) drawLeads(batch, branches.userData.leads);
       geo.userData.underfill = underfill(batch, branches, height, cuts, shore);
       geo.userData.accessGround = accessGround(batch, branches, height, shore);
       geo.userData.branchWalks =
