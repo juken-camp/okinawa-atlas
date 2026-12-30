@@ -1,3 +1,4 @@
+import { seatMouths } from "./seat-mouth.ts";
 // The island height field is much coarser than a road. Blending a cut
 // back to that field over a fixed width can turn a parallel street into a
 // retaining wall. Work in the final triangles, including adaptive samples.
@@ -404,6 +405,7 @@ export function easeBranches(
       match();
       if (!changed) break;
     }
+    if (cells?.size) seatMouths(p, ids, state, pairs, cells, map, y);
     for (let i = 0; i < state.length; i++)
       if (state[map[i]] < FIXED) p[i * 3 + 1] = y[map[i]];
   }
