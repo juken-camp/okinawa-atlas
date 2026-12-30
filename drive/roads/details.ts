@@ -16,6 +16,7 @@ import type { Levels } from "./overpasses.ts";
 import { medianBed, pathBeds } from "./infill.ts";
 import { shoreDistance } from "./foreshore.ts";
 import { accessGround } from "./access-ground.ts";
+import { cutShoulders } from "./cut-shoulders.ts";
 import { underfill } from "./underfill.ts";
 import type { Segment } from "./network.ts";
 import type { Station } from "./openings.ts";
@@ -459,6 +460,15 @@ export function roadDetails(
       geo.userData.medianBed = medianBed(batch, near);
       const shore = shoreDistance(geo.userData.deck);
       geo.userData.pathBeds = pathBeds(batch, near, height, shore, branches);
+      geo.userData.cutShoulders = cutShoulders(
+        batch,
+        samples,
+        y,
+        height,
+        cuts[4],
+        land,
+        station,
+      );
       geo.userData.underfill = underfill(batch, branches, height, cuts, shore);
       geo.userData.accessGround = accessGround(batch, branches, height, shore);
       geo.userData.branchWalks =
