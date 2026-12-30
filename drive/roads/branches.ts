@@ -289,15 +289,16 @@ export function buildBranches(
   if (geo.userData.walk && geo.userData.bridgeCount)
     for (const s of samples)
       if (s.onWalkway) (ways ??= new Set()).add(s.onWalkway.span.way);
-  const seats = ways ? entries(graph, false, ways) : undefined;
-  const project: typeof baseProject = seats
+  const walkEntry = ways ? entries(graph, false, ways) : undefined;
+  const walkCuts: number[] = [];
+  const project: typeof baseProject = walkEntry
     ? (x, z, e, supported = carry) => {
         const p = baseProject(x, z, e, supported);
         if (p.pin === STRUCTURE) return p;
-        const y = seats(x, z, e, p.y);
+        const y = walkEntry(x, z, e, p.y);
         if (Math.abs(y - p.y) < 0.001 / 69) return p;
         if (y > height(x, z) + 0.18 / 69) supported.add(e);
-        return { ...p, y, pin: FIXED };
+        return { ...p, y, pin: FIXED, seat: true };
       }
     : baseProject;
   // At this point only isolated ground continuations have been marked.
@@ -434,6 +435,18 @@ export function buildBranches(
     // pairs. Keep only the actual edge stations on a recorded span.
     const design = bits & BRIDGE ? archDesign(e) : undefined;
     const seats = design ? ([] as number[]) : undefined;
+    // Paired roads have separate bank profiles and a shallower recess.
+    const foot =
+      ways &&
+      e.structure &&
+      !e.structure.span.pair &&
+      ways.has(e.structure.span.way)
+        ? e.structure
+        : undefined;
+    const endStation = foot?.span.line.at(-1)?.[2] ?? 0;
+    const headCut = foot && (foot.start === 0 || foot.start === endStation);
+    const tailCut = foot && (foot.end === 0 || foot.end === endStation);
+    let priorSeat = false;
     const start = join(e, a, widths),
       end = join(e, b, widths);
     const lead = cutback(a),
@@ -492,10 +505,13 @@ export function buildBranches(
         e,
         m - (0.5 * (metres + start.extend + end.extend)) / count,
       );
+      let onSeat = !!((headCut && m <= 16) || (tailCut && metres - m <= 16));
       for (const side of [-1, 1]) {
         const x = px + side * ox,
           z = pz + side * oz;
-        const { y, gap, pin } = project(x, z, e);
+        const plane = project(x, z, e);
+        if (walkEntry && "seat" in plane) onSeat = true;
+        const { y, gap, pin } = plane;
         state.push(pin);
         // A registered bridge can run well beyond the route's draw
         // window. Continue its own profile rather than dropping the
@@ -525,6 +541,30 @@ export function buildBranches(
         if (cross) crosses.push(cross.x, cross.z, cross.u, cross.v);
         else crosses.push(0, 0, 0, 0);
       }
+      if (i && (priorSeat || onSeat)) {
+        // The sidewalk is raised above the recessed background road.
+        // Keep the mapped road clear of the active footway's soil by
+        // clipping to the two actual pavement rows at the abutment.
+        // Use each half independently, or the terrain's nearest-axis
+        // test will give the kerbside half back to the raised walk.
+        for (const f of [0.25, 0.75])
+          for (const j of [previous * 3, k * 3]) {
+            const ax = vertices[j],
+              bx = vertices[j + 3];
+            const az = vertices[j + 2],
+              bz = vertices[j + 5];
+            const ay = vertices[j + 1],
+              by = vertices[j + 4];
+            const width = j === k * 3 ? 69 * Math.hypot(bx - ax, bz - az) : 0;
+            walkCuts.push(
+              ax + (bx - ax) * f,
+              az + (bz - az) * f,
+              ay + (by - ay) * f,
+              width * 0.5,
+            );
+          }
+      }
+      priorSeat = onSeat;
       if (i) {
         if (i === count - tailCount + 1) tailStart = idx.length;
         if (state[k] !== STRUCTURE) pairs.push(previous, k);
@@ -685,6 +725,7 @@ export function buildBranches(
   );
   if (turns.length) easeTurns(vertices, state, turns, height);
   if (cuts.length) terrain.push(cuts);
+  if (walkCuts.length) terrain.push(walkCuts);
   const g = new T.BufferGeometry();
   if (arches) g.userData.throughArches = arches;
   if (arms) {
