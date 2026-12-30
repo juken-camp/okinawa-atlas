@@ -75,6 +75,122 @@ function seats(s: Station, e: Link, geo: BufferGeometry, d: Design) {
   return row;
 }
 
+// JPCI 1998 figures 1 and 2. Interpolate a box girder between the
+// standard and central sections. The haunch shape and concrete tints
+// are illustrative. Fit to the actual deck even without shared heights.
+function underdeck(
+  slab: Details,
+  pier: Details,
+  geo: BufferGeometry,
+  s: Station,
+  e: Link,
+  centre: Seat,
+  d: Design,
+) {
+  const p = geo.attributes.position,
+    sign = s.forward ? 2 : -2;
+  const station = (k: number) => {
+    const x = (0.5 * (p.getX(k) + p.getX(k + 1)) - e.a.x) * 69,
+      z = (0.5 * (p.getZ(k) + p.getZ(k + 1)) - e.a.z) * 69;
+    return {
+      m: x * e.dx + z * e.dz,
+      r: x * e.dz - z * e.dx,
+      h: p.getY(k) * 69,
+    };
+  };
+  const end = d.length - d.lead,
+    pivot = d.mast - d.lead;
+  // Never extrude past the verified span. The existing solid return
+  // under the first few stay anchors covers the dry end of the span.
+  let k = s.index * 2;
+  while (k - sign >= 0 && k - sign < p.count && station(k).m > 0) k -= sign;
+  let a = station(k);
+  if (a.m > 0.6) return;
+  const stations: (Seat & { m: number })[] = [];
+  for (let i = 0; i <= Math.ceil(end / 3); i++) {
+    const m = Math.min(end, i * 3);
+    let b;
+    for (;;) {
+      if (k + sign < 0 || k + sign >= p.count) return;
+      b = station(k + sign);
+      if (
+        !(
+          b.m > a.m &&
+          b.m - a.m < 3 &&
+          Math.max(Math.abs(a.r), Math.abs(b.r)) < 0.6
+        )
+      )
+        return;
+      if (b.m >= m) break;
+      k += sign;
+      a = b;
+    }
+    const f = Math.max(0, (m - a.m) / (b.m - a.m)),
+      r = a.r + f * (b.r - a.r),
+      top = a.h + f * (b.h - a.h);
+    if (!Number.isFinite(top) || Math.abs(b.h - a.h) > 0.5) return;
+    stations.push({
+      x: e.a.x + (m * e.dx + r * e.dz) / 69,
+      z: e.a.z + (m * e.dz - r * e.dx) / 69,
+      nx: e.dz,
+      nz: -e.dx,
+      m,
+      top,
+      apron: false,
+    });
+  }
+  let last = -1;
+  for (const q of stations) {
+    const u = Math.min(
+        1,
+        Math.max(0, (Math.abs(q.m - pivot) - d.pierDepth * 0.5) / d.reach),
+      ),
+      w = 1 - u * u * (3 - 2 * u),
+      depth = d.standard + (d.haunch - d.standard) * w,
+      foot = d.baseHalf + (d.coreHalf - d.baseHalf) * w;
+    const face = slab.row(q, q.top, [
+      [-foot, -depth, 0x737777],
+      [-d.web, -0.68, 0xb2b2aa],
+      [-d.width / 2, -0.62, 0x8c918b],
+      [-d.width / 2, -0.37, 0xbebfb9],
+      [d.width / 2, -0.37, 0xbebfb9],
+      [d.width / 2, -0.62, 0x8c918b],
+      [d.web, -0.68, 0xb2b2aa],
+      [foot, -depth, 0x737777],
+    ]);
+    slab.girders.push(face, q.m + d.lead, 8);
+    if (last >= 0) {
+      slab.strip(last, face, 8, 3);
+      slab.faces.push(last, face, last + 7, last + 7, face, face + 7);
+    }
+    if (last < 0 || q.m === end) slab.cap(face, 8);
+    last = face;
+  }
+  // Taper the central support towards the footing. Only model the
+  // visible shaft. Foundation piles are below the reservoir bed.
+  const head = d.inside / 2 + d.leg,
+    toe = d.pierWidth / 2;
+  const half = d.pierDepth / 2;
+  const shaft = (along: number) =>
+    pier.row(
+      centre,
+      centre.top,
+      [
+        [-toe, -d.shaft, 0x717872],
+        [-head, -0.83, 0xbab9b2],
+        [head, -0.83, 0xbab9b2],
+        [toe, -d.shaft, 0x717872],
+      ],
+      along,
+    );
+  const j = shaft(-half),
+    l = shaft(half);
+  pier.strip(j, l, 4);
+  pier.cap(j, 4);
+  pier.cap(l, 4);
+  pier.faces.push(j, l, j + 3, j + 3, l, l + 3);
+}
+
 function fans(
   b: Details,
   slab: Details,
@@ -201,6 +317,7 @@ export function extradosed(
     const row = seats(s, e, geo, design);
     if (!row) continue;
     (built ??= new Set()).add(design);
+    underdeck(slab, b, geo, s, e, row[design.anchors], design);
     fans(b, slab, slats, row, design);
   }
 }

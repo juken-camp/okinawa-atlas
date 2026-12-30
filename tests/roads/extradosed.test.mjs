@@ -102,3 +102,107 @@ test("またきな大橋の補助データを欠いた場合に別の橋に見�
     { offline: ["roads/v2/3504-1733.bin"] },
   );
 });
+
+test("またきな大橋の可変断面と橋脚は路面に納まり、投影を桁幅に限る", async () => {
+  for (const c of [a, reverse]) {
+    await inspectCourse(c, async (ctx) => {
+      const m = c === a ? 82 : ctx.length - 82;
+      await ctx.update(m / ctx.length);
+      const { p, route } = localSurfaces(ctx, m, 148);
+      const slab = ctx.scene.getObjectByName("road-details");
+      const pier = ctx.scene.getObjectByName("road-steel");
+      const geo = slab.geometry,
+        { position: v, uv } = geo.attributes;
+      const origin = (mesh) => [
+        (mesh.position.x - 10700 / 128) * 69,
+        (mesh.position.z + 34997 / 128) * 69,
+      ];
+      const [x0, z0] = origin(slab);
+      const L = Math.hypot(325, 214),
+        dx = -325 / L,
+        dz = -214 / L;
+      const station = (x, z) => dx * x + dz * z;
+      const width = (x, z) => dz * x - dx * z;
+      const sections = [];
+      const upper = new Set();
+      for (let k = 0; k < v.count; k++) {
+        if (!(uv.getY(k) < 0 && uv.getY(k) > -0.5)) continue;
+        const x = x0 + (v.getX(k + 3) + v.getX(k + 4)) * 0.5;
+        const z = z0 + (v.getZ(k + 3) + v.getZ(k + 4)) * 0.5;
+        const s = station(x, z);
+        assert.ok(Math.abs(width(x, z)) < 0.6);
+        assert.ok(Math.abs(uv.getX(k) - s - 8) < 0.002);
+        const span = (offset) =>
+          width(
+            v.getX(k + 7 - offset) - v.getX(k + offset),
+            v.getZ(k + 7 - offset) - v.getZ(k + offset),
+          );
+        assert.ok(Math.abs(span(3) - 11.3) < 0.001);
+        const cap = v.getY(k + 3);
+        const depth = cap + 0.37 - v.getY(k);
+        const bottom = span(0);
+        assert.ok(depth >= 3.499 && depth <= 6.001);
+        if (Math.abs(s - 82) < 2.75) {
+          assert.ok(Math.abs(depth - 6) < 0.001);
+          assert.ok(Math.abs(bottom - 5.148) < 0.001);
+        }
+        if (Math.abs(s - 82) > 35) {
+          assert.ok(Math.abs(depth - 3.5) < 0.001);
+          assert.ok(Math.abs(bottom - 7) < 0.001);
+        }
+        if (s > 0.05) {
+          const road = route(
+            x + (10700 / 128 - p.x) * 69,
+            z + (-34997 / 128 - p.z) * 69,
+          );
+          // The old bed spans 84 to 570 mm under the road.
+          assert.ok(
+            road - cap > 0.084 && road - cap < 0.57,
+            JSON.stringify({ s, road, cap }),
+          );
+        }
+        upper.add(k + 3);
+        upper.add(k + 4);
+        sections.push(s);
+        k += 7;
+      }
+      assert.equal(sections.length, 65);
+      sections.forEach((s, i) => assert.ok(Math.abs(s - 3 * i) < 0.002));
+      assert.equal(slab.castShadow, true);
+      const before = { ...geo.drawRange };
+      slab.onBeforeShadow(null, slab, null, null, geo, null, null);
+      const { start, count } = geo.drawRange;
+      assert.equal(count, 128 * 3);
+      for (let i = start; i < start + count; i++)
+        assert.ok(upper.has(geo.index.getX(i)));
+      slab.onAfterShadow(null, slab, null, null, geo, null, null);
+      assert.deepEqual(geo.drawRange, before);
+      const [ax, az] = origin(pier);
+      const spine = pier.geometry.attributes.position;
+      const floor = [],
+        offset = [];
+      for (let k = 0; k < spine.count; k++) {
+        const x = ax + spine.getX(k),
+          z = az + spine.getZ(k);
+        if (
+          Math.abs(Math.abs(station(x, z) - 82) - 2.75) > 0.001 ||
+          spine.getY(k) >= 65
+        )
+          continue;
+        offset.push(width(x, z));
+        floor.push(spine.getY(k));
+      }
+      assert.equal(floor.length, 4);
+      const lo = Math.min(...offset),
+        hi = Math.max(...offset),
+        r = (lo + hi) * 0.5;
+      assert.ok(Math.abs(hi - lo - 10.7) < 0.001 && Math.abs(r) < 0.6);
+      const y = route(
+        (10700 / 128 - p.x) * 69 + dx * 82 + dz * r,
+        (-34997 / 128 - p.z) * 69 + dz * 82 - dx * r,
+      );
+      assert.ok(Math.abs(y - floor[0] - 33.018) < 0.003);
+      assert.ok(Math.max(...floor) - Math.min(...floor) < 0.001);
+    });
+  }
+});

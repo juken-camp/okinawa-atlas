@@ -29,6 +29,8 @@ items = [
     straight("3504-1733", 4225, 164171568, [10700, 14155, 10375, 13941], 2691,
              lead=8, mast=90, width=11.3, rise=26.4, inside=9.2,
              leg=2, depth=3, anchors=15, low=13.7, step=0.8,
-             reach=30.5, pitch=4),
+             reach=30.5, pitch=4, length=200, standard=3.5, haunch=6,
+             web=4.5, baseHalf=3.5, coreHalf=2.574, pierWidth=10.7,
+             pierDepth=5.5, shaft=33.018),
 ]
 print(json.dumps(items, separators=(",", ":")))
