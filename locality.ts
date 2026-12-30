@@ -9,10 +9,20 @@ export async function packed<T>(file: string): Promise<T> {
     response.body.pipeThrough(new DecompressionStream("gzip")),
   ).json();
 }
+// The street player and the ordinary place index can start together.
+// Keep a single fetch and decompression per document. A failed attempt
+// must still be retryable, including when the response is truncated.
+let districtLoad: Promise<void> | undefined;
 export function loadDistricts() {
-  return packed<District[]>("districts").then((items) => {
-    data = items;
-  });
+  return (districtLoad ??= packed<District[]>("districts")
+    .then((items) => {
+      if (!Array.isArray(items) || !items.length) throw Error("districts");
+      data = items;
+    })
+    .catch((e) => {
+      districtLoad = undefined;
+      throw e;
+    }));
 }
 function inside(x: number, y: number, ring: Ring) {
   let hit = false;
