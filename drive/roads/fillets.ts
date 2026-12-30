@@ -1,5 +1,6 @@
 import { BRIDGE, NO_WALK, SIDEWALK, UNPAVED } from "../street-profile.ts";
 import type { Station } from "./openings.ts";
+import type { Graph } from "./network.ts";
 import { AREA } from "./width.ts";
 
 // The guide follows only the tightest part of a return. A cubic eases
@@ -129,6 +130,62 @@ export function returnGuide(samples: Station[], i: number) {
 function flush(s: Station) {
   return !s.sideL && !(s.bits & SIDEWALK);
 }
+const inferredVerge = (s: Station) =>
+  s.paveL === 1 && flush(s) && s.walkL === undefined;
+
+// The last section of a surveyed sidewalk can leave a notch in
+// the inferred verge. Move only the free apex towards the chord,
+// preserving the mapped points on both arms and the inner gutter.
+export function easeVerge(
+  samples: Station[],
+  i: number,
+  step: number,
+  graph: Graph,
+  walls?: Float32Array,
+) {
+  const p = samples[i - 1],
+    s = samples[i],
+    q = samples[i + 1];
+  if (
+    !s?.fillet ||
+    !p?.fillet ||
+    !q?.fillet ||
+    !inferredVerge(s) ||
+    s.narrowed ||
+    s.beyondL !== undefined ||
+    (p.link === s.link && q.link === s.link) ||
+    (p.sideL !== 2 && q.sideL !== 2)
+  )
+    return;
+  const edge = (v: Station) => v.width * 0.5 + v.vergeL - 0.08;
+  const a = edge(p),
+    b = edge(s),
+    c = edge(q);
+  const x = (s.x - p.x) * 69 + s.nx * b - p.nx * a,
+    z = (s.z - p.z) * 69 + s.nz * b - p.nz * a;
+  const u = (q.x - s.x) * 69 + q.nx * c - s.nx * b,
+    v = (q.z - s.z) * 69 + q.nz * c - s.nz * b;
+  const before = z * s.nx - x * s.nz,
+    after = v * s.nx - u * s.nz;
+  if (
+    Math.min(before, after) < 0.32 ||
+    x * u + z * v > 0.5 * Math.hypot(x, z) * Math.hypot(u, v)
+  )
+    return;
+  const distance = (z * u - x * v) / (before + after);
+  const limit = Math.min(
+    0.36 * distance,
+    0.38,
+    (walls?.[i] ?? Infinity) - b - 0.2,
+    (s.halfStrip ?? 8.4) - b - 0.16,
+    Math.min(p.vergeL, q.vergeL) + step * 0.79 - s.vergeL,
+  );
+  if (!(limit > 0.02)) return;
+  for (const [e, d] of graph.parallels(s, s.nx, s.nz, 9)) {
+    if (e !== s.link && d > 1.15 && d < b + limit + 0.33) return;
+  }
+  s.vergeL += limit;
+}
 const drainWidth = (s: Station) =>
   s.width * 0.5 + Math.max(s.shoulderL ?? 0, s.fillet ?? 0);
 
@@ -172,6 +229,28 @@ function drainHandle(
   );
 }
 
+// A short unmeasured verge can connect a recorded asphalt walk to
+// another material. Ease the inferred colour on that side alone.
+// A recorded surface, a break in the fillet or an opening ends the run.
+function asphalt(samples: Station[], i: number) {
+  const s = samples[i];
+  if (s.paveL === 4) return 7;
+  if (!inferredVerge(s)) return 0;
+  let result = 0;
+  for (const dir of [-1, 1]) {
+    for (let j = 1; j <= 2; j++) {
+      const p = samples[i + j * dir];
+      if (!p?.fillet || p.left > 0.03 || (p.sideL !== 0 && p.sideL !== 2))
+        break;
+      if (p.paveL === 4) {
+        result = Math.max(result, j === 1 ? 6 : 2);
+        break;
+      }
+      if (!inferredVerge(p)) break;
+    }
+  }
+  return result;
+}
 export function returnChannel(samples: Station[], i: number) {
   const p = samples[i - 1],
     q = samples[i];
@@ -180,5 +259,15 @@ export function returnChannel(samples: Station[], i: number) {
     b = drainHandle(p, q, samples[i + 1], false);
   // The curve is t(1-t) times the interpolation between the two
   // handles. Endpoints do not move. At most 20.32 cm between stations.
-  return a || b ? -2048 - ((a + 128) * 256 + b + 128) : 0;
+  // Two byte-sized handles and two 3-bit weights. Multiplying by
+  // four and adding a paint id remains exact in a Float32.
+  const inferred =
+    (inferredVerge(p) && (inferredVerge(q) || q.paveL === 4)) ||
+    (p.paveL === 4 && inferredVerge(q));
+  const shade = inferred
+    ? asphalt(samples, i - 1) * 8 + asphalt(samples, i)
+    : 0;
+  return a || b || shade
+    ? -2048 - (shade * 65536 + (a + 128) * 256 + b + 128)
+    : 0;
 }

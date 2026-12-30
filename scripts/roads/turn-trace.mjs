@@ -1,4 +1,4 @@
-// Recover three paths on the actual rendered triangles of the Ishigaki T.
+// Recover four paths on the actual rendered triangles of the Ishigaki T.
 // Evaluate shader varyings at their barycentric weights with sweepUV's
 // station correction. Distances in this diagnostic are in scene metres.
 import { curveShift, returnShift, channelShift } from "./curve-sample.mjs";
@@ -55,8 +55,8 @@ const result = await inspectCourse(
     // the requested centreline, including any encoded gradient.
     function sample(X, Z, offset) {
       let row;
-      const filter = ribbonFilter(g, (_, x, m, w) => {
-        row = { x, m, w };
+      const filter = ribbonFilter(g, (_, x, m, w, lip) => {
+        row = { x, m, w, lip };
       });
       const y = road(X, Z, (a, b, c, u, v, h) => {
         if (!filter(a, b, c, u, v, h)) return false;
@@ -73,16 +73,18 @@ const result = await inspectCourse(
           ),
         );
         row.target =
-          offset == null
-            ? mix(guide) +
-              shift * stationChange.getX(c) +
-              curveShift(code(c), phase, 0) +
-              returnShift(g.attributes.markM.getX(c), phase)
-            : row.w / 2 +
-              mix(returnWidth) -
-              shift * rate +
-              offset +
-              channelShift(g.attributes.markM.getY(c), phase);
+          offset === "outer"
+            ? row.w * 0.5 + row.lip - 0.08
+            : offset == null
+              ? mix(guide) +
+                shift * stationChange.getX(c) +
+                curveShift(code(c), phase, 0) +
+                returnShift(g.attributes.markM.getX(c), phase)
+              : row.w / 2 +
+                mix(returnWidth) -
+                shift * rate +
+                offset +
+                channelShift(g.attributes.markM.getY(c), phase);
         return true;
       });
       if (y == null || !row) throw new Error("missing road under trace");
@@ -95,6 +97,7 @@ const result = await inspectCourse(
       ["guide", null],
       ["gutter", -0.151],
       ["edge", 0],
+      ["outer", "outer"],
     ]) {
       let maxAlong = 0,
         maxAcross = 0,
@@ -107,12 +110,16 @@ const result = await inspectCourse(
         const mix = (p, q) => p + (q - p) * f;
         const m = mix(uv.getY(a), uv.getY(b));
         const target =
-          offset == null
-            ? mix(guide(a), guide(b)) +
-              returnShift(g.attributes.markM.getX(b), f)
-            : mix(width(a), width(b)) +
-              offset +
-              channelShift(g.attributes.markM.getY(b), f);
+          offset === "outer"
+            ? 0.5 * mix(roadWidth.getX(a), roadWidth.getX(b)) +
+              mix(vergeM.getY(a), vergeM.getY(b)) -
+              0.08
+            : offset == null
+              ? mix(guide(a), guide(b)) +
+                returnShift(g.attributes.markM.getX(b), f)
+              : mix(width(a), width(b)) +
+                offset +
+                channelShift(g.attributes.markM.getY(b), f);
         const xy = (x, y = x) =>
           point(a, x).map((v, i) => mix(v, point(b, y)[i]));
         let r = target;

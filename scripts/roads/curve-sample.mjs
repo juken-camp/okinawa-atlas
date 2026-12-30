@@ -24,7 +24,7 @@ export function returnShift(mark, t) {
 
 export function channelShift(mark, t) {
   if (!(mark <= -2048)) return 0;
-  const pair = -2048 - mark;
+  const pair = (-2048 - mark) % 65536;
   return (
     (t *
       (1 - t) *

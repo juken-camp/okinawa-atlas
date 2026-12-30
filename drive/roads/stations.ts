@@ -1,6 +1,7 @@
 import { softCorners, cornerCode } from "./soft-corners.ts";
 import {
   fillets,
+  easeVerge,
   guideBend,
   returnCode,
   returnGuide,
@@ -284,7 +285,11 @@ export function describe(
     ? roundTurns(samples, data.source, step, graph, limits)
     : 0;
   fitFacades(samples, geo, step, limits);
-  if (!data.walk) fillets(samples, step, data.source);
+  if (!data.walk) {
+    fillets(samples, step, data.source);
+    for (let i = 1; i + 1 < samples.length; i++)
+      if (samples[i].fillet) easeVerge(samples, i, step, graph, limits?.left);
+  }
   const corners = data.walk
     ? undefined
     : softCorners(samples, data.source, limits);

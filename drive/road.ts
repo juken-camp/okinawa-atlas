@@ -138,7 +138,7 @@ export function roadMaterial(
  float stripeM=along*paintScale+codeM/1024.;
  bool softRoad=profile.w>.5;
  float lip=pathUV.x<0.?sizeM.z:sizeM.w;
- float specification=finish.z,midFade=.5;
+ float specification=finish.z,midFade=.5,asphaltEdge=-1.;
  float surface=pathUV.x<0.?finish.x:finish.y;
  float shoulder=pathUV.x<0.?vRoughnessMapUv.x:vRoughnessMapUv.y;
  if(!walking&&finish.x<0.){
@@ -156,7 +156,9 @@ export function roadMaterial(
        // The low two bits still select the original lane paint.
        specification=mod(finish.z,4.);
        if(pathUV.x>=0.){
-         float ends=floor(finish.z*.25);
+         float ends=mod(floor(finish.z*.25),65536.);
+         float tones=floor(finish.z/262144.);
+         if(tones>0.)asphaltEdge=mix(floor(tones/8.),mod(tones,8.),t)/7.;
          vec2 h=vec2(floor(ends/256.),mod(ends,256.))-128.;
          shoulder-=mix(h.x,h.y,t)*t*(1.-t)/128.;
        }
@@ -269,7 +271,8 @@ export function roadMaterial(
         paver=paverFinish(vec2(x,stripeM),pixel);
         road=mix(vec3(.329,.284,.228),road,.11)*paver.x;
      }
-     if(surface==4.)road=roadBase*1.18;
+     if(asphaltEdge>=0.)road=mix(road,roadBase*1.18,asphaltEdge);
+     else if(surface==4.)road=roadBase*1.18;
      if(side<.17)road=paint*jointShade*.59*tone;
      road*=.73+.27*smoothstep(.16,.39,side);
      road*=1.-.2*smoothstep(lip-.28,lip,across);
