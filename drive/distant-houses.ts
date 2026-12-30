@@ -1,3 +1,4 @@
+import { regionalHeight } from "./settlements.ts";
 import * as T from "three";
 import { distantView } from "./distant-view.ts";
 type Height = (x: number, z: number) => number;
@@ -32,10 +33,11 @@ export function settlement(
       const left = Math.floor(i / 32) * 128,
         top = Math.floor(j / 32) * 128;
       for (const r of rows) {
-        if (r[0] < 3 || r.length < 7 || r.length > 191) continue;
+        const metres = regionalHeight(r);
+        if (metres < 3 || r.length < 7 || r.length > 191) continue;
         const d2 = (left + r[1] / 128 - a) ** 2 + (top + r[2] / 128 - b) ** 2;
-        if (d2 > 13 * 13 || r[0] * r[0] < d2 * 0.18) continue;
-        candidates.push({ ring: r, left, top, key: d2 / (6 + r[0] * r[0]) });
+        if (d2 > 13 * 13 || metres * metres < d2 * 0.18) continue;
+        candidates.push({ ring: r, left, top, key: d2 / (6 + metres * metres) });
       }
     }
   const pos: number[] = [],
@@ -55,7 +57,7 @@ export function settlement(
     for (let k = 1; k < r.length; k += 2)
       ring.push(new T.Vector2(left + r[k] / 128, top + r[k + 1] / 128));
     const y = height(ring[0].x, ring[0].y);
-    const cap = y + Math.min(120, r[0]) / 69;
+    const cap = y + Math.min(120, regionalHeight(r)) / 69;
     const seed = ((r[1] * 7349) ^ (r[2] * 10541)) >>> 0;
     col.set([0xc0b8a7, 0xb6ad9e, 0x9e9f9a, 0xa4a098][seed % 4]);
     const roof = T.ShapeUtils.triangulateShape(ring, []);

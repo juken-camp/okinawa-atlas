@@ -144,6 +144,7 @@ export function tour(
   }
   toggle.onclick = () => {
     if (roam.active) return;
+    roam.cancelPending();
     if (active && progress >= 1 && continueOnFoot) {
       stop();
       continueOnFoot();
@@ -232,6 +233,7 @@ export function tour(
     terrain,
     () => {
       const resume = playing;
+      roam.cancelPending();
       cancelSwitch();
       pause();
       return resume;
@@ -284,6 +286,7 @@ export function tour(
       pause();
     },
     schedule,
+    () => !high && lift === 0,
   );
   const preview = seekPreview();
   let warming = false,
@@ -387,7 +390,7 @@ export function tour(
   }
   function prepare(route: Route) {
     const points = route.path.map((p) => project(p.lon, p.lat));
-    const { lengths, size, at } = cameraPath(points);
+    const { lengths, size, at, meanYaw } = cameraPath(points);
     // Follow the actual polyline, sampling the terrain between junctions.
     const walking = !car;
     const g = roadGeometry(at, route.length, walking, height);
@@ -398,6 +401,7 @@ export function tour(
     scene.add(ribbon);
     return {
       at,
+      meanYaw,
       size,
       points,
       lengths,
@@ -516,6 +520,7 @@ export function tour(
     redraw: schedule,
     halt: () => {
       const resume = playing;
+      roam.cancelPending();
       cancelSwitch();
       pause();
       return resume;
@@ -544,6 +549,7 @@ export function tour(
     if (transition) audio.mute();
     else audio.close();
     cancelSwitch();
+    roam.cancelPending();
     if (roam.active) roam.leave();
     clearTimeout(wake);
     wake = 0;
@@ -704,6 +710,7 @@ export function tour(
     schedule();
   }
   el("play").onclick = () => {
+    roam.cancelPending();
     if (switching) cancelSwitch();
     if (progress >= 1) {
       progress = 0;
@@ -718,6 +725,7 @@ export function tour(
     schedule();
   };
   el("view").onclick = () => {
+    roam.cancelPending();
     cameraTime = performance.now();
     high = !high;
     faceForward();
@@ -726,6 +734,7 @@ export function tour(
     schedule();
   };
   function seekTo(target: number) {
+    roam.cancelPending();
     audio.mute();
     cancelSwitch();
     street.reset();
@@ -804,15 +813,17 @@ export function tour(
         : current + T.MathUtils.clamp(target - current, -dt / ms, dt / ms);
     lift = slide(lift, Number(high), 1150);
     const blend = T.MathUtils.smootherstep(lift, 0, 1);
-    if (recenter.active) {
-      ({ yaw, tilt } = recenter.step(dt));
-      if (recenter.active) schedule();
-    }
+    const kph = Number(car ? carSpeed : walkSpeed);
+    const travelSpeed = stabilize.speed(
+      (kph * factor) / 3.6,
+      fraction * l.length,
+      dt,
+    );
     const {
       lane: dir,
       yaw: gaze,
       turn,
-    } = bearings(l, fraction, car, Number(car ? carSpeed : walkSpeed), blend);
+    } = bearings(l, fraction, car, kph, blend, travelSpeed);
     cam.userData.blocked = l.blocked;
     cam.userData.road = {
       at: l.at,
@@ -828,8 +839,6 @@ export function tour(
       pace.value = car ? carSpeed : walkSpeed;
     }
     l.road.overhead.value = blend;
-    l.road.guide.value =
-      roam.active || panel.classList.contains("panorama") ? 0 : 1;
     const segments = l.ribbon.geometry.getAttribute("position").count / 2 - 1;
     const first = Math.max(
       0,
@@ -923,21 +932,29 @@ export function tour(
         ? 0
         : (1 - blend) * (car ? turn * 0.021 : 0.005 * Math.sin(stride) * sway);
     panel.dataset.gaze = heading.toFixed(4);
+    const forward = heading + (city && !car ? 0.135 * (1 - blend) : 0);
+    if (recenter.active) {
+      ({ yaw, tilt } = recenter.step(dt, forward + yaw - cam.rotation.y));
+      if (recenter.active) schedule();
+    }
     cam.rotation.set(
       T.MathUtils.lerp(
         (city ? grade + (car ? 0.105 : 0.093) : grade + 0.041) + tilt,
         -Math.PI / 2,
         blend,
       ),
-      heading + yaw + (city && !car && !roam.active ? 0.135 * (1 - blend) : 0),
+      forward + yaw,
       bank,
       "YXZ",
     );
+    if (!warming && !playing) roam.land();
+    l.road.guide.value =
+      roam.active || panel.classList.contains("panorama") ? 0 : 1;
     let shelter =
       city || roam.active ? 0 : enclosureAt(l.ribbon.geometry, atIndex);
     let walked = 0;
     if (roam.active) {
-      walked = roam.step(dt, heading + yaw, Number(walkSpeed), (point) => {
+      walked = roam.step(dt, cam.rotation.y, Number(walkSpeed), (point) => {
         if (city) return city.groundAt(point);
         return localFloor(
           l.ribbon.geometry,
@@ -952,7 +969,6 @@ export function tour(
           },
         );
       });
-      cam.rotation.x = tilt - 0.045;
     }
     // Only actual travel advances the street. The observer can walk away
     // from a paused route while keeping its original station and speed.

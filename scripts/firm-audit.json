@@ -1,0 +1,32 @@
+{
+  "osm": "54eb0fd28f9d9bafe82de2f5cd1ecb6752951f813f90de58211dc1f3c293405b",
+  "tiles": 1303,
+  "inputsSha256": "84393140fbf438c5fd143badc14698eb2808f9e38e0a4217db0761ac4270bc9a",
+  "counts": {
+    "complete_firm": 40451,
+    "districts": 25,
+    "groups": 40,
+    "selected": 3894,
+    "special": 8,
+    "use": 10
+  },
+  "bands": {
+    "osm": [
+      11,
+      398,
+      128
+    ],
+    "legacy": [
+      322,
+      2323,
+      597
+    ],
+    "school": [
+      11,
+      89,
+      15
+    ]
+  },
+  "recordsSha256": "9a92bcb06539103c6b56ee6159d6240f698d5c928da741f5ff222a2163fd04c4",
+  "outputSha256": "b71fbb5bb324bf1c368c24318f83fc9426b44a772de378a673f3ee614b70eab5"
+}

@@ -1,6 +1,67 @@
+import firmIndex from "./firm-buildings.json" with { type: "json" };
+import { fingerprint } from "./roof-finish.ts";
+
 // Z15 GSI vector coordinates are kept at their original precision (4096).
 // A 128-unit z12 street district stores 2 of those ticks per footprint unit.
 // The ordinal never shares the PLATEAU / OSM / school record namespaces.
+// The encoded area band still participates in photo/store fingerprints.
+// Keep the renderer's estimate separate from the raw ring and from all
+// tagged OSM and PLATEAU heights. See docs/regional-heights.md.
+const firmEstimates = new WeakMap<number[], number>();
+const estimated = [10.6, 11.2, 13.1] as const;
+export function regionalHeight(ring: number[]) {
+  return firmEstimates.get(ring) ?? ring[0];
+}
+// The two legacy groups use independent row numbers. An OSM candidate
+// has no recorded height or level count, and is paired with one 3102 ring.
+// Reject the whole group on a version mismatch (including cached tiles).
+// Never infer the GSI area band from an OSM default storey count.
+export function attachFirmHeights(
+  key: string,
+  kind: 0 | 1,
+  rows: number[][],
+  protectedPrefix: number,
+) {
+  const batch = firmIndex[key as keyof typeof firmIndex]?.[kind];
+  if (
+    !batch ||
+    batch.length < 3 ||
+    !Number.isInteger(protectedPrefix) ||
+    protectedPrefix < 0 ||
+    protectedPrefix >= rows.length ||
+    batch[0] !== rows.length ||
+    fingerprint(rows) !== batch[1]
+  )
+    return 0;
+  let previous = protectedPrefix - 1;
+  for (let j = 2; j < batch.length; j++) {
+    const item = batch[j];
+    const i = item >>> 2;
+    const band = item & 3;
+    if (
+      !Number.isSafeInteger(item) ||
+      item < 1 ||
+      item >= 4 * rows.length ||
+      !band ||
+      i <= previous
+    )
+      return 0;
+    const raw = rows[i][0];
+    if (
+      kind === 0
+        ? raw !== 3 && raw !== 7 && raw !== 10
+        : Math.abs(raw - 3.3 * band) > 0.001
+    )
+      return 0;
+    previous = i;
+  }
+  for (let j = 2; j < batch.length; j++) {
+    const item = batch[j];
+    firmEstimates.set(rows[item >>> 2], estimated[(item & 3) - 1]);
+  }
+  return batch.length - 2;
+}
+
 export type GsiRecord = (shape: number[], edge: number, code: number) => void;
 export function readSettlement(
   raw: ArrayBuffer,
@@ -54,7 +115,9 @@ export function readSettlement(
       ring.push(x * 0.5, z * 0.5);
     }
     rows.push(ring);
-    onRecord(ring, front, 3101 + (type >> 2));
+    const code = 3101 + (type >> 2);
+    if (code === 3102) firmEstimates.set(ring, estimated[levels - 1]);
+    onRecord(ring, front, code);
   }
   if (cursor !== raw.byteLength)
     throw new Error("建物データの長さを確認できません");

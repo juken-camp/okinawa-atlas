@@ -1,7 +1,11 @@
 import { attachStores, storeAt } from "./store-survey.ts";
 import { attachStructures } from "./structure-use.ts";
 import { districtFinishes } from "./roof-finish.ts";
-import { readSettlement } from "./settlements.ts";
+import {
+  attachFirmHeights,
+  readSettlement,
+  regionalHeight,
+} from "./settlements.ts";
 import surveyIndex from "./settlements.json" with { type: "json" };
 import audit from "../scripts/plateau-audit.json" with { type: "json" };
 // Index-aligned metadata is kept out of the survey footprint arrays. Extra
@@ -16,6 +20,7 @@ export function markSurvey(key: string, rows: number[][]) {
   const count = audit[key as keyof typeof audit]?.rows ?? 0;
   if (rows.length < count) return;
   for (let i = 0; i < count; i++) plateau.add(rows[i]);
+  attachFirmHeights(key, 0, rows, count);
   attachStructures(key, rows, count);
   attachStores(key, 0, rows);
 }
@@ -55,7 +60,7 @@ async function extraSurvey(key: string) {
   }
 }
 
-export function combine(rows: number[][], data?: Frontage) {
+export function combine(rows: number[][], data?: Frontage, key?: string) {
   if (
     !data ||
     data[0] !== rows.length ||
@@ -68,6 +73,7 @@ export function combine(rows: number[][], data?: Frontage) {
   const recent = data[4] ?? 0;
   if (!Number.isInteger(recent) || recent < 0 || recent > data[1].length)
     return rows;
+  if (key) attachFirmHeights(key, 1, data[1], 0);
   for (const b of data[1]) localGsi.add(b);
   for (let i = all.length - recent; i < all.length; i++) schoolArea.add(all[i]);
   for (let i = 0; i < all.length; i++) facings.set(all[i], data[2][i]);
@@ -105,7 +111,7 @@ export async function district(
   ]);
   if (!later) await Promise.all([more, finish.ready]);
   markSurvey(key, base);
-  const rows = combine(base, data);
+  const rows = combine(base, data, key);
   finish.add(0, base);
   if (rows !== base) {
     attachStores(key, 1, data[1]);
@@ -132,7 +138,7 @@ export function appearance(b: number[], variant: number) {
     (use !== 3 &&
       !store &&
       !industrial &&
-      b[0] < 12 &&
+      regionalHeight(b) < 12 &&
       (use === 5 || variant % 5 !== 0));
   const family = home
     ? (variant >>> 8) % 4 === 0

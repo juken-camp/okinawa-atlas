@@ -67,6 +67,100 @@ export function trafficFlow(
   return entries;
 }
 
+// Sample a fixed grid in route metres, independent of frame rate and the
+// direction of travel. A cubic B-spline through lane samples has continuous
+// velocity and curvature even when a route vertex is a sharp corner.
+const spacing = 2.9;
+type Knot = { point: Vector3; offset: number; width: number };
+
+function arc(points: Vector3[], t: number) {
+  // Symmetric five-point smoothing spreads a turn over several wheelbases.
+  // Combine before interpolation so a moving stencil never crosses a kink.
+  const control = (j: number) =>
+    points[j + 2]
+      .clone()
+      .multiplyScalar(22)
+      .addScaledVector(points[j + 1], 16)
+      .addScaledVector(points[j + 3], 16)
+      .addScaledVector(points[j], 5)
+      .addScaledVector(points[j + 4], 5)
+      .multiplyScalar(1 / 64);
+  const a = control(0), b = control(1), c = control(2), e = control(3);
+  const u = 1 - t;
+  const point = a
+    .clone()
+    .multiplyScalar(u ** 3 / 6)
+    .addScaledVector(b, (4 - 6 * t * t + 3 * t ** 3) / 6)
+    .addScaledVector(c, (4 - 6 * u * u + 3 * u ** 3) / 6)
+    .addScaledVector(e, t ** 3 / 6);
+  // Differences first, to keep derivatives accurate far from the origin.
+  const r = e.sub(c), q = c.sub(b), p = b.sub(a);
+  const velocity = p
+    .clone()
+    .multiplyScalar(0.5 * u * u)
+    .addScaledVector(q, 0.5 + t * u)
+    .addScaledVector(r, 0.5 * t * t);
+  const change = r.sub(q).multiplyScalar(t).addScaledVector(q.sub(p), u);
+  return { point, velocity, change };
+}
+
+function laneArc(route: LaneSamples, station: number, d: LaneDirection) {
+  const { at, length, widthAt, tagsAt } = route;
+  const u = station / spacing, i = Math.floor(u);
+  const knots: Knot[] = [];
+  // The middle pair brackets the car. Never look through a footpath,
+  // a one-way segment or an endpoint to obtain a distant lane tangent.
+  function sample(j: number) {
+    const m = (i + j - 7) * spacing;
+    if (m < 0 || m > length) return;
+    const width = widthAt(m), tags = tagsAt(m);
+    if (!Number.isFinite(width) || !allowOncoming(width, tags) || tags & UNPAVED)
+      return;
+    const offset = Math.min(width * 0.5 - 1.03, Math.max(1.17, laneOffset(width, tags)));
+    return { point: at(m / length).setY(0).multiplyScalar(scale), offset, width };
+  }
+  const left = sample(7), right = sample(8);
+  if (!left || !right) return;
+  knots[7] = left;
+  knots[8] = right;
+  for (const side of [-1, 1]) {
+    let extend = false;
+    for (let k = 1; k <= 7; k++) {
+      const j = (side < 0 ? 7 : 8) + side * k;
+      const entry = extend ? undefined : sample(j);
+      if (entry) {
+        knots[j] = entry;
+        continue;
+      }
+      extend = true;
+      const last = knots[j - side];
+      knots[j] = {
+        ...last,
+        point: last.point.clone().multiplyScalar(2).sub(knots[j - 2 * side].point),
+      };
+    }
+  }
+  const line: Vector3[] = [], lane: Vector3[] = [];
+  for (let j = 4; j < 12; j++) {
+    const { point, offset, width } = knots[j];
+    const a = knots[j - 4].point, b = knots[j + 4].point;
+    const direction = b.clone().sub(a).normalize();
+    const incoming = point.clone().sub(a).normalize();
+    const outgoing = b.clone().sub(point).normalize();
+    const bend = d * (incoming.z * outgoing.x - incoming.x * outgoing.z);
+    // Rounding the centreline cuts inside the bend. Give the outer lane
+    // room to swing wide and keep the inner rear tyre away from the kerb.
+    const apron = Math.min(width, knots[j - 4].width, knots[j + 4].width);
+    const relief = bend < 0
+      ? 1.4 - 0.25 * Math.max(0, 6 - width)
+      : -0.1 - 0.42 * Math.max(0, 6 - apron);
+    const shift = d * (offset + relief * bend ** 4);
+    line.push(point);
+    lane.push(new Vector3(point.x + direction.z * shift, 0, point.z - direction.x * shift));
+  }
+  return { road: arc(line, u - i), path: arc(lane, u - i) };
+}
+
 // Construct a short wheelbase on the actual road deck, along its offset
 // curve. Three's model points down -Z. Pitch therefore follows the rise
 // from the rear axle to the front, even for oncoming vehicles.
@@ -76,7 +170,7 @@ export function vehiclePose(
   d: LaneDirection,
   base: number,
 ) {
-  const { at, length, widthAt, tagsAt, deck } = route;
+  const { length, widthAt, tagsAt, deck } = route;
   if (station < 3.1 || station > length - 3.1) return;
   let lane = 0,
     room = Infinity;
@@ -91,45 +185,29 @@ export function vehiclePose(
     room = Math.min(room, width * 0.5 - 1.03);
   }
   lane = d * Math.min(room, lane / 10);
-  function axle(offset: number) {
-    const m = station + d * offset,
-      t = unit(m, length);
-    const heading = at(unit(m + 1.55, length))
-      .sub(at(unit(m - 1.55, length)))
-      .setY(0)
-      .normalize();
-    const centre = at(t);
-    centre.x += (heading.z * lane) / scale;
-    centre.z -= (heading.x * lane) / scale;
-    centre.y = deck(t);
-    return { heading, centre };
-  }
-  const front = axle(base / 2),
-    rear = axle(-base / 2);
-  const { centre: a, heading: p } = rear,
-    { centre: b, heading: q } = front;
-  const dx = b.x - a.x,
-    dz = b.z - a.z,
-    span = Math.hypot(dx, dz);
-  if (
-    span * scale < base * 0.51 ||
-    p.dot(q) < 0.45 ||
-    Math.abs(b.y - a.y) > span * 0.38
-  )
+  const front = deck(unit(station + d * base * 0.5, length));
+  const rear = deck(unit(station - d * base * 0.5, length));
+  const rise = (front - rear) * scale;
+  if (Math.abs(rise) > base * 0.38) return;
+  const curves = laneArc(route, station, d);
+  if (!curves) return;
+  const { road, path } = curves;
+  const v = road.velocity, a = road.change, speed = v.length();
+  // An actual reversal has no usable through tangent.
+  if (speed < spacing * 0.3 || path.velocity.dot(v) < speed * spacing * 0.2)
     return;
-  const yaw = Math.atan2(-dx, -dz);
-  const pitch = Math.atan2(b.y - a.y, span);
-  const steering = clamp(
-    Math.atan2(p.z * q.x - p.x * q.z, p.dot(q)),
-    -0.48,
-    0.48,
-  );
+  const curvature = d * (v.z * a.x - v.x * a.z) / speed ** 3;
+  const steering = clamp(Math.atan(base * curvature), -0.48, 0.48);
+  // The centre travels between the rear heading and the steered front
+  // wheels. Bound the lag at full lock to avoid swinging the rear out.
+  const tangent = Math.atan2(-d * path.velocity.x, -d * path.velocity.z);
+  const yaw = tangent - (0.4 * steering) / (1 + 18 * steering * steering);
   return {
-    x: (a.x + b.x) * 0.5,
-    y: (a.y + b.y) * 0.5 + 0.00016,
-    z: (a.z + b.z) * 0.5,
+    x: path.point.x / scale,
+    y: (front + rear) * 0.5 + 0.00016,
+    z: path.point.z / scale,
     yaw,
-    pitch,
+    pitch: Math.atan2(rise, base),
     steering,
     lane,
   };

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { cabinShell } from "./cabin-shell.ts";
 import { indexLevel } from "./index-level.ts";
 import type { Part } from "./model-parts.ts";
 
@@ -56,11 +57,13 @@ export function wheelPanel(part: Part, radius: number) {
 // Subtract the convex wheel housing from the body and floor. A rolled
 // edge covers the cut. Position and normal are both interpolated so the
 // reflection on either side of the new edges stays continuous.
-function cut(panelPart: Part, radius: number, track: number, axles: number[]) {
-  const { points, normals, add, visit, faces, finish } = wheelPanel(
-    panelPart,
-    radius,
-  );
+function cut(
+  panel: ReturnType<typeof wheelPanel>,
+  track: number,
+  axles: number[],
+  lid?: Set<number>,
+) {
+  const { points, normals, add, visit, faces, finish } = panel;
   const wells = axles.flatMap((z) =>
     [-1, 1].map((side) => {
       const planes = [new T.Vector4(side, 0, 0, 0.79 - track)];
@@ -115,7 +118,10 @@ function cut(panelPart: Part, radius: number, track: number, axles: number[]) {
       poly = inside;
     }
   }
-  visit((a, b, c) => clip([a, b, c], 0));
+  visit((a, b, c) => {
+    if (lid?.has(a) && lid.has(b) && lid.has(c)) return;
+    clip([a, b, c], 0);
+  });
   finish(56);
 }
 
@@ -125,8 +131,10 @@ export function wheelWells(
   radius: number,
   track: number,
   axles: number[],
+  glass?: Part,
 ) {
-  const { points, visit, add, faces, finish } = wheelPanel(rubber, radius);
+  const trim = wheelPanel(rubber, radius);
+  const { points, visit, add, faces, finish } = trim;
   const old = points.map((p) => {
     const dx = Math.abs(p.x) - track;
     return (
@@ -146,8 +154,11 @@ export function wheelWells(
   });
   // A revised or unrelated export must keep its own body and trim.
   if (bars !== 4 * 11 * 12) return false;
-  cut(body, radius, track, axles);
+  const panel = wheelPanel(body, radius);
   const colours = new Array(points.length * 3).fill(32);
+  const lid =
+    glass && cabinShell(panel, trim, colours, glass, radius, axles[0]);
+  cut(panel, track, axles, lid);
   for (const z of axles)
     for (const side of [-1, 1]) {
       const vertex = (

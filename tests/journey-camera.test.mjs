@@ -1,0 +1,183 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Camera, Scene, Vector3 } from "three";
+import {
+  bearings,
+  cameraPath,
+  smoothReturn,
+  steadyCamera,
+  wrap,
+} from "../drive/journey-camera.ts";
+import { stroll } from "../drive/roam.ts";
+
+const rad = Math.PI / 180;
+const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + " vs " + b);
+function path(...legs) {
+  const points = [new Vector3()];
+  for (const [metres, degrees] of legs) {
+    const angle = degrees * rad;
+    const v = new Vector3(-Math.sin(angle), 0, -Math.cos(angle));
+    points.push(points.at(-1).clone().addScaledVector(v, metres / 69));
+  }
+  const curve = cameraPath(points);
+  return { ...curve, length: curve.size * 69 };
+}
+
+test("方位の平均は道のりで重み付け。南をまたいでも重複点や端点で反転しない", () => {
+  const route = path([0, 0], [3, 178], [0, 0], [9, -178], [0, 0]);
+  close(route.meanYaw(0.5, 0.5), 181 * rad);
+  close(route.meanYaw(0.25, 0.2), Math.PI);
+  close(route.meanYaw(0, 0.15), 178 * rad);
+  close(route.meanYaw(1, 0.15), 182 * rad);
+  close(route.at(1.1).distanceTo(route.at(1)), 0);
+  close(path().at(0.5).length(), 0);
+  const back = path([20, 0], [20, 180]);
+  for (const t of [0, 0.49, 0.5, 0.51, 1]) {
+    const { lane, yaw } = bearings(back, t, false, 4.8, 0, 80);
+    assert.ok(Number.isFinite(yaw));
+    close(lane.length(), 1);
+  }
+});
+
+test("急な角は前後に分けて旋回。倍率やフレーム位相で車線・車体の傾きは変えない", () => {
+  const routes = [
+    path([106, 17], [7.6, 11], [64, 122], [16, 116], [55, 87]),
+    path([65, -62], [63, 30], [14, -67], [80, -41]),
+  ];
+  for (const [rate, fps, max, lift] of [
+    [5, 30, 22, 0], [5, 15, 35, 0], [60, 30, 60, 0],
+    [5, 30, 12, 1], [60, 30, 60, 1],
+  ]) {
+    const v = (rate * 30) / 3.6;
+    for (const route of routes) {
+      for (const start of [0, 0.25, 0.5, 0.75]) {
+        const camera = steadyCamera();
+        let previous;
+        for (let frame = start; (frame * v) / fps < route.length; frame++) {
+          const m = (frame * v) / fps;
+          const t = m / route.length;
+          const speed = camera.speed(v, m, 1000 / fps);
+          const { yaw, lane, turn } = bearings(route, t, true, 30, lift, speed);
+          const local = bearings(route, t, true, 30, 0);
+          assert.deepEqual(lane, local.lane);
+          assert.equal(turn, local.turn);
+          const { heading } = camera.advance(yaw, 0, m, 1000 / fps, false);
+          const gaze = new Vector3(-Math.sin(heading), 0, -Math.cos(heading));
+          assert.ok(gaze.dot(lane) > (lift ? 0 : 0.35));
+          if (previous !== undefined) {
+            const degrees = Math.abs(wrap(heading - previous)) / rad;
+            assert.ok(degrees < max, rate + "× " + m + "m " + degrees + "°");
+          }
+          previous = heading;
+        }
+      }
+    }
+  }
+});
+
+test("停止したカーブの向きは倍率の変更でも上空との往復でもずれない", () => {
+  const c = steadyCamera();
+  c.speed(40, 0, 0);
+  c.advance(3, -0.1, 0, 0, false);
+  const paused = c.advance(-2.8, -0.04, 1, 33, false);
+  close(c.speed(500, 1, 1000), 40);
+  const lifted = c.advance(-2.799, -0.04, 1, 33, false);
+  close(lifted.heading - paused.heading, 0.001);
+  c.advance(3.05, -0.04, 1, 160, false);
+  const back = c.advance(-2.8, -0.04, 1, 33, false);
+  close(back.heading, paused.heading);
+  close(back.grade, paused.grade);
+  const resumed = c.speed(500, 2, 33);
+  assert.ok(resumed > 40 && resumed < 500);
+  c.reset();
+  close(c.speed(20, 0, 0), 20);
+});
+
+test("一振りで後方を見た状態からも正面復帰は短い側へ。自動旋回との重なりを抑える", () => {
+  const from = 393 * 0.008;
+  for (const fps of [6, 15, 30, 60]) {
+    const pan = smoothReturn();
+    pan.start(from, 0, false);
+    let previous = wrap(from), frames = 0;
+    while (pan.active) {
+      const { yaw } = pan.step(1000 / fps);
+      assert.ok(yaw >= previous && yaw <= 0);
+      assert.ok((yaw - previous) / rad <= Math.min(20, 250 / fps));
+      previous = yaw;
+      assert.ok(++frames <= fps * 2.5);
+    }
+    close(previous, 0);
+  }
+  const pan = smoothReturn();
+  function remaining(turn) {
+    pan.start(-2, 0, false);
+    for (let i = 0; i < 8; i++) pan.step(33);
+    return Math.abs(pan.step(33, turn).yaw);
+  }
+  assert.ok(remaining(0.15) > remaining(0));
+  pan.start(from, 0.5, true);
+  assert.ok(!pan.active);
+  close(pan.step(33).yaw, 0);
+});
+
+test("散策は着地したフレームの目線から開始。待機中は移動も取り消し後の再入場もない", (t) => {
+  const element = () => ({
+    dataset: {}, style: { setProperty() {} }, classList: { add() {}, remove() {} },
+    querySelector: element, focus() {},
+  });
+  const window = new EventTarget();
+  const document = Object.assign(new EventTarget(), { createElement: element });
+  for (const [key, value] of Object.entries({
+    document, window, matchMedia: () => ({ matches: false }),
+  })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    t.after(() => original
+      ? Object.defineProperty(globalThis, key, original)
+      : delete globalThis[key]);
+  }
+  const panel = { ...element(), append(button) { this.open = button; } };
+  const cam = new Camera();
+  let playing = true, grounded = false, pauses = 0;
+  const walk = stroll(panel, new Scene(), cam, () => { playing = false; pauses++; },
+    () => {}, () => grounded);
+  const key = type => window.dispatchEvent(Object.assign(new Event(type), { code: "KeyW" }));
+  cam.position.y = 1.65;
+  panel.open.onclick();
+  assert.ok(!playing && !walk.active);
+  assert.equal(panel.open.ariaDisabled, "true");
+  panel.open.onclick();
+  assert.equal(pauses, 1);
+  assert.equal(panel.open.textContent, "散策準備中");
+  key("keydown");
+  walk.land();
+  assert.ok(!walk.active && !walk.moving);
+  walk.cancelPending();
+  grounded = true;
+  walk.land();
+  assert.ok(!walk.active);
+  assert.equal(panel.open.ariaDisabled, null);
+  grounded = false;
+  panel.open.onclick();
+  cam.rotation.set(-0.17, 0.135, 0.004, "YXZ");
+  cam.position.set(0.5, 1.449 / 69, 0);
+  const start = cam.position.clone(), rotation = cam.quaternion.clone();
+  grounded = true;
+  walk.land();
+  assert.ok(walk.active && !walk.moving);
+  assert.equal(panel.open.ariaDisabled, null);
+  assert.equal(panel.open.textContent, "周辺を歩く");
+  const frame = () => walk.step(100, cam.rotation.y, 3.6, p => p.z * 0.08);
+  close(frame(), 0);
+  close(start.distanceTo(cam.position), 0);
+  assert.deepEqual(cam.quaternion.toArray(), rotation.toArray());
+  key("keydown");
+  for (let n = 0; n < 6; n++) close(frame(), 0.1);
+  close(walk.metres, 0.6);
+  close((cam.position.y - walk.floor) * 69, 1.61 + 0.027 * Math.sin(0.6 * 8));
+  close(cam.rotation.z, 0);
+  close(cam.position.x, start.x - (0.6 * Math.sin(0.135)) / 69);
+  key("keyup");
+  close(frame(), 0);
+  walk.leave();
+});

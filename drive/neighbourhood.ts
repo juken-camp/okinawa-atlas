@@ -1,3 +1,4 @@
+import { regionalHeight } from "./settlements.ts";
 import { farmGroup, structure } from "./structure-use.ts";
 import { hedgeSites } from "./shrub-sites.ts";
 import { understory } from "./understory.ts";
@@ -479,7 +480,7 @@ export function neighbourhood(
         const sign = T.ShapeUtils.isClockWise(ring) ? -1 : 1;
         const use = structure(b);
         if (use?.kind === 1) beds.push(ring);
-        const height = shellHeight(b[0]);
+        const height = shellHeight(regionalHeight(b));
         const floor = ground(ring[0].x, ring[0].y);
         const roof = floor + (use?.height ?? height);
         const rise = roofPlan(b)?.rise ?? 0;
@@ -1004,7 +1005,7 @@ export function neighbourhood(
         if (rooftops >= (innerWidth < 800 ? 16 : 30)) break;
         const seed = (Math.imul(b[1], 733) ^ Math.imul(b[2], 371)) >>> 0;
         if (structure(b)||(roofFinish(b)?.form ?? 0) >= 2) continue;
-        const site = roofSite(ring, b[0], seed);
+        const site = roofSite(ring, regionalHeight(b), seed);
         if (!site) continue;
         if (
           roofProps[site.kind].place(

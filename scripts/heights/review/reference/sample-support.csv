@@ -1,0 +1,13 @@
+source,code,band,stock,stock_share_pct,sample,municipalities,proxy_floor_median
+external,3101,1,53573,46.5601,19,5,3.0
+external,3101,2,54192,47.0981,69,8,2.0
+external,3101,3,3478,3.0227,42,8,2.0
+external,3102,1,236,0.2051,0,0,
+external,3102,2,2497,2.1701,46,9,3.0
+external,3102,3,1086,0.9438,100,11,4.0
+prospective,3101,1,53573,46.5601,7,3,2.0
+prospective,3101,2,54192,47.0981,50,9,2.0
+prospective,3101,3,3478,3.0227,17,7,2.0
+prospective,3102,1,236,0.2051,1,1,4.0
+prospective,3102,2,2497,2.1701,19,7,3.0
+prospective,3102,3,1086,0.9438,28,8,4.0

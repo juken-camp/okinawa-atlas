@@ -253,10 +253,14 @@ export function fitWheels(parts: Part[], name: Fleet) {
   const half = name === "street/kei" ? 0.26 : 0.307;
   if (
     name !== "street/hatch" &&
-    !wheelWells(paint, trim, front.y, track, [
-      front.z / front.y,
-      rear.z / front.y,
-    ])
+    !wheelWells(
+      paint,
+      trim,
+      front.y,
+      track,
+      [front.z / front.y, rear.z / front.y],
+      parts.find((p) => p.mesh.material.name === "Smoked glass"),
+    )
   )
     return;
   for (const part of parts)

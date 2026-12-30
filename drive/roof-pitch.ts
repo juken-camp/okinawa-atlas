@@ -1,3 +1,4 @@
+import { regionalHeight } from "./settlements.ts";
 import { Color, Vector2, Vector3 } from "three";
 import { roofFinish, type Finish } from "./roof-finish.ts";
 
@@ -13,12 +14,13 @@ export function roofPlan(
   b: number[],
   finish = roofFinish(b),
 ): Pitch | undefined {
+  const metres = regionalHeight(b);
   if (
     !finish ||
     b.length !== 9 ||
     ![2, 3, 4, 6].includes(finish.form) ||
-    b[0] < 3 ||
-    b[0] > 32
+    metres < 3 ||
+    metres > 32
   )
     return;
   const p = Array.from({ length: 4 }, (_, i) =>
@@ -48,10 +50,10 @@ export function roofPlan(
         : "hip";
   // Reserve headroom on *each* of the original storeys. A 6.6 m
   // two-storey envelope must not lose its upper storey to a wide hip.
-  const floors = Math.max(1, Math.round(b[0] / 3.35));
+  const floors = Math.max(1, Math.round(metres / 3.35));
   const rise = Math.min(
     depth * (finish.metal ? 0.135 : 0.19),
-    b[0] - 2.56 * floors,
+    metres - 2.56 * floors,
     2.65,
   );
   if (rise < 0.34) return;

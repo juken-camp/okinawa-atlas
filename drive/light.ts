@@ -104,7 +104,9 @@ export function sky(
    float band=exp(-abs(r.y)*4.);
    float cloud=dot(outgoingLight,vec3(.25,.6,.15));
    float midday=(1.-wet)*(1.-dusk)*(1.-night);
-   outgoingLight=mix(outgoingLight,outgoingLight*vec3(.88,1.18,1.09),midday);
+   // Cool only the blue part of the sky. Bright clouds stay neutral.
+   float clearDay=midday*(1.-smoothstep(.16,.79,outgoingLight.r));
+   outgoingLight*=mix(vec3(1.),vec3(.92,1.135,1.04),clearDay);
    float disc=solarRay.w<0.?1.:solarRay.w;
    vec3 key=solarRay.w<0.?sunlight:solarRay.xyz;
    float toward=max(0.,dot(r,key));
@@ -122,6 +124,10 @@ export function sky(
       : mix(vec3(1.),vec3(1.,lowSun.xy),.91);
    outgoingLight+=sunColour
         *disc*(midday*.84+dusk)*(radiance*(.8+.47*cloud)+2.4*(1.-smoothstep(.009,.015,sun)));
+   // Preserve gradation where the halo meets bright clouds. Retain the
+   // solar disc and all three other weather presets at their own exposure.
+   vec3 over=max(outgoingLight-.76,vec3(0.));
+   outgoingLight-=midday*smoothstep(.012,.036,sun)*(over*over/(.24+over));
    outgoingLight+=night*band*vec3(.014,.024,.055);
    // Urban sky glow is strongest in the humid layer at the horizon.
    outgoingLight+=urban*exp(-abs(r.y)*5.8)*(.47+cloud)*vec3(.114,.078,.033);

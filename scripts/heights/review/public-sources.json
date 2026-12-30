@@ -1,0 +1,565 @@
+[
+ {
+  "name": "plateau-list",
+  "url": "https://www.mlit.go.jp/plateau/open-data/",
+  "time": "2026-12-30T02:57:28Z",
+  "status": 200,
+  "last_modified": "Mon, 28 Dec 2026 01:03:42 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "f5e15e7383fd89bbaf778153b98fe65a7d6b4235bd760584af2078f15585da4e",
+  "size": 201301
+ },
+ {
+  "name": "plateau-rules",
+  "url": "https://www.mlit.go.jp/plateau/site-policy/",
+  "time": "2026-12-30T02:57:28Z",
+  "status": 200,
+  "last_modified": "Mon, 28 Dec 2026 01:03:42 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "d415049d018499092f4b85e0d74a12d8465d5b6771e34d335313328426f6f911",
+  "size": 31822
+ },
+ {
+  "name": "plateau-api",
+  "url": "https://api.plateauview.mlit.go.jp/datacatalog/plateau-datasets",
+  "time": "2026-12-30T02:57:28Z",
+  "status": 200,
+  "last_modified": null,
+  "range": null,
+  "truncated": false,
+  "sha256": "8c874ef6b3859bb3466b790f1f0b68cc6545462ff5a61431f1b2f6c310b3e3fe",
+  "size": 9677622
+ },
+ {
+  "name": "vt-data.pdf",
+  "url": "https://maps.gsi.go.jp/help/pdf/vector/dataspec.pdf",
+  "time": "2026-12-30T03:00:11Z",
+  "status": 200,
+  "last_modified": "Fri, 07 Mar 2025 07:52:24 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "1f968aa71befac09d312bfa2abc4f1d4ad3ef596783db54009ba2dadd5f1395d",
+  "size": 141441
+ },
+ {
+  "name": "vt-attr.pdf",
+  "url": "https://maps.gsi.go.jp/help/pdf/vector/attribute.pdf",
+  "time": "2026-12-30T03:00:12Z",
+  "status": 200,
+  "last_modified": "Fri, 21 Nov 2025 08:13:21 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "f3b8b483db8e73acfca35fb63e9cd3c7ba80776280db069a3596746498c579bb",
+  "size": 283753
+ },
+ {
+  "name": "legend.pdf",
+  "url": "https://www.gsi.go.jp/common/000218186.pdf",
+  "time": "2026-12-30T03:01:50Z",
+  "status": 200,
+  "last_modified": "Mon, 30 Nov 2026 14:53:02 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "f3f756b3341ede0b05aa2c20e4e01c37483c766071c4a054a25a979b8762ce11",
+  "size": 3260947
+ },
+ {
+  "name": "gsi-std.pdf",
+  "url": "https://www.gsi.go.jp/common/000258741.pdf",
+  "time": "2026-12-30T03:05:09Z",
+  "status": 200,
+  "last_modified": "Wed, 02 Dec 2026 23:30:41 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "e6238f6b47b73f6b5f6af05d9f23bc91267a66db31bbfd8a410a33843116104f",
+  "size": 8451486
+ },
+ {
+  "name": "gsi-jyunsoku",
+  "url": "https://www.gsi.go.jp/gijyutukanri/gijyutukanri41018.html",
+  "time": "2026-12-30T03:04:26Z",
+  "status": 200,
+  "last_modified": null,
+  "range": null,
+  "truncated": false,
+  "sha256": "d58d2885347dbe16f4f8497bbda15f1381e6ea97f4b1eda0ad554550851f8c6b",
+  "size": 34218
+ },
+ {
+  "name": "gsi-docs-std",
+  "url": "https://www.gsi.go.jp/KOUKYOU/koukyo0033.html",
+  "time": "2026-12-30T03:04:26Z",
+  "status": 200,
+  "last_modified": null,
+  "range": null,
+  "truncated": false,
+  "sha256": "21c7e23df787059d51b6b54a543f439cb4332ca717a93bce8d3442dae14f8687",
+  "size": 25023
+ },
+ {
+  "name": "gsi-vtmd",
+  "url": "https://raw.githubusercontent.com/gsi-cyberjapan/gsimaps-vector-experiment/master/README.md",
+  "time": "2026-12-30T02:59:03Z",
+  "status": 200,
+  "last_modified": null,
+  "range": null,
+  "truncated": false,
+  "sha256": "2dc4ed3c5ad3bc482b5f26386de03f974eca879e83917eca95e9f1653613db15",
+  "size": 10790
+ },
+ {
+  "name": "gsi-tiles",
+  "url": "https://maps.gsi.go.jp/development/vt_expt.html",
+  "time": "2026-12-30T02:57:35Z",
+  "status": 200,
+  "last_modified": "Fri, 07 Mar 2025 07:44:04 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "9ac36f92ee30c304f67a38ae7036f6e5e3aee2065f20ba1868dd69a8482b8599",
+  "size": 10121
+ },
+ {
+  "name": "gsi-rules",
+  "url": "https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html",
+  "time": "2026-12-30T02:57:32Z",
+  "status": 200,
+  "last_modified": null,
+  "range": null,
+  "truncated": false,
+  "sha256": "5388d2854a05f3e7b41cb980ecfb2de75b315de68e0d9c94b9334c11e580739e",
+  "size": 23271
+ },
+ {
+  "name": "gsi-tengun",
+  "url": "https://www.gsi.go.jp/gazochosa/tengun.html",
+  "time": "2026-12-30T02:59:01Z",
+  "status": 200,
+  "last_modified": null,
+  "range": null,
+  "truncated": false,
+  "sha256": "3019fb2bae124ab2658787fb05aa9bcd73e1fbe10bc841786a2101896f4070cb",
+  "size": 35000
+ },
+ {
+  "name": "gsi-hyokochi",
+  "url": "https://maps.gsi.go.jp/development/hyokochi.html",
+  "time": "2026-12-30T03:00:12Z",
+  "status": 200,
+  "last_modified": "Wed, 26 Mar 2025 05:30:49 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "c8c77c1149524d17ca7271f0f8b1ef6071137b7e37eb50ccb026d71c48bd5970",
+  "size": 11225
+ },
+ {
+  "name": "gsi-elev",
+  "url": "https://maps.gsi.go.jp/development/demtile.html",
+  "time": "2026-12-30T02:57:31Z",
+  "status": 200,
+  "last_modified": "Fri, 07 Mar 2025 07:43:59 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "910d8d176cd77ce98e89cbc73b5414c78ab5cc074fecd5872299481bddec7a95",
+  "size": 9186
+ },
+ {
+  "name": "gsi-Laser",
+  "url": "https://www.gsi.go.jp/kankyochiri/Laser_index.html",
+  "time": "2026-12-30T02:58:34Z",
+  "status": 200,
+  "last_modified": null,
+  "range": null,
+  "truncated": false,
+  "sha256": "8fd00e01740f1767368d1b49cbd041c0ede1358c47821b530de63aaa0528d9b3",
+  "size": 17386
+ },
+ {
+  "name": "jaxa-pterms",
+  "url": "https://earth.jaxa.jp/ja/data/policy/",
+  "time": "2026-12-30T03:03:21Z",
+  "status": 200,
+  "last_modified": "Thu, 17 Dec 2026 05:18:03 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "daa85196930f7d520bae79fba8ff435b57bb0b50359cf7a598c04e55ef7d69db",
+  "size": 49855
+ },
+ {
+  "name": "jaxa-listmd",
+  "url": "https://data.earth.jaxa.jp/app/mcp/catalog.v2.md",
+  "time": "2026-12-30T03:01:02Z",
+  "status": 200,
+  "last_modified": "Mon, 16 Nov 2026 04:22:29 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "f7119872fd099f428327ef2a7cbd0efa3451dcac7d29733375625c8cfc112a7a",
+  "size": 92477
+ },
+ {
+  "name": "mlit-open",
+  "url": "https://www.mlit.go.jp/toshi/city_plan/toshi_city_plan_tk_000049.html",
+  "time": "2026-12-30T02:59:04Z",
+  "status": 200,
+  "last_modified": "Thu, 24 Apr 2025 07:39:25 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "2ece9a6688eb163b52f9987908fd3c1b90b1da5fe2162433b4e3ffe9ea016eb6",
+  "size": 16067
+ },
+ {
+  "name": "all-bodik",
+  "url": "https://data.bodik.jp/api/3/action/package_search?fq=organization:47*&rows=1000&fl=name,title,license_id,notes,organization",
+  "time": "2026-12-30T03:00:25Z",
+  "status": 200,
+  "last_modified": null,
+  "range": null,
+  "truncated": false,
+  "sha256": "f2b88f762a9617ed5768c94a47ec29b57a206753d60570846fd427d0451e7d18",
+  "size": 478544
+ },
+ {
+  "name": "all-bodik-2",
+  "url": "https://data.bodik.jp/api/3/action/package_search?fq=organization:47*&rows=1000&start=1000&fl=name,title,license_id,notes,organization",
+  "time": "2026-12-30T03:00:27Z",
+  "status": 200,
+  "last_modified": null,
+  "range": null,
+  "truncated": false,
+  "sha256": "1cd225ff58b8d9820f25cec523d4dcc0205b293d0089ecef54dab690e44ff6a9",
+  "size": 74115
+ },
+ {
+  "name": "okihouse",
+  "url": "https://data.bodik.jp/api/3/action/package_show?id=472115_6-4shieijyutakuichiran_20221231",
+  "time": "2026-12-30T03:01:04Z",
+  "status": 200,
+  "last_modified": null,
+  "range": null,
+  "truncated": false,
+  "sha256": "5a44d44de3c42b8bdba8375a8821b1c1c3a38bb1ea8a2a9d8fad531e4c3885f1",
+  "size": 4702
+ },
+ {
+  "name": "okihouse2",
+  "url": "https://data.bodik.jp/ja/dataset/45c97115-6c01-45b1-9ca7-6b77051044d7/resource/617afd29-7868-48b1-960f-ce3c3c4c568a/download/upload",
+  "time": "2026-12-30T03:01:45Z",
+  "status": 200,
+  "last_modified": "Wed, 29 Oct 2025 07:27:28 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "a61fef4a8c4302793c93cb824af037820bf57135c7e9487eea7eb9689422c7ec",
+  "size": 9766
+ },
+ {
+  "name": "aw3d127-item",
+  "url": "https://s3.ap-northeast-1.wasabisys.com/je-pds/cog/v1/JAXA.EORC_ALOS.PRISM_AW3D30.v4.1_global/2024-04/3/E127.00-E128.00/N26.00-N27.00.json",
+  "time": "2026-12-30T03:05:35Z",
+  "status": 200,
+  "last_modified": "Fri, 20 Mar 2026 11:04:23 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "89f35d16462634de7c50bae12c6c0eb46bc7cedf5798005f5e7d292025c665ac",
+  "size": 3942
+ },
+ {
+  "name": "aw127-DSM.head",
+  "url": "https://s3.ap-northeast-1.wasabisys.com/je-pds/cog/v1/JAXA.EORC_ALOS.PRISM_AW3D30.v4.1_global/2024-04/3/E127.00-E128.00/E127.00-N26.00-E128.00-N27.00-DSM.tiff",
+  "time": "2026-12-30T03:05:37Z",
+  "status": 206,
+  "last_modified": "Fri, 20 Mar 2026 11:04:23 GMT",
+  "range": "bytes 0-65535/1292652",
+  "truncated": false,
+  "sha256": "0ca80168fc3cb7064b01f0703f4f68c5906b711d4fad5451551f767decadfbb6",
+  "size": 65536
+ },
+ {
+  "name": "aw125-DSM.head",
+  "url": "https://s3.ap-northeast-1.wasabisys.com/je-pds/cog/v1/JAXA.EORC_ALOS.PRISM_AW3D30.v4.1_global/2024-04/3/E125.00-E126.00/E125.00-N24.00-E126.00-N25.00-DSM.tiff",
+  "time": "2026-12-30T03:05:39Z",
+  "status": 206,
+  "last_modified": "Fri, 20 Mar 2026 11:05:56 GMT",
+  "range": "bytes 0-65535/303395",
+  "truncated": false,
+  "sha256": "549a5e6f1a9ca6081c4d2869423d3ddd5ad8f434cc8c86f03566dbbae5420ac7",
+  "size": 65536
+ },
+ {
+  "name": "aw124-DSM.head",
+  "url": "https://s3.ap-northeast-1.wasabisys.com/je-pds/cog/v1/JAXA.EORC_ALOS.PRISM_AW3D30.v4.1_global/2024-04/3/E124.00-E125.00/E124.00-N24.00-E125.00-N25.00-DSM.tiff",
+  "time": "2026-12-30T03:05:41Z",
+  "status": 206,
+  "last_modified": "Fri, 20 Mar 2026 11:05:54 GMT",
+  "range": "bytes 0-65535/423029",
+  "truncated": false,
+  "sha256": "528ecfd6a311dfefdd2d76878b8da4d8060b24da9b29fc4494774abcdc9319c7",
+  "size": 65536
+ },
+ {
+  "name": "aw127-MSK.head",
+  "url": "https://s3.ap-northeast-1.wasabisys.com/je-pds/cog/v1/JAXA.EORC_ALOS.PRISM_AW3D30.v4.1_global/2024-04/3/E127.00-E128.00/E127.00-N26.00-E128.00-N27.00-MSK.tiff",
+  "time": "2026-12-30T03:05:38Z",
+  "status": 206,
+  "last_modified": "Fri, 20 Mar 2026 11:04:23 GMT",
+  "range": "bytes 0-65535/93004",
+  "truncated": false,
+  "sha256": "98e415e3b0207b6af460ad525091c268381c09b652a16c5effb5323d775a28da",
+  "size": 65536
+ },
+ {
+  "name": "aw125-MSK.head",
+  "url": "https://s3.ap-northeast-1.wasabisys.com/je-pds/cog/v1/JAXA.EORC_ALOS.PRISM_AW3D30.v4.1_global/2024-04/3/E125.00-E126.00/E125.00-N24.00-E126.00-N25.00-MSK.tiff",
+  "time": "2026-12-30T03:05:40Z",
+  "status": 206,
+  "last_modified": "Fri, 20 Mar 2026 11:05:56 GMT",
+  "range": "bytes 0-55923/55924",
+  "truncated": false,
+  "sha256": "f3e9dd9579cf0acb9e26f714fb7684e013397b2ecf356e4404c129ec5b780cab",
+  "size": 55924
+ },
+ {
+  "name": "aw124-MSK.head",
+  "url": "https://s3.ap-northeast-1.wasabisys.com/je-pds/cog/v1/JAXA.EORC_ALOS.PRISM_AW3D30.v4.1_global/2024-04/3/E124.00-E125.00/E124.00-N24.00-E125.00-N25.00-MSK.tiff",
+  "time": "2026-12-30T03:05:42Z",
+  "status": 206,
+  "last_modified": "Fri, 20 Mar 2026 11:05:55 GMT",
+  "range": "bytes 0-54157/54158",
+  "truncated": false,
+  "sha256": "0041d912a961cc27f7818ce8d7135646dc2a1e41705e137b14db758cc12ab234",
+  "size": 54158
+ },
+ {
+  "name": "urasoe-dem5a.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a/15/28009/13906.txt",
+  "time": "2026-12-30T02:59:59Z",
+  "status": 404
+ },
+ {
+  "name": "urasoe-dem1a.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem1a/17/112038/55627.txt",
+  "time": "2026-12-30T03:00:00Z",
+  "status": 404
+ },
+ {
+  "name": "urasoe-dem.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem/14/14004/6953.txt",
+  "time": "2026-12-30T03:00:02Z",
+  "status": 200,
+  "last_modified": "Fri, 28 Feb 2025 10:45:43 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "b74cf0a9314863e33caff138ccde69d569c7fb040fe41c850915453c0d1e9442",
+  "size": 393780
+ },
+ {
+  "name": "urasoe-dem5b.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b/15/28009/13906.txt",
+  "time": "2026-12-30T03:00:03Z",
+  "status": 200,
+  "last_modified": "Thu, 13 Feb 2025 03:46:21 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "87e4dad0e4ac7671011c03f569c63a32d4fcc131ee742f796889cbcf2182a3eb",
+  "size": 394180
+ },
+ {
+  "name": "okinawa-dem5a.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a/15/28017/13897.txt",
+  "time": "2026-12-30T03:00:06Z",
+  "status": 404
+ },
+ {
+  "name": "okinawa-dem1a.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem1a/17/112068/55591.txt",
+  "time": "2026-12-30T03:00:07Z",
+  "status": 404
+ },
+ {
+  "name": "okinawa-dem.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem/14/14008/6948.txt",
+  "time": "2026-12-30T03:00:08Z",
+  "status": 200,
+  "last_modified": "Fri, 28 Feb 2025 10:45:47 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "11d23f3cbebe49d43d7dc5094693e3a1068d663c72fa4a51d80bce8818ef491a",
+  "size": 402509
+ },
+ {
+  "name": "okinawa-dem5b.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b/15/28017/13897.txt",
+  "time": "2026-12-30T03:00:09Z",
+  "status": 200,
+  "last_modified": "Thu, 13 Feb 2025 03:46:40 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "635cedd21d56416a3d93f1847d0ba4df2db14fb7462e9b66c6f2c79d6edfb9d4",
+  "size": 146262
+ },
+ {
+  "name": "ginowan-dem5a.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a/15/28010/13903.txt",
+  "time": "2026-12-30T03:00:11Z",
+  "status": 404
+ },
+ {
+  "name": "ginowan-dem1a.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem1a/17/112043/55613.txt",
+  "time": "2026-12-30T03:00:13Z",
+  "status": 404
+ },
+ {
+  "name": "ginowan-dem.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem/14/14005/6951.txt",
+  "time": "2026-12-30T03:00:14Z",
+  "status": 200,
+  "last_modified": "Fri, 28 Feb 2025 10:45:44 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "1698b3366bd0ecc321a577717045b6e8b453e049d54bded456ffac748a08e6d2",
+  "size": 238333
+ },
+ {
+  "name": "ginowan-dem5b.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b/15/28010/13903.txt",
+  "time": "2026-12-30T03:00:15Z",
+  "status": 200,
+  "last_modified": "Thu, 13 Feb 2025 03:46:21 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "b1a136341a7e792da84bf3d0aeef6fff7c11ead19d3a71bd8e9dd91dab25907e",
+  "size": 278427
+ },
+ {
+  "name": "nago-dem5a.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a/15/28032/13871.txt",
+  "time": "2026-12-30T03:00:17Z",
+  "status": 404
+ },
+ {
+  "name": "nago-dem1a.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem1a/17/112131/55486.txt",
+  "time": "2026-12-30T03:00:18Z",
+  "status": 404
+ },
+ {
+  "name": "nago-dem.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem/14/14016/6935.txt",
+  "time": "2026-12-30T03:00:20Z",
+  "status": 200,
+  "last_modified": "Fri, 28 Feb 2025 10:45:58 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "47aeaab477a9c07d2a99a891b3c9482481305c6555d58185efd760fa909a293c",
+  "size": 339514
+ },
+ {
+  "name": "nago-dem5b.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b/15/28032/13871.txt",
+  "time": "2026-12-30T03:00:21Z",
+  "status": 404
+ },
+ {
+  "name": "miyako-dem5a.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a/15/27787/14052.txt",
+  "time": "2026-12-30T03:00:23Z",
+  "status": 404
+ },
+ {
+  "name": "miyako-dem1a.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem1a/17/111149/56208.txt",
+  "time": "2026-12-30T03:00:24Z",
+  "status": 404
+ },
+ {
+  "name": "miyako-dem.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem/14/13893/7026.txt",
+  "time": "2026-12-30T03:00:25Z",
+  "status": 200,
+  "last_modified": "Fri, 28 Feb 2025 10:45:38 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "96a7ffcb8845eb03e881ee0653a34bcf48ca2a927938c09a73fc4ea9b35d2b30",
+  "size": 368875
+ },
+ {
+  "name": "miyako-dem5b.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b/15/27787/14052.txt",
+  "time": "2026-12-30T03:00:26Z",
+  "status": 200,
+  "last_modified": "Thu, 13 Feb 2025 03:46:15 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "f280a6497c4bf8bc5c9303e753bce60324c90dc345c561878651a1dfa47e3058",
+  "size": 392459
+ },
+ {
+  "name": "ishigaki-dem5a.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a/15/27684/14098.txt",
+  "time": "2026-12-30T03:00:28Z",
+  "status": 404
+ },
+ {
+  "name": "ishigaki-dem1a.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem1a/17/110739/56395.txt",
+  "time": "2026-12-30T03:00:29Z",
+  "status": 404
+ },
+ {
+  "name": "ishigaki-dem.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem/14/13842/7049.txt",
+  "time": "2026-12-30T03:00:30Z",
+  "status": 200,
+  "last_modified": "Fri, 28 Feb 2025 10:45:36 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "c3a054662f3164c1141932152055d5d2cb0e49e2c02fca9e25f1647ffefdd7cf",
+  "size": 269204
+ },
+ {
+  "name": "ishigaki-dem5b.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b/15/27684/14098.txt",
+  "time": "2026-12-30T03:00:31Z",
+  "status": 200,
+  "last_modified": "Thu, 13 Feb 2025 03:45:57 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "3add165966fef0782a845c84af3c991b2e5b98aadb3f0bfb42ad55ac43bbfc8d",
+  "size": 294253
+ },
+ {
+  "name": "naha-dem5a.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5a/15/28005/13910.txt",
+  "time": "2026-12-30T03:00:34Z",
+  "status": 404
+ },
+ {
+  "name": "naha-dem1a.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem1a/17/112022/55640.txt",
+  "time": "2026-12-30T03:00:35Z",
+  "status": 404
+ },
+ {
+  "name": "naha-dem.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem/14/14002/6955.txt",
+  "time": "2026-12-30T03:00:36Z",
+  "status": 200,
+  "last_modified": "Fri, 28 Feb 2025 10:45:42 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "09b86640e76451284e6766d462920d0e46fccbac07f2c145a787cf3be1b83cda",
+  "size": 333171
+ },
+ {
+  "name": "naha-dem5b.txt",
+  "url": "https://cyberjapandata.gsi.go.jp/xyz/dem5b/15/28005/13910.txt",
+  "time": "2026-12-30T03:00:37Z",
+  "status": 200,
+  "last_modified": "Thu, 13 Feb 2025 03:46:20 GMT",
+  "range": null,
+  "truncated": false,
+  "sha256": "4f2abc596368077e9bc9d90552f898e740c4c2e1d8ab3c84d0d1cecebba5e30d",
+  "size": 336528
+ }
+]

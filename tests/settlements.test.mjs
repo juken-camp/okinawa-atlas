@@ -3,8 +3,17 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
-import { readSettlement } from "../drive/settlements.ts";
-import { appearance, attachSurvey } from "../drive/frontage.ts";
+import {
+  attachFirmHeights,
+  readSettlement,
+  regionalHeight,
+} from "../drive/settlements.ts";
+import {
+  appearance,
+  attachSurvey,
+  combine,
+  markSurvey,
+} from "../drive/frontage.ts";
 import { buildingSeed } from "../drive/elevations.ts";
 const json = (p) => JSON.parse(readFileSync(p));
 const audit = json("scripts/settlements-audit.json");
@@ -36,6 +45,7 @@ test("島別の地理院建物を全件復号し、精度・外形・向きと�
   assert.equal(audit.stats.facing, 89364);
   let count = 0,
     fronts = 0;
+  const raised = [0, 0, 0];
   const areas = json("tiles.json").map((t) => [...t, 0]);
   for (const [key, n] of Object.entries(districts)) {
     assert.ok(keys.has(key));
@@ -78,7 +88,16 @@ test("島別の地理院建物を全件復号し、精度・外形・向きと�
       }
       area = Math.abs(area) * 0.5 * (69 / 128) ** 2;
       assert.ok(area >= 17 && area <= 2400);
-      assert.equal(r[0], (area >= 305 ? 3 : area >= 85 ? 2 : 1) * 3.3);
+      const band = area >= 305 ? 2 : area >= 85 ? 1 : 0;
+      // The packed row is still used by store and roof photo checksums.
+      assert.equal(r[0], (band + 1) * 3.3);
+      if (style.regional === 3102) {
+        assert.equal(regionalHeight(r), [10.6, 11.2, 13.1][band]);
+        assert.equal(regionalHeight(r.slice()), r[0]);
+        raised[band]++;
+      } else {
+        assert.equal(regionalHeight(r), r[0]);
+      }
       const id = coords.join(",");
       assert.ok(!seen.has(id));
       seen.add(id);
@@ -87,6 +106,7 @@ test("島別の地理院建物を全件復号し、精度・外形・向きと�
   }
   assert.ok(areas.every((a) => a[4] > 0));
   assert.equal(count, audit.stats.saved);
+  assert.deepEqual(raised, [236, 2497, 1086]);
   assert.equal(fronts, audit.stats.facing);
 });
 test("別区画・欠落・不正な階数と始点・余分な末尾を拒否する", () => {
@@ -112,4 +132,45 @@ test("別区画・欠落・不正な階数と始点・余分な末尾を拒否�
   const a = buf.slice(0);
   new DataView(a).setUint16(15, 0, true);
   assert.throws(() => parse(a));
+});
+
+test("異なるデータ版や保護対象の棟に面積帯を適用しない", () => {
+  const key = "3460-1762";
+  const unpack = (type) =>
+    JSON.parse(gunzipSync(readFileSync("public/" + type + "/" + key + ".bin")));
+  const main = unpack("blocks"),
+    extra = unpack("frontage");
+  const first = 150,
+    second = 184;
+  const height = (a) => a.map(regionalHeight);
+  const original = height(main);
+  const secondary = height(extra[1]);
+  assert.equal(attachFirmHeights(key, 0, main, first + 1), 0);
+  assert.deepEqual(height(main), original);
+  for (const [source, group, target, defaults] of [
+    [main, 0, first, original],
+    [extra[1], 1, second, secondary],
+  ]) {
+    const shift = source.slice();
+    shift[0] = source[0].slice();
+    shift[0][1] += 0.5;
+    assert.equal(attachFirmHeights(key, group, shift, 0), 0);
+    assert.equal(attachFirmHeights(key, group, source.slice(1), 0), 0);
+    assert.deepEqual(height(source), defaults);
+    assert.notEqual(defaults[target], 11.2);
+  }
+  markSurvey(key, main);
+  const rows = combine(main, extra, key);
+  assert.equal(regionalHeight(rows[first]), 11.2);
+  assert.equal(regionalHeight(rows[main.length + second]), 11.2);
+  assert.equal(appearance(rows[first], 0).surveyed, false);
+  assert.equal(appearance(rows[main.length + second], 0).surveyed, true);
+  assert.deepEqual(
+    main.map((r) => r[0]),
+    original,
+  );
+  assert.deepEqual(
+    extra[1].map((r) => r[0]),
+    secondary,
+  );
 });

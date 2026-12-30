@@ -1,0 +1,2 @@
+# Preserve Python csv.writer (RFC 4180) output for byte-for-byte replay.
+*.csv -text whitespace=cr-at-eol

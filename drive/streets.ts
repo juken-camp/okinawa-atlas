@@ -1,3 +1,4 @@
+import { regionalHeight } from "./settlements.ts";
 import { structure } from "./structure-use.ts"
 import { workMaterial } from "./work-material.ts"
 import { loadSheets, sheets, sheetSampling } from "./surface-array.ts"
@@ -218,13 +219,14 @@ function city(
       shape.push(new T.Vector2(b[i] / 128, b[i + 1] / 128));
     const anchor = shape[0],
       ground = height(left + anchor.x, top + anchor.y);
+    const buildingMetres = regionalHeight(b);
     const observed = tour ? roofFinish(b) : undefined;
     const pitch = observed && roofPlan(b,observed);
     const high =
       ground +
       (tour
-        ? (shellHeight(b[0])-(pitch?.rise??0)) / 69
-        : 0.18 + Math.min(120, b[0]) * 0.06);
+        ? (shellHeight(buildingMetres)-(pitch?.rise??0)) / 69
+        : 0.18 + Math.min(120, buildingMetres) * 0.06);
     const variant = buildingSeed(b);
     const style = appearance(b, variant);
     if (style.surveyed) gsiCount++;
@@ -327,12 +329,12 @@ function city(
       if (tour) {
         walls.push(a.x + left, a.y + top, d.x + left, d.y + top);
         const length = a.distanceTo(d)*69;
-        const wall = elevation(style, variant, j, length, shellHeight(b[0]));
+        const wall = elevation(style, variant, j, length, shellHeight(buildingMetres));
         const { layout, span, stories, projection, slabStep, piers } = wall;
-        const metres = shellHeight(b[0]) - (pitch?.rise ?? 0);
+        const metres = shellHeight(buildingMetres) - (pitch?.rise ?? 0);
         const kind = galleryType(style, wall, variant, j, longestEdge, length, metres);
         const panel = facadeId(wall, kind);
-        if (hasBands(b[0], length)) {
+        if (hasBands(buildingMetres, length)) {
           // Only these inferred projections are optional at a distance.
           trim.push(vertices.length/3);
           // Project a shallow concrete sunshade along the outside of this facade.

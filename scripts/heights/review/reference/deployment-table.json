@@ -1,0 +1,392 @@
+{
+ "training": "Naha PLATEAU FY2020, GSI vector, IoU>=0.8; descriptive only",
+ "area_cutoffs_m2": {
+  "3": [
+   85,
+   305
+  ],
+  "4": [
+   85,
+   155,
+   305
+  ],
+  "5": [
+   85,
+   155,
+   305,
+   650
+  ]
+ },
+ "compactness_cutoffs": [
+  0.5,
+  0.7
+ ],
+ "min_support": 40,
+ "compactness": "4*pi*area/perimeter^2",
+ "table": {
+  "3_3101": {
+   "n": 33993,
+   "height": 7.6,
+   "borrowed": false,
+   "bands": [
+    {
+     "n": 12388,
+     "height": 6.6,
+     "borrowed": false
+    },
+    {
+     "n": 20964,
+     "height": 7.9,
+     "borrowed": false
+    },
+    {
+     "n": 641,
+     "height": 9.1,
+     "borrowed": false
+    }
+   ]
+  },
+  "3_3102": {
+   "n": 15232,
+   "height": 12.5,
+   "borrowed": false,
+   "bands": [
+    {
+     "n": 2768,
+     "height": 11.2,
+     "borrowed": false
+    },
+    {
+     "n": 10202,
+     "height": 12.5,
+     "borrowed": false
+    },
+    {
+     "n": 2262,
+     "height": 16.2,
+     "borrowed": false
+    }
+   ]
+  },
+  "4_3101": {
+   "n": 33993,
+   "height": 7.6,
+   "borrowed": false,
+   "bands": [
+    {
+     "n": 12388,
+     "height": 6.6,
+     "borrowed": false
+    },
+    {
+     "n": 16350,
+     "height": 7.8,
+     "borrowed": false
+    },
+    {
+     "n": 4614,
+     "height": 8.4,
+     "borrowed": false
+    },
+    {
+     "n": 641,
+     "height": 9.1,
+     "borrowed": false
+    }
+   ]
+  },
+  "4_3102": {
+   "n": 15232,
+   "height": 12.5,
+   "borrowed": false,
+   "bands": [
+    {
+     "n": 2768,
+     "height": 11.2,
+     "borrowed": false
+    },
+    {
+     "n": 5717,
+     "height": 12.0,
+     "borrowed": false
+    },
+    {
+     "n": 4485,
+     "height": 13.3,
+     "borrowed": false
+    },
+    {
+     "n": 2262,
+     "height": 16.2,
+     "borrowed": false
+    }
+   ]
+  },
+  "5_0": {
+   "n": 49225,
+   "height": 8.5,
+   "borrowed": false,
+   "bands": [
+    {
+     "n": 15156,
+     "height": 7.4,
+     "borrowed": false
+    },
+    {
+     "n": 22067,
+     "height": 8.4,
+     "borrowed": false
+    },
+    {
+     "n": 9099,
+     "height": 10.4,
+     "borrowed": false
+    },
+    {
+     "n": 2162,
+     "height": 14.0,
+     "borrowed": false
+    },
+    {
+     "n": 741,
+     "height": 16.8,
+     "borrowed": false
+    }
+   ]
+  },
+  "5_3101": {
+   "n": 33993,
+   "height": 7.6,
+   "borrowed": false,
+   "bands": [
+    {
+     "n": 12388,
+     "height": 6.6,
+     "borrowed": false,
+     "compactness": [
+      {
+       "n": 227,
+       "height": 5.9,
+       "borrowed": false
+      },
+      {
+       "n": 4254,
+       "height": 6.9,
+       "borrowed": false
+      },
+      {
+       "n": 7907,
+       "height": 6.5,
+       "borrowed": false
+      }
+     ]
+    },
+    {
+     "n": 16350,
+     "height": 7.8,
+     "borrowed": false,
+     "compactness": [
+      {
+       "n": 315,
+       "height": 7.7,
+       "borrowed": false
+      },
+      {
+       "n": 7325,
+       "height": 7.7,
+       "borrowed": false
+      },
+      {
+       "n": 8710,
+       "height": 7.8,
+       "borrowed": false
+      }
+     ]
+    },
+    {
+     "n": 4614,
+     "height": 8.4,
+     "borrowed": false,
+     "compactness": [
+      {
+       "n": 303,
+       "height": 7.9,
+       "borrowed": false
+      },
+      {
+       "n": 2647,
+       "height": 8.3,
+       "borrowed": false
+      },
+      {
+       "n": 1664,
+       "height": 8.5,
+       "borrowed": false
+      }
+     ]
+    },
+    {
+     "n": 467,
+     "height": 9.1,
+     "borrowed": false,
+     "compactness": [
+      {
+       "n": 88,
+       "height": 8.7,
+       "borrowed": false
+      },
+      {
+       "n": 261,
+       "height": 9.0,
+       "borrowed": false
+      },
+      {
+       "n": 118,
+       "height": 9.3,
+       "borrowed": false
+      }
+     ]
+    },
+    {
+     "n": 174,
+     "height": 9.3,
+     "borrowed": false,
+     "compactness": [
+      {
+       "n": 41,
+       "height": 9.6,
+       "borrowed": false
+      },
+      {
+       "n": 89,
+       "height": 9.3,
+       "borrowed": false
+      },
+      {
+       "n": 44,
+       "height": 9.1,
+       "borrowed": false
+      }
+     ]
+    }
+   ]
+  },
+  "5_3102": {
+   "n": 15232,
+   "height": 12.5,
+   "borrowed": false,
+   "bands": [
+    {
+     "n": 2768,
+     "height": 11.2,
+     "borrowed": false,
+     "compactness": [
+      {
+       "n": 63,
+       "height": 11.6,
+       "borrowed": false
+      },
+      {
+       "n": 1159,
+       "height": 11.3,
+       "borrowed": false
+      },
+      {
+       "n": 1546,
+       "height": 11.2,
+       "borrowed": false
+      }
+     ]
+    },
+    {
+     "n": 5717,
+     "height": 12.0,
+     "borrowed": false,
+     "compactness": [
+      {
+       "n": 107,
+       "height": 12.5,
+       "borrowed": false
+      },
+      {
+       "n": 2478,
+       "height": 12.0,
+       "borrowed": false
+      },
+      {
+       "n": 3132,
+       "height": 11.9,
+       "borrowed": false
+      }
+     ]
+    },
+    {
+     "n": 4485,
+     "height": 13.3,
+     "borrowed": false,
+     "compactness": [
+      {
+       "n": 245,
+       "height": 13.2,
+       "borrowed": false
+      },
+      {
+       "n": 2559,
+       "height": 13.1,
+       "borrowed": false
+      },
+      {
+       "n": 1681,
+       "height": 13.5,
+       "borrowed": false
+      }
+     ]
+    },
+    {
+     "n": 1695,
+     "height": 15.5,
+     "borrowed": false,
+     "compactness": [
+      {
+       "n": 491,
+       "height": 15.4,
+       "borrowed": false
+      },
+      {
+       "n": 958,
+       "height": 15.2,
+       "borrowed": false
+      },
+      {
+       "n": 246,
+       "height": 17.7,
+       "borrowed": false
+      }
+     ]
+    },
+    {
+     "n": 567,
+     "height": 20.1,
+     "borrowed": false,
+     "compactness": [
+      {
+       "n": 244,
+       "height": 23.0,
+       "borrowed": false
+      },
+      {
+       "n": 217,
+       "height": 19.3,
+       "borrowed": false
+      },
+      {
+       "n": 106,
+       "height": 18.0,
+       "borrowed": false
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

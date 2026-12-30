@@ -5,6 +5,7 @@ import { gunzipSync } from "node:zlib";
 import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
 import { attachFinishes, readFinishes } from "../drive/roof-finish.ts";
+import { regionalHeight } from "../drive/settlements.ts";
 import { roofPlan } from "../drive/roof-pitch.ts";
 import {
   appearance,
@@ -48,7 +49,7 @@ for (const name of readdirSync("public/blocks").sort()) {
     ? attachSurvey(Uint8Array.from(read("settlements", key)).buffer, key)
     : [];
   markSurvey(key, base);
-  const all = combine(base, extra).concat(local);
+  const all = combine(base, extra, key).concat(local);
   if (finish[key]) {
     const row = readFinishes(key, data("roof-finish", key));
     [base, extra[1], local].forEach((x, i) => attachFinishes(row, i, x));
@@ -58,7 +59,7 @@ for (const name of readdirSync("public/blocks").sort()) {
     result.footprints++;
     const seed = buildingSeed(b),
       style = appearance(b, seed),
-      h = shellHeight(b[0]);
+      h = shellHeight(regionalHeight(b));
     const pitch = roofPlan(b),
       total = h - (pitch?.rise ?? 0);
     const lengths = [];

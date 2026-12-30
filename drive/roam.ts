@@ -16,10 +16,12 @@ export function stroll(
   cam: T.Camera,
   pause: () => void,
   refresh: () => void,
+  grounded = () => true,
 ) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const open = document.createElement("button");
   open.id = "stroll";
+  open.ariaLive = "polite";
   open.textContent = "周辺を歩く";
   const tools = document.createElement("div");
   tools.id = "onFoot";
@@ -37,7 +39,16 @@ export function stroll(
     lastMove = 0,
     floor = 0;
   let active = false,
+    pending = false,
+    entryEye = 0,
+    entryBank = 0,
     dist = 0;
+  function cancelPending() {
+    if (!pending) return;
+    pending = false;
+    open.ariaDisabled = null;
+    open.textContent = "周辺を歩く";
+  }
   function release() {
     if (active) refresh();
     keys.clear();
@@ -56,8 +67,10 @@ export function stroll(
     open.focus({ preventScroll: true });
     refresh();
   }
-  open.onclick = () => {
-    pause();
+  function enter() {
+    cancelPending();
+    entryEye = 0;
+    entryBank = cam.rotation.z;
     dist = 0;
     active = true;
     panel.dataset.roam = "0";
@@ -70,6 +83,21 @@ export function stroll(
       panel.querySelector("#guideAddress")?.textContent || "周辺を散策";
     tools.querySelector("button")!.focus({ preventScroll: true });
     refresh();
+  }
+  open.onclick = () => {
+    if (active || pending) return;
+    pause();
+    // Finish the descent before sampling the local terrain or moving
+    // the listener. Show the request while the camera is still in flight.
+    if (grounded()) enter();
+    else {
+      pending = true;
+      // Keep focus and contrast while the label announces the wait.
+      // The guard above also rejects keyboard activation and double taps.
+      open.ariaDisabled = "true";
+      open.textContent = "散策準備中";
+      refresh();
+    }
   };
   tools.querySelector("button")!.onclick = leave;
   stick.onpointerdown = (e) => {
@@ -123,6 +151,10 @@ export function stroll(
       return lastMove;
     },
     leave,
+    cancelPending,
+    land() {
+      if (pending && grounded()) enter();
+    },
     step(
       dt: number,
       heading: number,
@@ -165,10 +197,18 @@ export function stroll(
       const p = cam.position;
       p.x = origin.x + offset.x / metres;
       p.z = origin.z + offset.y / metres;
+      const startFloor = !entryEye && dist ? yAt(origin) : undefined;
       floor = yAt(p);
-      p.y =
-        floor +
-        (1.61 + (reduced.matches ? 0 : 0.027 * Math.sin(dist * 8))) / metres;
+      // At rest retain the exact seat/eye height and roll. Hand over
+      // to the walker's gait before the first audible footfall (0.59 m).
+      if (!entryEye) {
+        const eye = (origin.y - (startFloor ?? floor)) * metres;
+        entryEye = eye > 0.85 && eye < 2.4 ? eye : 1.61;
+      }
+      const walk = T.MathUtils.smootherstep(dist, 0, 0.55);
+      const bob = reduced.matches ? 0 : 0.027 * Math.sin(dist * 8);
+      p.y = floor + (T.MathUtils.lerp(entryEye, 1.61, walk) + bob) / metres;
+      cam.rotation.z = reduced.matches ? 0 : entryBank * (1 - walk);
       message.textContent =
         label ||
         "出発点から " + Math.round(offset.length()) + " m / " + radius + " m";
