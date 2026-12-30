@@ -1225,3 +1225,35 @@ body.touring header,
 @media (max-width:360px) {
   #tour .cockpit #play {flex-basis:58px}
 }
+
+/* On narrow phones with a short viewport, dock the controls under the
+   directions. Keep "風景のみ" away from the bottom playback panel. */
+@media (max-width: 439px) and (max-height: 520px) {
+  #tour .tripTop {
+    left: 50%;
+    width: calc(100% - 12px);
+    max-width: none;
+  }
+  #tour #mini,
+  #tour #front,
+  #tour #stroll,
+  #tour:not(.panorama) #panorama {
+    top: var(--guide-end, 125px);
+    bottom: auto;
+  }
+  #tour #mini {width:44px}
+  #tour #front {left:58px;right:auto}
+  #tour #stroll {left:56%;right:auto;transform:translateX(-50%)}
+}
+
+@media (max-width:439px) and (max-height:359px) {
+  #tour .tripTop {padding:3px 5px;row-gap:2px;top:calc(env(safe-area-inset-top) + 3px)}
+  #tour .tripTop > div {display:flex;align-items:center;flex-wrap:wrap;gap:0 4px}
+  #tour .tripTop #tripName {min-width:0;flex:1;margin:0}
+  #tour .tripTop #cueText {order:1;width:100%}
+  #tour #streetGuide {padding:1px 6px}
+  #tour .cockpit,
+  #tour[data-mode=car] .cockpit {width:calc(100% - 12px);padding:3px 5px;bottom:calc(env(safe-area-inset-bottom) + 3px)}
+  #tour .cockpit #seek {height:20px}
+  #tour .cockpit .tourInfo {margin:1px 0}
+}
