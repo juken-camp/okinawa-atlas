@@ -1,3 +1,9 @@
+import {
+  bankCoordinates,
+  wallCoordinates,
+  cutCoordinates,
+  fillFinish,
+} from "./fill-finish.ts";
 import { girderFinish } from "./girder-finish.ts";
 import { branchWalks, type MarginInput } from "./branch-walks.ts";
 import { shoreFinish, shoreGrain, shoreMask } from "./shore-finish.ts";
@@ -44,6 +50,7 @@ export class Details {
   shores: number[] = [];
   soil: number[] = [];
   aprons: number[] = [];
+  approachSlopes?: [number, number][];
   // Endpoint bedding, vertex followed by metres along and across.
   walkEnds: number[] = [];
   // Local metres from an independently matched walk to a marked
@@ -60,6 +67,8 @@ export class Details {
   // First vertex, bridge chainage and section size of a box girder.
   girders: number[] = [];
   retaining: number[] = [];
+  fillWalls: number[] = [];
+  cutWalls?: [number, number][];
   folded = -1;
   faces: number[] = [];
   colors = new Map<number, T.Color>();
@@ -161,6 +170,8 @@ export class Details {
       uv[k] = this.aprons[j + 1];
       uv[k + 1] = 0.5;
     }
+    for (const [first, end] of this.approachSlopes ?? [])
+      bankCoordinates(this.position, first, end, uv);
     for (let i = 0; i < this.walkEnds.length; i += 3) {
       const k = this.walkEnds[i] * 2;
       uv[k] = this.walkEnds[i + 1];
@@ -203,6 +214,10 @@ export class Details {
         uv[2 * j + 1] = (this.position[3 * j + 1] - top - 1) / 16;
       }
     }
+    for (const span of this.cutWalls ?? [])
+      cutCoordinates(this.position, span, this.ox, this.oz, uv);
+    for (const k of this.fillWalls)
+      wallCoordinates(this.position, k, this.ox, this.oz, uv);
     if (this.folded >= 0)
       for (let i = this.folded; i < uv.length / 2; i++) uv[2 * i + 1] = -1;
     g.setAttribute("uv", new T.BufferAttribute(uv, 2));
@@ -337,17 +352,19 @@ export function roadDetails(
        ${shoreMask}
        if((kerbUV.y>.02 && kerbUV.y<.75)||(coastal && wall<1.)){
           vec2 tile=vec2(1.);
-          vec3 rock=soilSample(soilColour,bedUV,tile);
-          vec3 small=soilSample(soilNormal,bedUV,tile);
-          vec3 fines=soilSample(soilColour,bedUV.yx*3.,tile);
-          vec3 plants=soilSample(soilColour,bedUV,vec2(1.,0.));
-          vec3 grass=soilSample(soilNormal,bedUV,vec2(1.,0.));
+          bool approach=kerbUV.y<.46;
+          vec2 plot=approach?vec2(kerbUV.x,(kerbUV.y-.1)*64.)/5.52:bedUV;
+          vec3 rock=soilSample(soilColour,plot,tile);
+          vec3 small=soilSample(soilNormal,plot,tile);
+          vec3 fines=soilSample(soilColour,plot.yx*3.,tile);
+          vec3 plants=soilSample(soilColour,plot,vec2(1.,0.));
+          vec3 grass=soilSample(soilNormal,plot,vec2(1.,0.));
           vec4 lot=texture2D(localPlots,bedPlot);
           vec2 d=abs(bedPlot-.5);
           float visible=1.-smoothstep(.39,.49,max(d.x,d.y));
           float sealed=smoothstep(1.04,1.91,lot.g+lot.b);
           float wild=clamp(lot.r+lot.g+lot.b,0.,1.)*(1.-sealed)*visible;
-          float toe=clamp(coastal?(kerbUV.y-.8)*10.:kerbUV.x,0.,1.);
+          float toe=clamp(coastal?(kerbUV.y-.8)*10.:approach?.12+(.8*smoothstep(0.,.12,kerbUV.y-.1)):kerbUV.x,0.,1.);
           float patchy=smoothstep(.15,.71,toe+.8*(plants.g-fines.g));
           float growth=patchy*(.13+.84*wild)*(1.-sealed*visible);
           vec3 granularBed=rock*(.64+min(fines.g*2.,.71))*vec3(.90,.98,1.08);
@@ -360,15 +377,25 @@ export function roadDetails(
        }
        ${shoreFinish}
        if(kerbUV.y< -1.5){
-         vec2 m=vec2(kerbUV.x,-kerbUV.y-2.);
-         vec2 block=vec2(2.24,.92);
+         bool tall=kerbUV.y< -500.;
+         float depth=-kerbUV.y-(tall?512.:2.);
+         vec2 m=vec2(kerbUV.x,tall?69.*(cameraPosition.y-dot(vViewPosition,viewMatrix[1].xyz)):depth);
+         vec2 block=vec2(2.24,.92)*(tall?2.:1.);
+         vec2 span=tall?fwidth(m):px;
          vec2 seam=abs(fract(m/block+.5)-.5)*block;
-         vec2 line=min(vec2(1.),.023/max(px,vec2(.001)))*clamp(.5+(.011-seam)/max(px,vec2(.001)),0.,1.);
+         vec2 line=min(vec2(1.),.023/max(span,vec2(.001)))*clamp(.5+(.011-seam)/max(span,vec2(.001)),0.,1.);
          float panelVariation=granular(floor(m/block)+vec2(17.,3.))-.5;
          float salt=(granular(floor(m*72.))-.5)*(1.-smoothstep(.008,.028,max(px.x,px.y)));
-         float rain=granular(floor(vec2(m.x*3.,.5)));
-         float damp=1.-.16*smoothstep(.08,1.34,m.y)*rain;
+         if(tall){
+            float pixel=max(span.x,span.y);
+            float sand=(saltNoise(m*46.)-.5)*(1.-smoothstep(.009,.022,pixel));
+            float dust=(saltNoise(m*159.)-.5)*(1.-smoothstep(.002,.008,pixel));
+            salt=.65*sand+.83*dust;
+         }
+         float rain=tall?saltNoise(vec2(m.x*3.,.5)):granular(floor(vec2(m.x*3.,.5)));
+         float damp=1.-.16*smoothstep(.08,1.34,depth)*rain;
          diffuseColor.rgb*=damp*(.96+.14*panelVariation+.25*salt)*(1.-.45*max(line.x,line.y));
+         ${fillFinish}
        }else if(kerbUV.y<-.5)roughnessFactor=.57;
        if(!pathBed) {
           diffuseColor.rgb*=1.-.21*wet;

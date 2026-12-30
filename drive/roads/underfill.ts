@@ -106,7 +106,12 @@ export function underfill(
     batch.vertex(x, y - Math.max(0.4, drop(i) + 0.38), z, 0x605e4c);
     return j;
   }
-  for (const [a, b] of ends.values()) batch.strip(wall(a), wall(b), 3);
+  for (const [a, b] of ends.values()) {
+    const first = wall(a);
+    batch.strip(first, wall(b), 3);
+    if (Math.max(drop(a), drop(b)) > 1.2 && Math.min(drop(a), drop(b)) > 0.05)
+      batch.fillWalls.push(first);
+  }
   if (mesh.userData.approachBanks) dressBanks(batch, mesh);
   if (!faces?.length) return count;
   ends.clear();

@@ -125,7 +125,8 @@ export function cutShoulders(
         bent = true;
     }
     if (bent) continue;
-    let prev = -1;
+    let prev = -1,
+      begin = -1;
     for (let j = first; j <= last; j++) {
       const s = samples[j],
         d = sign * (edge(s) - 0.008),
@@ -136,11 +137,14 @@ export function cutShoulders(
         [d, -0.018, 0x77766b],
         [d, -1.32, 0x535548],
       ]);
-      if (prev < 0) batch.cap(k, 4);
-      else batch.strip(prev, k, 4);
+      if (prev < 0) {
+        begin = k;
+        batch.cap(k, 4);
+      } else batch.strip(prev, k, 4);
       prev = k;
     }
     batch.cap(prev, 4);
+    (batch.cutWalls ??= []).push([begin, prev + 4]);
     count += last - first;
     i = last;
   }

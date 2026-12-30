@@ -185,6 +185,7 @@ export function approachBanks(
 export function dressBanks(batch: Details, mesh: BufferGeometry) {
   const p = mesh.attributes.position;
   for (const rows of mesh.userData.approachBanks as Row[][]) {
+    const first = batch.position.length / 3;
     let previous = -1;
     for (let j = 0; j < rows.length; j++) {
       const { i, dx, dz, toe } = rows[j];
@@ -203,9 +204,9 @@ export function dressBanks(batch: Details, mesh: BufferGeometry) {
         0x867e64,
       );
       batch.vertex(x + dx, toe, z + dz, 0x656143);
-      batch.aprons.push(k, 0.12, k + 1, 0.51, k + 2, 1);
       if (previous >= 0) batch.strip(previous, k, 3);
       previous = k;
     }
+    (batch.approachSlopes ??= []).push([first, batch.position.length / 3]);
   }
 }
