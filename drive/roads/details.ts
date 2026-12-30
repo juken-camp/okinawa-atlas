@@ -7,6 +7,7 @@ import { bridges } from "./bridges.ts";
 import { channelSoffits } from "./viaduct.ts";
 import { pavements } from "./pavement.ts";
 import { structures } from "./parapets.ts";
+import type { BankContext } from "./bank-gaps.ts";
 import { pickets } from "./pickets.ts";
 import { simplifyRails } from "./chords.ts";
 import * as T from "three";
@@ -404,6 +405,7 @@ export function roadDetails(
       branches?: T.BufferGeometry,
       banks: ShoreBanks = [],
       margins?: MarginInput,
+      land?: BankContext,
     ) {
       const batch = new Details(x, z);
       const y = (s: Station) => 69 * geo.attributes.position.getY(2 * s.index);
@@ -420,6 +422,7 @@ export function roadDetails(
         station,
         walls,
         height,
+        land,
       );
       const steel = new Details(x, z);
       levels?.structure(steel);

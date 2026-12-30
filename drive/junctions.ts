@@ -23,7 +23,7 @@ import { paintShader } from "./roads/paint.ts";
 import { buildBranches } from "./roads/branches.ts";
 import { network, type Link } from "./roads/network.ts";
 import { shoreBanks } from "./roads/shore-fill.ts";
-import { protectShore } from "./roads/foreshore.ts";
+import { protectShore, shoreDistance } from "./roads/foreshore.ts";
 import { groundPlan } from "./roads/ground.ts";
 import { walkPlan } from "./roads/walk-plan.ts";
 import { roadPages } from "./roads/pages.ts";
@@ -224,6 +224,7 @@ export function junctions(
       .map(buildingWalls)
       .filter((p) => p !== undefined);
     protectShore(geo.userData.deck, graph, walls, utilities);
+    const paths = foot.size ? network(foot) : undefined;
     const samples = describe(
       graph,
       geo,
@@ -233,7 +234,7 @@ export function junctions(
       mouths,
       controls,
       height,
-      foot.size ? network(foot) : undefined,
+      paths,
       areas,
       sides,
       walls,
@@ -274,6 +275,13 @@ export function junctions(
       mesh,
       banks,
       margins ? { graph, areas, sides, margins } : undefined,
+      {
+        graph,
+        paths,
+        walls,
+        sea: shoreDistance(geo.userData.deck),
+        under: geo.userData.under,
+      },
     );
     surface.geometry.dispose();
     mesh.userData.asphaltOrigin = geo.userData.asphaltOrigin;

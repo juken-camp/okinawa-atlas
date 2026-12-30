@@ -3,6 +3,7 @@ import type { Details } from "./details.ts";
 import type { Pickets } from "./pickets.ts";
 import type { Station } from "./openings.ts";
 import { simplifyRails } from "./chords.ts";
+import { joinBanks, type BankContext } from "./bank-gaps.ts";
 
 type Row = [number, number, number][];
 type Height = (s: Station) => number;
@@ -183,7 +184,13 @@ function reach(drop: number, lift: number) {
     lift ? Math.min(5.6, (lift + 0.52) * 0.72) : 0,
   );
 }
-function earthwork(s: Station, level: number, height: Ground, lift: number) {
+function earthwork(
+  s: Station,
+  level: number,
+  height: Ground,
+  lift: number,
+  bounded = false,
+) {
   if (
     !s.link ||
     s.link.kind >= 10 ||
@@ -210,7 +217,9 @@ function earthwork(s: Station, level: number, height: Ground, lift: number) {
   // A cross slope can exceed the ordinary limit at one verge long
   // before the centre could clear another road. Do not cut a hole
   // through an otherwise continuous dry approach at that threshold.
-  if (!lift && (level - middle >= 4 || drop >= 5.5)) return 0;
+  if (!lift && (level - middle >= 4 || drop >= 5.5)) {
+    if (!bounded || level - middle < 3 || drop > 12) return 0;
+  }
   const run = reach(drop, lift);
   // Probe both toes too, leaving the shore at its original level.
   if (
@@ -269,6 +278,7 @@ export function structures(
   station: number,
   walls: number[],
   height: Ground,
+  land?: BankContext,
 ) {
   let support = 0;
   const soil = new Float32Array(samples.length);
@@ -285,6 +295,10 @@ export function structures(
     soil[i] = depth;
     return depth > 0.38 ? depth : 0;
   });
+  if (land)
+    joinBanks(land, samples, y, soil, levels, (s) =>
+      earthwork(s, y(s), height, 0, true),
+    );
   const canFill = (i: number) =>
     !!samples[i] && (live(samples[i]) || levels[i] > 0.04);
   // Include a tie-in sample on both sides. Preserve every approach
