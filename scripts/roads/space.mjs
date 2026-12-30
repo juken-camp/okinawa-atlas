@@ -154,6 +154,36 @@ export function installSpace(target = window) {
         instances: obj.isInstancedMesh ? obj.count : 0,
         vertices: pos.count,
       };
+      // Keep the raw CPU candidates. On the newer host, a background
+      // shader rejects every fragment in a 3.55-unit circle around the
+      // camera. Annotate a group only when the complete search box lies
+      // within that circle. Do not infer this from distance alone.
+      if (
+        geom.attributes.floorHeight &&
+        geom.attributes.biome &&
+        obj.material?.vertexShader?.includes("q=position-cameraPosition;") &&
+        obj.material.vertexShader.includes("relative=q;") &&
+        obj.material.fragmentShader?.includes("float d=length(relative.xz);") &&
+        obj.material.fragmentShader.includes("if(d<3.55)discard;") &&
+        !obj.isInstancedMesh &&
+        obj.matrixWorld.equals(obj.matrixWorld.clone().identity()) &&
+        camera.matrixWorld
+      ) {
+        const eye = camera.position
+          .clone()
+          .setFromMatrixPosition(camera.matrixWorld);
+        const x = eye.x * 69,
+          z = eye.z * 69;
+        // 20 cm inward allowance in addition to the padding of add().
+        if (
+          Math.hypot(
+            Math.max(Math.abs(minX - x), Math.abs(maxX - x)),
+            Math.max(Math.abs(minZ - z), Math.abs(maxZ - z)),
+          ) <
+          3.55 * 69 - 0.2
+        )
+          info.discardedByShader = true;
+      }
       const start = geom.drawRange.start;
       const end = Math.min(
         geom.drawRange.count + start,

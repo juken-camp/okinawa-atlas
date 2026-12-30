@@ -18,7 +18,9 @@ const options =
   (requested.portalPairs || requested.hillside)
     ? ",650,undefined," + JSON.stringify(requested)
     : "";
-const before = "const terrain = await makeIsland(ride.area, scene, samples);";
+const directly = "const terrain = await makeIsland(ride.area, scene, samples);";
+const prefetch = "const island = makeIsland(ride.area, scene, samples);";
+const awaited = "const terrain = await island;";
 let installed = 0;
 await build({
   base: "./",
@@ -33,7 +35,25 @@ await build({
       enforce: "pre",
       transform(code, id) {
         if (id !== scene) return;
-        if ([before, sampler].some((s) => code.split(s).length !== 2))
+        // Newer hosts start preparing the departure map during the same
+        // island request. Wait for that promise. Do not start a second one.
+        const parallel = code.includes(prefetch);
+        const before = parallel ? awaited : directly;
+        const expected = parallel
+          ? [sampler, prefetch, awaited]
+          : [sampler, directly];
+        if (
+          code.includes(parallel ? directly : awaited) ||
+          expected.some(
+            (token, i) =>
+              code.split(token).length !== 2 ||
+              (i > 0 && code.indexOf(token) < code.indexOf(expected[i - 1])),
+          ) ||
+          !code
+            .slice(code.indexOf(before) + before.length)
+            .trimStart()
+            .startsWith("if (ended) return;")
+        )
           this.error("Changed street-scene entry");
         installed++;
         return {
