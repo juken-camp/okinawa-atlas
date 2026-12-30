@@ -19,7 +19,7 @@ test("樹木の中心は元の位置に固定し、根を埋め、風を含め�
       const h = [2, 3.25, 4, 5, 6.75, 11, 15, 23][i % 8];
       const tree = site(Math.imul(i, 2654435761) >>> 0, x, h);
       const m = woodland([tree], false, atlas);
-      const { position, uv, flexibility, normal } = m.geometry.attributes;
+      const { position, uv, flexibility, normal, color } = m.geometry.attributes;
       const p = new T.Vector3();
       let top = -Infinity, bottom = Infinity, roots = 0, u = 0, v = 0;
       for (let j = 0; j < position.count; j++) {
@@ -35,6 +35,8 @@ test("樹木の中心は元の位置に固定し、根を埋め、風を含め�
         assert.ok(uv.getY(j) > 0 && uv.getY(j) < 1);
         if (x < 90 && !flex) {
           assert.ok(uv.getX(j) >= .69 && uv.getY(j) < .48);
+          // No channel may wrap to black as bright bark is packed.
+          assert.ok(Math.min(color.getX(j),color.getY(j),color.getZ(j)) > .27);
         } else if (x < 90) {
           assert.ok(uv.getX(j) < 2/3 && uv.getY(j) < .5);
           assert.ok(flex > 0);
