@@ -36,6 +36,29 @@ try {
       reducedMotion: env.MOTION ? "no-preference" : "reduce",
     });
     p.setDefaultTimeout(95000);
+    // Count repeated roof surveys after the same seek. Only the test page
+    // tracks the transferred bytes. Do not delay a moving player for logs.
+    if (env.SKY_JOBS)
+      await p.addInitScript(() => {
+        if (window === parent) return;
+        const jobs = window.__skyJobs = { samples: [], completed: 0 };
+        const hooked = new WeakSet();
+        const send = Worker.prototype.postMessage;
+        Worker.prototype.postMessage = function(data, ...rest) {
+          if (data?.origin && data?.heights instanceof Float32Array && data.doors) {
+            let h = 0;
+            for (const n of new Uint32Array(data.heights.buffer))
+              h = (Math.imul(h, 33) ^ n) >>> 0;
+            jobs.samples.push([data.origin.x, data.origin.y, data.origin.z,
+              data.sitesUsed, h, data.doors.length, data.windows?.buildings.length]);
+            if (!hooked.has(this)) {
+              this.addEventListener("message", () => jobs.completed++);
+              hooked.add(this);
+            }
+          }
+          return send.call(this, data, ...rest);
+        };
+      });
     // Hold the first revealed view in the child, before automation can
     // enqueue more moving frames on a software GPU. The play label updates
     // on the next paint, so a second click here would resume the tour.
@@ -427,25 +450,36 @@ try {
       );
       await p.waitForTimeout(1300);
     }
+    // Inspect a facade from a second bearing without reloading the route.
+    // Multi-view captures use immediate recentring to avoid mixing a
+    // return animation with the next fixed stop.
+    const angles = (env.PAN || "0").split(",").map(Number);
+    assert.ok(angles.every(Number.isSafeInteger) && angles.every(x => Math.abs(x) <= 42));
+    const multi = angles.length > 1;
+    if (multi) assert.ok(!env.MOTION && new Set(angles).size === angles.length);
+    const views = angles.flatMap(pan =>
+      (env.WEATHER || "sun").split(",").map(weather => ({ pan, weather })),
+    );
     for (const pos of stops.split(",")) {
-      for (const weather of (env.WEATHER || "sun").split(",")) {
-        const name = id + "-" + pos + "-" + weather;
+      for (const { weather, pan } of views) {
+        const turn = multi && pan ? (pan > 0 ? "-left" : "-right") + Math.abs(pan) : "";
+        const name = id + "-" + pos + turn + "-" + weather;
         if (weather === "rain") rainChosen = true;
         await f.evaluate(
-          ({ pos, weather, pan }) => {
+          ({ pos, weather, pan, multi }) => {
             const e = (id) => document.getElementById(id);
             e("weather").value = /^\d{4}$/.test(weather)?"sun":weather;
             e("weather").dispatchEvent(new Event("change"));
             e("seek").value = pos;
             e("seek").dispatchEvent(new Event("input"));
-            if (pan) {
+            if (multi || pan) {
               e("front").click();
               const key = pan < 0 ? "ArrowRight" : "ArrowLeft";
               for (let i = 0; i < Math.abs(pan); i++)
                 e("look").dispatchEvent(new KeyboardEvent("keydown", { key }));
             }
           },
-          { pos, weather, pan: Math.trunc(+(env.PAN || 0)) },
+          { pos, weather, pan, multi },
         );
         await f.evaluate(
           () =>
@@ -573,6 +607,12 @@ try {
             undefined,
             { timeout: 12000 },
           );
+        if (env.SETTLED === "required") {
+          await f.waitForFunction(
+            () => document.querySelector("#world canvas").dataset.streetSettled === "true",
+            undefined, { timeout: 60000 },
+          );
+        }
         if (asLocalTime(weather)) {
           assert.ok(env.SOLAR_DATE, "Set SOLAR_DATE for an HHMM sample");
           await setSun(f, env.SOLAR_DATE, asLocalTime(weather));
@@ -584,7 +624,13 @@ try {
             { timeout: 18000 },
           );
         }
+        if (env.SKY_JOBS)
+          await f.waitForFunction(
+            () => window.__skyJobs.samples.length === window.__skyJobs.completed,
+            undefined, { timeout: 60000 },
+          );
         const data = await f.evaluate(() => ({
+          skyJobs: window.__skyJobs,
           address: document.querySelector("#guideAddress").textContent,
           note: document.querySelector("#guideNote").textContent,
           clipped: ["#guideAddress", "#guideNote"].filter((id) => {
@@ -708,7 +754,7 @@ try {
             for (const slot of Object.keys(sample.clouds)) {
               if (slot.includes("/")) assert.ok(slot.endsWith("/"+kind), name+" retained "+slot);
             }
-            const glass = wet && id[1] === "c" && env.HUD && !+env.PAN && !env.AERIAL;
+            const glass = wet && id[1] === "c" && env.HUD && !pan && !env.AERIAL;
             const copies = sample.clouds.copies || 0;
             if (!glass || +data.stats.shelter >= 0.86) assert.equal(copies, 0, name + " stray glass");
             else if (+data.stats.shelter < 0.75) assert.equal(copies, 1, name + " glass");

@@ -145,3 +145,120 @@ test("スマホの目線で緩やかに出口を追い、左右の鋭い角で�
     }
   }
 });
+
+test("早送り中の長いフレームを抑え、次のフレームに遅れを持ち越さない", () => {
+  for (const car of [true, false]) {
+    const kph = car ? 30 : 4.8;
+    const camera = steadyCamera();
+    const total = (line.length * 3.6) / kph;
+    const clock = streetClock();
+    let from = 0;
+    function tick(elapsed, rate = 60) {
+      const dt = Math.min(elapsed, 180);
+      const s = camera.follow(line, from, {
+        car, kph, lift: 0, rate, total, dt, elapsed, instant: false,
+      });
+      const m = s.fraction * line.length;
+      camera.advance(s.yaw, 0, m, dt, false);
+      const seconds = (s.fraction - from) * total;
+      clock.advance(true, true, seconds, dt, 0);
+      close(clock.seconds, s.fraction * total);
+      close(s.factor, rate || total / 60);
+      from = s.fraction;
+      return seconds;
+    }
+    tick(0);
+    const delayed = tick(500);
+    assert.ok(delayed >= 0.5);
+    assert.ok(delayed * kph / 3.6 < (car ? 100 : 35));
+    close(tick(0), 0);
+    for (const fps of [15, 30, 60]) close(tick(1000 / fps), 60 / fps);
+    for (const rate of [1, 2, 0]) close(tick(500, rate), (rate || total / 60) / 2);
+  }
+});
+
+test("平行な通りの間の連続カーブを低fpsの早送りでも画面に入れる", () => {
+  for (const sign of [1, -1]) {
+    const path = polyline([
+      [0, 0], [0, -28], [38 * sign, -28], [38 * sign, -450],
+    ]);
+    const camera = steadyCamera();
+    const total = path.length * 3.6 / 30;
+    let from = 0, previous, sawTurn = false, count = 0;
+    while (from < 1) {
+      const s = camera.follow(path, from, {
+        car: true, kph: 30, lift: 0, rate: 60, total,
+        dt: 180, elapsed: count ? 500 : 0, instant: false,
+      });
+      const m = s.fraction * path.length;
+      const h = camera.advance(s.yaw, 0, m, 180, false).heading;
+      if (previous !== undefined) {
+        assert.ok(s.fraction > from);
+        assert.ok(Math.abs(wrap(h - previous)) < 0.48);
+      }
+      if (m >= 20 && m <= 66 && -sign * h > 1) sawTurn = true;
+      previous = h;
+      from = s.fraction;
+      assert.ok(++count < 40);
+    }
+    assert.ok(sawTurn);
+  }
+});
+
+test("描画待ち後のカーブで停止したまま倍率や見下ろす高さを変えても位置と視線を保持", () => {
+  const camera = steadyCamera();
+  const total = bends.length * 3.6 / 30;
+  let from = 101 / bends.length;
+  function tick(elapsed, rate, lift) {
+    const s = camera.follow(bends, from, {
+      car: true, kph: 30, lift, rate, total, dt: 180, elapsed, instant: false,
+    });
+    from = s.fraction;
+    return camera.advance(s.yaw, -0.08, from * bends.length, 180, false).heading;
+  }
+  tick(0, 60, 0);
+  const heading = tick(500, 60, 0);
+  const stopped = from;
+  close(tick(0, 1, 0), heading);
+  tick(0, 2, 1);
+  close(tick(0, 0, 0), heading);
+  close(stopped, from);
+  tick(500, 1, 0);
+  close(from, stopped + 0.5 / total);
+});
+
+test("動きの軽減中も低fpsの自動再生だけ旋回を抑え、停止・シークは即時反映", () => {
+  const angle = 105 * Math.PI / 180;
+  const bend = polyline([
+    [0, 0], [0, -32], [300 * Math.sin(angle), -32 - 300 * Math.cos(angle)],
+  ]);
+  for (const instant of [true, false]) {
+    const camera = steadyCamera();
+    const total = bend.length * 3.6 / 80;
+    let from = 0;
+    function sample(elapsed, rate = 60, lift = 0) {
+      const step = camera.follow(bend, from, {
+        car: true, kph: 80, total, rate, lift, dt: 180, elapsed, instant,
+      });
+      from = step.fraction;
+      const { heading } = camera.advance(step.yaw, 0, from * bend.length, 180, instant);
+      return { heading, target: step.yaw };
+    }
+    let last = sample(0).heading;
+    for (let i = 0; i < 4; i++) {
+      const { heading } = sample(500);
+      assert.ok(Math.abs(wrap(heading - last)) < 0.63);
+      const stopped = from;
+      close(sample(0, 1).heading, heading);
+      sample(0, 1, 1);
+      close(sample(0).heading, heading);
+      close(from, stopped);
+      last = heading;
+    }
+    camera.reset();
+    from = 0.83;
+    const seek = sample(0);
+    close(seek.heading, seek.target);
+    close(from, 0.83);
+  }
+});

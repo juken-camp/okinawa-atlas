@@ -229,7 +229,7 @@ export function tour(
   const seek = el("seek") as HTMLInputElement,
     pace = el("pace") as HTMLInputElement,
     speed = el("speed") as HTMLSelectElement;
-  speed.title = "早送りでは急なカーブで再生速度を抑えます";
+  speed.title = "早送りの倍率は上限です。急カーブや描画が遅いときは、進みすぎないように再生速度を抑えます";
   speed.setAttribute("aria-description", speed.title);
   const mini = tripMap(
     project,
@@ -302,6 +302,12 @@ export function tour(
     // Once these are ready the refreshed street furniture can invalidate
     // the same frame again. Coalesce both steps within the original deadline.
     const settled = mapReady && !assetsPending() && !repaintQueued;
+    // mapReady covers the terrain queue. GLBs, aerial textures and their
+    // follow-up rebuilds can finish later, especially after a long seek.
+    // This is a capture signal only. Never delay playback for diagnostics.
+    const still = settled && !playing && !drag && !roam.active;
+    if (canvas.dataset.streetSettled !== String(still))
+      canvas.dataset.streetSettled = String(still);
     if (!warming) {
       const waiting = !settled && !playing && !drag && !roam.active &&
         !recenter.active && lift === Number(high);

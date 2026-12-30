@@ -147,12 +147,25 @@ export function bearings(
   return { lane, yaw, turn };
 }
 
+// Keep a point on the outgoing street within the narrow phone view.
+function lookAhead(
+  path: Path, fraction: number, yaw: number, reach: number,
+  margin: number, maximum: number,
+) {
+  const ahead = path.at(Math.min(1, fraction + reach / path.length))
+    .sub(path.at(fraction));
+  if (ahead.lengthSq() <= 0.001) return 0;
+  const angle = wrap(Math.atan2(-ahead.x, -ahead.z) - yaw);
+  return limit(angle - limit(angle, -margin, margin), -maximum, maximum);
+}
+
 export function steadyCamera() {
   let heading = 0,
     elevation = 0,
     station = 0,
     travelSpeed = 0,
     lookKph = 0,
+    nearWeight = 0,
     swayRate = 1,
     lastTarget = 0,
     lastGrade = 0,
@@ -168,9 +181,12 @@ export function steadyCamera() {
   function previewHeading(
     yaw: number, delta: number, speed: number, dt: number, instant: boolean,
   ) {
-    if (!valid || instant || delta > 24) return yaw;
-    // A paused bend keeps its angular lag through a round trip overhead.
-    if (delta <= 0.00001) return heading + wrap(yaw - lastTarget);
+    if (!valid || delta > 24) return yaw;
+    // Keep the paused yaw offset through a round trip overhead, including
+    // a reduced-motion preview that just limited an automatic turn.
+    if (delta <= 0.00001 && (!instant || nearWeight > 0.001))
+      return heading + wrap(yaw - lastTarget);
+    if (instant) return yaw;
     const lag = maxLag(speed);
     const residual = wrap(yaw - heading) * Math.exp(-dt / 94 - delta / 3.7);
     return yaw - limit(residual, -lag, lag);
@@ -192,7 +208,18 @@ export function steadyCamera() {
       const { car, kph, lift, rate, total, elapsed, dt, instant } = frame;
       const factor = rate || total / 60;
       const target = (kph * factor) / 3.6;
-      const next = Math.min(1, from + (elapsed * factor) / 1000 / total);
+      // Smooth playback, real time and the one-minute preview keep their
+      // normal clock. Shorten long fast-forward steps during stalls and
+      // discard the excess so the next frame starts at the displayed point.
+      const delay = rate >= 5 ? MathUtils.smoothstep(elapsed, 70, 130) : 0;
+      const fast = delay * MathUtils.smoothstep(target, 25, 55);
+      let time = elapsed;
+      if (delay) {
+        const metres = (car ? 20 : 3) + 3 * Math.sqrt(target);
+        const safe = limit(1000 * metres / target, elapsed / rate, elapsed);
+        time = mix(elapsed, safe, delay);
+      }
+      const next = Math.min(1, from + (time * factor) / 1000 / total);
       const sample = (fraction: number) => {
         const m = fraction * path.length;
         const speed = easeRate(travelSpeed, target, m, dt);
@@ -200,25 +227,50 @@ export function steadyCamera() {
         // physical speed. Keep the paused pose when that input changes.
         const pace = easeRate(lookKph, kph, m, dt);
         const pose = bearings(path, fraction, car, pace, lift, speed);
-        return { fraction, speed, pace, ...pose };
+        // A long preview window can aim past a junction. Ease the gaze
+        // back toward the nearer exit and keep that pose on pause.
+        const near = easeRate(nearWeight, Math.min(1, 2 * fast), m, dt);
+        if (near > 0.001 && lift < 1) {
+          // The minimum real-time step is longer at high driving speeds.
+          // Leave room for that turn before adding a view of the exit.
+          const correction = 0.4 - 0.1 * MathUtils.smoothstep(pace, 35, 75);
+          pose.yaw += near * (1 - lift) * lookAhead(
+            path, fraction, pose.yaw, car ? 18 : 9, 0.14, correction,
+          );
+        }
+        return { fraction, speed, pace, near, ...pose };
       };
       let step = sample(next);
       // Equal speed and the explicit one-minute preview have fixed timing.
-      // At high preview rates give a long step a larger angular allowance,
-      // up to 37° (just under one screen at 320×820 in portrait).
+      // At high preview rates keep the normal 37° allowance. Tighten
+      // it to 25° when a slow display has to cover a long distance.
       if (valid && rate > 1 && next > from) {
         const metres = (next - from) * path.length;
-        const budget = limit(0.27 + 0.0055 * metres + 0.0006 * dt, 0.3, 0.65);
+        const budget = limit(
+          0.27 + 0.0055 * metres + 0.0006 * dt, 0.3, mix(0.65, 0.43, fast),
+        );
         const fits = (test: typeof step) => {
           const delta = Math.abs(test.fraction * path.length - station);
           const yaw = previewHeading(test.yaw, delta, test.speed, dt, instant);
           return Math.abs(wrap(yaw - heading)) <= budget;
         };
-        if (!fits(step)) {
-          // Keep at least a real-time step, even at a hairpin. Never bank
-          // the skipped time: a catch-up jump would undo the slower pan.
-          let high = next;
-          step = sample(Math.min(next, from + elapsed / 1000 / total));
+        // Two parallel streets can face the same way across a pair of
+        // turns. Check inside a long step before accepting its endpoint.
+        const normal = Math.min(next, from + elapsed / 1000 / total);
+        let high = next;
+        if (fast) {
+          const count = Math.min(16, Math.ceil(metres / (car ? 8 : 4)));
+          for (let i = 1; i < count; i++) {
+            const probe = mix(normal, next, i / count);
+            if (!fits(sample(probe))) {
+              high = probe;
+              break;
+            }
+          }
+        }
+        if (high < next || !fits(step)) {
+          // Keep at least a real-time step, even at a hairpin.
+          step = sample(normal);
           for (let i = 0; i < 6; i++) {
             const mid = sample((step.fraction + high) / 2);
             if (fits(mid)) step = mid;
@@ -228,20 +280,15 @@ export function steadyCamera() {
       }
       // At intermediate preview speeds the steering wheel can hide the
       // only visible part of a turn. Once the station is chosen, allow
-      // four degrees toward the outgoing street. The long-range look
-      // above takes over at higher speeds.
+      // four degrees toward the outgoing street.
       if (car && lift < 1 && step.speed > 23 && step.speed < 75) {
-        const ahead = path.at(Math.min(1, step.fraction + 18 / path.length))
-          .sub(path.at(step.fraction));
-        if (ahead.lengthSq() > 0.001) {
-          const offset = wrap(Math.atan2(-ahead.x, -ahead.z) - step.yaw);
-          const weight = (1 - lift) * MathUtils.smoothstep(step.speed, 23, 40)
-            * (1 - MathUtils.smoothstep(step.speed, 45, 75));
-          step.yaw += weight * limit(offset - limit(offset, -0.28, 0.28), -0.07, 0.07);
-        }
+        const weight = (1 - lift) * MathUtils.smoothstep(step.speed, 23, 40)
+          * (1 - MathUtils.smoothstep(step.speed, 45, 75));
+        step.yaw += weight * lookAhead(path, step.fraction, step.yaw, 18, 0.28, 0.07);
       }
       travelSpeed = step.speed;
       lookKph = step.pace;
+      nearWeight = step.near;
       // Changing rates while paused must not shift a walker's feet or head.
       swayRate = easeRate(swayRate, factor, step.fraction * path.length, dt);
       return { ...step, factor, swayRate };
@@ -255,7 +302,16 @@ export function steadyCamera() {
     ) {
       const delta = Math.abs(m - station);
       const direct = !valid || instant || delta > 24;
-      heading = previewHeading(yaw, delta, travelSpeed, dt, instant);
+      const next = previewHeading(yaw, delta, travelSpeed, dt, instant);
+      // Even the real-time minimum step can overshoot a tight bend.
+      // Bound the excess while advancing, including reduced motion.
+      // A direct seek resets validity so it goes straight to its target.
+      if (valid && nearWeight > 0.001 && delta > 0.00001) {
+        const turn = wrap(next - heading);
+        heading = next - nearWeight * limit(
+          turn - limit(turn, -0.53, 0.53), -0.48, 0.48,
+        );
+      } else heading = next;
       if (direct) {
         elevation = grade;
       } else if (delta > 0.00001) {
