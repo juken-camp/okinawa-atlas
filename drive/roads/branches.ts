@@ -1,3 +1,4 @@
+import { shortTurn, easeTurns } from "./short-turn.ts";
 import { stationSearch } from "./station-search.ts";
 import { paintStart } from "./paint-phase.ts";
 import * as T from "three";
@@ -76,7 +77,7 @@ function surface(
   const hit = { index: -1, mix: 0, dist: 0 };
   const pos = geo.attributes.position;
   const swept = roadbed(geo, samples);
-  return (x: number, z: number, e: Link) => {
+  return (x: number, z: number, e: Link, supported = carry) => {
     if (e.fill) {
       const { bank, start, end } = e.fill;
       const t = T.MathUtils.clamp(
@@ -89,7 +90,7 @@ function surface(
     }
     const raw = height(x, z) + 0.00095;
     const base = bankSide?.(x, z, e, raw) ?? raw;
-    if (base > raw + 0.0007) carry.add(e);
+    if (base > raw + 0.0007) supported.add(e);
     const pass = levels?.grade(x, z, e, base);
     const ground = pass ?? base;
     const next = pass === undefined ? beyond?.(x, z, e, base) : undefined;
@@ -144,7 +145,7 @@ function surface(
     // Grading can pull a lower local aisle up toward the road as well
     // as pulling the throat of a driveway. Carry only the final raised
     // triangles, excluding crossings on another layer.
-    if (s.link?.fill && !guard && h > raw + 0.0015) carry.add(e);
+    if (s.link?.fill && !guard && h > raw + 0.0015) supported.add(e);
     const edge = s.width / 2;
     const left = (x - s.x) * s.nx + (z - s.z) * s.nz > 0;
     const lip = left ? s.vergeL : s.vergeR;
@@ -205,7 +206,7 @@ function surface(
         ),
       )
     )
-      carry.add(e);
+      supported.add(e);
     return {
       y,
       gap: Math.min(2, d - apron),
@@ -400,6 +401,7 @@ export function buildBranches(
   const shore = shoreDistance(geo.userData.deck);
   const channels = new Map<Link, ChannelReach>();
   const drawn = new Set<Link>();
+  const turns: number[] = [];
   for (const row of visible) {
     const e = graph.links.get(row);
     if (!e || e.kind > 10) continue;
@@ -422,7 +424,13 @@ export function buildBranches(
         ? passage(e, fronts.get(e), widths.get(e))
         : undefined;
     if (fit) geo.userData.sideOffsets++;
-    const count = Math.ceil(metres / (fit ? 2.35 : 7.2));
+    const arm =
+      detail && geo.userData.graded && !fit && !widths.has(e)
+        ? shortTurn(e, driven, project, height, graph, paths, shore)
+        : undefined;
+    const count = arm
+      ? arm.marks.length - 1
+      : Math.ceil(metres / (fit ? 2.35 : 7.2));
     let previous = -1,
       leadEnd = first,
       tailStart = first;
@@ -435,11 +443,11 @@ export function buildBranches(
       node.links.some((q) => (widths?.get(q) ?? q.width) * 0.5 + 0.65 > spacing)
         ? 2
         : 1;
-    const leadCount = cover(a),
-      tailCount = cover(b);
+    const leadCount = arm ? 1 : cover(a),
+      tailCount = arm ? 1 : cover(b);
     if (detail) refined++;
     for (let i = 0; i <= count; i++) {
-      const f = i / count;
+      const f = arm?.marks[i] ?? i / count;
       const m = f * (metres + start.extend + end.extend) - start.extend;
       const change = fit?.at(m) ?? 0;
       const off = fit?.trim ? 0 : change;
@@ -451,6 +459,7 @@ export function buildBranches(
       const ox = (T.MathUtils.lerp(start.x, end.x, f) * scale) / 69;
       const oz = (T.MathUtils.lerp(start.z, end.z, f) * scale) / 69;
       const k = vertices.length / 3;
+      if (arm && i > 0 && i < count) turns.push(k);
       // Like the ribbon, both triangles use the flat attribute at the
       // end of the interval. Select the paint nearest its midpoint.
       const cross = graph.paint.along(
@@ -493,7 +502,7 @@ export function buildBranches(
       if (i) {
         if (i === count - tailCount + 1) tailStart = idx.length;
         if (state[k] !== STRUCTURE) pairs.push(previous, k);
-        if (detail) {
+        if (detail && (!arm || i === (arm.start ? 1 : count))) {
           const old = idx.length;
           fittedPair(e, previous, k, project, {
             vertices,
@@ -631,6 +640,7 @@ export function buildBranches(
     mouths.values(),
     cells,
   );
+  if (turns.length) easeTurns(vertices, state, turns, height);
   if (cuts.length) terrain.push(cuts);
   const g = new T.BufferGeometry();
   if (arms) {
