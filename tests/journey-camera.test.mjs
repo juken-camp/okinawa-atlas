@@ -225,3 +225,67 @@ test("正面に戻るまで早送りを保留し、小さな見回しと動作�
     assert.equal(recenter.aligning, false);
   }
 });
+
+test("静止してから散策を再開しても、入力前の時間を歩幅や目線に加えない", (t) => {
+  let now = 1000;
+  const stick = {
+    style: { setProperty() {} }, setPointerCapture() {}, hasPointerCapture: () => true,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+  };
+  const element = () => ({
+    dataset: {}, classList: { add() {}, remove() {} }, focus() {},
+    querySelector: selector => selector === "#stick" ? stick : element(),
+  });
+  const window = new EventTarget();
+  const document = Object.assign(new EventTarget(), { createElement: element });
+  for (const [key, value] of Object.entries({
+    document, window, performance: { now: () => now }, matchMedia: () => ({ matches: false }),
+  })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    t.after(() => original
+      ? Object.defineProperty(globalThis, key, original)
+      : delete globalThis[key]);
+  }
+  const panel = { ...element(), append(button) { this.open = button; } };
+  const cam = new Camera();
+  cam.position.y = 1.449 / 69;
+  const walk = stroll(panel, new Scene(), cam, () => {}, () => {});
+  const key = (type, code) => window.dispatchEvent(Object.assign(new Event(type), { code }));
+  const step = (dt, elapsed) => walk.step(dt, 0, 12, p => -p.z * 0.08, now + elapsed);
+  panel.open.onclick();
+  close(step(0, 0), 0);
+  now += 650;
+  key("keydown", "KeyW");
+  close(step(180, -2), 0);
+  close(walk.metres, 0);
+  now += 5;
+  key("keydown", "KeyW");
+  close(step(180, 3), 0.008);
+  close(walk.metres, 0.008 * 12 / 3.6);
+  assert.ok(Math.abs(cam.position.y * 69 - 1.449) < 0.01);
+  now += 19;
+  close(step(16, 0), 0.016);
+
+  key("keydown", "KeyS");
+  assert.ok(!walk.moving);
+  now += 5000;
+  key("keyup", "KeyS");
+  close(step(180, 4), 0.004);
+  key("keyup", "KeyW");
+  assert.ok(!walk.moving);
+
+  const point = clientY => ({ clientX: 50, clientY, pointerId: 4 });
+  stick.onpointerdown(point(49));
+  assert.ok(!walk.moving);
+  now += 5000;
+  stick.onpointermove(point(19));
+  now += 6;
+  stick.onpointermove(point(17));
+  close(step(180, 2), 0.008);
+  now += 330;
+  close(step(180, 0), 0.14);
+  stick.onpointerup();
+  close(step(180, 0), 0);
+  assert.ok(!walk.moving);
+});

@@ -173,6 +173,43 @@ async function driveParkingMap(p,mobile,urls){
  assert.equal(await p.locator(".park-strip").count(),0)
  assert.ok(!urls.some(u=>/駐車場|泉崎|那覇空港/.test(decodeURI(u))))
 }
+async function driveSwitchAccess(p,airport=false){
+ p.setDefaultTimeout(155000)
+ const target=airport?"那覇空港駅":"旭橋駅"
+ await p.goto(base+"#drive")
+ await rideComputed(p)
+ await ride(p,"custom").click()
+ for(const [i,name] of ["県庁前駅",target].entries()){
+   await ride(p,"point").nth(i).click()
+   await p.fill("#rideSearch",name)
+   await p.locator("#rideMatches button").filter({hasText:name}).first().click()
+ }
+ await rideComputed(p)
+ assert.match(await read(p,"#rideSummary"),/車/)
+ await ride(p,"start").click()
+ await p.waitForSelector("#rideScreen.arrived,#rideMessage:not(:empty)",{timeout:230000})
+ assert.equal(await read(p,"#rideMessage"),"","player failed")
+ const f=await (await p.locator("#rideFrame").elementHandle()).contentFrame()
+ await f.locator("#play").evaluate(b=>b.click())
+ await f.locator("#seek").evaluate(el=>{el.value="2200";el.dispatchEvent(new Event("input"))})
+ await f.waitForFunction(()=>document.querySelector("#seek").valueAsNumber>2100)
+ const title=async ()=> (await read(f,"#tripName")).trim().replace(/\s+/g," ")
+ assert.equal(await title(),"車 "+target+" まで")
+ for(const mode of ["walk","car"]) {
+   await f.locator("#switchMode:enabled").click()
+   // The name changes during warm-up, before the status is visible.
+   await f.waitForSelector("#tour[data-mode="+mode+"]:not(.warming)",{timeout:195000})
+   assert.match(await read(f,"#routeStatus"),/^ここから再計算/)
+   assert.equal(await read(f,"#play"),"再生","switch should stay paused")
+   assert.equal(await title(),(mode==="car"?"車 "+target:"徒歩 "+target+(airport?" 連絡通路口":" 連絡通路"))+" まで")
+   assert.equal(await f.locator("#seek").evaluate(el=>el.valueAsNumber),0)
+   assert.ok(await f.locator("#world canvas").evaluate(c=>+c.dataset.streetTriangles>0))
+   await snap(p,"switch-"+(airport?"airport":"asahi")+"-"+mode)
+ }
+ await f.locator("#endTour").evaluate(b=>b.click())
+ await p.waitForSelector("#rideScreen",{state:"detached"})
+ await ride(p,"close").click()
+}
 async function driveParkPreview(p,mobile,urls){
  await parkingAtOffice(p)
  await p.selectOption("#carSpeed","40")
@@ -2894,6 +2931,8 @@ try{
    await run("driveParkNames",w,driveParkNames)
    await run("driveParkingMap",w,driveParkingMap)
    await run("driveParkPreview",w,driveParkPreview)
+   await run("driveSwitchAccess",w,p=>driveSwitchAccess(p))
+   await run("driveSwitchAirport",w,p=>driveSwitchAccess(p,true))
    await run("driveNearby",w,driveNearby)
    await run("driveNearbyOffline",w,driveNearbyOffline)
    await run("drivePress",w,drivePress)

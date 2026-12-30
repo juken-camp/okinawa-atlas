@@ -86,6 +86,9 @@ export function parseLabel(text: string): Query | undefined {
   // Both "1-1-1 Izumizaki" and "Izumizaki 1-1-1" name one number.
   const reversed = /^([a-z][a-z '-]*?) (\d.*)$/.exec(first);
   if (reversed) first = reversed[2] + " " + reversed[1];
+  // Keep pasted groups such as "1 1 1" separate after removing any
+  // postal code and resolving the municipality.
+  first = first.replace(/(\d) +(?=\d)/g, "$1-");
   // Preserve an explicit chome. "9-1 Mihama" is a parcel whereas
   // "1 Chome-1-1 Mihama" is in the separate numbered neighbourhood.
   const line =

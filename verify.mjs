@@ -1228,3 +1228,8 @@ import "./tests/district-start.test.mjs";
 import "./tests/actor-surface.test.mjs";
 import "./tests/sky-horizon.test.mjs";
 import "./tests/sky-meter.test.mjs";
+
+import "./tests/ambience-lifecycle.test.mjs";
+import "./tests/actor-posture.test.mjs";
+import "./tests/spoken-addresses.test.mjs";
+import "./tests/venue-inputs.test.mjs";

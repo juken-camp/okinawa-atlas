@@ -161,6 +161,53 @@ function lookAhead(
   return limit(angle - limit(angle, -margin, margin), -maximum, maximum);
 }
 
+// The one-minute overview can cover more than 40 metres per frame on a
+// long island journey. Spend a little more of its minute on bends. The
+// integral is fixed to the route, so a seek works in either direction.
+type Minute = { time: Float64Array; weight: number };
+const minutePlans = new WeakMap<Path, Minute | null>();
+
+function minutePlan(path: Path) {
+  if (!path.meanYaw || path.length <= 9000) return;
+  const cached = minutePlans.get(path);
+  if (cached !== undefined) return cached;
+  const n = Math.min(32768, Math.ceil(path.length / 6));
+  const time = new Float64Array(n + 1);
+  const radius = 12 / path.length;
+  let yaw = path.meanYaw(radius / 2, radius);
+  for (let i = 1; i <= n; i++) {
+    const next = path.meanYaw(i / n + radius / 2, radius);
+    // A small wiggle should cost much less than a right-angle turn.
+    time[i] = time[i - 1] + (next - yaw) ** 2;
+    yaw = next;
+  }
+  // Fade this in from five to ten metres per frame at 30 fps.
+  const weight = MathUtils.smoothstep(path.length, 9000, 18000);
+  // Keep the increase on straights below 27%, even on winding routes.
+  const scale = weight * Math.min(n / (20 * path.length), 0.27 / (time[n] || 1));
+  const plan = time[n] * scale > 0.001 ? { time, weight } : null;
+  if (plan)
+    for (let i = 1; i <= n; i++) time[i] = i / n + time[i] * scale;
+  minutePlans.set(path, plan);
+  return plan;
+}
+
+function minuteStation(time: Float64Array, from: number, ms: number) {
+  if (from >= 1 || !ms) return from;
+  const n = time.length - 1;
+  const index = from * n;
+  let lo = Math.floor(index), hi = n;
+  const current = mix(time[lo], time[lo + 1], index - lo);
+  const target = current + (ms / 60000) * time[n];
+  if (target >= time[n] - 1e-11) return 1;
+  while (hi - lo > 1) {
+    const mid = (hi + lo) >> 1;
+    if (time[mid] < target) lo = mid;
+    else hi = mid;
+  }
+  return (lo + (target - time[lo]) / (time[hi] - time[lo])) / n;
+}
+
 export function steadyCamera() {
   let heading = 0,
     elevation = 0,
@@ -168,6 +215,7 @@ export function steadyCamera() {
     travelSpeed = 0,
     lookKph = 0,
     nearWeight = 0,
+    minuteWeight = 0,
     swayRate = 1,
     lastTarget = 0,
     lastGrade = 0,
@@ -221,7 +269,10 @@ export function steadyCamera() {
         const safe = limit(1000 * metres / target, elapsed / rate, elapsed);
         time = mix(elapsed, safe, delay);
       }
-      const next = Math.min(1, from + (time * factor) / 1000 / total);
+      const plan = rate === 0 ? minutePlan(path) : undefined;
+      const next = plan
+        ? minuteStation(plan.time, from, elapsed)
+        : Math.min(1, from + (time * factor) / 1000 / total);
       const sample = (fraction: number) => {
         const m = fraction * path.length;
         const speed = easeRate(travelSpeed, target, m, dt);
@@ -289,12 +340,20 @@ export function steadyCamera() {
           * (1 - MathUtils.smoothstep(step.speed, 45, 75));
         step.yaw += weight * lookAhead(path, step.fraction, step.yaw, 18, 0.28, 0.07);
       }
+      minuteWeight = easeRate(
+        minuteWeight, plan?.weight ?? 0, step.fraction * path.length, dt,
+      );
+      if (minuteWeight > 0.001 && lift < 1) {
+        step.yaw += minuteWeight * (1 - lift) * lookAhead(
+          path, step.fraction, step.yaw, car ? 18 : 9, 0.27, 0.4,
+        );
+      }
       travelSpeed = step.speed;
       lookKph = step.pace;
       nearWeight = step.near;
       // Changing rates while paused must not shift a walker's feet or head.
       swayRate = easeRate(swayRate, factor, step.fraction * path.length, dt);
-      return { ...step, factor, swayRate };
+      return { ...step, factor, swayRate, paced: !!plan };
     },
     advance(
       yaw: number,

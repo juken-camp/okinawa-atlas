@@ -3,6 +3,7 @@ import {
   putActorShade,
   readActorShade,
 } from "./actor-surface.ts";
+import { relaxHands } from "./actor-posture.ts";
 import { outfit } from "./wardrobe.ts";
 import { registerBlocker } from "./emitters.ts";
 import { garmentParts, gaitNormals, fitOutfit } from "./garments.ts";
@@ -117,6 +118,7 @@ function mesh(
   const original = new Uint16Array(bytes.buffer, end, count);
   const clothes = garmentParts(base, kinds, original);
   fitOutfit(base, kinds, clothes, style);
+  relaxHands(base, kinds, arm, style);
   const casting =
     shadow?.[0] === n && shadow[1] < count ? shadow.subarray(2) : undefined;
   const indices = casting ? new Uint16Array(count + casting.length) : original;

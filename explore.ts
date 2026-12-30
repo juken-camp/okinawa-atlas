@@ -1,4 +1,4 @@
-import { extraDestinations, formerHospital, namedDestination, reviewedDestination } from "./destination-names.ts";
+import { extraDestinations, formerHospital, namedDestination, reviewedDestination, sameDestination } from "./destination-names.ts";
 import { districtName } from "./district-name.ts";
 import {loadShoreMarks,type ShoreMark} from "./shore-marks.ts";
 import type {StopRecord,PlaceRecord} from "./school-access.ts"
@@ -206,7 +206,7 @@ type PlaceName = { p: Point; name: string; words: string; area: string; city: st
 // Use exact name variants only, so an east exit, park-and-ride lot or bus
 // stop sharing the station's name keeps its own identity.
 const stations: Record<string,string[]> = {
-  "那覇空港駅":["なはくうこう","Naha Airport","Naha Kuko"],
+  "那覇空港駅":["なはくうこう","なは空港","那覇くうこう","Naha Airport","Naha Kuko"],
   "赤嶺駅":["あかみね","Akamine"],
   "小禄駅":["おろく","Oroku"],
   "奥武山公園駅":["おうのやまこうえん","Onoyama Park","Onoyama Koen"],
@@ -228,7 +228,7 @@ const stations: Record<string,string[]> = {
 };
 const stationKey = (s:string) => normalize(s.normalize("NFKD").replace(/\u0304/g,"")).replace(/[.\s‐‑–-]/g,"");
 const stationNames = new Map<string,string>();
-const stationSigns = new Map([["prefecturaloffice","県庁前駅"],["nahacityhospital","市立病院前駅"]]);
+const stationSigns = new Map([["prefecturaloffice","県庁前駅"],["nahacityhospital","市立病院前駅"],["那覇市立病院前","市立病院前駅"],["なは市立病院前","市立病院前駅"]]);
 const stationVenues = new Map(landmarkPoints.filter(p=>p.kind==="空港"||p.kind==="公園").map(p=>[p.name+"駅",p]));
 for(const [name,forms] of Object.entries(stations)){
   for(const text of [name.slice(0,-1),...forms])stationNames.set(stationKey(text),name)
@@ -309,10 +309,23 @@ const airportCodes = new Map([["oka","那覇空港"],["ueo","久米島空港"],[
 export const airportForCode = (query:string) => airportCodes.get(simple(query.trim()))
 const entranceGroups = new Map(passengerPoints.filter(({p})=>p.kind!=="港")
   .map(({p})=>[simple(parentPlace(p)!)+"出入口",parentPlace(p)!]))
+// These are numbered building entrances, not airline boarding gates.
+const numberedDoors = new Map<string,Point|null>()
+for(const {p} of passengerPoints){
+  if(parentPlace(p)!=="那覇空港" || p.kind!=="出入口")continue
+  const door=/^那覇空港 (国内線|国際線側) (\d+)階 (\d+)番出入口$/.exec(p.name)
+  if(!door)continue
+  for(const prefix of new Set(["",door[1],door[1].replace(/側$/,"")]))
+    for(const label of ["出入口","入口","出口",""]){
+      const key="那覇空港"+prefix+door[2]+"階"+door[3]+"番"+label
+      // A missing terminal is acceptable only for a unique floor and door.
+      numberedDoors.set(key,numberedDoors.has(key) ? null : p)
+    }
+}
 const terminalNames = new Map<string,string>([
   ["naha bus terminal","那覇バスターミナル"],
-  ...["那覇港","那覇ふ頭","那覇埠頭","なはこう","なはふとう","Naha Port","Naha Ferry Terminal"].map(q=>[simple(q),"那覇港フェリーターミナル"] as const),
-  ...["泊港","泊ふ頭","泊埠頭","とまりん","とまりこう","Tomari","Tomarin","Tomari Port","Tomari Wharf","Tomari Ferry Terminal"].map(q=>[simple(q),"とまりん"] as const),
+  ...["那覇港","なは港","那覇ふ頭","那覇埠頭","なはこう","なはふとう","Naha Port","Naha Ferry Terminal"].map(q=>[simple(q),"那覇港フェリーターミナル"] as const),
+  ...["泊港","とまり港","泊ふ頭","泊埠頭","とまりん","とまりこう","Tomari","Tomarin","Tomari Port","Tomari Wharf","Tomari Ferry Terminal"].map(q=>[simple(q),"とまりん"] as const),
 ]);
 // A full destination spelling outranks a partial school reading, e.g.
 // とまりこう (泊港) versus とまりこうこう (泊高校).
@@ -332,6 +345,9 @@ byKind.set("yuirail","駅")
 byKind.set("car rental","レンタカー")
 byKind.set("post office","郵便局")
 byKind.set("観光","観光")
+// Okinawa alone can mean the whole prefecture. Offer passenger airports
+// without assuming a particular island or a car-rental branch.
+const provinceAirport = /^(?:okinawaairports?|(?:沖縄|おきなわ)(?:県|けん)?の?(?:空港|くうこう))$/
 byKind.set("convenience store","コンビニ")
 export const stationCategory = (query:string) => byKind.get(simple(query.trim()))==="駅";
 const endings = [...byKind.keys()].filter(q => q.length >= 2 && /[ぁ-んァ-ヶ一-龠]/.test(q)).sort((a,b)=>b.length-a.length)
@@ -348,7 +364,8 @@ function nameBuilder() {
     const station=p.kind==="駅"
     const key=station ? "駅\0"+identity.replace(/駅$/,"") : identity
     const group=seen.get(key) ?? []
-    const same=group.find(r=>p.kind!=="バス停" && r.p.kind!=="バス停" && distance(r.p,p)<(station?20:r.primary?100:35))
+    const same=group.find(r=>p.kind!=="バス停" && r.p.kind!=="バス停" &&
+      (distance(r.p,p)<(station?20:r.primary?100:35) || sameDestination(r.p,p)))
     const variants=landmarkAliases(p)
     const aliasesText=extra||variants?simple(variants+" "+extra):""
     const words=kindWords.get(p.kind)??simple(p.kind)
@@ -488,7 +505,7 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
  const tail=words[words.length-1]
  const joined=q && words.length===1 && !byKind.has(q) && endings.find(w=>q.length>w.length && q.endsWith(w))
  const zone=joined ? addressKey(q.slice(0,-joined.length)) : ""
- const queryKind=byKind.get(q)
+ const queryKind=provinceAirport.test(compact) ? "空港" : byKind.get(q)
  const station=stationQuery(q)
  const terminal=terminalNames.get(q)
  const preferred=namedDestination(q)
@@ -500,11 +517,16 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
  const related=qualified && simple(qualified.name)
  const airport=airportCodes.get(q)
  const entrances=entranceGroups.get(compact)
- const region=regionalCategory(q,byKind)
+ const door=numberedDoors.get(compact)
+ const region=regionalCategory(q.replace(/^(?:沖縄県|おきなわけん)/,""),byKind)
  const nearKind=region?.kind??queryKind??byKind.get(joined||tail)
  for(const item of searchable??basicNames()){
    const {p,name,primary}=item
    if(!q && p.ref) continue
+   if(p===door){
+     result.push({p,rank:-.2,d:0})
+     continue
+   }
    if(entrances){
      // Preserve the reviewed order (for example floor 1, 2, then 3).
      if(parentPlace(p)===entrances)result.push({p,rank:0,d:0})

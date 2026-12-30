@@ -44,11 +44,27 @@ const names: Record<string, string> = {
   与那国町: "よなぐに yonaguni",
 };
 const lookup = new Map<string, string>();
+const prefixes = new Map<string, string>();
 for (const [city, words] of Object.entries(names)) {
   for (const term of words.split(" ")) lookup.set(term, city);
   lookup.set(city, city);
+  // An address needs the full suffix. In particular, おきなわ on its
+  // own may refer to the prefecture and いえ may mean a home.
+  const suffix = city.slice(-1);
+  const unit = suffix === "市" ? "し" : suffix === "町" ? "ちょう" : "そん";
+  const kana = words.match(/[ぁ-ん]+/)![0];
+  const stem = city === "沖縄市" || city === "東村" ? kana.slice(0, -unit.length) : kana;
+  for (const alias of [stem + unit, stem + suffix, city.slice(0, -1) + unit]) {
+    prefixes.set(alias, city);
+    lookup.set(alias, city);
+  }
   if (city !== "沖縄市" && city.length >= 3)
     lookup.set(city.slice(0, -1), city);
+}
+export function addressMunicipality(text: string) {
+  for (const [alias, city] of prefixes)
+    if (text.startsWith(alias)) return city + text.slice(alias.length);
+  return text;
 }
 export function municipality(word: string) {
   const key = word
@@ -75,7 +91,9 @@ export function serviceRegion(text: string) {
 export function regionalCategory(q: string, categories: Map<string, string>) {
   for (const [label, kind] of categories) {
     let zone: string;
-    if (q.endsWith(label) && /[ 市町村の]$/.test(q.slice(0, -label.length)))
+    if (q.endsWith(label) &&
+        (/[ 市町村の]$/.test(q.slice(0, -label.length)) ||
+         prefixes.has(q.slice(0, -label.length))))
       zone = q.slice(0, -label.length);
     else if (q.startsWith(label + " ")) zone = q.slice(label.length);
     else continue;

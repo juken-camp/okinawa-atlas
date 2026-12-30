@@ -32,11 +32,13 @@ export function stroll(
     message = tools.querySelector("small")!;
   const keys = new Set<string>(),
     input = new T.Vector2(),
+    direction = new T.Vector2(),
     origin = new T.Vector3(),
     offset = new T.Vector2();
   let nearby: Barrier[] = [],
     lastScan = -Infinity,
     lastMove = 0,
+    startedAt = 0,
     floor = 0;
   let active = false,
     pending = false,
@@ -49,10 +51,25 @@ export function stroll(
     open.ariaDisabled = null;
     open.textContent = "周辺を歩く";
   }
+  const moving = () => direction.lengthSq() > 0.002;
+  function inputChanged() {
+    const idle = !moving();
+    direction
+      .set(
+        +keys.has("KeyD") - +keys.has("KeyA"),
+        +keys.has("KeyS") - +keys.has("KeyW"),
+      )
+      .add(input)
+      .clampLength(0, 1);
+    // Changing direction and key repeats do not restart a step.
+    if (idle && moving()) startedAt = performance.now();
+    refresh();
+  }
   function release() {
     if (active) refresh();
     keys.clear();
     input.set(0, 0);
+    direction.set(0, 0);
     stick.style.setProperty("--dx", "0px");
     stick.style.setProperty("--dy", "0px");
   }
@@ -113,7 +130,7 @@ export function stroll(
       .clampLength(0, 1);
     stick.style.setProperty("--dx", input.x * r.width * 0.31 + "px");
     stick.style.setProperty("--dy", input.y * r.width * 0.31 + "px");
-    refresh();
+    inputChanged();
   }
   stick.onpointermove = (e) => {
     if (stick.hasPointerCapture(e.pointerId)) steer(e);
@@ -128,18 +145,18 @@ export function stroll(
     if (!active || e.ctrlKey || e.altKey || e.metaKey) return;
     if (["KeyW", "KeyA", "KeyS", "KeyD"].includes(e.code)) {
       keys.add(e.code);
-      refresh();
+      inputChanged();
     }
   });
   window.addEventListener("keyup", (e) => {
-    if (keys.delete(e.code)) refresh();
+    if (keys.delete(e.code)) inputChanged();
   });
   return {
     get metres() {
       return dist;
     },
     get moving() {
-      return active && (keys.size > 0 || input.lengthSq() > 0.002);
+      return active && moving();
     },
     get active() {
       return active;
@@ -160,29 +177,25 @@ export function stroll(
       heading: number,
       pace: number,
       yAt: (p: T.Vector3) => number,
+      frameTime?: number,
     ) {
-      const move = input
-        .clone()
-        .add(
-          new T.Vector2(
-            +keys.has("KeyD") - +keys.has("KeyA"),
-            +keys.has("KeyS") - +keys.has("KeyW"),
-          ),
-        )
-        .clampLength(0, 1);
       let label = "";
       let seconds = 0;
       lastMove = 0;
-      if (move.lengthSq() > 0.002) {
+      if (moving()) {
         // Walking keeps its own real-time pace. Driving and fast-forward
         // multipliers do not leak into free movement.
-        const elapsed = Math.max(0, Math.min(dt, 140));
+        // An on-demand frame can include seconds spent standing still.
+        // Only count time since the first key or stick movement. An rAF
+        // stamp can even predate the input processed just before it.
+        const since = frameTime === undefined ? dt : frameTime - startedAt;
+        const elapsed = Math.max(0, Math.min(dt, 140, since));
         const clock = performance.now();
         if (clock - lastScan > 550) {
           nearby = localBarriers(scene, origin.x, origin.z);
           lastScan = clock;
         }
-        move
+        const move = direction.clone()
           .rotateAround(new T.Vector2(), -heading)
           .multiplyScalar((elapsed * pace) / 3600);
         const next = walkStep(nearby, offset.x, offset.y, move.x, move.y);

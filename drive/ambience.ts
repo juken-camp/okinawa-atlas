@@ -119,7 +119,8 @@ export function streetMixer(c: BaseAudioContext) {
   guard.attack.value = 0.009;
   guard.release.value = 0.24;
   out.connect(guard);
-  guard.connect(c.destination);
+  const recovery = c.createGain();
+  guard.connect(recovery).connect(c.destination);
   const noise = c.createBuffer(1, 96000, 24000),
     samples = noise.getChannelData(0);
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
@@ -274,14 +275,28 @@ export function streetMixer(c: BaseAudioContext) {
   let id: number | undefined,
     lastRange = 0,
     lastT = 0;
-  return (state?: Scene) => {
+  return (state?: Scene, frozen = false) => {
     if (!state?.moving) {
       // The context survives a pause and a mode change. Silence its
       // sends too, so the previous vehicle or shoe cannot resume later.
-      ease(out.gain, 0, 0.019);
-      for (const gain of beds) ease(gain, 0, 0.019);
+      // A suspended audio clock cannot finish a fade. Zero those sends
+      // before the first quantum on the new output device.
+      const quiet = (p: AudioParam, time = 0.019) => {
+        if (frozen) p.setValueAtTime(0, c.currentTime);
+        else ease(p, 0, time);
+      };
+      if (frozen) {
+        // The compressor retains 6 ms of look-ahead. Flush that tail
+        // silently after the audio clock restarts.
+        const now = c.currentTime;
+        recovery.gain.cancelScheduledValues(now);
+        recovery.gain.setValueAtTime(0, now);
+        recovery.gain.setTargetAtTime(1, now + 0.008, 0.01);
+      }
+      quiet(out.gain);
+      for (const gain of beds) quiet(gain);
       for (const shoe of shoes) {
-        ease(shoe.contact.gain, 0, 0.006);
+        quiet(shoe.contact.gain, 0.006);
         shoe.active?.stop(c.currentTime + 0.035);
         shoe.active = undefined;
       }
@@ -294,7 +309,11 @@ export function streetMixer(c: BaseAudioContext) {
       return;
     }
     const { camera, yaw, speed, seconds, walk, wet, metres, lift } = state;
-    const cabin = walk ? 1 : 0.48;
+    // Camera height grows with lift squared. The close engine and tyre
+    // sounds halve where street reflections end, about 4.5 m above eye
+    // level. The cabin also stops muffling outdoor sound on the way up.
+    const ground = 1 / (1 + 25 * lift * lift);
+    const cabin = walk ? 1 : 1 - 0.52 * ground;
     const cover = limit(state.shelter ?? 0, 0, 1);
     const roof = cover * (1 - lift);
     const outside = cabin * (1 - roof * 0.94);
@@ -331,9 +350,9 @@ export function streetMixer(c: BaseAudioContext) {
     rainR(rain, 0.64);
     if (walk) engine.reset();
     else engine.update(speed, metres, c.currentTime, state.slope);
-    chassis(engine.level, -0.04, engine.frequency, engine.rate, engine.initial);
+    chassis(engine.level * ground, -0.04, engine.frequency, engine.rate, engine.initial);
     wheels(
-      walk ? 0 : (wet ? 0.152 - 0.043 * roof : 0.096) * Math.sqrt(speed / 42),
+      walk ? 0 : ground * (wet ? 0.152 - 0.043 * roof : 0.096) * Math.sqrt(speed / 42),
       0.04,
       320 + speed * (wet ? 32 : 14),
     );
@@ -374,7 +393,7 @@ export function streetMixer(c: BaseAudioContext) {
       s.buffer = soles[steps.index % soles.length];
       s.playbackRate.value = 0.93 + 0.013 * speed + 0.055 * Math.sin(steps.index * 4.8);
       const pressure = 0.48 + 0.52 * Math.sqrt(limit(speed / 9, 0, 1));
-      shoe.contact.gain.setValueAtTime(pressure, c.currentTime);
+      shoe.contact.gain.setValueAtTime(pressure * ground, c.currentTime);
       s.connect(shoe.contact);
       s.start();
       shoe.active = s;
@@ -395,14 +414,18 @@ export function ambience(button: HTMLButtonElement, schedule: () => void) {
   const status = (text: string) => {
     button.querySelector("span")!.textContent = text;
   };
-  function close() {
-    clearTimeout(wake);
-    const old = context;
-    scene = mix = context = undefined;
-    if (old && old.state !== "closed") void old.close().catch(() => {});
+  function off() {
+    scene = undefined;
     paused = true;
     button.setAttribute("aria-pressed", "false");
     status("音なし");
+  }
+  function close() {
+    clearTimeout(wake);
+    const old = context;
+    mix = context = undefined;
+    off();
+    if (old && old.state !== "closed") void old.close().catch(() => {});
   }
   function mute() {
     if (!context || paused) return;
@@ -420,19 +443,38 @@ export function ambience(button: HTMLButtonElement, schedule: () => void) {
   }
   function resume(c: AudioContext) {
     void c.resume().catch(() => {
-      if (context === c) fail();
+      if (context === c && scene && c.state !== "running") fail();
     });
+  }
+  function fadeOut() {
+    if (!scene || context?.state !== "running") return close();
+    // Change the control immediately. Let the existing gain envelopes
+    // settle before releasing the output. A second tap reuses this graph.
+    mute();
+    clearTimeout(wake);
+    off();
+    wake = window.setTimeout(close, 96);
   }
   if (!window.AudioContext) button.hidden = true;
   button.onclick = () => {
-    if (context) {
-      close();
-      return;
-    }
+    if (scene) return fadeOut();
     try {
-      const c = (context = new AudioContext({ latencyHint: "interactive" }));
+      clearTimeout(wake);
+      const c = (context ??= new AudioContext({ latencyHint: "interactive" }));
+      c.onstatechange = () => {
+        if (context !== c) return;
+        if (c.state === "closed") return close();
+        if (c.state === "running") {
+          if (scene) schedule();
+          return;
+        }
+        // Visibility can mute the scene just before the device freezes
+        // the audio clock, without leaving time for that fade to run.
+        mix?.(undefined, true);
+        paused = true;
+      };
       resume(c);
-      mix = streetMixer(c);
+      mix ??= streetMixer(c);
       scene = {
         camera: { x: 0, y: 0, z: 0 },
         yaw: 0, seconds: 0, metres: 0, moving: false,
@@ -461,14 +503,15 @@ export function ambience(button: HTMLButtonElement, schedule: () => void) {
         mute();
         return;
       }
+      if (context.state === "interrupted") return;
       if (paused) {
         clearTimeout(wake);
         paused = false;
         resume(context);
       }
-      mix(scene);
+      if (context.state === "running") mix(scene);
     },
     mute,
-    close,
+    close: fadeOut,
   };
 }

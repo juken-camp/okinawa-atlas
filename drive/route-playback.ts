@@ -86,3 +86,55 @@ export function tripArrival(destination: string, gap: number, parking: boolean) 
     heading: parking ? "経由地" : "終点",
   };
 }
+
+// Keep native range dragging intact, including the thumb moving outside
+// the input. A held arrow key can also produce many input events.
+export function seekGesture(
+  input: HTMLInputElement,
+  mute: () => void,
+  refresh: () => void,
+) {
+  let owner: number | string | undefined, pending = false;
+  const hold = (key: number | string) => {
+    if (owner !== undefined) return;
+    owner = key;
+    mute();
+    refresh();
+  };
+  const release = (key?: number | string) => {
+    if (owner === undefined || (key !== undefined && owner !== key)) return;
+    owner = undefined;
+    pending = true;
+    refresh();
+  };
+  input.onpointerdown = (e) => {
+    if (e.isPrimary && e.button === 0) hold(e.pointerId);
+  };
+  input.onkeydown = ({ key }) => {
+    if (key.startsWith("Arrow") || ["Home", "End", "PageUp", "PageDown"].includes(key))
+      hold(key);
+  };
+  window.addEventListener("pointerup", e => release(e.pointerId), true);
+  window.addEventListener("pointercancel", e => release(e.pointerId), true);
+  window.addEventListener("keyup", e => release(e.key), true);
+  window.addEventListener("blur", () => release());
+  return {
+    get held() {
+      return owner !== undefined;
+    },
+    changed() {
+      pending = true;
+    },
+    // Render the exact destination before advancing, including keyboard
+    // changes that have no corresponding pointer event.
+    waiting() {
+      const wait = pending || owner !== undefined;
+      pending = false;
+      return wait;
+    },
+    reset() {
+      owner = undefined;
+      pending = false;
+    },
+  };
+}

@@ -295,3 +295,93 @@ test("時速80km・2fpsの早送りでも左右の急カーブで出口を画角
     }
   }
 });
+
+const island = polyline([
+  [0, 0], [0, -21800], [4200, -21800], [4200, -33900],
+  [4200, -33900], [600, -33900], [600, -62000], [-7200, -62000],
+]);
+
+function overview(route, car = true, kph = car ? 30 : 4.8) {
+  const camera = steadyCamera(), total = route.length * 3.6 / kph;
+  return {
+    total,
+    reset: camera.reset,
+    step(from, elapsed, rate = 0, lift = 0) {
+      const dt = Math.min(180, elapsed);
+      const step = camera.follow(route, from, {
+        car, kph, total, elapsed, dt, lift, rate, instant: false,
+      });
+      const pose = camera.advance(step.yaw, 0, route.length * step.fraction, dt, false);
+      return { ...step, ...pose };
+    },
+  };
+}
+
+test("長距離を1分。直線と曲がり角で時間を分け、車も徒歩も同じ時刻に到着", () => {
+  for (const car of [true, false]) {
+    for (const cadence of [[1000 / 30], [125], [18, 37, 64, 135, 330]]) {
+      const play = overview(island, car), clock = streetClock();
+      let elapsed = 0, frame = 0, from = 0, fastest = 0, peak = 0, bend = 0;
+      let previous = play.step(0, 0);
+      while (elapsed < 60000 - 1e-6) {
+        const ms = Math.min(cadence[frame++ % cadence.length], 60000 - elapsed);
+        const next = play.step(from, ms);
+        assert.ok(next.paced && next.fraction > from);
+        close(next.factor, play.total / 60);
+        const ratio = (next.fraction - from) * 60000 / ms;
+        assert.ok(ratio <= 1.27 + 1e-7);
+        if (ratio < 0.5) bend++;
+        fastest = Math.max(fastest, ratio);
+        peak = Math.max(peak, Math.abs(wrap(next.heading - previous.heading)));
+        clock.advance(true, true, (next.fraction - from) * play.total, ms, 0);
+        close(clock.seconds, next.fraction * play.total);
+        previous = next;
+        from = next.fraction;
+        elapsed += ms;
+        if (elapsed < 60000 - 1e-6) assert.ok(from < 1);
+      }
+      assert.equal(from, 1);
+      close(clock.seconds, play.total);
+      assert.ok(bend > 0 && fastest > 1);
+      if (cadence[0] < 40 && cadence.length === 1) assert.ok(peak < Math.PI / 4);
+    }
+  }
+});
+
+test("1分の早送りはシーク後も同じ位置から再開し、停止中の見回しと倍率変更でずれない", () => {
+  const play = overview(island);
+  for (let tick = 0; tick <= 10000; tick++) {
+    const from = (tick % 2 ? tick : 10000 - tick) / 10000;
+    play.reset();
+    const fixed = play.step(from, 0);
+    assert.equal(fixed.fraction, from);
+    const p = play.step(from, 10), q = play.step(p.fraction, 25);
+    play.reset();
+    close(play.step(from, 35).fraction, q.fraction);
+    if (from < 1) assert.ok(p.fraction > from);
+  }
+  const stop = 21790 / island.length;
+  for (const rate of [0, 1, 5, 60]) {
+    play.reset();
+    const before = play.step(stop, 0, rate);
+    const next = rate ? 0 : 60;
+    play.step(stop, 0, next, 1);
+    const restored = play.step(stop, 0, next);
+    assert.equal(restored.fraction, stop);
+    close(restored.heading, before.heading);
+    close(restored.swayRate, before.swayRate);
+  }
+});
+
+test("通常の倍率・短距離・長い直線に1分用の補正を適用しない", () => {
+  const straight = polyline([[0, 0], [0, -85000]]);
+  for (const route of [island, straight, bends]) {
+    for (const rate of [0, 1, 2, 5, 10, 30, 60]) {
+      if (route === island && !rate) continue;
+      const play = overview(route);
+      const step = play.step(0, 25, rate);
+      assert.equal(step.paced, false);
+      close(step.fraction, rate ? 0.025 * rate / play.total : 0.025 / 60);
+    }
+  }
+});

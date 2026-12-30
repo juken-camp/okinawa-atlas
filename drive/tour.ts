@@ -8,7 +8,7 @@ import { advanceLift, bearings, cameraPath, steadyCamera, smoothReturn } from ".
 import { canLook, eyeFov, lookDrag, lookTilt } from "./camera-look";
 import { roadGeometry } from "./roads/ribbon.ts";
 import { tripMap } from "./trip-map";
-import { openingRate, rateLabel, routeDistance, tripArrival, approachingEnd } from "./route-playback";
+import { openingRate, rateLabel, routeDistance, tripArrival, approachingEnd, seekGesture } from "./route-playback";
 import { stroll } from "./roam";
 import { eyeCorrection, localFloor } from "./walk-height.ts";
 import { seekPreview } from "./frame-budget.ts";
@@ -549,6 +549,7 @@ export function tour(
   };
   function stop(transition = false) {
     if (!active) return;
+    scrub.reset();
     timeOfDay.stop(transition);
     sunPreview.restore(cam);
     if (transition) audio.mute();
@@ -739,7 +740,12 @@ export function tour(
     el("view").textContent = high ? "目線" : "上空";
     schedule();
   };
+  const scrub = seekGesture(seek, audio.mute, () => {
+    last = 0;
+    schedule();
+  });
   function seekTo(target: number) {
+    scrub.changed();
     roam.cancelPending();
     audio.mute();
     cancelSwitch();
@@ -779,7 +785,10 @@ export function tour(
     schedule();
   };
   document.addEventListener("visibilitychange", () => {
-    if (active && document.hidden) pause();
+    if (active && document.hidden) {
+      scrub.reset();
+      pause();
+    }
   });
   document.addEventListener("keydown", (e) => {
     if (active && !mini.open && !timeOfDay.open && e.key === "Escape")
@@ -806,7 +815,7 @@ export function tour(
     const rate = Number(speed.value);
     // Play stays cancellable during the return. Keep progress, the
     // street clock, sound and instruments still until facing forward.
-    const advancing = playing && !recenter.aligning;
+    const advancing = !scrub.waiting() && playing && !recenter.aligning;
     const elapsed =
       !warming && last && advancing ? T.MathUtils.clamp(now - last, 0, 500) : 0;
     const dt = cameraTime ? T.MathUtils.clamp(now - cameraTime, 0, 180) : 0;
@@ -817,6 +826,7 @@ export function tour(
     const {
       fraction: nextStation,
       factor,
+      paced,
       swayRate,
       lane: dir,
       yaw: gaze,
@@ -974,7 +984,7 @@ export function tour(
             shelter = enclosureAt(l.ribbon.geometry, station, distance);
           },
         );
-      });
+      }, now);
     }
     // Only actual travel advances the street. The observer can walk away
     // from a paused route while keeping its original station and speed.
@@ -1048,7 +1058,7 @@ export function tour(
     l.ribbon.visible = !city;
     const remaining = l.length * (1 - fraction);
     canvas.dataset.passing = String(passing?.length ?? 0);
-    if (done) playing = false;
+    if (done && !scrub.held) playing = false;
     if (sound) {
       sound.moving = audible;
       sound.camera.x = cam.position.x * 69;
@@ -1159,13 +1169,24 @@ export function tour(
     label("remain", "残り " + routeDistance(remaining));
     // Speed limits stay on the selector even with a folded panel.
     // The one-minute option is the only one without its own multiplier.
-    const compactClock = w <= 680 && h <= 520;
+    // The one-minute rate describes the whole journey. On short screens
+    // the clock shares a row with the controls, and only the times fit.
+    const compactClock =
+      (h <= 520 && w <= (paced ? 819 : 680)) ||
+      (paced && factor >= 1000 && (h <= 520 || w < 410));
+    const rateText = rate === 0 ? (paced ? "平均" : "") + rateLabel(factor) : "";
+    const clock = el("clock");
+    const detail = compactClock && paced ? rateText : "";
+    if (clock.title !== detail) {
+      clock.title = detail;
+      clock.setAttribute("aria-description", detail);
+    }
     label(
       "clock",
       format(progress * total) +
         " / " +
         format(total) +
-        (compactClock || rate !== 0 ? "" : "　" + rateLabel(factor)),
+        (compactClock || !rateText ? "" : "　" + rateText),
     );
     const tick = Math.round(progress * 10000);
     if (seek.valueAsNumber !== tick) seek.valueAsNumber = tick;
@@ -1183,7 +1204,7 @@ export function tour(
         advancing && !done,
       );
     last = warming ? 0 : now;
-    if (playing && !warming) schedule();
+    if (playing && !warming && !scrub.held) schedule();
     return cam;
   }
   return {
@@ -1196,7 +1217,7 @@ export function tour(
       return city;
     },
     get moving() {
-      return active && (playing || roam.moving) && !warming;
+      return active && ((playing && !scrub.held) || roam.moving) && !warming;
     },
     get active() {
       return active;

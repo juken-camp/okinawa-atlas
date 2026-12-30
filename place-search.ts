@@ -199,7 +199,7 @@ export function searchAt(
       if (parsed)
         names = findPlaces(parsed.key, ref).filter((p) => p.kind === "住所");
     }
-    const matches = campuses ? includeCampuses(q, names) : names;
+    const matches = campuses ? includeCampuses(result.campusAddress ?? q, names) : names;
     if (matches !== names && names.length && exactDestination(q)) {
       // Preserve both port choices before a partial campus reading. A full
       // school name and a numbered address keep the normal campus priority.

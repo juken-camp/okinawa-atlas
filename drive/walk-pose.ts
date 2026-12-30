@@ -70,12 +70,18 @@ export function walkPose(
     // the elbow before the whole arm turns about the shoulder.
     const swing = -side * Math.cos(angle + 0.09);
     const reach = (style < 2 ? 0.235 : 0.211) * swing;
-    const flex = 0.113 + 0.104 * swing;
+    // Let the forearm finish its swing slightly after the shoulder.
+    const flex = 0.116 - side * 0.097 * Math.cos(angle - 0.15);
     // The exported hands lie close to the trouser seams. Open the arm
     // slightly at the shoulder as it passes the hip, then let the hand
     // return inwards during the forward swing.
     const spread =
       (compact ? 0.111 : 0.05) * (1 - 0.48 * smooth(swing, 0.15, 0.85));
+    // Ease the wrist inward at each end of the swing. Keep the original
+    // arc through the hips and the original sleeve at the shoulder.
+    const tuck = (compact ? 0.048 : 0.085) * swing ** 4;
+    const tuckC = Math.cos(tuck),
+      tuckS = Math.sin(tuck);
     const spreadC = Math.cos(spread),
       spreadS = Math.sin(spread);
     const armC = Math.cos(reach),
@@ -100,12 +106,16 @@ export function walkPose(
         const fore = 1 - smooth(y, elbow - 0.07, elbow + 0.07);
         const ry = y + fore * ((foreC - 1) * (y - elbow) + foreS * (z - axis));
         const rz = z + fore * ((foreC - 1) * (z - axis) - foreS * (y - elbow));
-        const along = armC * (ry - shoulder) + armS * (rz - axis);
-        const across = side * x - (compact ? 0.18 : 0.193);
-        pose[j] += side * arm * ((spreadC - 1) * across - spreadS * along);
+        const joint = side * x - (compact ? 0.192 : 0.212);
+        const inward = fore * ((tuckC - 1) * joint + tuckS * (ry - elbow));
+        const height = ry + fore * ((tuckC - 1) * (ry - elbow) - tuckS * joint);
+        const along = armC * (height - shoulder) + armS * (rz - axis);
+        const across = side * x + inward - (compact ? 0.18 : 0.193);
+        pose[j] +=
+          side * arm * (inward + (spreadC - 1) * across - spreadS * along);
         upperY += arm * (shoulder + spreadC * along + spreadS * across - y);
         upperZ +=
-          arm * (axis - armS * (ry - shoulder) + armC * (rz - axis) - z);
+          arm * (axis - armS * (height - shoulder) + armC * (rz - axis) - z);
       }
       const head = smooth(y, hip + 0.48, hip + 0.66),
         pelvis =

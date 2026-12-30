@@ -1,4 +1,5 @@
 import {
+  neighbourhoods,
   parseLabel,
   tidyAddress,
   labelAreas,
@@ -8,6 +9,7 @@ import {
 } from "./address-labels.ts";
 import type { Point } from "./explore.ts";
 import { publishedFacility } from "./address-facilities.ts";
+import { addressMunicipality } from "./search-region.ts";
 import { packed } from "./locality.ts";
 import { areaOf } from "./map-state.ts";
 import offices from "./office-addresses.json" with { type: "json" };
@@ -30,6 +32,7 @@ export type AddressMatches = {
   points: Point[];
   facility?: ReturnType<typeof publishedFacility>;
   fallback?: string;
+  campusAddress?: string;
   exclusive?: boolean;
   message?: string;
 };
@@ -41,29 +44,52 @@ const normalize = (s: string) =>
     .normalize("NFKC")
     .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96))
     .replace(/\s/g, "")
-    .replace(
-      /^(?:〒?\d{3}[-−]?\d{4})?(?:沖縄県)?(?:(?:島尻|中頭|国頭|宮古|八重山)郡)?/,
-      "",
-    )
     .replace(/大字|字/g, "");
+
+const counties: Record<string, string> = {
+  しまじり: "島尻", なかがみ: "中頭", くにがみ: "国頭", みやこ: "宮古", やえやま: "八重山",
+};
+
+// Convert only an explicitly labelled number, never a town name or a
+// bare sequence of characters. The local index has chome from 1 to 7.
+function numberText(s: string) {
+  if (s.length === 1) return String(digits.indexOf(s));
+  const m = /^([二三四五六七八九]?)十([一二三四五六七八九]?)$/.exec(s);
+  if (!m) return s;
+  return String((m[1] ? digits.indexOf(m[1]) : 1) * 10 + (m[2] ? digits.indexOf(m[2]) : 0));
+}
+
+function countyFits(county: string, key: string) {
+  const city = /^[^町村]+[町村]/.exec(key)?.[0];
+  return city && neighbourhoods.some((p) => p.name.startsWith(county + city));
+}
 
 export function parseAddress(input: string): Query | undefined {
   if (!input || input.length > 200) return;
   const text = tidyAddress(input);
   const label = parseLabel(text);
   if (label) return label;
-  const post = /^〒?\s*(\d{3})-?(\d{4})[\s,]*(?=[ぁ-んァ-ヶ一-龠])/.exec(text);
+  const post = /^〒?\s*(\d{3})\s*(?:-\s*)?(\d{4})[\s,]*(?=[ぁ-んァ-ヶ一-龠])/.exec(text);
   // Let Japanese street addresses with an Okinawa-specific 8xxx
   // organisation suffix through without requiring the postal table.
   const zip =
     post && !(post[2].startsWith("8") && /^90[0-7]$/.test(post[1]))
       ? post[1] + post[2]
       : undefined;
-  const cleaned = normalize(post ? text.slice(post[0].length) : text)
+  const body = post ? text.slice(post[0].length) : text;
+  // Spaces between numbers separate components. Deleting them turns
+  // "1丁目 1 1" into block 11 and can return a different address.
+  const line = normalize(body.replace(/(\d)\s+(?=\d)/g, "$1-"));
+  const prefix = /^(?:(?:沖縄|おきなわ)(?:県|けん))?(?:(島尻|中頭|国頭|宮古|八重山|しまじり|なかがみ|くにがみ|みやこ|やえやま)(?:郡|ぐん))?/.exec(line)!;
+  const county = prefix[1] && (counties[prefix[1]] ?? prefix[1]) + "郡";
+  const cleaned = addressMunicipality(line.slice(prefix[0].length))
     .replace(
-      /([一二三四五六七八九十])丁目/g,
-      (_, n) => digits.indexOf(n) + "丁目",
+      /(^|[^\d一二三四五六七八九十])([一二三四五六七八九十]+)(?=丁目|番|号)/g,
+      (_, before, n) => before + numberText(n),
     )
+    .replace(/(\d)ちょうめ/g, "$1丁目")
+    .replace(/(\d)ばんち?/g, "$1番")
+    .replace(/(\d)ごう/g, "$1号")
     .replace(/(\d)[ー–‐−‑―－—の]/g, "$1-")
     .replace(/(\d)(?:番地?|号)の?/g, "$1-")
     .replace(/-$/, "");
@@ -74,17 +100,15 @@ export function parseAddress(input: string): Query | undefined {
   if (!m) {
     const area = zip && /^([^0-9]{1,42}?)(?:(\d{1,2})丁目)?$/.exec(cleaned);
     return area && (!area[2] || +area[2])
-      ? { key: area[1], chome: area[2] ? +area[2] : undefined, tail: [], zip }
+      ? { key: area[1], chome: area[2] ? +area[2] : undefined, tail: [], zip, county }
       : undefined;
   }
   const tail = m[3].split("-").map(Number);
   if (tail.includes(0) || (m[2] && !Number(m[2]))) return;
   const q: Query = { key: m[1], chome: m[2] ? +m[2] : undefined, tail, zip };
-  if (post && zip && officeAddresses.has(zip)) {
-    const original = text.slice(post[0].length).replace(/\s/g, "");
-    const county = /^(?:沖縄県)?((?:島尻|中頭|国頭|宮古|八重山)郡)/.exec(original);
-    if (county) q.county = county[1];
-  }
+  // Ordinary addresses canonically omit a matching county. Retain an
+  // inconsistency for lookup to reject, and any county on a postal check.
+  if (county && (zip || !countyFits(county, q.key))) q.county = county;
   return q;
 }
 
@@ -220,6 +244,8 @@ export function addressBook(
   return async function lookup(q: Query): Promise<AddressMatches> {
     // Organisation codes cannot override a street. For neighbourhood
     // codes, check both languages against the same list of postal areas.
+    if (!q.city && q.county && !countyFits(q.county, q.key))
+      return { points: [], exclusive: true, message: "郡名と町村名をご確認ください。" };
     let areas: string[] | undefined;
     if (q.city || q.zip) {
       const table = await (labels ??= loadLabels().catch((err) => {
@@ -320,10 +346,19 @@ export function addressBook(
       matches.length === 1
         ? city + area + (chome ? chome + "丁目" : "")
         : q.key;
+    const result: AddressMatches = { points };
+    // A campus missing from the numbered data may have a maintained
+    // address. Require a municipality and a single town spelling across
+    // all matches. Keep chome and any subparcel exactly as entered.
+    const town = city + normalize(area);
+    if (q.key.startsWith(city) && q.key !== town &&
+        matches.every(({ t }) => t[0] + normalize(t[1]) === town)) {
+      result.campusAddress = town + (q.chome ? q.chome + "丁目" : "") + q.tail.join("-");
+    }
     return points.length
-      ? { points }
+      ? result
       : {
-          points,
+          ...result,
           fallback: areas ? undefined : fallback,
           message: "該当する番地がありません。地図で位置を指定できます。",
         };
@@ -363,7 +398,9 @@ export function addressInput(
       if (q) {
         const facility = publishedFacility(key, q);
         const exclusive = !!(q.zip || (q.city && q.tail.length) || facility);
-        state.exclusive = exclusive;
+        // Separated digits are not independent POI search terms.
+        const spaced = !!q.tail.length && /\d\s+\d/.test(tidyAddress(key));
+        state.exclusive = exclusive || spaced;
         state.message = q.tail.length ? "番地を確認中…" : "町名を確認中…";
         timer = window.setTimeout(async () => {
           if (!input.isConnected || input.value.trim() !== key) return;
@@ -382,7 +419,7 @@ export function addressInput(
                 fallback: found.fallback,
               };
             })
-            .catch(() => ({
+            .catch((): AddressMatches => ({
               points: [],
               message: "住所を取得できません。地図でも指定できます。",
             }));
@@ -393,7 +430,8 @@ export function addressInput(
           ) {
             state = {
               ...result,
-              exclusive: exclusive || !!(q.city && result.points.length),
+              exclusive: exclusive || !!result.exclusive ||
+                !!((q.city || spaced) && result.points.length),
             };
             render(state);
           }

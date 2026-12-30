@@ -123,7 +123,14 @@ test("樹林・公園・時刻による違い、遮蔽、左右の反射、坑�
       const car = await render({ traffic });
       const bridge = await render({ traffic: high });
       const tyre = await render(drive);
+      // The outdoor bed stays audible above the route. Cabin noise from
+      // a distant car must no longer dominate the same elevated listener.
+      const overhead = { lift: 1, camera: { ...camera, y: 1.65 * 69 } };
+      const highWalk = await render(overhead);
+      const highDrive = await render({ ...overhead, walk: false, speed: 48 });
       const step = [[0.42, { metres: 1, seconds: 0.42 }]];
+      const groundStep = await render({}, step);
+      const rise = { lift: 0.2 };
       const resume = [
         [0.28, { moving: false }],
         [0.5, { moving: true, walls: undefined, metres: 813, seconds: 80 }],
@@ -137,6 +144,10 @@ test("樹林・公園・時刻による違い、遮蔽、左右の反射、坑�
       return {
         contacts,
         breeze: difference(base),
+        shoe: difference(groundStep, base),
+        raisedShoe: difference(await render(rise, step), await render(rise)),
+        highAir: difference(highWalk, null, 0.7),
+        highVehicle: difference(highDrive, highWalk, 0.7),
         grove: difference(open, base),
         city: difference(await render({ vegetation: () => 0 }), base),
         park: difference(await render(park), base),
@@ -161,7 +172,7 @@ test("樹林・公園・時刻による違い、遮蔽、左右の反射、坑�
         right: difference(await render({ ...drive, walls }), tyre),
         film: difference(await render({ ...drive, walls: film }), tyre),
         left: difference(await render({ ...drive, walls, yaw: Math.PI }), tyre),
-        foot: difference(await render({ walls }, step), await render({}, step)),
+        foot: difference(await render({ walls }, step), groundStep),
         resumed: difference(await render({ ...drive, walls }, resume),
           await render(drive, resume), 0.65, 1.15),
         sprint: difference(await render({ walls }, [
@@ -199,6 +210,8 @@ test("樹林・公園・時刻による違い、遮蔽、左右の反射、坑�
       assert.ok(screened.brightness < open.brightness);
     }
     assert.ok(data.bridge.rms > 0 && data.bridge.rms < data.car.rms);
+    assert.ok(data.raisedShoe.rms > 0 && data.raisedShoe.rms < data.shoe.rms * 0.6);
+    assert.ok(data.highAir.rms > 0 && data.highVehicle.rms < data.highAir.rms * 0.5);
     for (const v of [data.rain, data.tunnel, data.aerial, data.highCar, data.resumed, data.sprint])
       assert.ok(v.rms < 1e-6);
     for (const v of [data.right, data.foot])

@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   openingRate,
   rateLabel,
+  seekGesture,
   routeDistance,
   tapStation,
   tripArrival,
@@ -201,4 +202,64 @@ test("長い施設名でも未計算距離を先頭に出し、検索した目�
   assert.equal(parking.heading, "経由地");
   assert.equal(parking.line, "未計算 約20 m");
   assert.match(parking.title, /駐車場付近/);
+});
+
+test("つまみの移動と静止、端からの逆戻りは指を離すまで進行させない", t => {
+  const previous = globalThis.window;
+  const win = globalThis.window = new EventTarget();
+  t.after(() => {
+    if (previous === undefined) delete globalThis.window;
+    else globalThis.window = previous;
+  });
+  let muted = 0, updated = 0;
+  const range = {}, gesture = seekGesture(range, () => muted++, () => updated++);
+  const press = (pointerId, isPrimary = true, button = 0) =>
+    range.onpointerdown({ pointerId, isPrimary, button });
+  const lift = (pointerId, type = "pointerup") =>
+    win.dispatchEvent(Object.assign(new Event(type), { pointerId }));
+  press(2, false);
+  press(2, true, 2);
+  assert.equal(gesture.waiting(), false);
+  press(10);
+  press(11);
+  lift(11);
+  assert.equal(muted, 1);
+  assert.equal(updated, 1);
+  for (const fraction of [0.48, 1, 0.85, 0.42]) {
+    gesture.changed();
+    assert.ok(gesture.held && gesture.waiting());
+    for (let i = 0; i < 30; i++) assert.ok(gesture.waiting(), String(fraction));
+  }
+  lift(10);
+  assert.equal(updated, 2);
+  assert.equal(gesture.held, false);
+  assert.equal(gesture.waiting(), true);
+  assert.equal(gesture.waiting(), false);
+  for (const end of ["pointercancel", "blur"]) {
+    press(5);
+    lift(5, end);
+    assert.equal(gesture.held, false);
+    assert.equal(gesture.waiting(), true);
+    assert.equal(gesture.waiting(), false);
+  }
+  range.onkeydown({ key: "Tab" });
+  assert.equal(gesture.held, false);
+  range.onkeydown({ key: "ArrowLeft" });
+  range.onkeydown({ key: "ArrowLeft" });
+  gesture.changed();
+  lift(4);
+  assert.ok(gesture.waiting() && gesture.held);
+  win.dispatchEvent(Object.assign(new Event("keyup"), { key: "ArrowLeft" }));
+  assert.ok(gesture.waiting() && !gesture.held);
+  assert.equal(gesture.waiting(), false);
+  press(7);
+  gesture.changed();
+  gesture.reset();
+  const before = updated;
+  lift(7);
+  assert.equal(updated, before);
+  assert.equal(gesture.waiting(), false);
+  gesture.changed();
+  assert.ok(!gesture.held && gesture.waiting());
+  assert.equal(gesture.waiting(), false);
 });
