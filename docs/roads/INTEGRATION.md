@@ -186,3 +186,7 @@ if (ended) return;
 [反復98](ITERATIONS.md#98登りと下りに共通する地形補正) は既定で無効。共有標高を使う場合だけ `streetHeight` の第6引数に `hillside: true` を渡す。両坑口の選択とは独立。`SHARED_HEIGHT=1 PORTAL_PAIRS=1 HILLSIDE=1 node scripts/roads/host-height.mjs /tmp/road-hills` は両方を含む別ビルド。h1の記録、橋・坑口の固定、予備、通信失敗時の振る舞いを維持。解除は `hillside` を外す。
 
 慶留間島の山頂付近に大きな縦断誤差が残る。地表が高くなると深い盛土の標本が減り、既定用の `hill-seat` の旧3点法をこの組合せに強制すると4 m以上が27点で、必要な140点を満たさない。既定の試験は変更せず、[別の高密度検査](SOURCES.md#山道の補正の照合)を併用した。現時点では既定呼び出しを維持し、地形・建物・植生と一緒に確認してから判断する。
+
+### 共有地形とまたきな大橋の縦断
+
+`portalPairs: true` の場合にのみ[別資料の縦断](BRIDGES.md#共有地形と橋の縦断)も条件判定。既存のタクジ両坑口と同じ t1 を使う。通常地形では主塔を道路の上に載せるだけで、縦断は変えない。比較は `SHARED_HEIGHT=1 PORTAL_PAIRS=1 HILLSIDE=1` の試験ビルドで `approach-takuji` の車、逆徒歩、坑口手前で終わる経路と短い延長を含む `node --test tests/roads/pass-deck.test.mjs`。前後の版で同じ姿勢を使い、路面からの高さを保つ場合だけ撮影で `PIN_DECK=1`。任意の補正だけを外す場合は `portalPairs` を省略する（両坑口も無効）。地形補正前に戻すには呼び出し元で同じ生の標高を渡す。

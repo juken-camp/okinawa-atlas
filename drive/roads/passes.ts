@@ -1,5 +1,6 @@
 // Optional host sampler only. The small decimetre runs are derived from
 // GSI elevation tiles. Do not include them in ordinary road rendering.
+import { approachGuide } from "./pass-deck.ts";
 import { MathUtils } from "three";
 import packed from "./passes.json" with { type: "json" };
 import tiles from "./tiles.json" with { type: "json" };
@@ -108,5 +109,11 @@ export function passGround(
         d = Math.min(d, Math.hypot(x - u / 128, z - v / 128) * 69);
     return 1 - smoothstep(d, 425, 550);
   }
-  return { height, matches, weight, profiles };
+  return {
+    height,
+    matches,
+    weight,
+    profiles,
+    guide: approachGuide(profiles, valid, height),
+  };
 }

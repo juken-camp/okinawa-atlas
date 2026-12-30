@@ -1,9 +1,16 @@
 import * as T from "three";
 import { limitBoreApproaches } from "./corner-grades.ts";
 import { smoothProfile } from "../profile.ts";
-import { passFor, traceBore, portalLevels, type Bore } from "./bores.ts";
+import {
+  passFor,
+  traceBore,
+  portalLevels,
+  type Bore,
+  type PassGuide,
+} from "./bores.ts";
 
 type Entry = {
+  guides?: Set<PassGuide>;
   approaches: Map<number, number>;
   seen: Set<string>;
   marks: Map<number, number>;
@@ -30,6 +37,7 @@ export function boreGrades(
     data = g.userData;
   const field = passFor(height);
   let added = false;
+  let newSurvey = false;
   const { marks, approaches } = state;
   for (const b of bores) {
     const key = b.line[0].join(",");
@@ -37,6 +45,11 @@ export function boreGrades(
     state.seen.add(key);
     const level = portalLevels(b, height);
     if (!level) continue;
+    const guide = field?.guide?.get(b);
+    if (guide) {
+      (state.guides ??= new Set()).add(guide);
+      newSurvey = true;
+    }
     traceBore(b, p, n, step, (run) => {
       data.boreFit ??= new Uint8Array(n + 1);
       for (const hit of run) {
@@ -54,7 +67,27 @@ export function boreGrades(
       added = true;
     });
   }
-  if (!added) return false;
+  const apply = (profile: number[]) => {
+    for (let i = 0; i <= n; i++) {
+      p.setY(i * 2, profile[i] / 69);
+      p.setY(i * 2 + 1, profile[i] / 69);
+    }
+    data.boreBase = Float32Array.from(profile);
+    return true;
+  };
+  // A journey may turn off before entering the matching tunnel.
+  // Keep its original grade outside any verified bridge and its joins.
+  if (!added) {
+    if (!newSurvey || !state.guides || !data.initialDeck) return false;
+    const levels = Array.from(
+      { length: n + 1 },
+      (_, i) => data.boreBase?.[i] ?? data.initialDeck(i / n) * 69,
+    );
+    let used = false;
+    for (const guide of state.guides)
+      if (guide(p.array, levels, step, marks)) used = true;
+    return used && apply(levels);
+  }
 
   // Rebuild the terrain envelope *after* taking the mountain out of the
   // raw field. The unmodified envelope can extend well outside the portals.
@@ -192,10 +225,7 @@ export function boreGrades(
     for (let i = 0; i <= n; i++) if (!marks.has(i)) y[i] = guided[i] * 69;
   }
   limitBoreApproaches(p.array, y, step, marks);
-  for (let i = 0; i <= n; i++) {
-    p.setY(i * 2, y[i] / 69);
-    p.setY(i * 2 + 1, y[i] / 69);
-  }
-  data.boreBase = Float32Array.from(y);
-  return true;
+  if (field && state.guides)
+    for (const guide of state.guides) guide(p.array, y, step, marks);
+  return apply(y);
 }

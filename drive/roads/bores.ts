@@ -105,7 +105,14 @@ export async function readBores(
 type Height = (x: number, z: number) => number;
 // Only a host sampler carrying its own locally validated pass data
 // can calibrate a pair. Direct road builds keep the island datum.
+export type PassGuide = (
+  positions: ArrayLike<number>,
+  levels: number[],
+  step: number,
+  marks: ReadonlyMap<number, number>,
+) => boolean;
 type PassField = {
+  guide?: ReadonlyMap<Bore, PassGuide>;
   matches: (b: Bore) => boolean;
   weight: Height;
   profiles: ReadonlyMap<string, unknown[]>;
