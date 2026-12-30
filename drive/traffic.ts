@@ -125,9 +125,11 @@ export function traffic(scene: T.Scene, redraw: () => void) {
       };
     }[] = [];
     const route = { at, length, widthAt, tagsAt, deck };
-    const admit = windowsAt(route, cursor, seconds, walk, pace);
+    const style = routeStyle(at(0));
+    const admit = windowsAt(route, cursor, seconds, walk, pace, style);
     let compacts = 0;
-    for (const car of trafficFlow(cursor, seconds, walk, routeStyle(at(0)))) {
+    for (const entry of trafficFlow(cursor, seconds, walk, style)) {
+      const car = admit.approach(entry);
       const { id, index: n, direction, speed, distance, station } = car;
       const cab = n % 10 < 2,
         compact = !cab && n % 10 < 6;

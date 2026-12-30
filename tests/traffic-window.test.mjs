@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Vector3 } from "three";
-import { trafficArrival, trafficFlow, vehiclePose } from "../drive/flow.ts";
+import { oncomingGap, trafficArrival, trafficFlow, vehiclePose } from "../drive/flow.ts";
 import { ONE_WAY, UNPAVED } from "../drive/street-profile.ts";
 import { trafficWindows } from "../drive/traffic-window.ts";
 
@@ -151,6 +151,174 @@ test("歩行者を追い越す地点が鋭い左折の内側になる走行を�
       const route = bend(side);
       assert.ok(vehiclePose(route, entry.station, 1, 2.3));
       assert.equal(trafficWindows()(route, cursor, time, true, pace)(entry), side > 0);
+    }
+  }
+});
+
+test("同じ車線の最小車間の予測は実際の車列を超えない", () => {
+  let checked = 0;
+  for (const style of [0, 149, 1664, 3079, 4095]) {
+    for (const time of [0, 13.7, 104.5, 356, 973.4, 4891.2, 12470]) {
+      const cars = trafficFlow(220, time, false, style);
+      for (let i = 1; i < cars.length; i++) {
+        const front = cars[i - 1], back = cars[i];
+        assert.equal(back.id, front.id + 2);
+        const gap = oncomingGap(front.id, style);
+        assert.ok(gap > 35 && gap <= back.station - front.station);
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked > 50);
+});
+
+test("狭い道の手前で減速し、車輪と車速を同期したまま後方へ抜ける", () => {
+  const route = { ...road, widthAt: (m) => (m < 179.17 ? 2 : 7) };
+  const style = 3079, pace = 4 / 3, dt = 0.08;
+  const windows = trafficWindows();
+  let prev, exit, count = 0;
+  for (let i = 0; i < 380; i++) {
+    const t = 130 + i * dt, m = t * pace;
+    const raw = find(m, t, style, 30);
+    if (!raw) break;
+    const admit = windows(route, m, t, true, pace, style);
+    const car = admit.approach(raw);
+    const pose = vehiclePose(route, car.station, car.direction, 2.3);
+    if (!pose) {
+      exit ??= m - prev.station;
+      continue;
+    }
+    assert.equal(exit, undefined);
+    assert.ok(admit(car));
+    assert.ok(car.station - 2.9 >= 179.17);
+    assert.ok(Math.abs(car.station + car.distance - raw.station - raw.distance) < 1e-8);
+    assert.ok(car.speed <= raw.speed && car.speed > 2);
+    const behind = find(m, t, style, 32);
+    if (behind) assert.ok(behind.station - car.station >= 17);
+    if (prev) {
+      const step = (prev.speed + car.speed) * dt * 0.5;
+      assert.ok(Math.abs(prev.station - car.station - step) < 0.0001);
+      assert.ok(Math.abs(car.distance - prev.distance - step) < 0.0001);
+      assert.ok(Math.abs(prev.speed - car.speed) / dt < 0.8);
+    }
+    prev = car;
+    count++;
+  }
+  assert.ok(count > 330 && exit > 27);
+});
+
+test("短い区間で減速する車の位置が一時停止と逆シークで一致する", () => {
+  const route = {
+    ...road,
+    widthAt: (m) => (m > 71.25 && m < 150.7 ? 7 : 2),
+  };
+  const windows = trafficWindows(), pace = 4 / 3;
+  function pass(t, currentPace = pace) {
+    const m = t * pace;
+    const raw = find(m, t, 1664, 14);
+    const admit = windows(route, m, t, true, currentPace, 1664);
+    const car = admit.approach(raw);
+    assert.ok(car.station > raw.station && car.speed < raw.speed);
+    assert.ok(vehiclePose(route, car.station, -1, 2.54));
+    assert.ok(admit(car));
+    return car;
+  }
+  const first = pass(70);
+  assert.deepEqual(pass(70, 0), first);
+  assert.deepEqual(pass(70, 10 / 3), first);
+  assert.ok(pass(70.1, 10 / 3).station < first.station);
+  assert.ok(pass(74).station > 74);
+  assert.deepEqual(pass(70), first);
+});
+
+test("減速の余地がない道路と後続車、車モードには補正を加えない", () => {
+  const time = 140, pace = 4 / 3, cursor = time * pace;
+  const entry = find(cursor, time, 3079, 30);
+  const following = trafficFlow(cursor, time, true, 3079).find((v) => v.direction > 0);
+  const narrow = { ...road, widthAt: (m) => (m < 179.17 ? 2 : 7) };
+  const short = { ...road, widthAt: (m) => (m < 220 || m > 268 ? 2 : 7) };
+  for (const route of [road, short, narrow]) {
+    const admit = trafficWindows()(route, cursor, time, true, pace, 3079);
+    assert.equal(admit.approach(following), following);
+    if (route !== narrow) assert.equal(admit.approach(entry), entry);
+    const drive = trafficWindows()(route, cursor, time, false, pace, 3079);
+    assert.equal(drive.approach(entry), entry);
+  }
+  for (const bits of [ONE_WAY, UNPAVED, 1 << 5]) {
+    // The car's nominal position would reach the next usable road before
+    // the decelerating car finishes this stretch.
+    const route = { ...road, tagsAt: (m) => (m > 135 && m < 179.17 ? bits : 0) };
+    const admit = trafficWindows()(route, cursor, time, true, pace, 3079);
+    assert.equal(admit.approach(entry), entry);
+    assert.equal(admit(entry), false);
+  }
+});
+
+test("幅員が再び広がる地点より前で減速を終え、次の道路には持ち越さない", () => {
+  const route = {
+    ...road,
+    widthAt: (m) => (m > 57 && m < 107.5 ? 2 : 7),
+  };
+  const windows = trafficWindows(), pace = 4 / 3;
+  for (const t of [89, 102, 107, 109, 109.7]) {
+    const cursor = t * pace;
+    const raw = find(cursor, t, 2173, 20);
+    assert.ok(raw);
+    const admit = windows(route, cursor, t, true, pace, 2173);
+    const car = admit.approach(raw);
+    if (t <= 107) {
+      assert.ok(car.station > raw.station && car.station > 110.4);
+      assert.ok(vehiclePose(route, car.station, -1, 2.3));
+      assert.ok(admit(car));
+    } else {
+      assert.equal(car, raw);
+      assert.equal(!!vehiclePose(route, car.station, -1, 2.3), t > 109);
+    }
+  }
+});
+
+test("対向車がまだ54m先にいるときに歩行速度を上げても車は飛ばない", () => {
+  const route = { ...road, widthAt: (m) => (m < 179.17 ? 2 : 7) };
+  const start = 143, pace = 4 / 3, fast = 10 / 3;
+  for (const dt of [1 / 60, 1 / 30, 0.5, 1, 2]) {
+    const windows = trafficWindows();
+    const sample = (t, m, speed) => {
+      const admit = windows(route, m, t, true, speed, 3079);
+      const car = admit.approach(find(m, t, 3079, 30));
+      assert.ok(admit(car));
+      return car;
+    };
+    const first = sample(start, start * pace, pace);
+    assert.deepEqual(sample(start, start * pace, fast), first);
+    const next = sample(start + dt, start * pace + fast * dt, fast);
+    const step = (next.speed + first.speed) * dt / 2;
+    assert.ok(Math.abs(first.station - next.station - step) < 0.02);
+    assert.ok(Math.abs(next.speed - first.speed) < dt);
+    assert.deepEqual(sample(start, start * pace, pace), first);
+  }
+});
+
+test("非表示のまま通行区間を過ぎた車を後から減速させて出現させない", () => {
+  const route = {
+    ...road,
+    widthAt: (m) => (m > 71.25 && m < 150.7 ? 7 : 2),
+  };
+  const windows = trafficWindows();
+  for (const t of [72.5, 72.65, 72.7]) {
+    const pace = t === 72.5 ? 1 / 3.6 : 4 / 3;
+    const cursor = (t * 4) / 3;
+    const raw = find(cursor, t, 1664, 14);
+    const admit = windows(route, cursor, t, true, pace, 1664);
+    const car = admit.approach(raw);
+    const pose = vehiclePose(route, car.station, -1, 2.3);
+    assert.equal(!!pose, t === 72.5);
+    if (pose) assert.equal(admit(car), false);
+    if (t === 72.7) {
+      // Jumping directly into a pass at constant pace still reconstructs it.
+      const fresh = trafficWindows()(route, cursor, t, true, pace, 1664);
+      const moving = fresh.approach(raw);
+      assert.ok(vehiclePose(route, moving.station, -1, 2.3));
+      assert.ok(fresh(moving));
     }
   }
 });

@@ -29,12 +29,30 @@ export type TrafficEntry = {
   distance: number;
 };
 const cruise = (d: LaneDirection) => (d < 0 ? 7.38 : 6.62);
+const period = (d: LaneDirection) => (d < 0 ? 84 : 122);
+const phaseAtStart = (id: number) => id * 6.27 + id * 0.877;
+const wave = 4.3;
+const origin = (i: number, d: LaneDirection, style: number) =>
+  i * period(d) +
+  (d < 0 ? 26 : 43) +
+  13 * Math.sin(i * 3.781 + d + style * 0.187);
+
+// Opposing cars on the same lane have the same cruise speed. Bound both
+// sine terms at their worst simultaneous excursion so even an unseen car
+// behind the one slowing down still has enough room.
+export function oncomingGap(id: number, style: number) {
+  const i = id / 2;
+  const initial = origin(i + 1, -1, style) - origin(i, -1, style);
+  const offset = Math.sin(phaseAtStart(id + 2)) - Math.sin(phaseAtStart(id));
+  return initial + wave * (offset - 2);
+}
+
 function motion(id: number, nominal: number, seconds: number) {
   const omega = 0.19 + Math.sin(id * 0.393) * 0.038;
-  const phase = id * 6.27 + id * 0.877;
+  const phase = phaseAtStart(id);
   const angle = phase + omega * seconds;
-  const distance = seconds * nominal + 4.3 * (Math.sin(angle) - Math.sin(phase));
-  const speed = nominal + 4.3 * omega * Math.cos(angle);
+  const distance = seconds * nominal + wave * (Math.sin(angle) - Math.sin(phase));
+  const speed = nominal + wave * omega * Math.cos(angle);
   return { distance, speed };
 }
 
@@ -61,16 +79,12 @@ export function trafficFlow(
 ) {
   const entries: TrafficEntry[] = [];
   for (const direction of (walk ? [-1, 1] : [-1]) as LaneDirection[]) {
-    const opposing = direction < 0,
-      period = opposing ? 84 : 122;
+    const opposing = direction < 0;
     const nominal = cruise(direction);
-    const around = (cursor - direction * seconds * nominal) / period;
+    const around = (cursor - direction * seconds * nominal) / period(direction);
     for (let i = Math.floor(around) - 2; i <= Math.floor(around) + 3; i++) {
       const id = i * 2 + (opposing ? 0 : 1);
-      const initial =
-        i * period +
-        (opposing ? 26 : 43) +
-        13 * Math.sin(i * 3.781 + direction + style * 0.187);
+      const initial = origin(i, direction, style);
       const { distance, speed } = motion(id, nominal, seconds);
       const station = initial + direction * distance;
       if (station < cursor - 93 || station > cursor + 158) continue;

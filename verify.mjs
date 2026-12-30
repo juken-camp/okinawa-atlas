@@ -1161,6 +1161,7 @@ import "./tests/footing.test.mjs";
 import "./tests/enclosure.test.mjs";
 import "./tests/overcast.test.mjs";
 import "./tests/walk-flow.test.mjs";
+import "./tests/traffic-window.test.mjs";
 import "./tests/stop-placements.test.mjs";
 import "./tests/coordinates.test.mjs";
 
