@@ -1178,6 +1178,7 @@ import "./tests/utility-network.test.mjs";
 import "./tests/wall-span.test.mjs";
 import "./tests/place-book.test.mjs";
 import "./tests/sky-exposure.test.mjs";
+import "./tests/block-survey.test.mjs";
 import "./tests/canopy.test.mjs";
 import "./tests/park-peaks.test.mjs";
 import "./tests/outdoor-sound.test.mjs";

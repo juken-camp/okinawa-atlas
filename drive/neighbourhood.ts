@@ -24,6 +24,7 @@ import { serviceLines } from "./service-lines";
 import { bakeSkyline } from "./skyline";
 import type { MirrorWall } from "./reflection-grid.ts";
 import { localSky } from "./block-light.ts";
+import { blockSurvey } from "./block-survey.ts";
 import { roadSurvey } from "./road-areas";
 import { gardens } from "./courtyard";
 import { gardenBed, type Entrance, type Survey } from "./setback";
@@ -116,6 +117,7 @@ export function neighbourhood(
   root.add(fixed, moving, market);
   const yard = gardens(root, redraw);
   const indirect = localSky(redraw);
+  const surveyLight = blockSurvey();
   const enamel = stopSigns();
   let dirty = true,
     alive = true,
@@ -678,11 +680,18 @@ export function neighbourhood(
           }
         }
       }
-      const mirrorStats = bakeSkyline(ox, oz, ground(0, 0), sites);
-      canvas.dataset.mirrorWalls = String(mirrorStats.walls);
-      canvas.dataset.mirrorLinks = String(mirrorStats.overflow);
-      canvas.dataset.mirrorDropped = String(mirrorStats.dropped);
-      indirect.update(ox, ground(0, 0), oz, sites, entrances, roomShells);
+      const level = ground(0, 0);
+      if (surveyLight.changed({x: ox, y: level, z: oz, sites, doors: entrances})) {
+        const mirrorStats = bakeSkyline(ox, oz, level, sites);
+        canvas.dataset.mirrorWalls = String(mirrorStats.walls);
+        canvas.dataset.mirrorLinks = String(mirrorStats.overflow);
+        canvas.dataset.mirrorDropped = String(mirrorStats.dropped);
+        indirect.update(ox, level, oz, sites, entrances, roomShells);
+      }
+      // Weather changes are independent of the block. indirect.refresh()
+      // still runs every frame, including a paused transition to night.
+      canvas.dataset.lightBuilds = String(surveyLight.baked);
+      canvas.dataset.lightReuses = String(surveyLight.reused);
       canvas.dataset.doorSites = String(entrances.length);
       registerPorches(fixed, entrances);
       canvas.dataset.mappedDoors = String(fitted.mapped);
@@ -1001,7 +1010,7 @@ export function neighbourhood(
       const bases = obstacles.slice();
       for (let i = 0; i < roots.length; i += 2)
         bases.push(roots[i] - ox, roots[i + 1] - oz);
-      for (const { ring, y, b } of sites.sort((a, b) => a.d - b.d)) {
+      for (const { ring, y, b } of sites.slice().sort((a, b) => a.d - b.d)) {
         if (rooftops >= (innerWidth < 800 ? 16 : 30)) break;
         const seed = (Math.imul(b[1], 733) ^ Math.imul(b[2], 371)) >>> 0;
         if (structure(b)||(roofFinish(b)?.form ?? 0) >= 2) continue;
@@ -1392,6 +1401,7 @@ export function neighbourhood(
       trees.dispose();
       broad?.dispose();
       yard.dispose();
+      surveyLight.clear();
       indirect.dispose();
       enamel.dispose();
       lamps.dispose();
