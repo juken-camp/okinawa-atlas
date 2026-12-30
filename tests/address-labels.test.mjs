@@ -26,25 +26,44 @@ test("県内でコピペした住所と英字の町名を照合し、郡と町�
       alias,
       "1-1-1, Izumizaki, Naha-shi, Okinawa-ken, Japan",
       "1-1-1 IZUMIZAKI, NAHA CITY",
+      "1-chōme-1-1 Izumizaki Naha Okinawa 900-0021 Japan",
+      "〒900-0021 1-1-1 Izumizaki Naha City Okinawa",
+      "900-0021, 1-1-1 Izumizaki, Naha, Okinawa, Japan",
+      "Izumizaki 1-1-1, Naha-shi, Okinawa-ken",
+      "Izumizaki, 1 Chome-1-1, Naha, Okinawa",
       "日本、〒９００−８５８５　沖縄県那覇市泉崎１丁目１−１",
       "Japan, 〒900-8585, 沖縄県那覇市泉崎\u200b1ー1ー1",
     ],
     [
       "北谷町美浜9-1",
       "9-1 Mihama, Chatan, Nakagami District, Okinawa 904-0115, Japan",
+      "9-1 Mihama Chatan Town Nakagami District Okinawa 904-0115 Japan",
     ],
     [
       "北谷町美浜1丁目1-1",
       "1 Chome-1-1 Mihama, Chatan-chō, Nakagami-gun, Okinawa",
+      "1 Chome 1-1 Mihama Chatan Cho Nakagami Gun Okinawa",
     ],
     [
       "宮古島市平良字西里240-1",
       "240-1 Hirara Nishizato, Miyakojima, Okinawa 9060012",
+      "240-1 Hirara Aza Nishizato Miyakojima-shi Okinawa-ken",
+      "Hirara Nishizato 240-1 Miyakojima Okinawa 9060012 Japan",
+    ],
+    [
+      "宮古島市平良字下里1657-128",
+      "1657-128 Hirara Shimozato Miyakojima City Okinawa 906-0013",
+    ],
+    [
+      "石垣市字白保1960-104",
+      "1960-104 Shiraho Ishigaki City Okinawa 907-0242 Japan",
+      "1960-104, Shiraho, Ishigaki City, Okinawa, 907-0242",
     ],
     ["石垣市美崎町1", "1 Misakichō, Ishigaki-shi, Okinawa-ken"],
     [
       "南城市知念字安座真1",
       "1 Chinen Azama, Nanjō",
+      "1 Chinen Aza Azama Nanjo-shi",
       "ちねんあざま1",
       "チネンアザアザマ１",
     ],
@@ -61,6 +80,9 @@ test("県内でコピペした住所と英字の町名を照合し、郡と町�
   }
   for (const q of [
     "9-1 Mihama, Chatan, Kunigami District, Okinawa",
+    "9-1 Mihama Chatan Kunigami District Okinawa",
+    "1-1-1 Izumizaki Naha Okinawa 904-0115 Japan",
+    "1960-104-1 Shiraho Ishigaki",
     "9-1 Mihama, Naha",
     "1-1-1 Izumizaki, Naha, Okinawa 904-0115",
     "1-1-1-99 Izumizaki, Naha",
@@ -69,6 +91,12 @@ test("県内でコピペした住所と英字の町名を照合し、郡と町�
   }
   for (const q of [
     "1-1-1 Izumizaki, Naha Town",
+    "1-1-1 Izumizaki Naha Town Okinawa",
+    "1-1-1 Izumizaki Okinawa",
+    "Mihama Chatan",
+    "Naha Main Place",
+    "Naha City Hospital Station",
+    "900-0021 1-1-1 Izumizaki Naha Okinawa 904-0115",
     "1-1-1 Izumizaki, Naha, Tokyo",
     "1-1-1 Izumizaki, Okinawa",
     "1-1-1 Izumizaki, Naha, 6F",
@@ -223,15 +251,15 @@ test("英字検索は全1,144町字・丁目の先頭の番地を同じ座標で
     const x = signed(read()),
       y = signed(read());
     for (const alias of words.split(" ")) {
-      const query =
-        (chome ? chome + " Chome-" : "") +
-        nums +
-        " " +
-        alias +
-        ", " +
-        cities[ci];
+      const number = (chome ? chome + " Chome-" : "") + nums;
+      const query = number + " " + alias + ", " + cities[ci];
       const q = parseAddress(query);
       assert.equal(q?.city, city, query);
+      for (const pasted of [
+        number + " " + alias + " " + cities[ci] + " Okinawa Japan",
+        alias + " " + number + ", " + cities[ci] + ", Okinawa",
+      ])
+        assert.deepEqual(parseAddress(pasted), q, pasted);
       const points = (await lookup(q)).points;
       assert.ok(
         points.some(
@@ -262,4 +290,59 @@ test("ローマ字・郵便番号の追加辞書は必要時だけ取得し失�
     [jp, jp],
   );
   assert.equal(requests, 2);
+});
+
+test("事業所個別番号は市町村・町字・丁目・番地の完全一致時にだけ住所を検索する", async () => {
+  const offices = JSON.parse(readFileSync("office-addresses.json", "utf8"));
+  assert.equal(Object.keys(offices).length, 106);
+  for (const [zip, address] of Object.entries(offices)) {
+    assert.match(zip, /^90[0-7][0-79]\d{3}$/);
+    assert.deepEqual(labelAreas(labels, parseAddress(zip)), []);
+    assert.equal((await result(zip)).points.length, 0, zip);
+    const q = parseAddress(address);
+    const street = await lookup(q);
+    assert.equal(street.points.length, 1, address);
+    const decoded = parseAddress(street.points[0].name);
+    assert.deepEqual(decoded, q, address);
+    assert.deepEqual(await result("〒" + zip + " " + address), street, zip);
+    const [city, county, areas] = labels.find(([name]) => q.key.startsWith(name));
+    const [, words] = areas.find(([town]) => city + town === q.key);
+    for (const key of words.split(" "))
+      assert.deepEqual(await lookup({ ...q, zip, key, city, county }), street, zip);
+    assert.equal((await lookup({ ...q, zip, tail: [...q.tail, 1] })).points.length, 0, zip);
+  }
+  for (const [original, ...queries] of [
+    [
+      "宜野湾市字喜友名1076",
+      "日本、〒901-2725 沖縄県宜野湾市字喜友名1076番地",
+      "1076 Aza Kiyuna Ginowan City Okinawa 901-2725 Japan",
+    ],
+    [
+      "うるま市字宮里281",
+      "〒904-2293 うるま市宮里281",
+      "281 Miyazato, Uruma, Okinawa 904-2293",
+    ],
+    [
+      "浦添市西洲3丁目1-1",
+      "〒901-2507 沖縄県浦添市西洲３−１−１",
+      "3 Chome-1-1 Irijima Urasoe-shi Okinawa 901-2507",
+    ],
+    [
+      "南風原町字新川118-1",
+      "〒901-1193 沖縄県島尻郡南風原町字新川118-1",
+      "118-1 Arakawa Haebaru-cho Shimajiri-gun Okinawa 901-1193",
+    ],
+  ]) {
+    const numbered = await result(original);
+    for (const text of queries) assert.deepEqual(await result(text), numbered, text);
+  }
+  for (const text of [
+    "〒901-2725", "〒901-2725 喜友名1076", "〒901-2725 宜野湾市字喜友名",
+    "〒901-2725 宜野湾市字喜友名1076-1", "〒901-2725 うるま市字宮里281",
+    "〒904-2293 沖縄市宮里281", "281 Miyazato Nago Okinawa 904-2293",
+    "〒901-2507 浦添市西洲3丁目1", "3-1-2 Irijima Urasoe 901-2507",
+    "〒901-1193 中頭郡南風原町字新川118-1",
+    "118-1 Arakawa Haebaru-cho Nakagami-gun Okinawa 901-1193",
+    "〒903-0213 西原町字千原1",
+  ]) assert.equal((await result(text)).points.length, 0, text);
 });

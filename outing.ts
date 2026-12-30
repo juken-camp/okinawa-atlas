@@ -42,9 +42,9 @@ export function routeProblem(from: Point, to: Point) {
 function endpoint(end: "from" | "to", p?: Point) {
   const label = end === "from" ? "出発地" : "目的地";
   return `<div class="every-end ${end}">
-    <button data-act="choosePoint" data-key="${end}" aria-label="${label}を選ぶ${p ? "　" + safe(p.name) : ""}">
+    <button data-act="choosePoint" data-key="${end}" aria-label="${label}を選ぶ${p ? "　" + safe(p.name) + (p.byAddress ? "（施設の代表点）" : "") : ""}">
       <span class="every-dot"></span>
-      <span>${p ? `<small>${label}　${safe(p.kind)}</small>${safe(p.name)}` : label + "を検索"}</span>
+      <span>${p ? `<small>${label}　${safe(p.kind)}${p.byAddress ? "・代表点" : ""}</small>${safe(p.name)}` : label + "を検索"}</span>
       ${icon(p ? "edit" : "search", 17)}
     </button>
     <button data-act="adjustPoint" data-key="${end}" aria-label="${label}を地図で指定" title="${label}を地図で指定">${icon("pick", 18)}</button>

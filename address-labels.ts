@@ -49,50 +49,62 @@ function cityOf(text: string) {
   return city.endsWith(suffix) ? city : undefined;
 }
 
-const zipTail = /(?:,\s*|\s+)〒?\s*(90[0-7])-?(\d{4})$/;
+const zipTail = /[, ](?:〒\s*|jp-?)?(90[0-7])-?(\d{4})$/;
+const zipHead = /^(?:〒\s*|jp-?)?(90[0-7])-?(\d{4})(?:,| (?=\d))/;
+const country = /[, ]japan$/;
 export function parseLabel(text: string): Query | undefined {
   const code = /^(?:〒\s*|JP-?)?(90[0-7])-?(\d{4})$/i.exec(text);
   if (code) return { key: "", tail: [], zip: code[1] + code[2] };
-  if (!text.includes(",") || !/[a-z]/i.test(text)) return;
+  if (!/[a-z]/i.test(text) || (!text.includes(",") && !/\d/.test(text)))
+    return;
   const norm = text
     .toLowerCase()
     .normalize("NFD")
     .replace(/\u0304/g, "")
     .replace(/\s+/g, " ")
-    .replace(/,\s*japan$/, "");
-  const zip = zipTail.exec(norm);
-  const fields = norm
-    .replace(zipTail, "")
-    .split(",")
-    .map((s) => s.trim());
-  const prefecture = /^okinawa(?:[ -](?:ken|prefecture|pref\.?))?$/.test(
-    fields.at(-1)!,
-  );
-  if (prefecture) fields.pop();
-  const district = /^([a-z]+)[ -](?:gun|district|county)$/.exec(
-    fields.at(-1) ?? "",
-  );
-  if (district) fields.pop();
-  const town = fields.pop();
+    .replace(/ *, */g, ",")
+    .replace(country, "");
+  const head = zipHead.exec(norm), end = zipTail.exec(norm);
+  if (head && end) return;
+  const zip = head ?? end;
+  let body = norm.replace(zipHead, "").replace(zipTail, "").replace(country, "");
+
+  // Work inwards from known suffixes. This preserves multi-word town
+  // names such as Hirara Nishizato when a pasted address has no commas.
+  const prefecture = /[, ]okinawa(?:[ -](?:ken|prefecture|pref\.?))?$/.exec(body);
+  if (prefecture) body = body.slice(0, prefecture.index);
+  const district = /[, ]([a-z]+)[ -](?:gun|district|county)$/.exec(body);
+  if (district) body = body.slice(0, district.index);
+  const town = /([, ])([a-z]+(?:[ -](?:shi|cho|chou|son|city|town|village))?)$/.exec(body);
   if (!town) return;
-  const city = town === "okinawa" && prefecture ? "沖縄市" : cityOf(town);
-  if (!city || !fields.length || fields.length > 2) return;
-  const first = fields.join(" ").replace(/ *- */g, "-");
+  const city = town[2] === "okinawa" && prefecture ? "沖縄市" : cityOf(town[2]);
+  if (!city) return;
+
+  const fields = body.slice(0, town.index).split(",");
+  if (fields.length > 2 || fields.some(s => !s)) return;
+  let first = fields.join(" ").replace(/ *- */g, "-");
+  // Both "1-1-1 Izumizaki" and "Izumizaki 1-1-1" name one number.
+  const reversed = /^([a-z][a-z '-]*?) (\d.*)$/.exec(first);
+  if (reversed) first = reversed[2] + " " + reversed[1];
   // Preserve an explicit chome. "9-1 Mihama" is a parcel whereas
   // "1 Chome-1-1 Mihama" is in the separate numbered neighbourhood.
   const line =
     /^(?:(\d{1,2})[ -]?chou?me[ -])?(\d{1,6}(?:-\d{1,6}){0,3}) ([a-z][a-z '-]*)$/.exec(
       first,
     );
-  const neighbourhood = /^[a-z][a-z '-]*$/.test(first);
-  if (!line && !neighbourhood) return;
+  // Without a number, still require the comma before the municipality.
+  // Avoid turning a facility name such as "Naha Main Place" into an address.
+  if (!line && (town[1] !== "," || !/^[a-z][a-z '-]*$/.test(first))) return;
   const tail = line ? line[2].split("-").map(Number) : [];
   if (tail.includes(0) || (line?.[1] && (!+line[1] || tail.length > 3))) return;
+  const key = (line ? line[3] : first)
+    .replace(/(?:^|[ -])(?:oo?)?aza(?=[ -])/g, "")
+    .replace(/[ '-]/g, "");
   return {
     city,
     county: district?.[1],
     zip: zip ? zip[1] + zip[2] : undefined,
-    key: (line ? line[3] : first).replace(/^aza[ -]/, "").replace(/[ '-]/g, ""),
+    key,
     chome: line?.[1] ? +line[1] : undefined,
     tail,
   };

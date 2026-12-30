@@ -24,9 +24,17 @@
 
 ### 貼り付け住所・郵便番号・ローマ字
 
-「住所・施設」「場所から場所」「高校への通学」「３Ｄドライブ」の場所欄で共用する。日本語は `日本、〒900-0021 沖縄県那覇市泉崎１丁目１−１`、英字は `1-1-1 Izumizaki, Naha` または `1 Chōme-1-1 Izumizaki, Naha, Okinawa 900-0021, Japan` のように入力する。英字は町名と市町村をコンマで区切る。郡名は省略可。建物名や部屋番号は省く。`Mihama, Chatan` や `〒906-0012` のように町名や郵便番号だけで探した場合は、その地域の代表点を示す。入口や住所を確定する機能ではない。
+「住所・施設」「場所から場所」「高校への通学」「３Ｄドライブ」の場所欄で共用する。日本語は `日本、〒900-0021 沖縄県那覇市泉崎１丁目１−１`、英字は `1-1-1 Izumizaki, Naha` または `1 Chōme-1-1 Izumizaki, Naha, Okinawa 900-0021, Japan` のように入力する。番地があれば、英字で町名と市町村の間のコンマを省いたり、番地と町名の順序を入れ替えたりできる。町名だけなら市町村との間にコンマを入れる。郡名は省略可。建物名や部屋番号は省く。`Mihama, Chatan` や `〒906-0012` のように町名や郵便番号だけで探した場合は、その地域の代表点を示す。入口や住所を確定する機能ではない。
 
-- 番地は上の同じ座標を参照する。市町村名、郡、丁目、番号の種類を区別し、収録した町域の郵便番号が付く場合は町名との一致も確認する。`〒907-0002 真栄里1` は石垣市、`〒901-0362 真栄里1` は糸満市。事業所等の個別番号は収録していない。`〒900-8585` だけでは位置を出さず、後ろに番地があれば住所部分を調べる。文字や位置を検索サービスに送らない。
+| 入力例 | 住所の候補 |
+| --- | --- |
+| `〒900-0021 1-1-1 Izumizaki Naha Okinawa` | 那覇市泉崎1丁目1番1号 |
+| `9-1 Mihama Chatan Town Nakagami District Okinawa` | 北谷町字美浜9-1。`1 Chōme-1-1 Mihama Chatan` は美浜1丁目の地番 |
+| `Hirara Nishizato 240-1 Miyakojima Okinawa 9060012 Japan` | 宮古島市平良字西里240-1 |
+| `1657-128 Hirara Shimozato Miyakojima City` | [宮古島観光協会が案内する宮古空港](https://miyako-island.net/access/)の住所、宮古島市平良字下里1657-128 |
+| `1960-104, Shiraho, Ishigaki City, Okinawa, 907-0242` | [石垣空港ターミナル株式会社の本社](https://www.ishigaki-airport.co.jp/en/iat/index.html)の住所、石垣市字白保1960-104 |
+
+- 番地は上の同じ座標を参照する。市町村名、郡、丁目、番号の種類を区別し、収録した町域の郵便番号が付く場合は町名との一致も確認する。`〒907-0002 真栄里1` は石垣市、`〒901-0362 真栄里1` は糸満市。事業所の個別番号だけでは位置を出さない。`〒900-8585` など県内の下4桁が8で始まる番号を添えた場合は、従来どおり入力した住所部分を調べる。文字や位置を検索サービスに送らない。
 - `public/address-labels.bin` は36市町村の761町域と郵便番号743件を収録した9,434バイトの追加辞書。番地のある1,144町字・丁目のうち、1,041件は上記v2のローマ字、86件は日本郵便の表記、17件は読み仮名からの転写。複数のつづりがある場合は別名も含める。郵便番号は[日本郵便のローマ字データ](https://www.post.japanpost.jp/service/search/zipcode/download/roman-zip.html)の2026年11月9日更新版から、同じ市町村・町名の対応が一意なものだけを加工した。[配布条件](https://www.post.japanpost.jp/zipcode/dl/readme_ro.html)を確認。全住所やすべてのつづりを網羅していない。
 - `addresses.json` は[Geolonia v1](https://github.com/geolonia/japanese-addresses)（CC BY 4.0）の小字を保持し、重複と無名地点を整理した1,259地点に、v2の7地点と計算による2地点を補足。追加9地点は[CODH 国勢調査町丁・字等別境界データセット](https://geoshape.ex.nii.ac.jp/ka/)（令和2年国勢調査、CC BY 4.0）と照合し、宮古島市伊良部字佐和田・長浜では同じ町域の内側にある点を計算した。統計上の町域、住所の町字、郵便の配達区域は完全には一致しない。
 - 番地データと同じ世代の市町村メタデータが必要。`--download` で不足分を取得し、2回目は保存したファイルのみ利用。v1もローカルで再現する場合は `scripts/addresses.py` に `--cache` で `ja.json` と各市町村のJSONが入ったディレクトリを指定する。下のZIPの当該版のSHA-256は `21bcdd0557e07202f4a65a9aef22daf1f9b74a98be6121b28f9675b7c82fc9a7`。更新で件数や市町村データが変われば対応表と候補の差分を確認する。
@@ -36,17 +44,47 @@ curl -fSL https://www.post.japanpost.jp/service/search/zipcode/download/roman/KE
 python scripts/address-labels.py /tmp/okinawa-address /tmp/KEN_ALL_ROME.zip --download --dest /tmp/check-labels.bin
 python scripts/addresses.py --v2-cache /tmp/okinawa-address
 python scripts/address-labels.py /tmp/okinawa-address /tmp/KEN_ALL_ROME.zip
-node --test tests/places.test.mjs tests/address-labels.test.mjs
+node --test tests/places.test.mjs tests/address-labels.test.mjs tests/numbered-addresses.test.mjs
 ONLY=driveAddresses ADDR_TRIP=1 WIDTHS=393 node browser.mjs
 ```
 
+### 事業所の郵便番号が付いた住所
+
+`〒901-2725 沖縄県宜野湾市字喜友名1076番地` や `281 Miyazato Uruma Okinawa 904-2293` のように、事業所の郵便番号が付いた住所も入力できる。表示するのは住所辞書にある地番・住居表示の位置。病院の入口や受付は施設の案内で確認する。
+
+- 町域の郵便番号743件とは別に、`office-addresses.json` が事業所の個別番号106件を照合する。市町村名から番地まで一致する場合に住所を調べ、入力された郡名も確認する。省略された市町村名・丁目・枝番は補わない。検索語や位置は送信しない。
+- [日本郵便・大口事業所個別番号データ](https://www.post.japanpost.jp/service/search/zipcode/download/office/index-zip.html)の2026年12月28日更新版を使用。[データの説明と配布条件](https://www.post.japanpost.jp/service/search/zipcode/download/office/readme.html)。ZIPのSHA-256は `2bd04ce81c31b1eef173821663695505f7e682387812a2071683969bdc06ca54`。私書箱、複数番号、廃止分、既に扱う下4桁が8で始まる番号を除いた県内148件のうち、町域・丁目・番地を照合して候補を1地点に絞れたものを抽出した。33市町村の103住所に対応する。同じ所在地に複数の事業所が入ることがある。事業所名や新しい座標は保持しない。
+- 更新時はZIP内の `JIGYOSYO.CSV` を文字コードを変えずに取り出す。`node scripts/office-addresses.mjs /path/to/JIGYOSYO.CSV` で再生成し、前版との対応差分と `node --test tests/address-labels.test.mjs` を確認する。
+
+### 番地の座標がない施設
+
+施設の公表住所が次のいずれかに一致し、該当する番地の候補がないときは、既存の施設の代表点を先頭に示す。候補欄に「番地の位置は未収録」と明示する。同じ町域の候補も収録範囲で残す。各施設の入口・駐車位置は別に確認する。これらの代表点を番地データに追加したり、貼り付けた住所に待ち合わせの共有IDを与えたりしない。
+
+| 公式案内 | 照合した住所 | 日本郵便の町域 |
+| --- | --- | --- |
+| [イオンモール沖縄ライカム](https://okinawarycom.aeonmall.jp/access) | 中頭郡北中城村字ライカム1番地 | [901-2306](https://www.post.japanpost.jp/cgi-zip/zipcode.php?zip=9012306) |
+| [沖縄コンベンションセンター](https://www.oki-conven.jp/) | 宜野湾市真志喜4-3-1 | [901-2224](https://www.post.japanpost.jp/cgi-zip/zipcode.php?zip=9012224) |
+| [おきなわワールド](https://www.gyokusendo.co.jp/okinawaworld/access/) | 南城市玉城字前川1336番地 | [901-0616](https://www.post.japanpost.jp/cgi-zip/zipcode.php?zip=9010616) |
+| [沖縄アリーナ](https://okinawa-arena.jp/access) | 沖縄市山内1丁目16-1 | [904-0034](https://www.post.japanpost.jp/cgi-zip/zipcode.php?zip=9040034) |
+| [沖縄県総合運動公園](https://okinawa-kenso.com/) | 沖縄市比屋根5-3-1 | [904-2173](https://www.post.japanpost.jp/cgi-zip/zipcode.php?zip=9042173) |
+
+`ライカム1` は町名だけで市町村を区別できるため、北中城村を省略できる。英字では `1 Rycom Kitanakagusuku Okinawa 901-2306` のように市町村を入れる。番号の追加・省略、異なる市町村・郡・郵便番号で補完しない。郵便番号単独の町域辞書にはライカムの位置がない。`〒901-2306` だけで商業施設を確定しない。
+
 ## 施設
+
+[施設名の別名、英字、読み、移転履歴と出典](destination-names.md)を参照。番地の資料がなく公表住所で施設を選んだ場合、ルートと３Ｄドライブの出発地・目的地に「代表点」と添える。共有リンクへ住所や施設選択を自動で移さない。
 
 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) の地物、[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。元資料は既存の道路・施設と同じ [Geofabrik Kyushu](https://download.geofabrik.de/asia/japan/kyushu.html) 2026年12月17日分。本プロジェクトによる抽出・標準化・圧縮。派生データベースも同ライセンスで[配布](https://okinawa-map.jp/destinations.bin)。
 
 - Python 3、osmium、Shapely 2.x で `python scripts/destinations.py /path/to/kyushu.osm.pbf`。既存の16,631件を含む施設索引に、名前・座標・種類・別名の12,636レコードを補足。うち6,784件に別名がある。名称と距離で統合されるため合計は検索できる施設数とは異なる。表記の揺れや営業状況、すべての入口には対応しない。名前のあるノード・閉じたウェイを対象とし、明示的な立入制限のあるものを新規索引から除外した。
 - 空港は飛行場の中心から旅客施設の代表位置へ変更。那覇は国内線旅客ターミナル前の降車地点、宮古・久米島・新石垣は OSM の旅客棟（way 196830634、728246482、214628677）を採用。橋は見どころの位置として古宇利大橋の輪郭（way 1122563416）、伊良部大橋の線（way 325806590）に合わせた。駐車または停車可能な地点という意味はない。
 - 更新時は `node --test tests/places.test.mjs` で全ファイルの整合、差分復号、位置、代表クエリ、車と徒歩の接続、`browser.mjs` の `drivePlaces` で画面・地図・モード・個人情報・通信を確認する。
+
+### 施設の代表点と一方通行
+
+車で施設へ向かうと、敷地の代表点に最も近い道が出口専用の場合がある。距離の上限を設けず車道を探索し尽くしても目的地に届かず、出発地から65点以上に到達した場合に限り、同じ道路網内で進入方向を守って到達できた最寄りの道を再確認する。代表点から200 m以上離れた道は採用しない。車の出発側、学校、手動ピン・住所・自宅などの指定地点、専用の駐車場、徒歩、距離制限のある検索にこの追加処理は使わない。
+
+車の終点と代表点の間は未計算で、施設の入口、駐車可能な場所、通り抜けられる道とは限らない。「駐車場と徒歩時間を比較」で最後に歩く区間を別に検索できる。試験は `node --test tests/facility-arrival.test.mjs` で確認できる。
 
 ## 目的地の駐車場と最後の徒歩区間
 

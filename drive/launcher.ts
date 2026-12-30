@@ -198,7 +198,7 @@ export function launch(input: Launch) {
       .join("")}</div>
     ${
       custom
-        ? `<div class="ride-points"><div>${ends.map((p, i) => `<button data-ride="point" data-i="${i}"><span>${title[i]}</span><b>${p ? pointName(p) : "地名・施設・高校を選ぶ"}</b>${icon("right", 17)}</button>`).join("")}</div><button class="icon-button" data-ride="swap" aria-label="出発地と目的地を入れ替える">${icon("swap")}</button></div>
+        ? `<div class="ride-points"><div>${ends.map((p, i) => `<button data-ride="point" data-i="${i}"><span>${title[i]}${p?.byAddress ? "<br>代表点" : ""}</span><b>${p ? pointName(p) : "地名・施設・高校を選ぶ"}</b>${icon("right", 17)}</button>`).join("")}</div><button class="icon-button" data-ride="swap" aria-label="出発地と目的地を入れ替える">${icon("swap")}</button></div>
     <div class="ride-modes">${modes.map((m) => `<button data-ride="${m}" aria-pressed="${m === mode}">${icon(m, 18)}${label[m]}</button>`).join("")}</div>
     <div id="rideSummary" role="status"></div>`
         : `<div class="ride-banner"><span>那覇市　約500 m</span><strong>国際通りを走ろう</strong><span>建物の形・壁面写真を一部使用した３Ｄ映像</span></div>`

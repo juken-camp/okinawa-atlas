@@ -15,6 +15,7 @@ import { coordinateSearch } from "./coordinates.ts";
 import { afterPress } from "./place-activation.ts";
 import { addressInput, parseAddress } from "./address-search.ts";
 import {
+  exactDestination,
   findPlaces,
   mapCentre,
   placeDistrict,
@@ -68,6 +69,27 @@ export function searchAt(
     // while slow local address and district files finish loading.
     const pin = coordinateSearch(q);
     if (pin) return deliver(q, pin.points, pin.note);
+    if (result.facility) {
+      const { name, kind, city } = result.facility;
+      const matches = findPlaces(name, ref).filter(
+        (p) =>
+          p.name === name &&
+          p.kind === kind &&
+          placeDistrict(p).split(" ")[0] === city,
+      );
+      if (matches.length !== 1)
+        return deliver(q, points, loading ? "施設を確認中…" :
+          "番地と施設の位置を確認できません。地図で位置を指定できます。");
+      // Keep existing neighbourhood alternatives. A pasted address must
+      // never acquire the sharing identity of the matching public landmark.
+      const nearby = fallback ? findPlaces(fallback, ref).filter(
+        (p) =>
+          !(p.name === name && p.kind === kind) &&
+          !(p.kind === "住所" && points.some((t) => p.name === t.name)),
+      ) : [];
+      return deliver(q, [{ ...matches[0], byAddress: true as const }, ...points, ...nearby].slice(0, 24),
+        "番地の位置は未収録です。公式住所が一致した施設の代表点を先頭に表示しています。");
+    }
     // A postal code or pasted international address must not fuzzy-match
     // unrelated POIs, even before the address index has arrived.
     if (exclusive) {
@@ -178,6 +200,11 @@ export function searchAt(
         names = findPlaces(parsed.key, ref).filter((p) => p.kind === "住所");
     }
     const matches = campuses ? includeCampuses(q, names) : names;
+    if (matches !== names && names.length && exactDestination(q)) {
+      // Preserve both port choices before a partial campus reading. A full
+      // school name and a numbered address keep the normal campus priority.
+      matches.sort((a, b) => Number(a.school != null) - Number(b.school != null));
+    }
     const places = [
       ...points,
       ...matches.filter((p) => !points.length || p.kind !== "住所"),

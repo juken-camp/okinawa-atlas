@@ -7,8 +7,10 @@ import {
   type Query,
 } from "./address-labels.ts";
 import type { Point } from "./explore.ts";
+import { publishedFacility } from "./address-facilities.ts";
 import { packed } from "./locality.ts";
 import { areaOf } from "./map-state.ts";
+import offices from "./office-addresses.json" with { type: "json" };
 
 // Geolonia Japanese Addresses v2, CC BY 4.0. See scripts/address-points.py.
 // Town name, reading, chome and numbering system are separate: parcel
@@ -26,11 +28,13 @@ type Town = [
 type Index = { parts: string[]; towns: Town[] };
 export type AddressMatches = {
   points: Point[];
+  facility?: ReturnType<typeof publishedFacility>;
   fallback?: string;
   exclusive?: boolean;
   message?: string;
 };
 
+const officeAddresses = new Map(Object.entries(offices));
 const digits = "〇一二三四五六七八九十";
 const normalize = (s: string) =>
   s
@@ -75,7 +79,26 @@ export function parseAddress(input: string): Query | undefined {
   }
   const tail = m[3].split("-").map(Number);
   if (tail.includes(0) || (m[2] && !Number(m[2]))) return;
-  return { key: m[1], chome: m[2] ? +m[2] : undefined, tail, zip };
+  const q: Query = { key: m[1], chome: m[2] ? +m[2] : undefined, tail, zip };
+  if (post && zip && officeAddresses.has(zip)) {
+    const original = text.slice(post[0].length).replace(/\s/g, "");
+    const county = /^(?:沖縄県)?((?:島尻|中頭|国頭|宮古|八重山)郡)/.exec(original);
+    if (county) q.county = county[1];
+  }
+  return q;
+}
+
+// A business code never supplies a missing municipality, town or number.
+// Validate the entire typed street before reusing the ordinary number lookup.
+function matchingOffice(table: Labels, q: Query, office: string) {
+  if (!q.tail.length || (!q.city && q.county && !office.startsWith(q.county)))
+    return;
+  const names = q.city ? labelAreas(table, q) : [q.key];
+  if (names.length !== 1) return;
+  const street = office.split("郡").at(-1)!;
+  const expected = q.chome ? street : street.replace("丁目", "-");
+  const typed = names[0] + (q.chome ? q.chome + "丁目" : "") + q.tail.join("-");
+  if (typed === expected) return parseAddress(street);
 }
 
 function matchesName(t: Town, q: Query) {
@@ -209,6 +232,15 @@ export function addressBook(
         ? labelAreas(table, { key: "", tail: [], zip: q.zip })
         : [];
       if (q.zip && !postal.length && !(q.city && q.zip[3] === "8")) {
+        const office = officeAddresses.get(q.zip);
+        if (office) {
+          const street = matchingOffice(table, q, office);
+          if (street && !street.zip) return lookup(street);
+          return {
+            points: [],
+            message: "事業所の郵便番号と、市町村名から番地までの住所を確認してください。",
+          };
+        }
         return {
           points: [],
           message:
@@ -329,15 +361,31 @@ export function addressInput(
       state = { points: [] };
       const q = parseAddress(key);
       if (q) {
-        const exclusive = !!(q.zip || (q.city && q.tail.length));
+        const facility = publishedFacility(key, q);
+        const exclusive = !!(q.zip || (q.city && q.tail.length) || facility);
         state.exclusive = exclusive;
         state.message = q.tail.length ? "番地を確認中…" : "町名を確認中…";
         timer = window.setTimeout(async () => {
           if (!input.isConnected || input.value.trim() !== key) return;
-          const result = await lookup(q).catch(() => ({
-            points: [],
-            message: "住所を取得できません。地図でも指定できます。",
-          }));
+          const result = await lookup(q)
+            .then((found): AddressMatches => {
+              if (!facility || found.points.some((p) => p.kind !== "住所"))
+                return found;
+              const { city, town, chome } = facility;
+              const here = townPoints([city + town], chome);
+              const others = !q.city && !q.zip && !found.fallback
+                ? townPoints([city + town])
+                : found.points;
+              return {
+                points: [...new Set([...here, ...others])],
+                facility,
+                fallback: found.fallback,
+              };
+            })
+            .catch(() => ({
+              points: [],
+              message: "住所を取得できません。地図でも指定できます。",
+            }));
           if (
             token === generation &&
             input.isConnected &&

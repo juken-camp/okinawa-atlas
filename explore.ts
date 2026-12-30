@@ -1,3 +1,4 @@
+import { extraDestinations, formerHospital, namedDestination, reviewedDestination } from "./destination-names.ts";
 import { districtName } from "./district-name.ts";
 import {loadShoreMarks,type ShoreMark} from "./shore-marks.ts";
 import type {StopRecord,PlaceRecord} from "./school-access.ts"
@@ -24,12 +25,15 @@ export type Point = {
   ref?: string; // stop in MLIT P11, 2022 edition
   vicinity?: string; // A unique nearby municipality when the reference point is offshore.
   carExit?: { lon:number; lat:number }; // A separate outbound access, inferred only for car departures.
+  byAddress?: true; // Published address matched, but only a facility point is available.
   amenity?: string; // Extra location detail and data source in facility search.
 };
 export function routeLocation(p:Point) {
   const campus=p.school!=null
   const facility=!campus && !["ピン","座標","地図上の地点","地図で指定","指定地点","現在地","自宅","道路","地名","住所","バス停","駅","出入口","通路"].includes(p.kind)
-  return {lon:p.lon,lat:p.lat,campus,facility}
+  const coord={lon:p.lon,lat:p.lat,campus,facility}
+  return facility && p.kind!=="駐車場" && !p.carExit
+    ? {...coord,approximateArrival:true} : coord
 }
 const types: Record<string, string> = {
   air: "空港",
@@ -60,6 +64,10 @@ export const landmarkPoints: Point[] = landmarks.map(([name, x, y, type]) => ({
   lat: Number(y),
   kind: types[type],
 }));
+for (const p of landmarkPoints) {
+  if (p.name === "琉球大学病院" && reviewedDestination(p))
+    p.amenity = "2025年1月に西普天間へ移転。宜野湾市字喜友名1076番地の病院の代表点です。";
+}
 // Keep the provenance of map records when search adds a shoreline hint.
 // A saved alias, pasted address or moved pin must never become a landmark
 // just because its coordinates or display text happen to match one.
@@ -98,6 +106,8 @@ export async function loadStopIndex(){
     const operator=ref.find(row=>row[0]===stop.ref)?.[4]
     if(operator)stop.amenity=operator+"の記録。旅客棟付近の目印です。運行状況は別途ご確認ください。"
   }
+  for(const stop of extraStops)if(stop.ref==="bs1343" && stop.name==="琉球大学病院前")
+    stop.amenity="移転前の西原町の停留所です。現在の琉球大学病院は宜野湾市にあります。"
   searchable=undefined
   indexed=true
 }
@@ -190,24 +200,6 @@ const towns = neighbourhoods.map(point => ({
   key: addressKey(point.name),
 }));
 type PlaceName = { p: Point; name: string; words: string; area: string; city: string; aliases: string; primary: boolean; shoreKind?: string };
-const aliases: Record<string,string> = {
-  "那覇空港":"なはくうこう Naha Airport OKA 那霸機場",
-  "首里城":"しゅりじょう Shuri Castle Shurijo",
-  "国際通り":"こくさいどおり Kokusai Dori Kokusai Street",
-  "アメリカンビレッジ":"あめりかんびれっじ 美浜アメリカンヴィレッジ American Village Chatan",
-  "沖縄美ら海水族館":"ちゅらうみ水族館 ちゅらうみすいぞくかん Churaumi Aquarium",
-  "新石垣空港":"南ぬ島石垣空港 石垣空港 しんいしがきくうこう 新石垣空港国内線ターミナル Ishigaki Airport Domestic Terminal ISG",
-  "下地島空港":"みやこ下地島空港 みやこしもじしまくうこう SHI Shimojishima Airport",
-  "みやこ下地島空港":"みやこ下地島空港ターミナル 下地島空港旅客ターミナル SHI Miyako Shimojishima Airport Terminal",
-  "宮古空港":"宮古島空港 みやこくうこう みやこじまくうこう Miyako Airport MMY",
-  "久米島空港":"くめじまくうこう Kumejima Airport UEO",
-  "パルコシティ":"サンエー浦添西海岸 PARCO CITY",
-  "イオンモール沖縄ライカム":"イオンライカム AEON Mall Rycom",
-  "石垣港離島ターミナル":"石垣港 いしがきこうりとうたーみなる ユーグレナ石垣港離島ターミナル Ishigaki Ferry Terminal",
-  "那覇港フェリーターミナル":"那覇ふ頭 那覇埠頭 那覇港船客待合所 なはこうふぇりーたーみなる Naha Port Ferry Terminal",
-  "那覇バスターミナル":"なはばすたーみなる Naha Bus Terminal",
-  "本部港":"もとぶこう Motobu Port",
-};
 // The rail stops are available before the optional OSM name dictionary.
 // Use exact name variants only, so an east exit, park-and-ride lot or bus
 // stop sharing the station's name keeps its own identity.
@@ -237,7 +229,6 @@ const stationNames = new Map<string,string>();
 const stationSigns = new Map([["prefecturaloffice","県庁前駅"],["nahacityhospital","市立病院前駅"]]);
 const stationVenues = new Map(landmarkPoints.filter(p=>p.kind==="空港"||p.kind==="公園").map(p=>[p.name+"駅",p]));
 for(const [name,forms] of Object.entries(stations)){
-  aliases[name]=forms.join(" ")
   for(const text of [name.slice(0,-1),...forms])stationNames.set(stationKey(text),name)
 }
 export function stationQuery(query:string){
@@ -249,7 +240,14 @@ export function stationQuery(query:string){
   const name=stationNames.get(bare) ?? (explicit?stationSigns.get(bare):undefined)
   return name ? {name,explicit,venue:explicit?undefined:stationVenues.get(name)} : undefined
 }
-export const landmarkAliases = (p:Point) => aliases[p.name] ?? "";
+export function landmarkAliases(p: Point) {
+  if (p.kind === "駅" && sourceLandmark(p)) return stations[p.name]?.join(" ") ?? "";
+  // Only the two reviewed 2022 records represent the passenger building.
+  if (p.kind === "バス停" && p.name === "みやこ下地島空港" &&
+      (p.ref === "bs2486" || p.ref === "bs2487") && p.lon === 125.1489344 && p.lat === 24.8304603)
+    return "みやこ下地島空港ターミナル 下地島空港旅客ターミナル SHI Miyako Shimojishima Airport Terminal";
+  return reviewedDestination(p)?.aliases.join(" ") ?? "";
+}
 const categories: Record<string,string> = {
   "宿泊":"ホテル 旅館 hotel hostel", "観光":"観光地 名所 sightseeing attraction", "ビーチ":"海水浴場 beach",
   "岬":"cape", "灯台":"lighthouse", "桟橋":"pier",
@@ -294,6 +292,10 @@ export function placeDistrict(p:Point){
  return labelDistrict(p,false)
 }
 function labelDistrict(p:Point,raw:boolean){
+ const site=reviewedDestination(p)
+ if(site?.district)return site.district
+ // The statistical boundary still says 普天間二丁目 after the relocation.
+ if(site?.name==="琉球大学病院")return "宜野湾市 字喜友名"
  const city=district(p);
  const t=labels?.(p);
  if(!t || city&&t.city!==city)return city || (p.vicinity ? p.vicinity+"周辺" : "");
@@ -308,8 +310,13 @@ const entranceGroups = new Map(passengerPoints.filter(({p})=>p.kind!=="港")
 const terminalNames = new Map<string,string>([
   ["naha bus terminal","那覇バスターミナル"],
   ...["那覇港","那覇ふ頭","那覇埠頭","なはこう","なはふとう","Naha Port","Naha Ferry Terminal"].map(q=>[simple(q),"那覇港フェリーターミナル"] as const),
-  ...["泊港","泊ふ頭","泊埠頭","とまりん","とまりこう","Tomari","Tomarin","Tomari Port"].map(q=>[simple(q),"とまりん"] as const),
+  ...["泊港","泊ふ頭","泊埠頭","とまりん","とまりこう","Tomari","Tomarin","Tomari Port","Tomari Wharf","Tomari Ferry Terminal"].map(q=>[simple(q),"とまりん"] as const),
 ]);
+// A full destination spelling outranks a partial school reading, e.g.
+// とまりこう (泊港) versus とまりこうこう (泊高校).
+export function exactDestination(query:string) {
+  return namedDestination(query) !== undefined || terminalNames.has(simple(query.trim()))
+}
 const kindWords = new Map<string,string>()
 const byKind = new Map<string,string>()
 for (const [key, other] of Object.entries(categories)) {
@@ -332,6 +339,7 @@ function nameBuilder() {
   const index: PlaceName[] = [], seen = new Map<string,PlaceName[]>()
   const areas=new Map<string,{key:string,terms:string}>()
   function add(p:Point,extra="",primary=false,shore=false){
+    if(formerHospital(p))return
     const name=simple(p.name), identity=name.replaceAll(" ","")
     // OSM labels the same 19 stations without 駅, 2–11 m from the
     // timetable stops. Match station to station only. Keep the rail point.
@@ -339,7 +347,8 @@ function nameBuilder() {
     const key=station ? "駅\0"+identity.replace(/駅$/,"") : identity
     const group=seen.get(key) ?? []
     const same=group.find(r=>p.kind!=="バス停" && r.p.kind!=="バス停" && distance(r.p,p)<(station?20:r.primary?100:35))
-    const aliasesText=extra||aliases[p.name]?simple([aliases[p.name]||"",extra].join(" ")):""
+    const variants=landmarkAliases(p)
+    const aliasesText=extra||variants?simple(variants+" "+extra):""
     const words=kindWords.get(p.kind)??simple(p.kind)
     const terms=aliasesText+" "+words
     if(same) {
@@ -377,6 +386,7 @@ function nameBuilder() {
   }
   // Search-only. Don't increase map labels, building counts or actors.
   for(const {p,alias} of passengerPoints)add(p,alias)
+  for(const p of extraDestinations)add(p)
   const known=(p:Point,i:number)=>add(p,"",i<landmarks.length&&Number(landmarks[i][4])>=9)
   return {index,add,known}
 }
@@ -479,6 +489,13 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
  const queryKind=byKind.get(q)
  const station=stationQuery(q)
  const terminal=terminalNames.get(q)
+ const preferred=namedDestination(q)
+ let found=false
+ // An explicit filter can still retrieve a stop signed with the full
+ // facility name, e.g. イオンライカム バス停, without giving it that alias.
+ const qualified=words.length>1 && (tail==="ばす停" || tail==="れんたさいくる")
+   ? namedDestination(words.slice(0,-1).join(" ")) : undefined
+ const related=qualified && simple(qualified.name)
  const airport=airportCodes.get(q)
  const entrances=entranceGroups.get(compact)
  const region=regionalCategory(q,byKind)
@@ -496,6 +513,13 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
        const rank=passengerRank(p)
        if(rank!==undefined)result.push({p,rank,d:distance(origin,p)})
      }
+     continue
+   }
+   // Match the entire spelling before interpreting e.g. Motobu Port as
+   // "any port in Motobu". Distance only breaks ties within a rank.
+   if(preferred?.name===p.name && preferred===reviewedDestination(p)){
+     result.push({p,rank:-.15,d:distance(origin,p)})
+     found=true
      continue
    }
    const parent=parentPlace(p)
@@ -534,7 +558,8 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
    // named landmark such as Naha Airport if its own text is an exact match.
    if(region && !item.city && name!==q && !item.aliases.includes(q))continue
    const regional=region||joined && item.area.includes(zone) && item.words.includes(joined)
-   if(!regional && !words.every(w=>item.words.includes(w))) continue
+   if(!regional && !words.every(w=>item.words.includes(w)) &&
+      !(related && name===related && simple(p.kind)===tail))continue
    const term = tail
    // A sightseeing landmark takes precedence over e.g. a named bus stop
    // or a restaurant whose name includes it. Category browsing is by proximity.
@@ -544,10 +569,12 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
      // A bike hire stand or a bus stop may have the exact name of a
      // shopping centre or station. Rank the mapped landmark first. Keep
      // category searches ordered by distance and leave the alternatives.
-     else if(name===q || name.replaceAll(" ","")===compact || (primary && q.length>=3 && item.aliases.includes(q)))rank=primary?-.1:sourceLandmark(p)&&p.kind!=="道路"?-.05:0
+     else if(related===name && simple(p.kind)===tail) rank=0
+     else if(name===q || name.replaceAll(" ","")===compact)rank=primary?-.1:sourceLandmark(p)&&p.kind!=="道路"?-.05:0
      else if(nearKind) rank=p.kind===nearKind || item.shoreKind===nearKind ? .05 : 1
      else if(name===term) rank=.15
-     else if(primary && (name.includes(term)||item.aliases.includes(term)))rank=.3
+     // A fragment such as 石垣島 in 石垣島空港 is not a complete name.
+     else if(primary && (name.includes(term)||item.aliases.split(" ").includes(term)))rank=.3
      else if(name.startsWith(q)) rank=1
      else if(name.includes(q)) rank=2
      else if(item.aliases.includes(q)) rank=2.2
@@ -557,6 +584,9 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
    }
    result.push({p,rank,d:distance(origin,p)})
  }
+ // During a slow or failed optional download, do not suggest a different
+ // island, tenant or branch for a known, unambiguous destination spelling.
+ if(preferred && !found)return []
  result.sort((a,b)=>a.rank-b.rank||a.d-b.d)
  // An exact place (e.g. おもろまち station) is a better first result
  // than the first one of several districts for the unnumbered query.

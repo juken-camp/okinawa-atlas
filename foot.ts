@@ -1,7 +1,7 @@
 import {reverseCoverage,walkLimit} from "./reach.ts"
 // OSM node identity (including grade-separated crossings) is preserved.
 // Never draw a fabricated connection between a road and an address / campus.
-export type Coord = { lon: number; lat: number; campus?: boolean; facility?: boolean };
+export type Coord = { lon: number; lat: number; campus?: boolean; facility?: boolean; approximateArrival?: boolean };
 export type Route = {
   path: Coord[];
   length: number;
@@ -40,13 +40,15 @@ export class Network {
   private prev?:Int32Array
   private via?:Int32Array
   private component: Int32Array;
+  private readonly motor: boolean;
   private cells = new Map<number, number[]>();
   private long: number[] = [];
   constructor(buffer: ArrayBuffer, mode: "walk" | "car" = "walk") {
     const bytes = new Uint8Array(buffer);
     const view = new DataView(buffer);
     // Disjoint signatures prevent a drive simulation ever using walking links.
-    const car=mode==="car"
+    const car = mode === "car";
+    this.motor = car;
     if (bytes.length < 12 || view.getUint32(0) !== (car ? 0x52494445 : 0x57414c4b))
       throw Error("道路データの形式が違います");
     this.n = view.getUint32(4, true);
@@ -137,6 +139,7 @@ export class Network {
     sy: number,
     noSteps: boolean,
     required?: number | "street",
+    reached?: Float64Array,
   ) {
     const x = p.lon * 1e6,
       y = p.lat * 1e6;
@@ -175,6 +178,7 @@ export class Network {
           const gap = Math.hypot(xx - t * dx, yy - t * dy);
           if (
             gap < limit &&
+            (!reached || Number.isFinite(reached[a]) || (t === 1 && Number.isFinite(reached[b]))) &&
             (required === undefined || (required === "street" ? this.component[this.root(a)] < -64 : this.root(a) === required))
           ) {
             best = {
@@ -306,7 +310,7 @@ export class Network {
         set.set(e.a, [{ index, e, tail: e.t * e.length }]);
         if (this.reverse(e, noSteps) || e.t === 1)
           set.set(e.b, [{ index, e, tail: (1 - e.t) * e.length }]);
-        this.find(set, out, s, sx, sy, maxLength, noSteps, e.point);
+        this.find(set, out, s, sx, sy, maxLength, noSteps, e.point, targets);
         continue;
       }
       const add = (id: number, tail: number) => {
@@ -319,7 +323,7 @@ export class Network {
       if (targets.length === 1) single = e.point;
     }
     if (ends.size)
-      this.find(ends, out, initial, sx, sy, maxLength, noSteps, single);
+      this.find(ends, out, initial, sx, sy, maxLength, noSteps, single, targets);
     return out;
   }
   private find(
@@ -330,7 +334,8 @@ export class Network {
     sy: number,
     limit: number,
     noSteps: boolean,
-    single?: Coord,
+    single: Coord | undefined,
+    targets: Coord[],
   ) {
     const dist = (this.dist??=new Float64Array(this.n)).fill(Infinity);
     const prev = this.prev??=new Int32Array(this.n);
@@ -358,9 +363,35 @@ export class Network {
       }
       heap[k] = { id, cost, priority };
     };
+    const finish = (id: number, index: number, e: Snap, tail: number) => {
+      const length = dist[id] + tail;
+      if (length > limit || length >= (out[index]?.length ?? Infinity))
+        return;
+      const path = [e.point],
+        elevation = [this.at(e)],
+        refs = [e.edge],
+        flags = [this.attributes[e.edge]];
+      for (let j = id; j >= 0; j = prev[j]) {
+        path.push(this.coord(j));
+        elevation.push(this.elevation(j));
+        refs.push(via[j]);
+        flags.push(this.attributes[via[j]] | this.flags[j]);
+      }
+      path.push(s.point);
+      elevation.push(this.at(s));
+      out[index] = {
+        length,
+        path: path.reverse(),
+        gaps: [s.gap, e.gap],
+        flags: flags.reverse(),
+        refs: refs.reverse(),
+        elevation: elevation.reverse(),
+      };
+    };
     push(s.b, (1 - s.t) * s.length, -1, s.edge);
     if (this.reverse(s, noSteps) || s.t === 0)
       push(s.a, s.t * s.length, -1, s.edge);
+    let settled = 0;
     while (heap.length) {
       const { id, cost } = heap[0],
         last = heap.pop()!;
@@ -377,37 +408,16 @@ export class Network {
         heap[k] = last;
       }
       if (dist[id] !== cost) continue;
+      settled++;
       const list = ends.get(id);
       if (list) {
         for (const { index, e, tail } of list) {
-          const length = cost + tail;
-          if (length > limit || length >= (out[index]?.length ?? Infinity))
-            continue;
-          const path = [e.point],
-            elevation = [this.at(e)],
-            refs = [e.edge],
-            flags = [this.attributes[e.edge]];
-          for (let j = id; j >= 0; j = prev[j]) {
-            path.push(this.coord(j));
-            elevation.push(this.elevation(j));
-            refs.push(via[j]);
-            flags.push(this.attributes[via[j]] | this.flags[j]);
-          }
-          path.push(s.point);
-          elevation.push(this.at(s));
-          out[index] = {
-            length,
-            path: path.reverse(),
-            gaps: [s.gap, e.gap],
-            flags: flags.reverse(),
-            refs: refs.reverse(),
-            elevation: elevation.reverse(),
-          };
+          finish(id, index, e, tail);
         }
         ends.delete(id);
         // For A* the terminal edge lies on the heuristic, so the first
         // popped endpoint gives the shortest attainable point on that edge.
-        if (single || !ends.size) break;
+        if (single || !ends.size) return;
       }
       for (let i = this.offsets[id]; i < this.offsets[id + 1]; i++) {
         const j = this.edges[i];
@@ -423,6 +433,26 @@ export class Network {
           id,
           i,
         );
+      }
+    }
+
+    // An unbounded, exhausted search proves which nodes could be reached.
+    // At large facilities an outbound-only aisle can be closer to the
+    // representative point than any entrance. Use the nearest reachable
+    // projection (still <200 m) in the same street component. Never shift
+    // an address, pin, campus, parking access or a bounded search result.
+    if (!this.motor || limit !== Infinity || settled <= 64) return;
+    const tried = new Set<number>();
+    for (const list of ends.values()) {
+      for (const { index } of list) {
+        const to = targets[index];
+        if (!to.facility || !to.approximateArrival || to.campus || out[index] || tried.has(index)) continue;
+        tried.add(index);
+        const e = this.snap(to, sx, sy, noSteps, this.root(s.a), dist);
+        if (!e) continue;
+        finish(e.a, index, e, e.t * e.length);
+        if (this.reverse(e, noSteps) || e.t === 1)
+          finish(e.b, index, e, (1 - e.t) * e.length);
       }
     }
   }
