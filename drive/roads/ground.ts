@@ -290,7 +290,16 @@ type Height = (x: number, z: number) => number;
 // A host can prepare the same controls before placing streets and buildings.
 // Retain them only for the lifetime of that shared sampler, never globally.
 const prepared = new WeakMap<Height, ReadonlyMap<string, Page>>();
-export function prepareGround(height: Height, rows: ReadonlyMap<string, Page>) {
+// The optional host may already have lowered the entire neighbourhood.
+// Fit h1 in its original datum, or an absolute coarse control can undo
+// that change on the main ribbon alone, above the joining side streets.
+const adjustment = new WeakMap<Height, Height>();
+export function prepareGround(
+  height: Height,
+  rows: ReadonlyMap<string, Page>,
+  depthMetres?: Height,
+) {
+  if (depthMetres) adjustment.set(height, depthMetres);
   prepared.set(height, rows);
   return height;
 }
@@ -308,6 +317,7 @@ function apply(
   const base = Float64Array.from({ length: last + 1 }, (_, i) =>
     g.userData.initialDeck(i / last),
   );
+  const depth = height && adjustment.get(height);
   const fine = height && earthworkFor(height);
   const distance = fine && new Float32Array(last + 1).fill(Infinity);
   const shift = new Float64Array(last + 1);
@@ -320,7 +330,8 @@ function apply(
     const x = (p.getX(j) + p.getX(j + 1)) * 0.5;
     const z = (p.getZ(j) + p.getZ(j + 1)) * 0.5;
     if (distance && fine && fine.rise(x, z) * 69 > 0.12) distance[i] = 0;
-    const delta = sample.heightAt(x, z, 69 * base[i] - 0.138);
+    const prior = 69 * base[i] + (depth?.(x, z) ?? 0);
+    const delta = sample.heightAt(x, z, prior - 0.138);
     if (delta === undefined) continue;
     shift[i] = delta;
     strength[i] =
@@ -336,7 +347,7 @@ function apply(
       const dm = levels[key(Math.floor(x), Math.floor(z))];
       if (dm !== undefined) {
         riseLimits ??= new Float32Array(last + 1).fill(Infinity);
-        riseLimits[i] = Math.max(0, dm * 0.1 + 0.138 - base[i] * 69);
+        riseLimits[i] = Math.max(0, dm * 0.1 + 0.138 - prior);
       }
     }
   }

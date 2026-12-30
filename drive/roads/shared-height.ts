@@ -1,5 +1,6 @@
 // Optional shared sampler. This module is not an entry point of the school
 // map or of the road-only build. Install once, before placing any scenery.
+import { lowerPlain } from "./lowland.ts";
 import { MathUtils } from "three";
 import files from "./tiles.json" with { type: "json" };
 import { groundRows, groundField, prepareGround } from "./ground.ts";
@@ -290,7 +291,12 @@ export function withRelief(
       j = id - i * 65536;
     constrain(id, i, j, values);
   }
-  return prepareGround(sample, rows);
+  // The optional urban correction must reach the ground, side streets
+  // and buildings together. Leave the original coarse residual unchanged.
+  const plain = rows.size ? lowerPlain(sample, cover) : undefined;
+  return plain
+    ? prepareGround(plain.height, rows, plain.depth)
+    : prepareGround(sample, rows);
 }
 
 export async function streetHeight(

@@ -170,6 +170,17 @@ export function selected() {
         ...accessRoutes(),
         ...exitRoutes(),
         ...surfaceRoutes(),
+        // A lowland reference route picked from the car graph.
+        {
+          id: "city-probe-01",
+          region: "南部市街",
+          area: 0,
+          mode: "car",
+          metres: 331,
+          from: pin("道路網A", 127.65666961669922, 26.16745586309853),
+          to: pin("道路網B", 127.66216278076172, 26.16745586309853),
+          holdout: false,
+        },
       ]
     : courses;
   const set = panel.filter((c) =>

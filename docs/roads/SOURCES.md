@@ -236,3 +236,10 @@ cmp drive/roads/shore-fixtures.json "$OUT/shore-fixtures.json"
 反復84、2026-12-30。基点の `public/naha-dem.bin`（Git上の追加 b0a993a、SHA256 `b605749a4d6af46f086fc9f241ce17917ac62b30e3d7f9820cd54c82ebbfb98e`）。出典は国土地理院 [標高タイル DEM5A](https://maps.gsi.go.jp/development/demtile.html) z15、[利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html)。原資料の計測年や基点での取得日をGitの格納日からは推定しない。既存 `scripts/twin.py` が (28001,13906) を左上に2×2画素平均、dmで丸め、行内差分・gzip化したものを読む。読み出しは1536×1280、符号付き16ビット。元ファイルを再配布用に複製しない。
 
 `node scripts/roads/level-ground.mjs` は各ワールド格子（この付近で一辺約69 m）の8×8標本とh1の既存値を比較。64標本すべて1.5～15 m、高低差2.5 m以下、h1が最高点より1.5 m以上高いときだけ中央値をdmに丸める。`drive/roads/level-ground.json` のキーは `floor(x)*65536+floor(z)`。204区画、3,881 B（gzip -n 883 B）。歩道段差を直接測った値ではない。DEM5Aと同じ系統の照合は自己整合性、別系統のDEM5Bや地理院ベクトルの道路縁は参考値として区別。未収録・海・細密造成・構造物保護域は既存処理のまま。アプリが通常検索でこのバイナリを新たに取得することはない。
+
+### 共通標高での低地の補正
+
+反復91、2026-12-30。反復84と同じ国土地理院の標高タイルに由来する既存の `public/naha-dem.bin`、広域標高 `public/0.png`、h1と判定済み204区画を使用。既存資料の年次・誤差を引き継ぐ。調整用に取得した新しいDEM画像は配布しない。主路面と独立した現地測量ではない。経路と補足の道路網は © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)、ODbL 1.0。 [地理院タイル利用上の注意](https://maps.gsi.go.jp/development/ichiran.html) に従い「国土地理院の標高タイルを加工」と表示する。
+
+- 各区画中心から276 m以内、基準の傾き2%以下で強い不一致のない範囲。64地点で水面、無効値、標高18 m超、起伏2.5 m超を除外。海岸・構造物を避け、20 cm以上余裕を取り、1.5%勾配で抑制し平滑化。連続面積の条件を満たす3領域のみ。34.5 m格子の下げ幅をdm単位で切り捨て、同一行の連続値を圧縮。未記録は0。実際の補正勾配は量子化後最大1.739%。
+- `node scripts/roads/lowland.mjs > "$OUT/lowland.json" && cmp drive/roads/lowland.json "$OUT/lowland.json"`。Node 24と既存のImageMagickを使用。1,300格子点、4,605 B、gzip -9n で1,355 B。共有標高を有効にする場合のみコードに含む。追加のページ取得なし。
