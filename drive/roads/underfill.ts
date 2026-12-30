@@ -1,3 +1,4 @@
+import { dressBanks } from "./approach-banks.ts";
 import type { BufferGeometry } from "three";
 import type { Details } from "./details.ts";
 
@@ -106,6 +107,7 @@ export function underfill(
     return j;
   }
   for (const [a, b] of ends.values()) batch.strip(wall(a), wall(b), 3);
+  if (mesh.userData.approachBanks) dressBanks(batch, mesh);
   if (!faces?.length) return count;
   ends.clear();
   // At a cutting the unmodified hill is ABOVE the street, but the cut

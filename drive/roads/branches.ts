@@ -10,6 +10,7 @@ import { channelRows, type ChannelReach } from "./channels.ts";
 import { shoreDistance, openChannelJoints } from "./foreshore.ts";
 import { fittedPair, roadbed, uneven } from "./roadbed.ts";
 import type { Levels } from "./overpasses.ts";
+import { approachBanks } from "./approach-banks.ts";
 import { landward } from "./landward.ts";
 import { continuation } from "./continuation.ts";
 import { pavedMedians } from "./infill.ts";
@@ -279,6 +280,13 @@ export function buildBranches(
     paths,
     levels,
   );
+  // At this point only isolated ground continuations have been marked.
+  // Later projections add unrelated crossing arms to the same fill set.
+  const landings = carry.size
+    ? new Map<Link, [number, number] | undefined>(
+        [...carry].map((e) => [e, undefined]),
+      )
+    : undefined;
   const refine = uneven(geo, samples);
   let refined = 0,
     extraTriangles = 0;
@@ -529,6 +537,7 @@ export function buildBranches(
       mouth(a, a0, start.extend, first, leadEnd);
       mouth(b, previous, end.extend, tailStart, idx.length);
     }
+    if (landings?.has(e)) landings.set(e, [first, idx.length]);
     if (e.fill || carry.has(e)) fillRanges.push(first, idx.length);
     else if (!(bits & BRIDGE) && !e.detail?.layer && !e.structure) {
       // The ground end of a simple bridge approach shares a pair of
@@ -704,5 +713,6 @@ export function buildBranches(
   g.setAttribute("markings", new T.Float32BufferAttribute(paint, 4));
   g.setAttribute("crossPaint", new T.Float32BufferAttribute(crosses, 4));
   g.setIndex(idx);
+  if (landings) approachBanks(g, landings, height, graph, walls, paths, shore);
   return g;
 }
