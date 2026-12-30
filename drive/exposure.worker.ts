@@ -1,8 +1,9 @@
 import { districtHaze } from "./district-haze.ts";
 import { lowWindows } from "./window-wash.ts";
-import { skyExposure } from "./sky-exposure.ts";
+import { rollingSky } from "./sky-exposure.ts";
 import { porchLights, type LightingSamples } from "./porch-light.ts";
 
+const skyExposure = rollingSky();
 // A maximum of one request and one replacement can be in flight. Never
 // block camera motion or input for an irradiance update.
 self.onmessage = ({ data }: { data: LightingSamples }) => {

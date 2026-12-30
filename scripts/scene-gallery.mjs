@@ -39,7 +39,7 @@ try {
     // Count repeated roof surveys after the same seek. Only the test page
     // tracks the transferred bytes. Do not delay a moving player for logs.
     if (env.SKY_JOBS)
-      await p.addInitScript(() => {
+      await p.addInitScript((capture) => {
         if (window === parent) return;
         const jobs = window.__skyJobs = { samples: [], completed: 0 };
         const hooked = new WeakSet();
@@ -49,6 +49,14 @@ try {
             let h = 0;
             for (const n of new Uint32Array(data.heights.buffer))
               h = (Math.imul(h, 33) ^ n) >>> 0;
+            // Explicit measurement runs only. The transfer below detaches
+            // the buffer. Copy the last real survey before it is detached.
+            if (capture) jobs.latest = {
+              heights: Array.from(data.heights),
+              max: data.max,
+              origin: data.origin,
+              sitesUsed: data.sitesUsed,
+            };
             jobs.samples.push([data.origin.x, data.origin.y, data.origin.z,
               data.sitesUsed, h, data.doors.length, data.windows?.buildings.length]);
             if (!hooked.has(this)) {
@@ -58,7 +66,7 @@ try {
           }
           return send.call(this, data, ...rest);
         };
-      });
+      }, env.SKY_JOBS === "profile");
     // Hold the first revealed view in the child, before automation can
     // enqueue more moving frames on a software GPU. The play label updates
     // on the next paint, so a second click here would resume the tour.
