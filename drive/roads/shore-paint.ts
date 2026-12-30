@@ -1,6 +1,8 @@
 import {
   BufferAttribute,
   ShaderChunk,
+  CanvasTexture,
+  MeshStandardMaterial,
   type Material,
   type PlaneGeometry,
 } from "three";
@@ -76,7 +78,9 @@ export function channelColour(g: PlaneGeometry, material: Material) {
   let off = attach(g, material);
   if (!wait) return off;
   const stop = wait(() => {
-    off ??= attach(g, material);
+    // The channel mask may arrive after the wave-only program.
+    off?.();
+    off = attach(g, material);
   });
   return () => {
     stop();
@@ -99,10 +103,22 @@ const shoreLights = ShaderChunk.lights_fragment_begin.replace(
 );
 
 function attach(g: PlaneGeometry, material: Material) {
-  if (!g.hasAttribute("channelWater")) return;
+  // Lakes have the same sand swatch as lagoons, but no tidal mask.
+  // The road terrain has a canvas map. Keep other surfaces untouched.
+  const tidal = g.hasAttribute("channelWater");
+  if (
+    !tidal &&
+    !(
+      material instanceof MeshStandardMaterial &&
+      material.map instanceof CanvasTexture
+    )
+  )
+    return;
   const compile = material.onBeforeCompile;
   const cache = material.customProgramCacheKey;
-  const key = material.customProgramCacheKey() + "/channel-water";
+  const key =
+    material.customProgramCacheKey() +
+    (tidal ? "/channel-water" : "/lake-waves");
   const vertex = "#include <begin_vertex>";
   const shade = "water=mix(water,seaSide,tideCoverage);";
   const paint: Material["onBeforeCompile"] = function (shader, renderer) {
@@ -125,6 +141,7 @@ function attach(g: PlaneGeometry, material: Material) {
       float grain=water>0. ? textureGrad(terrainDetail,rippleUV,ddx,ddy).r : .77;
       float ripples=(grain-.77)`,
     );
+    if (!tidal) return;
     const varying = "varying vec2 roadTide;\n";
     shader.vertexShader =
       "attribute float channelWater;\n" +
