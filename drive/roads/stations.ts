@@ -1,3 +1,4 @@
+import { fillets, guideBend, returnCode } from "./fillets.ts";
 import * as T from "three";
 import { cornerShoulder, roundTurns } from "./round-turns.ts";
 import {
@@ -274,6 +275,7 @@ export function describe(
     ? roundTurns(samples, data.source, step, graph, limits)
     : 0;
   fitFacades(samples, geo, step, limits);
+  if (!data.walk) fillets(samples, step, data.source);
   const first = Math.max(0, Math.floor((t * length - 482) / step));
   const last = Math.min(count, Math.ceil((t * length + 632) / step));
   data.surveyCount = 0;
@@ -316,6 +318,7 @@ export function describe(
     }
     const corner = cornerShoulder(samples, n - start, data.source[n], onDeck);
     const prev = samples[Math.max(0, n - start - 1)];
+    const bend = returnCode(s, prev, step);
     for (let v = 2 * n; v <= 2 * n + 1; v++) {
       roadWidth.setX(v, s.width);
       offsetM.setX(v, s.offset);
@@ -323,7 +326,7 @@ export function describe(
       if (cross) crossPaint.setXYZW(v, cross.x, cross.z, cross.u, cross.v);
       else crossPaint.setXYZW(v, 0, 0, 0, 0);
       markM.setXYZW(v, r, l, mark, direction);
-      if (vergeM.itemSize === 4)
+      if (data.walk)
         vergeM.setXYZW(
           v,
           s.vergeR,
@@ -331,10 +334,14 @@ export function describe(
           axis?.station ?? 0,
           axis?.rate ?? 0,
         );
-      else vergeM.setXY(v, s.vergeR, s.vergeL);
+      else vergeM.setXYZ(v, s.vergeR, s.vergeL, bend);
       stationChange.setXYZW(
         v,
-        (s.offset - prev.offset) / step,
+        (s.offset +
+          guideBend(s.fillet) -
+          prev.offset -
+          guideBend(prev.fillet)) /
+          step,
         (s.width - prev.width) / step,
         (s.vergeR - prev.vergeR) / step,
         (s.vergeL - prev.vergeL) / step,

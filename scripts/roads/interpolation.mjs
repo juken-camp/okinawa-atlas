@@ -1,6 +1,7 @@
 // Isolate the two triangle interpolation error at a known section of
 // an unwrapped road. Reconstruct at t=.25,.5,.75 from actual Float32
 // positions and attributes. This is a CPU diagnostic, paired with captures.
+import { guideBend } from "../../drive/roads/fillets.ts";
 import { pathToFileURL } from "node:url";
 import { selected, plan, pathAt } from "./courses.mjs";
 import { roadGeometry } from "../../drive/roads/ribbon.ts";
@@ -48,7 +49,11 @@ export function interpolation(g, track = false, first = 0, last = Infinity) {
       nx,
       nz,
       across,
-      track: g.attributes.offsetM.getX(i),
+      track:
+        g.attributes.offsetM.getX(i) +
+        (g.userData.walk
+          ? 0
+          : guideBend((g.attributes.vergeM.getZ(i) % 2048) / 1000)),
       gradient: g.attributes.stationChange?.getX(i) ?? 0,
       px: nx * across,
       pz: nz * across,

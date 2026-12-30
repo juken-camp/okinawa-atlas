@@ -98,7 +98,9 @@ function elevations(geo: T.BufferGeometry, samples: Station[]) {
 function footway(g: T.BufferGeometry, s: Station, side: number) {
   const left = side > 0;
   const outer = s.width / 2 + (left ? s.vergeL : s.vergeR);
-  const inner = s.width / 2 + ((left ? s.shoulderL : s.shoulderR) ?? 0);
+  const inner =
+    s.width / 2 +
+    (left ? Math.max(s.shoulderL ?? 0, s.fillet ?? 0) : (s.shoulderR ?? 0));
   const kind = left ? s.sideL : s.sideR;
   const mapped =
     kind === 2 || (!kind && s.bits & SIDEWALK && !s.sideL && !s.sideR);

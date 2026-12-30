@@ -61,7 +61,7 @@ export function roadMaterial(
     });
     s.vertexShader =
       vary +
-      "uniform vec2 blockOrigin;attribute vec2 crossAxis,cover;attribute vec4 vergeM;attribute vec4 sweepChange,paving,markM,stationChange,crossPaint;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
+      "uniform bool walking;uniform vec2 blockOrigin;attribute vec2 crossAxis,cover;attribute vec4 vergeM;attribute vec4 sweepChange,paving,markM,stationChange,crossPaint;attribute vec4 streetInfo;attribute float offsetM,roadWidth,crossingM;attribute vec2 junction;\n" +
       s.vertexShader.replace(
         "#include <uv_vertex>",
         `
@@ -78,7 +78,7 @@ export function roadMaterial(
  // The two shoulder materials and the lane paint class belong to
  // vehicles. On matched footways reuse these flat components instead
  // of occupying another varying. Negative z marks a path station.
- if(vergeM.z!=0.&&roadWidth<2.6)finish.xyz=vec3(vergeM.zw,-1.-uv.y);
+ if(walking&&vergeM.z!=0.&&roadWidth<2.6)finish.xyz=vec3(vergeM.zw,-1.-uv.y);
  stripes=crossPaint;
  vMapUv=position.xz;${asphaltVertex}vAoMapUv=cover.x>0.?cover:vec2(0.,-cover.y);
  // Roughness shares the asphalt UV. Carry continuous shoulder widths
@@ -86,6 +86,14 @@ export function roadMaterial(
  // itself is a flat attribute and must not be interpolated.
  // Ground shoulders follow the same kerb without acquiring bridge paint.
  vRoughnessMapUv=floor(paving.xy*.125)*(paving.z>=64.?-.25:.25);
+ if(!walking&&vergeM.z>0.){
+   float edgeM=mod(vergeM.z,2048.)*.001;
+   track+=.4*edgeM*edgeM*edgeM;
+   vRoughnessMapUv.y=min(vRoughnessMapUv.y,-edgeM);
+   // Reserve the second flat component for the channel slope.
+   finish.x=-1.-mod(paving.x,8.)-8.*mod(paving.y,8.);
+   finish.y=(floor(vergeM.z/2048.)-2048.)/1024.;
+ }
  `,
       );
     s.fragmentShader =
@@ -119,6 +127,11 @@ export function roadMaterial(
  float lip=pathUV.x<0.?sizeM.z:sizeM.w;
  float surface=pathUV.x<0.?finish.x:finish.y;
  float shoulder=pathUV.x<0.?vRoughnessMapUv.x:vRoughnessMapUv.y;
+ if(!walking&&finish.x<0.){
+   float materials=-1.-finish.x;
+   surface=pathUV.x<0.?materials:floor(materials*.125);
+   if(pathUV.x>=0.)shoulder+=finish.y*(pathUV.y-station);
+ }
  surface=mod(surface,8.);
  bool deckSpan=shoulder>.0;
  shoulder=abs(shoulder);

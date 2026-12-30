@@ -29,6 +29,7 @@ export type Station = Point & {
   narrowed?: boolean;
   span?: Located;
   bankPath?: { station: number; rate: number };
+  fillet?: number;
   shoulderL?: number;
   shoulderR?: number;
   median?: { side: number; inner: number; outer: number };
