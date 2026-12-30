@@ -80,7 +80,7 @@ async function read(file: string) {
   if (!r.ok || !r.body) throw Error(file);
   return r;
 }
-export async function districtScene(baking = false) {
+export async function districtScene(baking = false, redraw?: () => void) {
   const data: Data = await (await read("city.json")).json();
   const rows = new Uint16Array(
     await new Response(
@@ -1103,6 +1103,8 @@ export async function districtScene(baking = false) {
     contact,
     people,
     garments,
+    undefined,
+    redraw,
   );
   const ambient = contact.clone();
   ambient.opacity = 0.46;

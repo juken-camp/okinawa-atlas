@@ -1,3 +1,8 @@
+import {
+  actorSurface,
+  putActorShade,
+  readActorShade,
+} from "./actor-surface.ts";
 import { outfit } from "./wardrobe.ts";
 import { registerBlocker } from "./emitters.ts";
 import { garmentParts, gaitNormals, fitOutfit } from "./garments.ts";
@@ -10,7 +15,13 @@ import { walkPose } from "./walk-pose.ts";
 
 // Four decimated, fully clothed MakeHuman characters. Positions are in
 // 0.1 mm units; UV seams have been split during offline export.
-type Actors = { body: ArrayBuffer; shadows: Uint16Array[] };
+type Actors = {
+  body: ArrayBuffer;
+  shadows: Uint16Array[];
+  shade?: Uint8Array[];
+  lighting?: Promise<Uint8Array[]>;
+};
+
 let source: Promise<Actors> | undefined;
 export function loadActors() {
   if (!source) {
@@ -26,9 +37,29 @@ export function loadActors() {
         r.body.pipeThrough(new DecompressionStream("gzip")),
       ).arrayBuffer();
     });
+    // Load in parallel. A missing or stalled optional bake must not hold
+    // the people back once their meshes and shadow indices are ready.
+    const request = new AbortController();
+    const bake = fetch("./kokusai/walker-occlusion.bin", {
+      signal: request.signal,
+    })
+      .then((r) => (r.ok ? r.arrayBuffer() : undefined))
+      .catch(() => undefined);
     source = Promise.all([body, depth])
-      .then(([body, shadows]) => ({ body, shadows }))
+      .then(([body, shadows]) => {
+        // Start walking with a valid roughness map even if the extra
+        // 10 KiB are still in flight. Avoid a permanent loss of detail
+        // on a busy phone, and don't gate the first frame on the bake.
+        const result: Actors = { body, shadows, shade: [] };
+        const limit = setTimeout(() => request.abort(), 8000);
+        result.lighting = bake.then((data) => {
+          clearTimeout(limit);
+          return (result.shade = readActorShade(body, data));
+        });
+        return result;
+      })
       .catch((e) => {
+        request.abort();
         source = undefined;
         throw e;
       });
@@ -63,6 +94,7 @@ function mesh(
   style: number,
   group: T.Group,
   shadow?: Uint16Array,
+  shade?: Uint8Array,
 ) {
   const n = bytes.getUint32(start, true),
     count = bytes.getUint32(start + 4, true);
@@ -97,6 +129,10 @@ function mesh(
   g.setAttribute("uv", new T.BufferAttribute(uv, 2));
   g.setAttribute("garment", new T.BufferAttribute(clothes, 1));
   g.setAttribute("position", new T.BufferAttribute(base, 3));
+  g.setAttribute(
+    "finish",
+    new T.BufferAttribute(actorSurface(kinds, shade), 2, true),
+  );
   // Only the full-resolution pass contributes to the normals.
   g.computeVertexNormals();
   if (casting) g.setIndex(new T.BufferAttribute(indices, 1));
@@ -129,18 +165,20 @@ function mesh(
     // Normalise their albedo, retaining the weave, buttons and folds.
     s.uniforms.fabricY = { value: [0.626, 0.087, 0.024, 0.087][style] };
     s.vertexShader =
-      "attribute float garment; varying float cloth; varying vec3 cut;\n" +
+      "attribute float garment; attribute vec2 finish; varying vec3 surface; varying vec3 cut;\n" +
       s.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\ncloth=garment;cut=position;",
+        "#include <begin_vertex>\nsurface=vec3(garment,finish);cut=position;",
       );
     s.fragmentShader =
-      "uniform float fabricY; varying float cloth; varying vec3 cut;\n" +
-      s.fragmentShader.replace(
-        "#include <color_fragment>",
-        `
+      "uniform float fabricY; varying vec3 surface; varying vec3 cut;\n" +
+      s.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
       // Fragment shaders in r180 receive USE_COLOR for instanced colours.
       #ifdef USE_COLOR
+        float cloth=surface.x;
         float luma=dot(diffuseColor.rgb,vec3(.213,.715,.072));
         float weave=2.35*luma/(luma+1.35*fabricY);
         vec3 yarn=vColor.rgb*weave;
@@ -167,7 +205,21 @@ function mesh(
         diffuseColor.rgb=mix(diffuseColor.rgb,lower,max(-cloth,0.));
       #endif
       `,
-      );
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          "#include <roughnessmap_fragment>\nroughnessFactor*=surface.z;",
+        )
+        // Only the indirect fill receives the baked contact term. The
+        // existing sun, cast shadows and local window lighting stay live.
+        .replace(
+          "#include <aomap_fragment>",
+          `
+        #include <aomap_fragment>
+        reflectedLight.indirectDiffuse*=1.-surface.y;
+        reflectedLight.indirectSpecular*=1.-surface.y;
+        `,
+        );
   };
   const actor = new T.Mesh(g, material);
   const inst = new T.InstancedMesh(g, material, 24);
@@ -189,7 +241,7 @@ export function pedestrians(
   ground: (s: number) => number,
   clear: (s: number, d: number) => boolean,
   shadow: T.MeshBasicMaterial,
-  { body: data, shadows }: Actors,
+  { body: data, shadows, shade: contactShade, lighting }: Actors,
   maps: T.Texture[],
   placed?: (
     style: number,
@@ -197,15 +249,50 @@ export function pedestrians(
     pose: T.Matrix4,
     color: T.Color,
   ) => void,
+  invalidate?: () => void,
 ) {
   const bytes = new DataView(data);
   let start = 0;
   const actors = maps.map((map, i) => {
-    const model = mesh(bytes, start, map, i, group, shadows[i]);
+    const model = mesh(
+      bytes,
+      start,
+      map,
+      i,
+      group,
+      shadows[i],
+      contactShade?.[i],
+    );
     start = model.end;
     return model;
   });
   if (start !== data.byteLength) throw Error("Unexpected character data");
+  if (lighting && !contactShade?.length && actors.length) {
+    // One rig is disposed as a unit. A late result must never upload
+    // into a closed session or change a different journey's mesh.
+    const owner = actors[0].inst.geometry;
+    let closed = false;
+    const dispose = () => {
+      closed = true;
+    };
+    owner.addEventListener("dispose", dispose);
+    void lighting.then((shades) => {
+      owner.removeEventListener("dispose", dispose);
+      if (closed || shades.length !== actors.length) return;
+      let touched = false;
+      actors.forEach(({ inst }, i) => {
+        const attribute = inst.geometry.getAttribute("finish");
+        if (
+          attribute.array instanceof Uint8Array &&
+          putActorShade(attribute.array, shades[i])
+        ) {
+          attribute.needsUpdate = true;
+          touched = true;
+        }
+      });
+      if (touched) invalidate?.();
+    });
+  }
   const shade = shadow.clone();
   // The sun can project the head and shoulders past the narrow ankle
   // shadows. Add a broad, soft ambient lobe immediately below the body,

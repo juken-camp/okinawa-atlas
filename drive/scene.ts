@@ -231,7 +231,7 @@ async function run(ride: Ride) {
   });
   districts.then(schedule);
   const city = ride.pilot
-    ? await (await import("./kokusai.ts")).districtScene()
+    ? await (await import("./kokusai.ts")).districtScene(false, schedule)
     : undefined;
   if (ended) {
     city?.dispose();

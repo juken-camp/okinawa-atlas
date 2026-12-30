@@ -206,6 +206,7 @@ export function neighbourhood(
           people,
           (model, phase, pose, color) =>
             motion.walker(model, phase, pose, color, ox, oz),
+          redraw,
         );
         moving.children.at(-1)!.renderOrder = 12;
         refresh();

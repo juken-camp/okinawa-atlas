@@ -1223,3 +1223,4 @@ import "./tests/camera-playback.test.mjs";
 import "./tests/vehicle-pose.test.mjs";
 import "./tests/fixture-materials.test.mjs";
 import "./tests/district-start.test.mjs";
+import "./tests/actor-surface.test.mjs";
