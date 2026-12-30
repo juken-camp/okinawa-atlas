@@ -147,7 +147,7 @@ async function capture(course) {
   if (env.RAYS) await p.addInitScript(installRays);
   if (env.TRACE_IO)
     await p.addInitScript(
-      (defer) => {
+      ({ road, profile }) => {
         if (window === parent) return;
         const native = window.fetch.bind(window);
         const io = (window.roadIO = []);
@@ -155,7 +155,7 @@ async function capture(course) {
         const nativeTimer = window.setTimeout.bind(window);
         window.setTimeout = (callback, delay, ...args) => {
           if (
-            ![2700, 340, 1800, 15000, 4500].includes(delay) ||
+            ![2700, 340, 1800, 15000, 4500, 2900].includes(delay) ||
             typeof callback !== "function"
           )
             return nativeTimer(callback, delay, ...args);
@@ -166,7 +166,7 @@ async function capture(course) {
               timer.fired = performance.now();
               timer.known = performance
                 .getEntriesByType("resource")
-                .filter((e) => /\/roads\/(a1|h1)\//.test(e.name))
+                .filter((e) => /\/roads\/(a1|h1|b2|t1)\//.test(e.name))
                 .map((e) => [
                   new URL(e.name).pathname,
                   e.responseEnd,
@@ -197,7 +197,12 @@ async function capture(course) {
             entry.status = response.status;
             // Fault injection in this probe only. Keep the original streaming
             // Response and let the browser finish the same-origin transfer.
-            if (defer > 0 && /^\.\/roads\/(a1|h1)\//.test(url)) {
+            const defer = /^\.\/roads\/(a1|h1)\//.test(url)
+              ? road
+              : /^\.\/roads\/(b2|t1)\//.test(url)
+                ? profile
+                : 0;
+            if (defer > 0) {
               await new Promise((resolve) =>
                 nativeTimer(
                   resolve,
@@ -213,7 +218,10 @@ async function capture(course) {
           }
         };
       },
-      Number(env.DEFER_ROAD_HEADERS || 0),
+      {
+        road: Number(env.DEFER_ROAD_HEADERS || 0),
+        profile: Number(env.DEFER_PROFILE_HEADERS || 0),
+      },
     );
   let seeking = false;
   await p.route("**/*", async (route) => {

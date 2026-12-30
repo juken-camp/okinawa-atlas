@@ -1,7 +1,7 @@
 import type { BufferGeometry } from "three";
 import { preparing } from "../drive-assets.ts";
 import files from "./tiles.json" with { type: "json" };
-import { optionalPage } from "./supplement.ts";
+import { optionalPage, delivered } from "./supplement.ts";
 
 type Variant = "a1" | "h1";
 function required(geo: BufferGeometry, index: Set<string>, margin: number) {
@@ -76,36 +76,27 @@ export function corridor<T>(
     // response or an empty payload as a completed download.
     const requested = performance.now();
     const transferred = () => {
-      if (typeof document === "undefined" || !performance.getEntriesByName)
-        return false;
-      for (const id of pending) {
-        const url = new URL(
-          "./roads/" + type + "/" + id + ".bin",
-          document.baseURI,
-        );
-        const hit = performance
-          .getEntriesByName(url.href, "resource")
-          .at(-1) as PerformanceResourceTiming | undefined;
-        if (
-          !hit ||
-          hit.startTime < requested ||
-          !(hit.responseEnd > 0) ||
-          !(hit.encodedBodySize > 0)
-        )
-          return false;
-      }
+      for (const id of pending)
+        if (!delivered(type, id, requested, 9000)) return false;
       return true;
     };
     const check = () => {
       if (life.signal.aborted) return;
-      // Reuse the existing body deadline. The received data still goes
-      // through the ordinary decoder, page checks and cancellation guard.
-      if (
-        !pending.size ||
-        (performance.now() - requested < 9000 && transferred())
-      )
-        timer = setTimeout(cancel, 1800);
-      else cancel();
+      // Keep the normal body deadline. Only when the headers are
+      // queued behind a long render and the complete payload is
+      // already local, allow up to the profile's decode budget. Do
+      // not extend a slow network request or reset the timer twice.
+      if (!pending.size) timer = setTimeout(cancel, 1800);
+      // Never resume a suspended trip's side/height request after
+      // the original 9 s cutoff, even with a dated transfer record.
+      else if (performance.now() - requested < 9000 && transferred()) {
+        const elapsed = performance.now() - requested;
+        const budget =
+          elapsed > 2920
+            ? Math.max(1800, Math.min(2900, 9000 - elapsed))
+            : 1800;
+        timer = setTimeout(cancel, budget);
+      } else cancel();
     };
     let timer = setTimeout(() => {
       if (life.signal.aborted) return;

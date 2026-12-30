@@ -28,6 +28,31 @@ type Data = { details: Map<number, Detail>; rails: number[][] };
 const valid = (v: number, a: number, b: number) =>
   Number.isSafeInteger(v) && v >= a && v <= b;
 
+// Rendering can delay delivery of a completed same-origin response past
+// its timer. A non-empty transfer from this request can get one turn to
+// finish decoding. Never use the timing entry itself as the payload.
+export function delivered(
+  type: string,
+  id: string,
+  requested: number,
+  limit: number,
+) {
+  if (typeof document === "undefined" || !performance.getEntriesByName)
+    return false;
+  const url = new URL("./roads/" + type + "/" + id + ".bin", document.baseURI);
+  const hit = performance.getEntriesByName(url.href, "resource").at(-1) as
+    | PerformanceResourceTiming
+    | undefined;
+  return (
+    !!hit &&
+    hit.startTime >= requested &&
+    hit.responseEnd > 0 &&
+    hit.responseEnd >= hit.startTime &&
+    hit.responseEnd - requested <= limit &&
+    hit.encodedBodySize > 0
+  );
+}
+
 export async function optionalPage(
   type: "v2" | "w1" | "s1" | "b2" | "t1" | "a1" | "h1",
   id: string,
@@ -45,16 +70,19 @@ export async function optionalPage(
   // the player's 12 s escape deadline even on a missing response.
   const grade = type === "b2" || type === "t1";
   const requested = performance.now();
-  let timer = setTimeout(
-    () => {
-      // If rendering blocked the task queue past the entire header
-      // deadline, allow an already queued response task to run once.
-      if (grade && performance.now() - requested > 4720)
-        timer = setTimeout(stop, 340);
-      else stop();
-    },
-    grade ? 4500 : 15000,
-  );
+  const limit = grade ? 4500 : 15000;
+  const complete = () => delivered(type, id, requested, limit);
+  const expire = () => {
+    if (task.signal.aborted) return;
+    if (grade && complete()) timer = setTimeout(stop, 1800);
+    else stop();
+  };
+  let timer = setTimeout(() => {
+    // Some browsers publish a completed resource one task later.
+    if (grade && performance.now() - requested > 4720 && !complete())
+      timer = setTimeout(expire, 340);
+    else expire();
+  }, limit);
   try {
     const r = await fetch("./roads/" + type + "/" + id + ".bin", {
       signal: task.signal,
@@ -64,7 +92,7 @@ export async function optionalPage(
     received?.();
     let body = r.body;
     if (grade) {
-      // Each current grade file is under 2 KiB. Detach completed bytes
+      // Each current grade file is under 6 KiB. Detach completed bytes
       // from the network deadline before starting asynchronous inflate.
       // A long WebGL render can queue fetch fulfillment, the expired
       // header timer and the body read on successive tasks. Never let
