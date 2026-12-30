@@ -2716,3 +2716,34 @@ COURSES=ishigaki node scripts/roads/sweep-body.mjs
 node --test tests/roads/{fillets,kerb-sweep,kerb-flags,sections,shoulder-contact}.test.mjs
 COURSES=ishigaki STATION=159.2 START_M=147.2 FRAMES=10 COSTS=1 SPACE=1 SIDE=1 BOTH_SIDES=1 FLANK=9 HEIGHT_M=5.5 AIM=.02 node scripts/roads/capture.mjs
 ```
+
+## 84　支路の歩道端と低地の高さ
+
+[比較と中間試作](walk-terminal.jpg)。Chromium 393×852。左から那覇の側面と走行中、端の支持だけを足した案、色調整前の案、久米島の学校前、首里。上が比較元。側面は検査カメラ、車の視点からの変化は小さい。
+
+**原因**　那覇960.337 mから見る支路の端（127.6721448°E、26.2187065°N）は主経路1,064.54 m付近で接続。国土地理院の地理院ベクトル z16、56009–56010/27819 と全国最新写真 z18、224039–224040/111276 に連続する街路。道路縁と歩道外端は横断方向で−69 cmと−67 cm。DEM5Aは横断12 mで4.31～4.36 mだが、5Bは4.05 m、10Bは8.79 m。地表と歩道・縁石の測量値を区別する。粗い推定高8.30 mに引かれ接続点の道路が地形より78 cm高い。歩道端の継ぎ足しだけでは根元に壁が残った。
+
+**修正**　[低地の制限](SOURCES.md#低地で粗い標高が支路を持ち上げる場合)で十分な根拠のある地上の支路・本線の正の補正に上限を設けた。切下げや構造物の基準はそのまま。那覇の接続点は6.027→5.384 m、近くの歩道端9点の地形との最大差68.7→12.9 cm。980～1,130 mで路面の描画余裕13.8 cmを除いた5Aとの平均絶対差1.237→1.014 m。これは補正と同系統の資料。合成直線408通りで最大勾配8.651%を保つが、局所的な増加が最大2.009ポイントあり。別の9区間で歩道端409点の範囲外（−25～160 mm）0、支路基部の空隙27 cm超0。広い範囲の高さ差は残る。
+
+**先端**　終端から4.6 mで左右の縁と地面の高低を考慮。ほかの道や進行中の歩道、汀線との干渉を除き、45～145 cmの範囲で下を閉じた。手前55%は9%で下ろし、全長の22%相当まで地中に入れる部分は支持材。実際のバリアフリー設備の存在・利用可能な勾配を示さない。初回の白い三角を、近くの表面と合わせたくすんだ暖色に変更。側面画像の(181,477)と(259,516)周囲25×13画素でRGBの各中央値を0.2126/0.7152/0.0722で加重した明るさは、歩道149.5、支持材204.4→149.7（0～255）。終端の細い継ぎ目が見える。
+
+**再測定**　開発15経路各6地点。半径117 m内の支路歩道端を幅方向の9点（10～90%）で検査。端の両側で地形・枝・主路面・詳細の最上面を求め、低い側までの落差を測る。負値は周囲が高い場合。比較元2,061点、最終2,060点（那覇で境界付近の1点が検査半径外）。個々の歩道長や歩行者数ではない。
+
+|端から|比較元 中央/P95/最大 mm|最終 中央/P95/最大 mm|160 mm超|−20 mm未満|
+|---|---:|---:|---:|---:|
+|8 cm|74/321/689|21/33/142|395→0|0→0|
+|28 cm|74/320/689|35/51/141|387→0|1→1|
+|58 cm|74/318/689|48/76/140|386→0|44→59|
+
+58 cmで最小−44→−45 mm。歩道面上の干渉検査は90地点261,609点で0件。型と関連34試験が通過。静止17組で696→697描画・1,999,066→2,005,105三角形、那覇の連写5組で274回・868,902→866,757三角形。位置・角度・画角・距離一致。明滅候補は38/1,378のまま。画像の比較元は歩道端の初期状態、対応する道路の比較以外の差分も含む。
+
+```sh
+node scripts/roads/level-ground.mjs | cmp - drive/roads/level-ground.json
+FULL=1 node scripts/roads/walk-ends.mjs
+FULL=1 DENSE=1 DETAIL=1 node scripts/roads/walk-safety.mjs
+node --test tests/roads/{level-access,walk-ends,arm-walks}.test.mjs
+export SPACE=1 COSTS=1
+COURSES=naha STATION=960.337 START_M=945.337 FRAMES=5 FLANK=5.3 HEIGHT_M=1.28 AIM=-.2 FOCUS_EAST=-86.1 FOCUS_SOUTH=-67.15 ORBIT_DEG=112 SIDE=1 BOTH_SIDES=1 node scripts/roads/capture.mjs
+COURSES=shuri STATION=2009.96 FRAMES=0 FLANK=5.7 HEIGHT_M=1.5 AIM=.08 FOCUS_EAST=-63.2 FOCUS_SOUTH=-49.8 ORBIT_DEG=-51 node scripts/roads/capture.mjs
+COURSES=kume-school STATION=369.993 FRAMES=0 FLANK=5.1 HEIGHT_M=-1.47 AIM=-2.78 FOCUS_EAST=-91 FOCUS_SOUTH=60.15 ORBIT_DEG=78 node scripts/roads/capture.mjs
+```

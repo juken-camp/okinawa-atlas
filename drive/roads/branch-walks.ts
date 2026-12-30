@@ -30,6 +30,7 @@ type Row = Edge & {
   supported?: boolean;
   bend?: boolean;
   soil: number;
+  collarDrop: number;
   drop: number;
   code: number;
   side: number;
@@ -146,6 +147,7 @@ function traces(
         line: hit.line,
         extra: hit.angled || hit.distance > 8.04 || hit.distance - half > 5.1,
         soil: 0,
+        collarDrop: 0,
         drop: 0,
         code: hit.code,
         outside: 0,
@@ -286,7 +288,13 @@ function inside(s: Row, setback: boolean) {
 // Keep the exact outer edge, curb and road attachment within 25 mm
 // horizontally and 6 mm vertically. Knots depend on the map, not the
 // viewing distance. Do not decimate across the ends of ramps.
-function spans(rows: Row[], lo: number, hi: number, collar: boolean) {
+function spans(
+  rows: Row[],
+  lo: number,
+  hi: number,
+  collar: boolean,
+  height: (x: number, z: number) => number,
+) {
   const start = rows[lo].m,
     end = rows[hi - 1].m;
   const lip = (s: Row) => inside(s, collar);
@@ -298,11 +306,23 @@ function spans(rows: Row[], lo: number, hi: number, collar: boolean) {
     // Ease the outside into the ground at an ungraded end. The lip
     // at the carriageway follows the road, including on the uphill side.
     const ramp = Math.max(0, 1 - edge / 4.6);
-    q.drop =
-      Math.min(
-        0.09 * (q.outside - lip(q) - 0.25),
-        Math.max(0, q.h - q.soil - 0.01),
-      ) * ramp;
+    if (collar && ramp > 0) {
+      const v = (lip(q) * q.side) / 69;
+      const ground = 69 * height(q.x + q.nx * v, q.z + q.nz * v);
+      q.collarDrop =
+        Math.max(
+          0,
+          Math.min(
+            q.h - ground - 0.021,
+            q.h - q.soil - 0.021,
+            (lip(q) - q.half - 0.04) * 0.111,
+          ),
+        ) * ramp;
+    }
+    q.drop = Math.min(
+      0.113 * (q.outside - lip(q) - 0.25) * ramp,
+      Math.max(0, (q.h - q.soil - 0.004) * ramp - q.collarDrop),
+    );
     const room = Math.max(
       0,
       q.outside - Math.max(lip(q) + 0.82, q.distance + 0.12),
@@ -324,6 +344,7 @@ function spans(rows: Row[], lo: number, hi: number, collar: boolean) {
           d(p.h, s.h, q.h) > 0.005 ||
           d(p.lift, s.lift, q.lift) > 0.004 ||
           d(p.drop, s.drop, q.drop) > 0.009 ||
+          d(p.collarDrop, s.collarDrop, q.collarDrop) > 0.006 ||
           d(p.half, s.half, q.half) > 0.006 ||
           d(p.outside, s.outside, q.outside) > 0.021 ||
           d(lip(p), lip(s), lip(q)) > 0.021
@@ -341,7 +362,127 @@ function spans(rows: Row[], lo: number, hi: number, collar: boolean) {
   return out;
 }
 
-function build(batch: Details, rows: Row[], lo: number, hi: number) {
+// A plain mineral return at an exposed slab end. Continue the lower
+// layer, not the raised kerb, using the same length scale as a set-back
+// walk. Close both sides of the wedge even where the ground falls away.
+function apron(
+  batch: Details,
+  s: Row,
+  dir: number,
+  collar: boolean,
+  graph: Graph,
+  busy?: ReturnType<typeof reservation>,
+  shore?: (x: number, z: number) => number,
+) {
+  const { link: e, m, h, outside, half, side } = s;
+  // Terrain along the road may have been cut below its incoming DEM
+  // sample. Provision a toe even on raw uphill ground. At a plain
+  // two-arm bend the other reach is the same carriageway. Keep the
+  // inside of the bank outside *both* edges, including on the bend.
+  const distance = dir < 0 ? m : e.metres - m;
+  const node = dir < 0 ? e.a : e.b;
+  const next =
+    node.links.length === 2 ? node.links.find((v) => v !== e) : undefined;
+  const bend = next ? Math.abs(e.dx * next.dz - e.dz * next.dx) : Infinity;
+  const same =
+    next &&
+    !next.fill &&
+    !next.structure &&
+    !next.detail?.layer &&
+    !(next.bits & BRIDGE) &&
+    next.kind === e.kind &&
+    next.metres > 1.6 &&
+    (e.dx * next.dx + e.dz * next.dz) * (next.a === node ? 1 : -1) * dir > 0.97
+      ? next
+      : undefined;
+  const width = outside - half;
+  const parts = Math.ceil(width / 1.25);
+  const free = (reach: number) => {
+    if (!same && reach + 0.08 > distance) return false;
+    const dx = (e.dx * dir * reach) / 69,
+      dz = (e.dz * dir * reach) / 69;
+    const x = s.x + dx,
+      z = s.z + dz;
+    if (busy?.({ ...s, x, z }, outside)) return false;
+    const radius = Math.hypot(reach, width / parts) * 0.5 + 0.08;
+    for (let i = 0; i < parts; i++) {
+      const d = (side * (half + ((i + 0.5) * width) / parts)) / 69;
+      const a = x + s.nx * d,
+        b = z + s.nz * d;
+      if (shore && shore(a, b) > -0.5) return false;
+      if (
+        graph.nearLane(
+          a - dx * 0.5,
+          b - dz * 0.5,
+          radius,
+          (q) =>
+            q !== e &&
+            q !== same &&
+            !q.detail?.foot &&
+            !q.detail?.layer &&
+            !(q.bits & BRIDGE),
+        )
+      )
+        return false;
+    }
+    return true;
+  };
+  const reach = [1.45, 1.08, 0.74, 0.45].find(free);
+  if (!reach) return;
+  const lip = inside(s, collar);
+  const inner = same
+    ? Math.max(
+        half + 0.035,
+        same.width * 0.5 + 0.045 + Math.max(0, reach - distance) * bend,
+      )
+    : half + 0.035;
+  if (inner + 0.09 > (collar ? lip : outside)) return;
+  const breaks = [
+    [inner, 0],
+    ...(collar ? [[lip, s.collarDrop]] : []),
+    [outside, s.drop + s.collarDrop],
+  ];
+  const axis = { x: s.x, z: s.z, nx: s.nx, nz: s.nz };
+  let prev = -1;
+  const count = breaks.length + 2;
+  for (const [a, d] of [
+    [0, 0.004],
+    [reach * 0.55, 0.004 + 0.09 * reach * 0.55],
+    [reach, 0.004 + 0.22 * reach],
+  ]) {
+    const row = batch.row(
+      axis,
+      h,
+      [
+        [inner * side, -0.84, 0x645e54],
+        ...breaks.map(([u, fall]): [number, number, number] => [
+          u * side,
+          -d - fall,
+          0x908774,
+        ]),
+        [outside * side, -0.84, 0x665f55],
+      ],
+      dir * a,
+    );
+    for (let j = 0; j < count; j++) {
+      const [u] = breaks[Math.max(0, Math.min(breaks.length - 1, j - 1))];
+      batch.walkEnds.push(row + j, m + dir * a, Math.min(7, u - inner));
+    }
+    if (prev !== -1) batch.strip(prev, row, count);
+    prev = row;
+  }
+  batch.cap(prev, count);
+}
+function build(
+  batch: Details,
+  rows: Row[],
+  lo: number,
+  hi: number,
+  height: (x: number, z: number) => number,
+  graph: Graph,
+  busy?: ReturnType<typeof reservation>,
+  shore?: (x: number, z: number) => number,
+) {
   const start = rows[lo].m,
     end = rows[hi - 1].m;
   if (end - start < 3.95) return 0;
@@ -361,7 +502,7 @@ function build(batch: Details, rows: Row[], lo: number, hi: number) {
   const material = rows[lo].code & 7;
   const band = material === 4 ? 40 : material === 3 ? 32 : 24;
   let previous = -1;
-  for (const i of spans(rows, lo, hi, collar)) {
+  for (const i of spans(rows, lo, hi, collar, height)) {
     const s = rows[i];
     const { m, half, side, h } = s;
     const lip = inside(s, collar);
@@ -375,14 +516,14 @@ function build(batch: Details, rows: Row[], lo: number, hi: number) {
         [(half - 0.005) * side, -0.84, 0x645d50],
         [(half - 0.005) * side, -0.013, 0x817967],
         [(half + 0.04) * side, 0.002, 0x827e72],
-        [v, 0.01, 0x68665e],
+        [v, 0.01 - s.collarDrop, 0x68665e],
         [v, -0.84, 0x665f55],
       ]);
       batch.walks.push(j, m, lip - half + 0.005, 8);
       if (previous >= 0) batch.strip(previous - 5, j, 5);
       if (i === lo || i === hi - 1) batch.cap(j, 5);
     }
-    const k = batch.row(axis, h, [
+    const k = batch.row(axis, h - s.collarDrop, [
       [v, -0.84, 0x686355],
       [v, 0, 0x787365],
       [v, y - 0.017, 0x908b80],
@@ -392,7 +533,7 @@ function build(batch: Details, rows: Row[], lo: number, hi: number) {
     ]);
     batch.kerbs.push(k, m);
     const flat = Math.min(0.056, y - 0.004);
-    const p = batch.row(axis, h, [
+    const p = batch.row(axis, h - s.collarDrop, [
       [d, -0.84, 0x685d56],
       [d, flat - 0.017, 0xb4aca0],
       [d + 0.045 * side, flat, 0xc8c1b5],
@@ -410,6 +551,8 @@ function build(batch: Details, rows: Row[], lo: number, hi: number) {
     }
     previous = k;
   }
+  apron(batch, rows[lo], -1, collar, graph, busy, shore);
+  apron(batch, rows[hi - 1], 1, collar, graph, busy, shore);
   return end - start;
 }
 function sharesEnd(a: SideSegment, b: SideSegment) {
@@ -512,7 +655,7 @@ export function branchWalks(
         Math.abs(all[j - 1].outside - all[j].outside) < 1.18
       )
         j++;
-      const run = build(batch, all, lo, j);
+      const run = build(batch, all, lo, j, height, input.graph, busy, shore);
       if (run) {
         runs++;
         metres += run;

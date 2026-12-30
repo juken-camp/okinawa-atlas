@@ -1,4 +1,5 @@
 import { BufferAttribute, MathUtils, type BufferGeometry } from "three";
+import levelGround from "./level-ground.json" with { type: "json" };
 import { cornerGrades } from "./corner-grades.ts";
 import { smoothProfile } from "../profile.ts";
 import { recut } from "../verge.ts";
@@ -246,6 +247,7 @@ export function restoreShape(
   shift: Float64Array,
   step: number,
   strength: Float64Array,
+  riseLimits?: Float32Array,
 ) {
   // Remove the long drift from the correction. The player and most
   // façades still share the island datum. Prefer a shallow cut to raising
@@ -273,11 +275,11 @@ export function restoreShape(
       valley,
       deep,
     );
-    return (
+    const amount =
       strength[i] *
       changed *
-      MathUtils.smoothstep(Math.abs(average[i]) + movement[i], 0.3, 2.15)
-    );
+      MathUtils.smoothstep(Math.abs(average[i]) + movement[i], 0.3, 2.15);
+    return riseLimits ? Math.min(amount, riseLimits[i]) : amount;
   });
   const radius = Math.ceil(7 / step);
   return blur(blur(weighted, radius), radius);
@@ -311,6 +313,8 @@ function apply(
   const shift = new Float64Array(last + 1);
   const strength = shift.slice();
   let any = false;
+  const levels: Record<number, number> = levelGround;
+  let riseLimits: Float32Array | undefined;
   for (let i = 0; i <= last; i++) {
     const j = 2 * i;
     const x = (p.getX(j) + p.getX(j + 1)) * 0.5;
@@ -324,6 +328,17 @@ function apply(
       (1 - (coastal?.[i] ?? 0)) *
       MathUtils.smoothstep(Math.min(i, last - i) * step, 34, 120);
     if (strength[i] && delta) any = true;
+    // A coarse positive residual can put the entire junction, including
+    // its adjoining walks, above every local ground sample. At a fully
+    // supported inland cell use the finer block median as a ceiling for
+    // added height only. Leave the base, cuts and structural fits intact.
+    if (!fine && strength[i] === 1 && delta > 0) {
+      const dm = levels[key(Math.floor(x), Math.floor(z))];
+      if (dm !== undefined) {
+        riseLimits ??= new Float32Array(last + 1).fill(Infinity);
+        riseLimits[i] = Math.max(0, dm * 0.1 + 0.138 - base[i] * 69);
+      }
+    }
   }
   if (distance) {
     // The fine terrain is already shared by every street object. Feeding
@@ -341,7 +356,7 @@ function apply(
     }
   }
   cacheApproaches(g, step, base, shift);
-  const delta = any && restoreShape(shift, step, strength);
+  const delta = any && restoreShape(shift, step, strength, riseLimits);
   if (!delta || !delta.some((v) => Math.abs(v) > 0.001)) {
     if (coastal) recut(g.userData.deck);
     return;

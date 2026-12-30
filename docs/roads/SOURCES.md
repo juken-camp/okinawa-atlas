@@ -230,3 +230,9 @@ Python に Pillow と、島の標高画像を読む ImageMagick を使用。取�
 node scripts/roads/shore-fixtures.mjs > "$OUT/shore-fixtures.json"
 cmp drive/roads/shore-fixtures.json "$OUT/shore-fixtures.json"
 ```
+
+### 低地で粗い標高が支路を持ち上げる場合
+
+反復84、2026-12-30。基点の `public/naha-dem.bin`（Git上の追加 b0a993a、SHA256 `b605749a4d6af46f086fc9f241ce17917ac62b30e3d7f9820cd54c82ebbfb98e`）。出典は国土地理院 [標高タイル DEM5A](https://maps.gsi.go.jp/development/demtile.html) z15、[利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html)。原資料の計測年や基点での取得日をGitの格納日からは推定しない。既存 `scripts/twin.py` が (28001,13906) を左上に2×2画素平均、dmで丸め、行内差分・gzip化したものを読む。読み出しは1536×1280、符号付き16ビット。元ファイルを再配布用に複製しない。
+
+`node scripts/roads/level-ground.mjs` は各ワールド格子（この付近で一辺約69 m）の8×8標本とh1の既存値を比較。64標本すべて1.5～15 m、高低差2.5 m以下、h1が最高点より1.5 m以上高いときだけ中央値をdmに丸める。`drive/roads/level-ground.json` のキーは `floor(x)*65536+floor(z)`。204区画、3,881 B（gzip -n 883 B）。歩道段差を直接測った値ではない。DEM5Aと同じ系統の照合は自己整合性、別系統のDEM5Bや地理院ベクトルの道路縁は参考値として区別。未収録・海・細密造成・構造物保護域は既存処理のまま。アプリが通常検索でこのバイナリを新たに取得することはない。

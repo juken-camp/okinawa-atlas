@@ -38,6 +38,8 @@ export class Details {
   banks: number[] = [];
   soil: number[] = [];
   aprons: number[] = [];
+  // Endpoint bedding, vertex followed by metres along and across.
+  walkEnds: number[] = [];
   // Local metres from an independently matched walk to a marked
   // crossing. Used once to finish the shoulder on either side.
   walkLandings: {
@@ -150,6 +152,11 @@ export class Details {
       const k = this.aprons[j] * 2;
       uv[k] = this.aprons[j + 1];
       uv[k + 1] = 0.5;
+    }
+    for (let i = 0; i < this.walkEnds.length; i += 3) {
+      const k = this.walkEnds[i] * 2;
+      uv[k] = this.walkEnds[i + 1];
+      uv[k + 1] = 8 + this.walkEnds[i + 2];
     }
     for (const k of this.banks)
       for (let i = 0; i < 8; i++) {
