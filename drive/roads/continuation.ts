@@ -3,7 +3,7 @@ import { bearing } from "./grades.ts";
 import { bridgeCut } from "./landings.ts";
 import type { Station } from "./openings.ts";
 import { otherEnd, type Link, type Node } from "./network.ts";
-import { BRIDGE } from "../street-profile.ts";
+import { BRIDGE, SIDEWALK, UNPAVED } from "../street-profile.ts";
 
 const { clamp, smoothstep, lerp } = T.MathUtils;
 type Height = (x: number, z: number) => number;
@@ -120,6 +120,63 @@ function trace(s: Station, e: Link, sign: number, reach: number) {
   };
 }
 
+// At a two-arm bend beyond a bridge both dry strips can be locked to
+// the extension. On the same mitre the two clamped projections
+// then yield different distances. Reconcile only the common edge
+// including its refinement samples. Keep the ground and deck fixed.
+function joinExtension(grade: Grade, bridge: Link): Grade {
+  const plain = (e: Link) =>
+    e !== bridge &&
+    e.width === bridge.width &&
+    e.kind === bridge.kind &&
+    e.metres >= 10 &&
+    !(e.bits & (BRIDGE | UNPAVED | SIDEWALK)) &&
+    !e.structure &&
+    !e.fill &&
+    !e.detail?.foot &&
+    !e.detail?.layer;
+  const w = bridge.width / 2;
+  const first = (e: Link, p: Node) => {
+    const v = otherEnd(e, p);
+    return v.links.length === 2 && v.links.includes(bridge);
+  };
+  return (x, z, row, base) => {
+    const y = grade(x, z, row, base);
+    if (y === undefined || base * 69 < 10 || !plain(row)) return y;
+    for (const p of [row.a, row.b]) {
+      if (p.links.length !== 2) continue;
+      const u = (x - p.x) * 69,
+        v = (z - p.z) * 69;
+      if (u * u + v * v > w * w * 1.1) continue;
+      const other = p.links[0] === row ? p.links[1] : p.links[0];
+      if (!plain(other)) continue;
+      const near = first(row, p);
+      if (near === first(other, p)) continue;
+      // Align both tangents with the same travel direction. The mitre
+      // is perpendicular to their sum. Reject tight bends and all
+      // nearby samples inside the two strips.
+      const sign = (row.a === p) === (other.a === p) ? -1 : 1;
+      const dx = row.dx + sign * other.dx,
+        dz = row.dz + sign * other.dz;
+      const t = Math.abs(u * row.dz - v * row.dx) / w;
+      if (
+        dx * dx + dz * dz < 3.64 ||
+        Math.abs(u * dx + v * dz) > 0.0001 ||
+        t > 1.0001
+      )
+        continue;
+      const q = grade(x, z, other, base);
+      // The approach can have quarter cells from fittedPair while
+      // its neighbour remains a single strip. Give the finer side
+      // one fifth of the movement. The 70 mm limit keeps the induced
+      // midpoint error of a constant grade under fittedPair's 11 mm.
+      if (q !== undefined && Math.abs(y - q) * 69 < 0.07 * t)
+        return near ? lerp(y, q, 0.2) : lerp(q, y, 0.2);
+    }
+    return y;
+  };
+}
+
 function extension(
   s: Station,
   prior: Station,
@@ -230,7 +287,21 @@ function extension(
       cuts.push(x, z, y, i ? row.width : 0);
     }
   }
-  return { grade, cuts };
+  const groundJoin =
+    s.bits & BRIDGE &&
+    e.bits & BRIDGE &&
+    !s.opposite &&
+    !s.bankPath &&
+    !geo.userData.under?.[s.index] &&
+    !(e.bits & (UNPAVED | SIDEWALK)) &&
+    !e.fill &&
+    !s.span &&
+    e.detail?.layer === 1 &&
+    e.kind <= 9 &&
+    e.width >= 4 &&
+    e.width <= 9 &&
+    e.metres >= 35;
+  return { grade: groundJoin ? joinExtension(grade, e) : grade, cuts };
 }
 
 function opposite(s: Station) {
