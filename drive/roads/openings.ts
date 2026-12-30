@@ -1,5 +1,5 @@
 import type { Located } from "./spans.ts";
-import type { CrossPaint } from "./cross-paint.ts";
+import { approaches, type Crossing } from "./approaches.ts";
 import type { Vector3 } from "three";
 import { BRIDGE } from "../street-profile.ts";
 import {
@@ -219,7 +219,7 @@ export function openings(
   }
 
   const points: { m: number; kind: number }[] = [];
-  const crossings: { m: number; paint: CrossPaint }[] = [];
+  const crossings: Crossing[] = [];
   for (const control of graph.controls) {
     const [kind, x, z, , , , detail] = control;
     if (kind === -2 && detail?.marking === 1) continue;
@@ -273,5 +273,6 @@ export function openings(
         stops.push({ m: best.m, side: (bit === 2) === s.forward ? 1 : -1 });
     }
   }
+  approaches(crossings, samples, step);
   return { crossings, stops };
 }

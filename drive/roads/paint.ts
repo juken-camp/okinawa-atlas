@@ -66,7 +66,7 @@ float crossBars(vec3 uv,vec2 pixel){
  float stripe=ink(d,.235,p)+ink(1.-d,.235,p);
  return mix(stripe,.47,smoothstep(.45,.83,pixel.x))*ink(uv.y,1.6,pixel.y)*clip;
 }
-float stopLine(float along,float across,float edge,float n,vec4 mark,float zebra,float code,vec2 pixel) {
+float stopLine(float along,float across,float edge,float n,vec4 mark,float zebra,float code,float approach,vec2 pixel) {
  float flow=mark.w;
  bool one=abs(flow)>7.;
  float split=n>1.&&flow>0.&&!one?edge*(1.-2.*flow/n):0.;
@@ -75,7 +75,7 @@ float stopLine(float along,float across,float edge,float n,vec4 mark,float zebra
  float line=ink(along-d,.18,pixel.y);
  // The setback at an explicitly signal-controlled crossing is a visual
  // estimate. Do not put a stop line on every crossing or at lone lights.
- if(code==3. && abs(d-mark.z)>7.)line=max(line,ink(zebra+signDir*3.18,.18,pixel.y));
+ if(code==3. && signDir*approach>=0. && abs(d-mark.z)>7.)line=max(line,ink(zebra+signDir*3.18,.18,pixel.y));
  if(!one)line*=smoothstep(0.,.08+pixel.x,abs(across-split));
  return line;
 }

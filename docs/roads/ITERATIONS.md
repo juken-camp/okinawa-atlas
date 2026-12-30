@@ -2628,3 +2628,37 @@ node --test tests/roads/channel-edge.test.mjs
 node scripts/roads/channel-edge.mjs
 # 撮影は反復79の設定。上段の SHOTS を下段の PIN_VIEW に指定。
 ```
+
+## 81　信号交差点の進入と退出を区別する
+
+**原因と資料**　左右への開口をまたぐ2本の横断歩道で、各方向とも横断の手前に停止線を推定したため、交差点内に同じ線がもう一度現れた。国土地理院の全国最新写真 z18 を進行方向が上になるように回転し、横断軸、進入、退出の線を重ねた。国道58号の3交差点では進入側に白線が見え、退出側は横断の直前に同様の線が見えない。首里・名護・那覇は影、退色や撮影時点の差があり、塗装の有無や精密な位置を断定できない。1画素は沖縄本島で約0.54 m。写真は照合用。
+
+**修正**　主経路の両側に開く一つの交差点を、同じ方向の信号付き横断歩道2本が12〜40 m間隔で挟む場合に限定。どちらの横断が先かを、車道に沿った距離から決める。進入方向を標示属性の上位ビットに持たせ、交差点内に復活していた外側線・破線と退出側の推定停止線を除く。横断歩道そのもの、点字指定、明示の停止位置、開口、経路は維持。T字路、連続する複数の開口、三つ並んだ曖昧な横断、急な曲がり、立体交差は従来の扱い。進入側であっても離隔3.18 mは演出上の推定。
+
+![国道58号の前方と上空、首里、名護で交差点内に残る線を比較](stop-approach.jpg)
+
+**検査**　主面の三角形を実際の横断軸から前後3.18 mで1 cm刻みに横切り、線の濃さ約50%相当の投影長を合計。標示方向は地図上の一方通行と進行順の両方を用いる。横断軸間の外側線・区画線は各線の中心を2.5 cm刻みで検査。線が通る投影長の総和で、交差点幅や物理測量値とは異なる。
+
+|対象|横断軸|進入側維持 m|交差点内の推定停止線 m|白帯維持|内側の外側線 / 破線 m|
+|---|---:|---:|---:|---:|---:|
+|国道58号534 m・首里758 m|4|15.24|15.22→0|34|37.125 / 14.275→0|
+|名護・那覇・58号の別2か所|8|31.95|31.87→0|74|108.225 / 43.475→0|
+|58号の起終点を交換し再探索|6|26.59|26.60→0|61|93.875 / 46.675→0|
+
+後2行は方向判定を固定した後の評価用。最後の行は分離された反対車道を走り、進行順は逆でも一方通行の向きは全て正。専用の未調整6路線とは別。未接続の分類関数だけを置いた旧版では合成4試験中2件が失敗し、適用後全件成功。ChromiumとWebKitの実GLSLでも対面・一方通行・明示停止の12値が一致。停止線の面積誤差は最大0.25%。
+
+**描画**　Chromium、晴、393×852。反復75の曲がり角までを入れた比較元と、後述の通過幅・曲線補正も併用した試作。標示の計測表はこの変更単独で再測定。静止21組と走行20組でカメラ位置・回転・画角差0。静止の描画合計803回、2,345,501→2,345,613三角形、走行828回、2,043,298→2,043,378三角形。標示そのものは属性の既存1成分とシェーダーによる。再投影での明滅候補は国道58号2→0 / 3,020、首里27→24 / 2,565、名護129→128 / 919。名護は車が前景を横切り、動く物体を含むため未解消として分類を続ける。
+
+```sh
+COURSES=route58,shuri node scripts/roads/approaches-check.mjs
+EXTRA=1 COURSES=nago,naha,route58 node scripts/roads/approaches-check.mjs
+REVERSE=1 COURSES=route58 node scripts/roads/approaches-check.mjs
+node --test tests/roads/approaches.test.mjs
+node scripts/roads/ink-check.mjs
+WEBKIT=1 node scripts/roads/ink-check.mjs
+# SHOTS は各別、後の版では PIN_VIEW に比較元を指定。
+export COSTS=1 SPACE=1 SIDE=1 BOTH_SIDES=1 AIM=-.1
+COURSES=route58 STATION=534.097 START_M=519.097 FOCUS_EAST=1.7 FOCUS_SOUTH=-16.45 FLANK=14 ORBIT_DEG=5.64 HEIGHT_M=28 FRAMES=8 node scripts/roads/capture.mjs
+COURSES=shuri STATION=758.096 START_M=743.096 FOCUS_EAST=12 FOCUS_SOUTH=-4.1 FLANK=10 ORBIT_DEG=-70.93 HEIGHT_M=20 FRAMES=7 node scripts/roads/capture.mjs
+COURSES=nago STATION=911.02 START_M=896.02 FOCUS_EAST=2.8 FOCUS_SOUTH=-11 FLANK=9 ORBIT_DEG=-13.86 HEIGHT_M=20 FRAMES=5 node scripts/roads/capture.mjs
+```

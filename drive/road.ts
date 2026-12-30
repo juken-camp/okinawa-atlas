@@ -125,6 +125,7 @@ export function roadMaterial(
  bool shoulderOnly=surface<.5;
  vec2 pixel=clamp(fwidth(pathUV),vec2(.002),vec2(6.));
  float code=mod(profile.z,4.);
+ float approach=profile.z<16.?0.:(profile.z<32.?1.:-1.);
  vec3 zebraUV=crossingUV(stripes,vMapUv);
  vec2 zebraPixel=clamp(fwidth(zebraUV.xy),vec2(.002),vec2(6.));
  float face=dot(stripes.zw,vec2(-basis.y,basis.x))>=0.?1.:-1.;
@@ -162,7 +163,7 @@ export function roadMaterial(
  if(!foot&&!softRoad){
    float open=max(opening.x,opening.y);
    float strength=1.-smoothstep(.04,.53,open);
-   strength*=smoothstep(1.7,2.46,abs(crossing));
+   strength*=smoothstep(1.7,2.46,approach==0.?abs(crossing):-approach*crossing);
    vec2 paintPixel=vec2(pixel.x,pixel.y*paintScale);
    float line=lines(pathUV.x,stripeM,edge,lanes,controls.w,finish.z,lineInset,paintPixel);
    if(deckSpan&&lanes==2.&&finish.z!=1.){
@@ -212,11 +213,11 @@ export function roadMaterial(
    }
  }
  if(!softRoad&&(!foot||code>=2.)){
-   float marks=foot?0.:stopLine(along,pathUV.x,edge,lanes,controls,crossing,code,pixel);
+   float marks=foot?0.:stopLine(along,pathUV.x,edge,lanes,controls,crossing,code,approach,pixel);
    marks*=1.-smoothstep(-.38,-.18,across);
    if(abs(crossing)<5. && code>=2.){
      marks=max(marks,crossBars(zebraUV,zebraPixel));
-     if(paving&&profile.z>=8.&&abs(crossing)<1.45&&across>.22&&across<.62){
+     if(paving&&mod(profile.z,16.)>=8.&&abs(crossing)<1.45&&across>.22&&across<.62){
        float dotGap=length(fract(pathUV*15.)-.5);
        road=vec3(.56,.346,.045)*(.58+.42*smoothstep(.08,.27,dotGap));
      }

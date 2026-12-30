@@ -47,8 +47,21 @@ try {
       shader +
         `
       out vec4 colour;
-      uniform bool transverse;
+      uniform bool transverse, approaches;
       void main(){
+       if(approaches){
+         // Near, far and unpaired crossings, first on a two-way street,
+         // then on each signed one-way carriageway. Last channel always
+         // carries an explicit stop at the exit that must survive.
+         float a=gl_FragCoord.x<1.?1.:gl_FragCoord.x<2.?-1.:0.;
+         vec2 pitch=vec2(.012);
+         colour=vec4(
+          stopLine(17., 1.4,3.,2.,vec4(-50.,-50.,20.,0.),-3.18,3.,a,pitch),
+          stopLine(23.,-1.4,3.,2.,vec4(-50.,-50.,20.,0.), 3.18,3.,a,pitch),
+          stopLine(17.,-1.4,3.,2.,vec4(-50.,-50.,20.,8.),-3.18,3.,a,pitch),
+          stopLine(23., 1.4,3.,2.,vec4(23.,-50.,20.,-8.),3.18,3.,a,pitch));
+         return;
+       }
        float p=(gl_FragCoord.y+2.5)*.01;
        float delta=gl_FragCoord.x/128.-4.;
        float across=p*delta;
@@ -56,7 +69,7 @@ try {
        vec2 px=vec2(p,.01);
        float divider=lines(across,0.,3.,2.,0.,0.,.34,px);
        float margin=lines(2.66+across,0.,3.,2.,0.,0.,.34,px);
-       float stop=stopLine(4.*across,1.4,3.,2.,vec4(0.,0.,0.,8.),0.,0.,vec2(.1,4.*p));
+       float stop=stopLine(4.*across,1.4,3.,2.,vec4(0.,0.,0.,8.),0.,0.,0.,vec2(.1,4.*p));
        float zebra=crossBars(vec3(q,0.,4.),px);
        if(transverse){
          divider=lines(0.,q*8.,3.,2.,0.,0.,.34,vec2(.01,10.*p));
@@ -127,8 +140,17 @@ try {
         }
       }
     }
+    gl.uniform1i(gl.getUniformLocation(p, "approaches"), 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, 0, 3, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    if (gl.getError() || gl.isContextLost()) throw Error("WebGL error");
+    data.approaches = Array.from(pixels.slice(0, 12));
     return data;
   }, paintShader);
+  assert.deepEqual(
+    result.approaches,
+    [255, 0, 255, 255, 0, 255, 0, 255, 255, 255, 255, 255],
+  );
   const q = (x) => Math.round(x * 1e4) / 1e4;
   const report = {};
   for (const k of ["divider", "margin", "stop"]) {

@@ -292,7 +292,8 @@ export function describe(
       if (Math.abs(s.m - p.m) < Math.abs(crossing)) {
         crossing = s.m - p.m;
         cross = p.paint;
-        mark = cross.code + cross.tactile * 4;
+        // The low nibble retains the crossing and tactile codes.
+        mark = cross.code + cross.tactile * 4 + (p.approach ?? 0) * 16;
       }
     for (const p of stops) {
       if (p.side > 0 && Math.abs(s.m - p.m) < Math.abs(s.m - l)) l = p.m;
