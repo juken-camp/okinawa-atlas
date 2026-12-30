@@ -1,6 +1,7 @@
 // Optional shared sampler. This module is not an entry point of the school
 // map or of the road-only build. Install once, before placing any scenery.
 import { gradeTargets } from "./grade-targets.ts";
+import { coastShelf } from "./coast-shelf.ts";
 import { lowerPlain } from "./lowland.ts";
 import { passGround } from "./passes.ts";
 import { registerPasses } from "./bores.ts";
@@ -369,9 +370,19 @@ export function withRelief(
   const pass = options.portalPairs ? passGround(base, sample, rows) : undefined;
   const shared = pass?.height ?? sample;
   const plain = rows.size ? lowerPlain(shared, cover) : undefined;
-  const height = plain?.height ?? shared;
+  const shoreBase = plain?.height ?? shared;
+  const shelf =
+    options.hillside && signed
+      ? coastShelf(base, shoreBase, rows, cover, signed, field.strength, path)
+      : undefined;
+  const height = shelf ?? shoreBase;
   if (pass) registerPasses(height, pass);
-  return prepareGround(height, rows, plain?.depth);
+  return prepareGround(
+    height,
+    rows,
+    plain?.depth,
+    shelf ? shoreBase : undefined,
+  );
 }
 
 export async function streetHeight(

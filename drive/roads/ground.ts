@@ -334,13 +334,18 @@ const prepared = new WeakMap<Height, ReadonlyMap<string, Page>>();
 // The optional host may already have lowered the entire neighbourhood.
 // Fit h1 in its original datum, or an absolute coarse control can undo
 // that change on the main ribbon alone, above the joining side streets.
-const adjustment = new WeakMap<Height, Height>();
+const adjustment = new WeakMap<
+  Height,
+  { depth?: Height; shelfBase?: Height }
+>();
 export function prepareGround(
   height: Height,
   rows: ReadonlyMap<string, Page>,
   depthMetres?: Height,
+  shelfBase?: Height,
 ) {
-  if (depthMetres) adjustment.set(height, depthMetres);
+  if (depthMetres || shelfBase)
+    adjustment.set(height, { depth: depthMetres, shelfBase });
   prepared.set(height, rows);
   return height;
 }
@@ -358,7 +363,7 @@ function apply(
   const base = Float64Array.from({ length: last + 1 }, (_, i) =>
     g.userData.initialDeck(i / last),
   );
-  const depth = height && adjustment.get(height);
+  const { depth, shelfBase } = (height && adjustment.get(height)) ?? {};
   const fine = height && earthworkFor(height);
   const distance = fine && new Float32Array(last + 1).fill(Infinity);
   const shift = new Float64Array(last + 1);
@@ -380,6 +385,12 @@ function apply(
       (sample.deckWeight?.(x, z) ?? 1) *
       (1 - (coastal?.[i] ?? 0)) *
       MathUtils.smoothstep(Math.min(i, last - i) * step, 34, 120);
+    // The shared shelf was fitted to the same h1 observations. A
+    // second local correction on the ribbon alone can carve a dip.
+    if (height && shelfBase && strength[i]) {
+      const raised = (height(x, z) - shelfBase(x, z)) * 69;
+      strength[i] *= 1 - MathUtils.smoothstep(raised, 0.12, 1.2);
+    }
     if (strength[i] && delta) any = true;
     // A coarse positive residual can put the entire junction, including
     // its adjoining walks, above every local ground sample. At a fully

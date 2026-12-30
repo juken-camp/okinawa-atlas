@@ -292,3 +292,26 @@ node --test tests/roads/hillside.test.mjs
 ### 宮古の横断標示（2026-12-30）
 
 `miyako-bars` は公開道路の開発用追加経路。既存の車道網で検索し、© OpenStreetMap contributors（ODbL 1.0）の lanes/3473-1757.bin 行576〜580にある交差点の前後を利用。[国土地理院 全国最新写真](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/222302/112467.jpg)の同一画面で、交差点・沿道と横断の明るい帯を確認。タイル内の概略画素は東から (174,99)、(143,87)、(82,64)。z18はこの緯度で約0.54m/画素。個々の塗装幅や退色を実測できる解像度ではない。画像は再配布せず、横断の追加・位置調整には使用しない。
+
+## 東平安名崎と海沿いの高台（2026-12-30）
+
+- [宮古島市の景勝地](https://www.city.miyakojima.lg.jp/kanko/annai/keisyouchi.html)と[燈光会の平安名埼灯台](https://www.tokokai.org/tourlight/tourlight15/)。灯火の平均水面上43mから地上23mを引いた約20mは周囲が高台であることの傍証。測定経路から約1.4km離れているため、道路高の正解や補正値には使わない。
+- [地理院の標高タイル](https://maps.gsi.go.jp/development/demtile.html)、[利用条件](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html)。東平安名崎の例は [DEM5B](https://cyberjapandata.gsi.go.jp/xyz/dem5b_png/15/27803/14059.png)。標高の検査はz15の5A、欠測なら5B、画素中心から双線形補間して有効重み0.55以上。10Bの代用はしない。h1や元の地形画像と同じ系統の資料を含む。地表の推定値であり路面測量ではない。
+- 宮古島北岸は[地理院ベクトルタイル](https://maps.gsi.go.jp/development/vt_expt.html) `experimental_bvmap/16/55579/28096.pbf` と `seamlessphoto/18/222318/{112384,112385}.jpg` を照合。shelf-06前半は作業場の可能性があり、後半の15〜20m等高線は内陸寄り。既存の標高が高いことだけで路面を上げない判断材料とした。画像や等高線の転写・再配布はない。
+
+### 海岸の補助検査
+
+© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)、ODbL 1.0。既存の歩行網の観測位置をセルごとに集約したh1から高台の群を抽出し、各群で最も離れた2点の経緯度を小数7位に丸めた。これを車の通常検索に渡す。通行の可否は未確認。実装にこの経路表を渡さない。17本中、04、08、12、16の4本は候補固定後の採点用。最終保留の6本とは別。
+
+`PRIOR` を82fbd73、`AFTER` を反復129の作業用複製とし、前者にも後者の `scripts/roads/shelf-*` をコピーする。Node 24、ImageMagick、Python＋Pillow、同じ本体データが必要。`OUT` と `DEM` は絶対パス。DEMキャッシュを新規に作る場合だけ採点コマンドの末尾に `--fetch-gsi` を追加する。
+
+```sh
+mkdir -p "$OUT" "$DEM"
+for phase in development post; do
+  (cd "$PRIOR" && node scripts/roads/shelf-profile.mjs "$phase") > "$OUT/prior-$phase.jsonl" || exit 1
+  (cd "$AFTER" && node scripts/roads/shelf-profile.mjs "$phase") > "$OUT/after-$phase.jsonl" || exit 1
+  python3 "$AFTER/scripts/roads/shelf-score.py" "$DEM" "$OUT/prior-$phase.jsonl" "$OUT/after-$phase.jsonl" || exit 1
+done
+```
+
+5m間隔、橋と坑内を除き、主路面から舗装の設定値0.138mを引いた標高の絶対差と、5mずつずらした30mの勾配の絶対差。開発13本は5A 822点、5B 256点、照合SHA256 `26308a7667e1498e4b0cb315ad9ccf43818502283cc51e7cdd0776f1990b7d54`。事後4本は227点、86点、`2ceace9d75267dd8b4d69e1824cdf8fc1c38d9d18308eb277c9cd0fc06e742a9`。1mmの位置ずれ、経路の不足や群の混在、DEM欠測での中断も確認した。
