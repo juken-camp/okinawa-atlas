@@ -1,3 +1,4 @@
+import {shelter} from "./open-sided.ts";
 import type { LobbyScreen } from "./entrance-court.ts";
 import { regionalHeight } from "./settlements.ts";
 import { farmGroup, structure } from "./structure-use.ts";
@@ -474,6 +475,9 @@ export function neighbourhood(
         d: number;
       }[];
       for (const { b, x: dx, z: dz } of near) {
+        // Keep the plot reserved below. A canopy does not enclose a room,
+        // reflect windows, block the horizon like a wall, or have a door.
+        if (shelter(b)) continue;
         const ring: T.Vector2[] = [];
         for (let j = 1; j < b.length; j += 2)
           ring.push(

@@ -1,3 +1,5 @@
+import {shelter} from "./open-sided.ts";
+import {openShell} from "./open-shell.ts";
 import { courtMesh, courtShader, entranceCourt, lobbyScreen, type LobbyScreen } from "./entrance-court";
 import { regionalHeight } from "./settlements.ts";
 import { structure } from "./structure-use.ts"
@@ -213,6 +215,7 @@ function city(
     vertices.push(x, y, z);
     colors.push(col.r, col.g, col.b);
   }
+  let shelterCount=0, plateauShelters=0;
   let gsiCount = 0, schoolCount = 0, plateauCount = 0, regionalCount = 0;
   for (const b of build) {
     const first = vertices.length/3;
@@ -277,6 +280,22 @@ function city(
       );
     }
     const work=tour?structure(b):undefined;
+    const roofOnly=tour?shelter(b):undefined;
+    if(roofOnly){
+      const built=openShell(roofOnly,shape,longestEdge,variant,
+        (x,z)=>height(left+x,top+z),
+        (x,y,z,c,u,v,id)=>{push(x,y,z,c);uv.push(u,v,id);},
+        (a,d)=>walls.push(a.x+left,a.y+top,d.x+left,d.y+top),
+        ()=>trim.push(vertices.length/3),observed?.paint);
+      if(built){
+        shelterCount++;
+        if(style.plateau)plateauShelters++;
+        if(trim.length)trim.push(vertices.length/3);
+        shells.push(shellRange(vertices,first,left,top,style.plateau,false,trim,false,
+            256 | (observed?.photo?1:0) | (work?8:0)));
+        continue;
+      }
+    }
     if (work) {
       const levels=shape.map(v=>height(left+v.x,top+v.y))
       const append: Parameters<typeof workShell>[7]=(x,y,z,c,u,v,id,grade)=>{
@@ -799,6 +818,8 @@ function city(
   if (tour) {
     mesh.userData.gsiCount = gsiCount;
     mesh.userData.plateauCount = plateauCount;
+    mesh.userData.openRoofs = shelterCount;
+    mesh.userData.openPlateau = plateauShelters;
     mesh.userData.regionalCount = regionalCount;
     mesh.userData.schoolCount = schoolCount;
     mesh.userData.walkWalls = walls;
@@ -1098,6 +1119,7 @@ export function streets(
   const added = new Map<string, ReturnType<typeof city>>();
   // The low-resolution map layer is hidden at street level. Count only the
   // detailed neighborhood meshes Three actually submits for the current eye.
+  let roofsSubmitted=0, openPlateauSubmitted=0;
   let gallerySubmitted = 0, entriesSubmitted = 0;
   let works=0, films=0, vessels=0, striped=0, assumedWorks=0;
   let photoSubmitted=0, recordedSubmitted=0, estimatedSubmitted=0;
@@ -1106,6 +1128,8 @@ export function streets(
     _camera: T.Camera, geometry: T.BufferGeometry) {
     schoolSubmitted += this.userData.schoolCount ?? 0;
     plateauSubmitted += this.userData.plateauCount ?? 0;
+    roofsSubmitted += this.userData.openRoofs ?? 0;
+    openPlateauSubmitted += this.userData.openPlateau ?? 0;
     regionalSubmitted += this.userData.regionalCount ?? 0;
     gallerySubmitted += this.userData.galleryStoreys ?? 0;
     entriesSubmitted += this.userData.lobbies ?? 0;
@@ -1337,6 +1361,7 @@ export function streets(
     triangles = 0;
     schoolSubmitted = 0;
     plateauSubmitted = 0;
+    roofsSubmitted = openPlateauSubmitted = 0;
     regionalSubmitted = 0;
     gallerySubmitted = entriesSubmitted = 0;
     works=films=vessels=striped=assumedWorks=0;
@@ -1523,6 +1548,8 @@ export function streets(
       const buildings = String(schoolSubmitted);
       if (canvas.dataset.schoolBuildings !== buildings) canvas.dataset.schoolBuildings = buildings;
       const plateau = String(plateauSubmitted);
+      const shelters=roofsSubmitted+"/"+openPlateauSubmitted;
+      if(canvas.dataset.openRoofs!==shelters) canvas.dataset.openRoofs=shelters;
       if (canvas.dataset.plateauBuildings !== plateau) canvas.dataset.plateauBuildings = plateau;
       if (canvas.dataset.entryCourts !== String(entriesSubmitted)) canvas.dataset.entryCourts = String(entriesSubmitted);
       if (canvas.dataset.galleryStoreys !== String(gallerySubmitted)) canvas.dataset.galleryStoreys = String(gallerySubmitted);

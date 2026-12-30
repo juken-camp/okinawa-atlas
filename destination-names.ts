@@ -5,7 +5,11 @@ import points from "./destination-points.json" with { type: "json" };
 import type { Point } from "./explore.ts";
 
 type Site = Pick<Point, "name" | "kind" | "lon" | "lat">;
-type Entry = Site & { aliases: string[]; district?: string };
+type Entry = Site & {
+  aliases: string[];
+  district?: string;
+  branch?: { chain: string; zone: string; note: string };
+};
 const entries: [name: string, kind: string, lon: number, lat: number, ...aliases: string[]][] = [
   ["那覇空港", "空港", 127.65117, 26.20629, "なはくうこう", "Naha Airport", "OKA", "OKA Airport", "那霸機場"],
   ["宮古空港", "空港", 125.297422, 24.779375, "宮古島空港", "みやこくうこう", "みやこじまくうこう", "みやこ島空港", "Miyako Airport", "Miyakojima Airport", "MMY", "MMY Airport"],
@@ -93,7 +97,9 @@ const key = (s: string) => s.normalize("NFKD").replace(/\u0304/g, "").normalize(
   .toLowerCase().replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 96))
   .replace(/[・.,、\s‐‑–-]/gu, "").replaceAll("&", "and");
 function register(site: Entry) {
-  byName.set(site.name, site);
+  // A named branch is a view of an existing catalogue item. Its name
+  // alone must never certify a saved label or become a new map record.
+  if (!site.branch) byName.set(site.name, site);
   // An island or town name on its own does not specify the ferry landing.
   if (site.kind !== "港" || site.name.includes("港"))
     bySpelling.set(key(site.name), site);
@@ -111,6 +117,33 @@ function register(site: Entry) {
 for (const [name, kind, lon, lat, ...aliases] of entries)
   register({ name, kind, lon, lat, aliases });
 for (const site of points) register(site);
+
+// Existing supermarket records retain the chain but omit OSM's branch tag.
+// The official address and the local record were checked independently.
+// These keys constrain an exact search. They never supply a new position.
+const branches: [chain: string, label: string, lon: number, lat: number, zone: string,
+  note: string, ...aliases: string[]][] = [
+  ["イオン", "那覇店", 127.66579, 26.19694, "那覇市 金城五丁目",
+    "那覇市金城5-10-2。店舗の代表点です。小禄駅2階の連絡通路に直結しています。",
+    "いおんなはてん", "AEON Naha", "AEON Naha Shopping Center"],
+  ["イオン", "名護店", 127.98475, 26.60984, "名護市 字名護",
+    "名護市字名護見取川原4472。店舗の代表点です。", "いおんなごてん", "AEON Nago", "AEON Nago Shopping Center"],
+  ["イオンスタイル", "てだこ浦西駅前", 127.74106, 26.24314, "浦添市 前田三丁目",
+    "浦添市前田3-19-40。店舗の代表点です。駅とバス停は別に選べます。",
+    "いおんすたいるてだこうらにしえきまえ", "AEON Style Tedako Uranishi"],
+  ["マックスバリュ", "牧志店", 127.69082, 26.21878, "那覇市 牧志二丁目",
+    "那覇市牧志2-10-1。店舗の代表点です。", "まっくすばりゅまきしてん", "MaxValu Makishi"],
+  ["マックスバリュ", "若狭店", 127.67362, 26.22104, "那覇市 若狭一丁目",
+    "那覇市若狭1-19-1。店舗の代表点です。", "まっくすばりゅわかさてん", "MaxValu Wakasa"],
+  ["ユニオン", "津嘉山店", 127.71396, 26.1929, "南風原町 字津嘉山",
+    "南風原町字津嘉山1324。店舗の代表点です。駐車場は別に選べます。",
+    "フレッシュプラザユニオン津嘉山店", "ゆにおんつかざんてん", "Union Tsukazan Store"],
+  ["サンエー", "石嶺店", 127.72833, 26.23346, "那覇市 首里石嶺町三丁目",
+    "那覇市首里石嶺町3-4-1（V21食品館 石嶺店）。店舗の代表点です。",
+    "サンエーV21食品館石嶺店", "V21食品館石嶺店", "さんえーいしみねてん"],
+];
+for (const [chain, label, lon, lat, zone, note, ...aliases] of branches)
+  register({ name: chain + label, kind: "スーパー", lon, lat, aliases, branch: { chain, zone, note } });
 
 export const extraDestinations: Point[] = points.map(({ name, kind, lon, lat, amenity }) =>
   ({ name, kind, lon, lat, amenity }));

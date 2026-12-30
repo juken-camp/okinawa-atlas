@@ -127,6 +127,7 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
       photo = 0,
       mapped = 0,
       estimated = 0;
+    let shelters = 0, openPlateau=0;
     let works = 0,
       films = 0,
       vessels = 0,
@@ -155,6 +156,10 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
         if (row.roofFlags & 32) vessels++;
         if (row.roofFlags & 64) striped++;
         if (row.roofFlags & 128) inferred++;
+        if (row.roofFlags & 256) {
+          shelters++;
+          if (row.plateau) openPlateau++;
+        }
       }
     }
     let a = 0,
@@ -180,6 +185,8 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
     mesh.userData.galleryStoreys = galleries;
     mesh.userData.lobbies = lobbies;
     mesh.userData.plateauCount = plateau;
+    mesh.userData.openRoofs = shelters;
+    mesh.userData.openPlateau = openPlateau;
     mesh.userData.schoolCount = school;
     mesh.userData.regionalCount = regional;
     mesh.userData.roofPhoto = photo;

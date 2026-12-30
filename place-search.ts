@@ -5,6 +5,7 @@ import {
   type Amenities,
 } from "./amenity-search.ts";
 import {
+  namedParks,
   parkAnchor,
   parkingQuery,
   findParks,
@@ -118,6 +119,15 @@ export function searchAt(
       }
       if (!parks) return deliver(q, [], "駐車場を確認中…");
       const exact = findParks(parks, parking, origin);
+      const nameNote =
+        "名称の検索結果です。利用制限や開放時間は施設にご確認ください。";
+      const filtered =
+        parking.free ||
+        parking.paid ||
+        parking.mobility ||
+        parking.electric ||
+        parking.allDay ||
+        parking.publicOnly;
       if (
         parking.terms.length &&
         !parking.city &&
@@ -127,6 +137,12 @@ export function searchAt(
         const anchor = parkAnchor(parking, findPlaces(search, ref, 12));
         if (anchor) {
           const nearby = findParks(parks, parking, origin, anchor);
+          // “X駐車場” can itself be a registered name. A new result
+          // for X must not replace that lot with an unrelated one nearby.
+          if (nearby.places.length && !parking.around && !filtered) {
+            const named = namedParks(q, findPlaces(q, ref));
+            if (named.length) return deliver(q, named, nameNote);
+          }
           if (nearby.places.length || parking.around)
             return deliver(q, nearby.places, nearby.note);
         }
@@ -134,27 +150,12 @@ export function searchAt(
           return deliver(q, [], "周辺を確認中…");
       }
       const { places, note } = exact;
-      if (
-        places.length ||
-        parking.city ||
-        !parking.terms.length ||
-        parking.free ||
-        parking.paid ||
-        parking.mobility ||
-        parking.electric ||
-        parking.allDay ||
-        parking.publicOnly
-      )
+      if (places.length || parking.city || !parking.terms.length || filtered)
         return deliver(q, places, note);
       // Keep exact named facilities searchable even if they have no access
       // information. Never rank such records in the parking comparison.
       const direct = findPlaces(q, ref);
-      if (direct.length)
-        return deliver(
-          q,
-          direct,
-          "名称の検索結果です。利用制限や開放時間は施設にご確認ください。",
-        );
+      if (direct.length) return deliver(q, direct, nameNote);
       if (!loading) return deliver(q, [], note);
     }
     // An optional catalogue, shared by the address, route and 3D dialogs.

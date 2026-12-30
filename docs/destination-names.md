@@ -11,6 +11,31 @@
 | Okinawa World、せーふぁうたき、OkiMu | おきなわワールドのテーマパーク、斎場御嶽、沖縄県立博物館・美術館。 |
 | 県立中部病院、琉大病院 | うるま市宮里の沖縄県立中部病院、宜野湾市喜友名の琉球大学病院。店舗、診療所、過去の停留所は各名称でも選べる。 |
 
+## 支店名を入力したとき
+
+「イオン那覇店」なら店舗の代表点を先頭に出し、店内のカフェも残す。小禄駅からは２階の連絡通路で直結するという店舗の案内を添える。駅、出入口、駐車場はそれぞれの名前で選ぶ。館内の経路や乗降・駐車場所を示す位置には置き換えない。
+
+[イオン琉球の店舗一覧](https://www.aeon-ryukyu.jp/store/)と[英語の店舗一覧](https://world.aeon-ryukyu.jp/en/store/)のほか、各店舗の公開住所を2026年12月に確認した。地図側は[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)の[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)のデータ（[Geofabrik Kyushu](https://download.geofabrik.de/asia/japan/kyushu.html)、2026年12月17日分）。表の各建物は `shop=supermarket` で、名称と `branch` をつなぐと運営者の店名に一致する。
+
+| 公式の店舗案内 | 公表住所 | 既存の地点を特定した根拠 |
+| --- | --- | --- |
+| [イオン那覇店](https://www.aeon-ryukyu.jp/store/aeon/naha/) | 那覇市金城5-10-2 | [way 93092753](https://www.openstreetmap.org/way/93092753) の町名・街区・号・郵便番号・店舗URL、町丁目「金城五丁目」 |
+| [イオン名護店](https://www.aeon-ryukyu.jp/store/aeon/aeon_nago/) | 名護市字名護見取川原4472 | [way 415456937](https://www.openstreetmap.org/way/415456937) の支店名と、同じ外形に含まれる地番「名護市字名護4472」 |
+| [イオンスタイルてだこ浦西駅前](https://www.aeon-ryukyu.jp/store/aeon/tedako_uranishi/) | 浦添市前田3-19-40 | [way 1288047382](https://www.openstreetmap.org/way/1288047382) の町名・街区・号・郵便番号・店舗URL、町丁目「前田三丁目」 |
+| [マックスバリュ牧志店](https://www.aeon-ryukyu.jp/store/maxvalu/makishi/) | 那覇市牧志2-10-1 | [way 169423591](https://www.openstreetmap.org/way/169423591) の町名・街区・号・郵便番号・店舗URL、町丁目「牧志二丁目」 |
+| [マックスバリュ若狭店](https://www.aeon-ryukyu.jp/store/maxvalu/wakasa/) | 那覇市若狭1-19-1 | [way 588222359](https://www.openstreetmap.org/way/588222359) の町名・街区・号・郵便番号、町丁目「若狭一丁目」 |
+
+ほかに、次の２店は2026年12月に公式の店舗案内・支店タグと既存の地番を照合した。それぞれの建物内に、該当するスーパーの代表点が１件だけあり、公表住所の地番も同じ外形内にある。住所を入力した場合は地番のまま扱う。
+
+| 公式の店舗案内 | 公表住所 | 既存の地点を特定した根拠 |
+| --- | --- | --- |
+| [ユニオン津嘉山店](https://union-okinawa.com/storelist/) | 南風原町字津嘉山1324 | [way 552370397](https://www.openstreetmap.org/way/552370397) の津嘉山店。[改装のお知らせ](https://union-okinawa.com/news/5243/)も確認。店舗と駐車場は別々に選べる。 |
+| [サンエー V21食品館 石嶺店](https://www.san-a.co.jp/store/671/) | 那覇市首里石嶺町3-4-1 | [way 1004193939](https://www.openstreetmap.org/way/1004193939) の石嶺店。「丸三 サンエー石嶺店」や石嶺駅とは別の地点。 |
+
+支店の正式名、登録した読み・英字表記の全体が一致する場合だけ、既存の店舗を検索する。元のチェーン名、種類、経緯度と市町村を含む町域が一致したときに限って、結果の表示名を補う。位置を追加せず、近い店舗への置換もしない。「イオン」「スーパー」での一覧やほかの支店、バス停、レンタサイクル、保存地点はそのまま残す。
+
+那覇店とてだこ浦西駅前は、公開住所の番地まで一致し、住所データに個別の位置がない場合だけ代表点の候補にする。住所を収録済みなら番地を優先する。端末内の検査は `node --test tests/retail-branches.test.mjs` で実行できる。
+
 ## 位置を確認した検索用の代表点
 
 次の3件は[地点データ](../destination-points.json)で名称と座標を保持する。公式案内で所在地と用途を、地図資料で位置と地物の種類を確認した。座標は [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) の [Geofabrik 九州版](https://download.geofabrik.de/asia/japan/kyushu.html) 2026年12月17日分から得た。地点データと別名照合用の地図情報には [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) が適用される。

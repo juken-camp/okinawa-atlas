@@ -1,3 +1,4 @@
+import {attachShelters,extraShelters} from "./open-sided.ts";
 import { packed } from "../locality.ts";
 import { attachStores, storeAt } from "./store-survey.ts";
 import { attachStructures } from "./structure-use.ts";
@@ -23,6 +24,7 @@ export function markSurvey(key: string, rows: number[][]) {
   for (let i = 0; i < count; i++) plateau.add(rows[i]);
   attachFirmHeights(key, 0, rows, count);
   attachStructures(key, rows, count);
+  attachShelters(key, rows, count);
   attachStores(key, 0, rows);
 }
 const schoolArea = new WeakSet<number[]>();
@@ -103,6 +105,13 @@ export async function district(
   const finish = districtFinishes(key, (rows) => {
     if (ready) later?.(rows, true);
   });
+  let canopies: number[][] = [];
+  // Independently stream open roofs. Do not mix the rows into PLATEAU,
+  // the address registry or the indexed roof-colour survey.
+  const extra = extraShelters(key).then((rows) => {
+    if (ready && rows.length) later?.(rows);
+    else canopies = rows;
+  });
   const more = extraSurvey(key)
     .catch(() => [])
     .then((rows) => {
@@ -114,7 +123,7 @@ export async function district(
   const pair = (earlyPair && (await earlyPair)) || (await primaryFacades(key));
   if (!pair) throw Error(key);
   const [base, data] = pair;
-  if (!later) await Promise.all([more, finish.ready]);
+  if (!later) await Promise.all([more, extra, finish.ready]);
   markSurvey(key, base);
   const rows = combine(base, data, key);
   finish.add(0, base);
@@ -124,7 +133,7 @@ export async function district(
   }
   ready = true;
   return {
-    rows: rows.concat(early),
+    rows: rows.concat(early, canopies),
     lots: (data?.[3] || []) as number[][],
   };
 }

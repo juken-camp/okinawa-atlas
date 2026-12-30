@@ -225,6 +225,14 @@ export function loadParks() {
     }));
 }
 
+// A name from the ordinary gazetteer carries no evidence of public use.
+// Keep all exact matches, including different sites with the same name.
+export function namedParks(input: string, matches: Point[]) {
+  const key = (s: string) => fold(s).replace(/\s+/gu, "");
+  const name = key(input);
+  return matches.filter((p) => p.kind === "駐車場" && key(p.name) === name);
+}
+
 // Promoting a partial name (e.g. a branch of a chain) would silently
 // redirect visitors to the wrong town. Use one unambiguous, exact place.
 export function parkAnchor(q: ParkQuery, matches: Point[]) {

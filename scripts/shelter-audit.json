@@ -1,0 +1,33 @@
+{
+  "gsi": {
+    "areas": 61007,
+    "buildings": 12423,
+    "campus": 188,
+    "candidates": 28970,
+    "complete": 53568,
+    "counts": {
+      "3111": 7761,
+      "3112": 3
+    },
+    "detail": 91,
+    "distant": 4475,
+    "inputHash": "fcc947ad4279a1ac951cf8147b5b3ce9452fb2c565cea9e16fadecb052387fb6",
+    "lines": 66331,
+    "otherRoof": 1355,
+    "parking": 115,
+    "schoolMarkers": 3,
+    "street": 2556,
+    "tiles": 1303,
+    "traceSha256": "0c6c4a71b7cc6defa5b48c3009adda5178606068f10152ec90f982692ff6be0b"
+  },
+  "indexSha256": "acff53244c37f4e3bb0ebfc7a6eb542875198a38f4f9617f90f84c0c702c02ab",
+  "plateau": {
+    "不明": 81,
+    "堅ろう無壁舎": 68,
+    "普通無壁舎": 34,
+    "鉄筋コンクリート造": 13,
+    "鉄骨造": 8
+  },
+  "rawSha256": "2f936e621841e1e350a02b3c2b0d16fdc99750a9c7f96c8dc134b469ec5f5daa",
+  "source": "7983e755a28cedd5468bbce8d01d8711c4a5934e40a088a52a95e06a44658ccb"
+}

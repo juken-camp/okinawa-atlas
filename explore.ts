@@ -541,6 +541,16 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
    }
    // Match the entire spelling before interpreting e.g. Motobu Port as
    // "any port in Motobu". Distance only breaks ties within a rank.
+   if(preferred?.branch && preferred.branch.chain===p.name && preferred.kind===p.kind &&
+      preferred.lon===p.lon && preferred.lat===p.lat && !sourceLandmark(p) &&
+      preferred.branch.zone===placeDistrict(p)){
+     // Label this result only. Preserve the shared point, all other
+     // branches and the order of ordinary chain/category searches.
+     const shop={...p,name:preferred.name,amenity:preferred.branch.note}
+     result.push({p:shop,rank:-.15,d:distance(origin,p)})
+     found=true
+     continue
+   }
    if(preferred?.name===p.name && preferred===reviewedDestination(p)){
      result.push({p,rank:-.15,d:distance(origin,p)})
      found=true

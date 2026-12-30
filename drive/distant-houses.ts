@@ -1,3 +1,4 @@
+import {shelter} from "./open-sided.ts";
 import { regionalHeight } from "./settlements.ts";
 import * as T from "three";
 import { distantView } from "./distant-view.ts";
@@ -34,7 +35,7 @@ export function settlement(
         top = Math.floor(j / 32) * 128;
       for (const r of rows) {
         const metres = regionalHeight(r);
-        if (metres < 3 || r.length < 7 || r.length > 191) continue;
+        if (metres < 3 || r.length < 7 || r.length > 191 || shelter(r)) continue;
         const d2 = (left + r[1] / 128 - a) ** 2 + (top + r[2] / 128 - b) ** 2;
         if (d2 > 13 * 13 || metres * metres < d2 * 0.18) continue;
         candidates.push({ ring: r, left, top, key: d2 / (6 + metres * metres) });

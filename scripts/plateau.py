@@ -1,5 +1,6 @@
 """Naha FY2020 PLATEAU LOD1 3D Tiles -> merged ODbL street tiles.
-Run buildings.py first. Requires DracoPy, numpy, shapely, pyproj.
+--shelter-survey OUT.json audits the published PLATEAU prefix without writing tiles.
+Run buildings.py first for the original merge. Requires DracoPy, numpy, shapely, pyproj.
 """
 
 import json, struct, gzip, sys, hashlib
@@ -11,12 +12,25 @@ from shapely import Polygon, STRtree, polygons, coverage_union_all, get_parts
 
 transform = Transformer.from_crs(4978, 4979, always_xy=True)
 base = Path(sys.argv[1])
+survey = "--shelter-survey" in sys.argv[2:]
+shelters = {}
+survey_rows = {}
 
 
 def read(path):
     data = path.read_bytes()
     a, b, c, d = struct.unpack_from("<4I", data, 12)
     meta = json.loads(data[28 + a + b : 28 + a + b + c])
+    if survey:
+        for index, gid in enumerate(meta["gml_id"]):
+            cls = meta["bldg:class"][index]
+            if cls not in {"普通無壁舎", "堅ろう無壁舎"}:
+                continue
+            # These are batch-table attributes, not classifications from height.
+            fields = ("uro:BuildingDetailAttribute_uro:buildingStructureType", "uro:lod1HeightType")
+            info = [cls, *(meta[k][index] for k in fields)]
+            if shelters.setdefault(gid, info) != info:
+                raise ValueError(f"{gid}: inconsistent metadata")
     heights = meta.get("bldg:measuredHeight")
     if isinstance(heights, dict):
         heights = np.frombuffer(
@@ -88,7 +102,7 @@ for file in sorted(base.glob("*.b3dm")):
         items[gid] = (shape, h)
 tiles = {}
 all_shapes = []
-for shape, h in items.values():
+for (gid, part), (shape, h) in items.items():
     points = np.rint(np.array(shape.exterior.coords[:-1])).astype(int)
     points = points[(points != np.roll(points, 1, axis=0)).any(axis=1)]
     if len(points) < 3:
@@ -97,15 +111,19 @@ for shape, h in items.values():
     tiles.setdefault((x, y), []).append(
         [h, *(points - [x * 16384, y * 16384]).ravel().tolist()]
     )
+    if gid in shelters:
+        survey_rows.setdefault(f"{x}-{y}", []).append(
+            [len(tiles[(x, y)]) - 1, gid, part, *shelters[gid]]
+        )
     all_shapes.append(shape)
 print(len(items), len(all_shapes), flush=True)
 # In audit mode never overwrite a city tile. Check the complete ordered
 # prefix (including its heights) against a fresh decode of the source B3DMs.
-audit = "--audit" in sys.argv[2:]
+audit = survey or "--audit" in sys.argv[2:]
 manifest = {}
 tree = STRtree(all_shapes)
 for (x, y), rows in tiles.items():
-    file = Path(f".geodata/blocks/{x}-{y}.bin")
+    file = Path("public" if survey else ".geodata") / f"blocks/{x}-{y}.bin"
     osm = json.loads(gzip.decompress(file.read_bytes()))
     if audit:
         if osm[:len(rows)] != rows:
@@ -127,7 +145,13 @@ for (x, y), rows in tiles.items():
     )
 
 
-if audit:
+if survey:
+    if manifest != json.loads(Path("scripts/plateau-audit.json").read_bytes()):
+        raise ValueError("Published blocks differ from the verified inputs")
+    result = Path(sys.argv[sys.argv.index("--shelter-survey") + 1])
+    result.write_text(json.dumps(survey_rows, ensure_ascii=False, sort_keys=True) + "\n")
+    print("Open-sided structures", sum(map(len, survey_rows.values())))
+elif audit:
     Path("scripts/plateau-audit.json").write_text(
         json.dumps(manifest, sort_keys=True, indent=2) + "\n"
     )

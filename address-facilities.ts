@@ -16,6 +16,16 @@ type Published = {
 };
 const addresses: Published[] = [
   {
+    city: "那覇市", town: "金城", readings: ["かなぐすく"], latin: ["kanagusuku"],
+    zip: "9010155", chome: 5, numbers: "5-10-2",
+    name: "イオン那覇店", kind: "スーパー",
+  },
+  {
+    city: "浦添市", town: "前田", readings: ["まえだ"], latin: ["maeda"],
+    zip: "9012102", chome: 3, numbers: "3-19-40",
+    name: "イオンスタイルてだこ浦西駅前", kind: "スーパー",
+  },
+  {
     city: "北中城村", town: "ライカム", readings: ["あざらいかむ"], latin: ["rycom", "raikamu"],
     county: ["中頭郡", "nakagami"], zip: "9012306", numbers: "1",
     name: "イオンモール沖縄ライカム", kind: "商店",

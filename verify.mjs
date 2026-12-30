@@ -1234,3 +1234,6 @@ import "./tests/actor-posture.test.mjs";
 import "./tests/spoken-addresses.test.mjs";
 import "./tests/venue-inputs.test.mjs";
 import "./tests/airport-car.test.mjs";
+import "./tests/open-roofs.test.mjs";
+import "./tests/retail-branches.test.mjs";
+import "./tests/named-parking.test.mjs";
