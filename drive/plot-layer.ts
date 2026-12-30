@@ -1,3 +1,5 @@
+import { patchStream } from "./park-peaks.ts";
+import counts from "./park-crowns.json";
 import { canopyStream } from "./canopy.ts";
 import { readSpaces, spaceCoverage, type GreenSite } from "./green-spaces.ts";
 import {
@@ -64,6 +66,7 @@ export function nearPlots(refresh: () => void) {
   let sites: GreenSite[] = [];
   const spaces = spaceCoverage();
   const crowns = canopyStream(seen, refresh);
+  const peaks = patchStream(counts, refresh);
   preparing(greenSites()).then((data) => {
     if (!alive || !data.length) return;
     sites = data;
@@ -168,8 +171,13 @@ export function nearPlots(refresh: () => void) {
       origin.value.set(x / 69, z / 69);
       tex.needsUpdate = true;
     }
+    // Only request the fine CHM data where mapped parks or campuses are
+    // in range. Keep the 8.6 m layer active if masks or peaks are missing.
+    peaks.update(ox, oz, spaces.greens > 0);
     return {
       walls,
+      peakPages: peaks.ready,
+      peaks: peaks.nearby(ox, oz, innerWidth < 800 ? 124 : 164),
       surfaces,
       greens: spaces.greens,
       parkArea: gardens || !!spaces.greens,
@@ -193,6 +201,7 @@ export function nearPlots(refresh: () => void) {
     dispose() {
       alive = false;
       crowns.dispose();
+      peaks.dispose();
       if (mask.value === tex) mask.value = null;
       if (shore.value === edge) shore.value = null;
       edge.dispose();

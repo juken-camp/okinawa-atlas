@@ -66,8 +66,12 @@ export function plantHeight(code: number, seed: number) {
   return crownHeight(code) || 4.1 + ((seed >>> 13) % 50) * 0.123;
 }
 
-async function load(key: string, signal: AbortSignal) {
-  const response = await fetch("./canopy/" + key + ".bin", { signal });
+export async function canopyBuffer(
+  folder: "canopy" | "park-canopy",
+  key: string,
+  signal: AbortSignal,
+) {
+  const response = await fetch("./" + folder + "/" + key + ".bin", { signal });
   if (!response.ok || !response.body) throw Error("樹冠高の範囲外です");
   const buffer = await new Response(
     response.body.pipeThrough(new DecompressionStream("gzip")),
@@ -78,21 +82,22 @@ async function load(key: string, signal: AbortSignal) {
 // The horizon can see distant cells that never get vegetation geometry.
 // Stream only the observer's tile and any neighbour within 280m, before
 // the 164m placement radius reaches a seam. No requests in the main map.
-export function canopyStream(
+export function canopyPages<T>(
   available: ReadonlySet<string>,
   refresh: () => void,
-  loadPage = load,
+  loadPage: (key: string, signal: AbortSignal) => Promise<T>,
+  validate: (data: T) => boolean,
 ) {
-  type Entry = { request: AbortController; data?: Uint8Array };
+  type Entry = { request: AbortController; data?: T };
   const pages = new Map<number, Entry>();
   const id = (x: number, z: number) => x * 65536 + z;
   const tile = 128 * 69;
-  function update(x: number, z: number) {
+  function update(x: number, z: number, enabled = true) {
     const selected = new Set<number>();
     for (let u = Math.floor((x - 280) / tile); u <= (x + 280) / tile; u++)
       for (let v = Math.floor((z - 280) / tile); v <= (z + 280) / tile; v++) {
         const page = coverKey(u, v);
-        if (!available.has(page)) continue;
+        if (!enabled || !available.has(page)) continue;
         const key = id(u, v);
         selected.add(key);
         if (pages.has(key)) continue;
@@ -100,7 +105,7 @@ export function canopyStream(
         pages.set(key, entry);
         loadPage(page, entry.request.signal)
           .then((data) => {
-            if (pages.get(key) !== entry || data.length !== coverCount) return;
+            if (pages.get(key) !== entry || !validate(data)) return;
             entry.data = data;
             refresh();
           })
@@ -116,10 +121,10 @@ export function canopyStream(
   }
   return {
     update,
-    at: (x: number, z: number) =>
-      pages.get(id(Math.floor(x / 128), Math.floor(z / 128)))?.data?.[
-        coverCell(x, z)
-      ] ?? 0,
+    tileAt: (u: number, v: number) => pages.get(id(u, v))?.data,
+    each(visit: (data: T) => void) {
+      for (const entry of pages.values()) if (entry.data) visit(entry.data);
+    },
     get ready() {
       let n = 0;
       for (const p of pages.values()) if (p.data) n++;
@@ -130,4 +135,24 @@ export function canopyStream(
       pages.clear();
     },
   };
+}
+
+export function canopyStream(
+  available: ReadonlySet<string>,
+  refresh: () => void,
+  loadPage = (key: string, signal: AbortSignal) =>
+    canopyBuffer("canopy", key, signal),
+) {
+  const pages = canopyPages(
+    available,
+    refresh,
+    loadPage,
+    (data) => data.length === coverCount,
+  );
+  return Object.assign(pages, {
+    at: (x: number, z: number) =>
+      pages.tileAt(Math.floor(x / 128), Math.floor(z / 128))?.[
+        coverCell(x, z)
+      ] ?? 0,
+  });
 }

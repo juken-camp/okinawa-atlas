@@ -211,6 +211,7 @@ try {
     console.log("Course", id);
     const errors = [];
     const heights = { f1: 0, b2: 0, recovered: false, source: null };
+    let parkPages = 0;
     let skippedGuide = 0;
     let failedTiles = 0,
       groveRequests = 0;
@@ -302,6 +303,11 @@ try {
           pendingRoofs.push(r);
           return;
         }
+      }
+      if (url.pathname.includes("/park-canopy/")) {
+        parkPages++;
+        if (env.PARK_PEAKS === "off" || env.CROWNS === "off")
+          return r.abort();
       }
       if (/\/overcast(?:-pmrem\.bin|\.webp)$/.test(url.pathname)) {
         ++cloudRequests;
@@ -859,6 +865,19 @@ try {
               "mapped trees outside the full geometry budget",
             );
           }
+        }
+        if (env.PARK_PEAKS) {
+          const { parkCrowns, parkCrownPages, crownAnchors, canopy } = sample.stats;
+          assert.ok(+parkCrowns >= 0 && +parkCrowns <= +crownAnchors && +parkCrowns <= +canopy);
+          assert.ok(+parkCrownPages <= 4 && +parkCrownPages <= parkPages);
+          if (env.PARK_PEAKS === "required") {
+            assert.ok(+parkCrowns > 0 && +parkCrownPages > 0, "no fine CHM anchors placed");
+          }
+          if (env.PARK_PEAKS === "off") {
+            assert.equal(+parkCrowns, 0);
+            assert.equal(+parkCrownPages, 0);
+          }
+          console.log("Park peaks", name, +parkCrowns, "of", +crownAnchors, "fine pages", +parkCrownPages);
         }
         if (env.CROWNS) {
           const n = +sample.stats.crownHeights,

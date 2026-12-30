@@ -1,10 +1,10 @@
+import { footfalls, powertrain } from "./travel-sound.ts";
+import { outdoorLayer, type OutdoorScene } from "./outdoor-sound.ts";
 import {
   acousticScreen,
   echoMetres,
   speedOfSound,
   streetReturns,
-  type SoundPoint,
-  type SoundWalls,
 } from "./street-acoustics.ts";
 
 // Local diegetic sound effects. Nothing is fetched or recorded. Construct
@@ -12,16 +12,15 @@ import {
 // at high playback multipliers. Positions in the sound field are metres.
 type Location = { x: number; y?: number; z: number };
 type Car = Location & { speed: number; id: number };
-type Scene = {
-  camera: SoundPoint;
-  walls?: SoundWalls;
-  yaw: number;
+type Scene = OutdoorScene & {
   seconds: number;
   metres: number;
+  stepPhase?: number;
+  playback?: number;
+  slope?: number;
   moving: boolean;
   speed: number;
   walk: boolean;
-  wet: boolean;
   shelter?: number;
   lift: number;
   shore?: Location;
@@ -181,7 +180,8 @@ export function streetMixer(c: BaseAudioContext) {
     gain.connect(bus);
     beds.push(gain.gain);
     s.start(0, Math.random() * data.duration);
-    return (vol: number, pan = 0, hz = frequency, rate = 1) => {
+    return (vol: number, pan = 0, hz = frequency, rate = 1, initial = 0) => {
+      if (initial) s.playbackRate.setValueAtTime(initial, c.currentTime);
       ease(stereo.pan, limit(pan));
       ease(f.frequency, hz);
       ease(s.playbackRate, rate, 0.14);
@@ -189,6 +189,7 @@ export function streetMixer(c: BaseAudioContext) {
     };
   }
   const chassis = bed(loop, "lowpass", 460, 0.47, foreground);
+  const engine = powertrain();
   // The local send contains only the contact sounds below the listener.
   // Keep the engine, passing vehicles, rain and surf off this send.
   const local = c.createGain();
@@ -242,10 +243,15 @@ export function streetMixer(c: BaseAudioContext) {
     rainR = bed(noise, "highpass", 1110, 0.62);
   const passing = bed(noise, "bandpass", 1000, 0.41, foreground);
   const passingEngine = bed(loop, "lowpass", 690, 0.61, foreground);
-  // Reuse three alternating heel/toe buffers and one panner. Never queue
-  // missed footsteps after a seek, a delayed frame or a ×60 preview.
-  const shoe = c.createStereoPanner();
-  shoe.connect(local);
+  // Keep the heel attack on its own side, even while the tail of the
+  // previous shoe is still decaying. No automation across the strike.
+  const steps = footfalls();
+  const shoes = [-0.18, 0.18].map((side) => {
+    const pan = c.createStereoPanner(), contact = c.createGain();
+    pan.pan.value = side;
+    contact.connect(pan).connect(local);
+    return { contact, active: undefined as AudioBufferSourceNode | undefined };
+  });
   const soles = [0, 1, 2].map((n) => {
     const b = c.createBuffer(1, 5664, 24000),
       d = b.getChannelData(0);
@@ -264,10 +270,8 @@ export function streetMixer(c: BaseAudioContext) {
     }
     return b;
   });
-  let activeStep: AudioBufferSourceNode | undefined;
-  let lastFoot = -1,
-    lastAt = -1,
-    id: number | undefined,
+  const outdoors = outdoorLayer(c, out, noise, spatial);
+  let id: number | undefined,
     lastRange = 0,
     lastT = 0;
   return (state?: Scene) => {
@@ -276,11 +280,16 @@ export function streetMixer(c: BaseAudioContext) {
       // sends too, so the previous vehicle or shoe cannot resume later.
       ease(out.gain, 0, 0.019);
       for (const gain of beds) ease(gain, 0, 0.019);
-      activeStep?.stop(c.currentTime + 0.065);
-      activeStep = undefined;
+      for (const shoe of shoes) {
+        ease(shoe.contact.gain, 0, 0.006);
+        shoe.active?.stop(c.currentTime + 0.035);
+        shoe.active = undefined;
+      }
+      steps.reset();
+      engine.reset();
+      outdoors();
       reflect(0);
       walls(0);
-      lastFoot = -1;
       id = undefined;
       return;
     }
@@ -291,6 +300,7 @@ export function streetMixer(c: BaseAudioContext) {
     const outside = cabin * (1 - roof * 0.94);
     walls(roof);
     const exterior = (1 - cover) * (1 - lift);
+    outdoors(state, exterior * cabin);
     // On the way up to the aerial view the listener leaves the shoes
     // and tyres behind, even if there are higher floors nearby.
     const localMix = (1 - cover) * Math.max(0, 1 - 5 * lift);
@@ -319,12 +329,9 @@ export function streetMixer(c: BaseAudioContext) {
     const rain = wet ? outside * (0.042 + 0.003 * swing) : 0;
     rainL(rain, -0.64);
     rainR(rain, 0.64);
-    const rev = limit(
-      (1000 + speed * (speed <= 18 ? 49 : speed <= 37 ? 26 : 17)) / 1800,
-      0.5,
-      1.84,
-    );
-    chassis(walk ? 0 : 0.216, -0.04, 310 + rev * 130, rev);
+    if (walk) engine.reset();
+    else engine.update(speed, metres, c.currentTime, state.slope);
+    chassis(engine.level, -0.04, engine.frequency, engine.rate, engine.initial);
     wheels(
       walk ? 0 : (wet ? 0.152 - 0.043 * roof : 0.096) * Math.sqrt(speed / 42),
       0.04,
@@ -358,28 +365,24 @@ export function streetMixer(c: BaseAudioContext) {
     lastRange = near?.m ?? 0;
     lastT = seconds;
     id = near?.id;
-    const foot = Math.floor(metres / 0.739);
-    if (
-      walk &&
-      lift < 0.4 &&
-      foot !== lastFoot &&
-      lastFoot !== -1 &&
-      c.currentTime - lastAt > 0.27
-    ) {
+    if (!walk || lift >= 0.4) steps.reset();
+    else if (steps.update(
+      state.stepPhase ?? metres * 8.5, speed, state.playback ?? 1, c.currentTime,
+    )) {
+      const shoe = shoes[steps.left ? 0 : 1];
       const s = c.createBufferSource();
-      s.buffer = soles[foot % soles.length];
-      s.playbackRate.value = 1 + 0.075 * Math.sin(foot * 4.8);
-      ease(shoe.pan, foot % 2 ? 0.21 : -0.21);
-      s.connect(shoe);
+      s.buffer = soles[steps.index % soles.length];
+      s.playbackRate.value = 0.93 + 0.013 * speed + 0.055 * Math.sin(steps.index * 4.8);
+      const pressure = 0.48 + 0.52 * Math.sqrt(limit(speed / 9, 0, 1));
+      shoe.contact.gain.setValueAtTime(pressure, c.currentTime);
+      s.connect(shoe.contact);
       s.start();
-      activeStep = s;
+      shoe.active = s;
       s.onended = () => {
         s.disconnect();
-        if (activeStep === s) activeStep = undefined;
+        if (shoe.active === s) shoe.active = undefined;
       };
-      lastAt = c.currentTime;
     }
-    lastFoot = walk ? foot : -1;
   };
 }
 

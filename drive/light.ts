@@ -52,8 +52,7 @@ export function sky(
   // A finite beam on the grille faces the route even during free look.
   let streetSources: ReturnType<typeof nightLights> | undefined;
   const beams = new T.SpotLight(0xfff1d3, 0, 0.91, 0.62, 0.77, 0);
-  let active = false,
-    prev = 0;
+  let active = false;
   const mobile = matchMedia("(max-width: 850px)").matches;
   sun.shadow.mapSize.setScalar(mobile ? 512 : 1024);
   Object.assign(sun.shadow.camera, {
@@ -301,9 +300,7 @@ export function sky(
     },
     frame(
       cam: T.Camera,
-      now: number,
-      playing: boolean,
-      _high: boolean, // Fade with the actual camera lift, even when reversing mid-flight.
+      weatherSeconds: number,
       lift: number,
       deck: number,
       driving: boolean,
@@ -344,10 +341,7 @@ export function sky(
       beams.position.y = deck + 0.016;
       beams.target.position.copy(beams.position).add(travel);
       beams.target.position.y = beams.position.y + grade - 0.027;
-      const dt =
-        playing && !still.matches && prev
-          ? Math.max(0, Math.min(0.1, (now - prev) / 1000))
-          : 0;
+      const dt = still.matches ? 0 : weatherSeconds;
       if (dt) nextGust(dt, !!wet.value);
       precipitation(p, deck, wet.value * exposure.drops, dt);
       const onGlass = driving && dashboard ? wet.value * exposure.drops : 0;
@@ -356,7 +350,6 @@ export function sky(
         scene.add(glass.mesh);
       }
       glass?.update(onGlass, dt);
-      prev = now;
       if (night.value && !streetSources && !street) {
         streetSources = nightLights(scene, mobile);
         streetSources.start();

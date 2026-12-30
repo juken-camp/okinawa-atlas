@@ -167,6 +167,7 @@ https://okinawa-map.jp/martini-LICENSE.txt
 歩行者の配置には周辺の建物と ESA WorldCover の土地被覆を利用。人数・外観・通行方向は演出です。
 建物前の花ブロックは Blender で作成したオリジナル模型です。位置・寸法・植え込みは演出で、個別の建物の実測ではありません。コンクリートには上記 Poly Haven の Concrete Wall 004（CC0）を加工して使用しています。
 
+/street/grove.webp は Poly Haven（island_tree_01、island_tree_02、CC0）の葉・枝・樹皮を Blender で加工。
 窓に映る街路樹は、上記 Poly Haven（island_tree_01、island_tree_02、CC0）と
 本サイトのヤシを Blender で４方向から描いた近似です。植栽は演出です。
 /street/reflection-views.webp はこれに、上記の軽自動車・ハッチバック・タクシーと
@@ -185,6 +186,9 @@ Source imagery for CHM © 2016 Maxar. CC BY 4.0.
 https://registry.opendata.aws/dataforgood-fb-forests/
 https://creativecommons.org/licenses/by/4.0/
 樹冠高の予測値を加工し、対応する地表の範囲に絞って小区画の高さ・密度・樹冠の偏りに集約しています。
+/park-canopy/ は上記の樹冠高から推定した樹頂候補に、国土地理院「全国最新写真（シームレス）」
+を加工した緑の色・明暗の判定を組み合わせたものです。
+https://maps.gsi.go.jp/development/ichiran.html#seamlessphoto
 個々の木の現在の位置・高さを測量したものではありません。樹種・樹形や植栽の間隔は推定です。
 
 雨天の空と反射光には Greg Zaal の Kloofendal Overcast Pure Sky を使用。
@@ -274,3 +278,7 @@ SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRU
 HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR
 TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+環境音の季節変化に気象庁「那覇 平年値（1991〜2020年）」の月平均気温を加工して使用。
+https://www.data.jma.go.jp/stats/etrn/view/nml_sfc_ym.php?prec_no=91&block_no=47936&year=&month=&day=&view=
+自然の音は端末内で合成した演出です。現地の録音やリアルタイムの気象情報は使用していません。

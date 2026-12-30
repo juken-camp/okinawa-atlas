@@ -1,3 +1,4 @@
+import { eligiblePeak, type Peak } from "./park-peaks.ts";
 import type { LotPlant } from "./parking-layout.ts";
 import { woodland, type Crown } from "./canopy-shape.ts";
 import { leafResponse } from "./canopy-light.ts";
@@ -18,7 +19,7 @@ import {
   plantHeight,
   seedAt,
 } from "./canopy.ts";
-import { excludedSpace } from "./green-spaces.ts";
+import { excludedSpace, PARK, CAMPUS } from "./green-spaces.ts";
 
 // This layer represents *habitat*, not an inventory of individual trees.
 // Decisions are anchored to the map grid so a camera turn, seek or reversal
@@ -84,6 +85,7 @@ export function wildPlants(
   herbs: Awaited<ReturnType<typeof loadMeadow>>,
   land?: LandLevel,
   planting: LotPlant[] = [],
+  peaks: Peak[] = [],
 ) {
   const woods: Crown[] = [],
     grass = new Batch();
@@ -93,7 +95,8 @@ export function wildPlants(
     shrubBases: number[] = [];
   let closeTrees = 0,
     estimated = 0,
-    supported = 0;
+    supported = 0,
+    parkCrowns = 0;
   let trees = 0,
     low = 0;
   const maxTrees = mobile ? 350 : 590,
@@ -210,6 +213,7 @@ export function wildPlants(
     cover: number;
     crown: number;
     anchored: boolean;
+    fine?: boolean;
   }[] = [];
   const extent = mobile ? 124 : 164;
   // Actual metre coordinates of the original CHM cells, including on
@@ -218,6 +222,42 @@ export function wildPlants(
   // rendered. Existing protected plots, coast and travel clearances win.
   const occupied = new Set<number>();
   const key = (i: number, j: number) => i * 262144 + j;
+  // Replace a coarse anchor by a locally supported peak where the higher
+  // resolution height and image both agree. No jitter, no new tree budget.
+  // Keep exact mapped tree nodes and street rows ahead of satellite peaks.
+  const refined = new Set<number>();
+  for (const { x, z, code, photo, adjacent } of peaks) {
+    const use = site(x, z);
+    if (use !== PARK && use !== CAMPUS) continue;
+    const a = x + ox,
+      b = z + oz,
+      u = a / 69,
+      v = b / 69;
+    // The centre and ring were sampled on the matching z17 grid,
+    // including parks beyond the smaller runtime orthophoto set.
+    if (
+      !eligiblePeak(code, use, plot(x, z), coverAt(u, v), photo, adjacent) ||
+      reserved(x, z)
+    )
+      continue;
+    if (avenue.some((t) => (x - t.x) ** 2 + (z - t.z) ** 2 < 3.8 ** 2))
+      continue;
+    const q = nearest(x, z);
+    if (q.d < q.w * 0.5 + 2.45 || objectAt(x, z, 1.45)) continue;
+    const k = key(Math.floor(a / crownStep), Math.floor(b / crownStep));
+    refined.add(k);
+    occupied.add(k);
+    candidates.push({
+      x,
+      z,
+      d: x * x + z * z,
+      seed: seedAt(Math.floor((a * 64) / 69), Math.floor((b * 64) / 69)),
+      cover: 2,
+      crown: code,
+      anchored: true,
+      fine: true,
+    });
+  }
   for (
     let i = Math.floor((ox - extent) / crownStep);
     i * crownStep < ox + extent;
@@ -228,6 +268,7 @@ export function wildPlants(
       j * crownStep < oz + extent;
       j++
     ) {
+      if (refined.has(key(i, j))) continue;
       const code = canopyAt((i + 0.5) / 8, (j + 0.5) / 8);
       if (!code) continue;
       const anchor = crownAnchor(i, j, code);
@@ -278,6 +319,7 @@ export function wildPlants(
       )
         continue;
       const k = key(Math.floor(X / crownStep), Math.floor(Z / crownStep));
+      if (cover === 2 && refined.has(k)) continue;
       const code =
         cover === 2 && occupied.has(k) ? canopyAt(X / 69, Z / 69) : 0;
       if (code && crownDensity(code) < 2) continue;
@@ -302,7 +344,7 @@ export function wildPlants(
     else crowns.set(k, [{ x, z }]);
     return false;
   }
-  for (const { x, z, d, seed, cover, crown, anchored } of candidates.sort(
+  for (const { x, z, d, seed, cover, crown, anchored, fine } of candidates.sort(
     (a, b) => a.d - b.d,
   )) {
     if (trees >= maxTrees && low >= maxLow) break;
@@ -321,6 +363,7 @@ export function wildPlants(
         if (crowded(x, z)) continue;
         estimated++;
         if (anchored) supported++;
+        if (fine) parkCrowns++;
       }
       if (
         closeTrees < (mobile ? 3 : 5) &&
@@ -447,6 +490,7 @@ export function wildPlants(
     shrubBases,
     estimated,
     supported,
+    parkCrowns,
     closeTrees,
     points,
     row,

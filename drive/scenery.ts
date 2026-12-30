@@ -203,17 +203,27 @@ export function scenery(
   let previousNight = -1,
     last = -1,
     source: unknown;
-  function update(
+  // Preserve the lane/offset refresh before placing the observer. Traffic
+  // needs the accepted walking step and this frame's illumination instead.
+  function prepare(
     at: (t: number) => T.Vector3,
     length: number,
     t: number,
     geo: T.BufferGeometry,
     high: boolean,
-    seconds: number,
   ) {
     liner.visible = tube.visible = !high;
     geo.userData.utilities = utilities;
-    const changed = roads.update(at, length, t, geo);
+    return roads.update(at, length, t, geo);
+  }
+  function update(
+    at: (t: number) => T.Vector3,
+    length: number,
+    t: number,
+    geo: T.BufferGeometry,
+    changed: boolean,
+    seconds: number,
+  ) {
     const widths = geo.getAttribute("roadWidth");
     const widthAt = (distance: number) =>
       widths.getX(2 * Math.round((distance / length) * (widths.count / 2 - 1)));
@@ -614,9 +624,11 @@ export function scenery(
     for (const mesh of batches) mesh.instanceMatrix.needsUpdate = true;
   }
   return {
+    prepare,
     update,
     detail: streets.detail,
     shore: streets.shore,
+    vegetation: streets.vegetation,
     dispose() {
       alive = false;
       grove.reset(0, 0);

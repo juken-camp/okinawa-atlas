@@ -31,9 +31,12 @@ test("樹木の中心は元の位置に固定し、根を埋め、風を含め�
         const radius = Math.hypot(dx, dz) + 1.30 * flex;
         assert.ok(radius < .76 * h);
         assert.ok(Math.hypot(radius, dy - h * .5) <= h + .18);
-        assert.ok(uv.getX(j) > 0 && uv.getX(j) < 2 / 3);
+        assert.ok(uv.getX(j) > 0 && uv.getX(j) < 1);
         assert.ok(uv.getY(j) > 0 && uv.getY(j) < 1);
-        if (x < 90 && uv.getY(j) < .5) {
+        if (x < 90 && !flex) {
+          assert.ok(uv.getX(j) >= .69 && uv.getY(j) < .48);
+        } else if (x < 90) {
+          assert.ok(uv.getX(j) < 2/3 && uv.getY(j) < .5);
           assert.ok(flex > 0);
           assert.ok(dy > Math.min(.52 * h, 2.1));
         }
@@ -208,4 +211,51 @@ test("画面外から落ちる木の影を保ち、逆向き・停止・日没�
   view(5, undefined);
   view(-5, 15);
   dispose(mesh);
+});
+
+test("遠景では枝葉の横顔が空に接し、見下ろす樹冠の角を上に突き出さない", () => {
+  const profiles=new Set();
+  for(let i=1;i<=64;i++){
+    const h=5+i%7, tree=site(Math.imul(i, 2654435761) >>> 0, 103, h);
+    const m=woodland([tree],true,atlas);
+    const {position:p,uv,flexibility:wind}=m.geometry.attributes;
+    let views=0,top=0;
+    for(let j=0;j<p.count;j++){
+      const height=(p.getY(j)-tree.y)/h;
+      const cell=Math.floor(uv.getX(j)*3);
+      if(uv.getY(j)>.5){
+        profiles.add(cell);
+        if(height>=1){
+          assert.ok(wind.getX(j)>0);
+          views++;
+        }
+      } else {
+        assert.ok(cell<2 && height>=.48 && height<.86);
+        top++;
+      }
+    }
+    assert.equal(views,4);
+    assert.equal(top,5);
+    dispose(m);
+  }
+  assert.deepEqual(profiles,new Set([0,1,2]));
+});
+
+test("中景で樹皮が幹の根元から枝先まで続き、隣の透過部分に入らない", () => {
+  for (const x of [6,46]) {
+    const m=woodland([site(293428,x)],false,atlas);
+    const {position:p,uv,flexibility:wind}=m.geometry.attributes;
+    const v=[];
+    for (let j=0;j<p.count;j++) {
+      if(wind.getX(j)>0){
+        assert.ok(uv.getX(j)<2/3);
+      } else {
+        assert.ok(uv.getX(j)>=.69&&uv.getX(j)<.98);
+        assert.ok(uv.getY(j)>.04&&uv.getY(j)<.46);
+        v.push(uv.getY(j));
+      }
+    }
+    assert.ok(Math.max(...v)-Math.min(...v)>.26);
+    dispose(m);
+  }
 });

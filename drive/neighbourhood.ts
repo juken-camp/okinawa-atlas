@@ -39,7 +39,7 @@ import { entryLight, type EntryLight } from "./entry-light";
 import type { Porch } from "./porch-light";
 import type { RoomShell } from "./window-wash";
 import { registerPorches } from "./emitters";
-import { coverAt, landRevision } from "./relief";
+import { vegetationAt, coverAt, landRevision } from "./relief";
 import { protectedLand } from "./cover";
 import { wildPlants } from "./wild";
 import { loadMeadow, plantEye } from "./meadow";
@@ -885,7 +885,10 @@ export function neighbourhood(
               Math.abs(p.x - ox) < 110 && Math.abs(p.z - oz) < 110 &&
               !g.userData.nearLane?.(p.x / unit, p.z / unit, .85))
           : [],
+        parcels.peaks,
       );
+      canvas.dataset.parkCrowns = String(wild.parkCrowns);
+      canvas.dataset.parkCrownPages = String(parcels.peakPages);
       canvas.dataset.lotGreen = String(wild.gardens);
       const shrubEdges: number[] = [];
       const low = understory({
@@ -1358,6 +1361,15 @@ export function neighbourhood(
       };
     },
     shore,
+    // Query the same live ground masks as the scene. The audio probe uses
+    // map units, the local plot layer uses metres from the last rebuild.
+    vegetation(x: number, z: number) {
+      const a = x * unit - ox, b = z * unit - oz;
+      const kind = localPlots?.site(a, b) ?? 0;
+      if (kind >= 3 || localPlots?.water(a, b) || localPlots?.exposed(a, b)) return 0;
+      const cover = vegetationAt(x, z, localPlots?.at(a, b));
+      return kind === 1 && cover === 1 ? 4 : cover;
+    },
     coastSide(p: T.Vector3, dir: T.Vector3) {
       const x = p.x * unit,
         z = p.z * unit;

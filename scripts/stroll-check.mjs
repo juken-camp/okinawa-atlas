@@ -32,6 +32,7 @@ export async function traceStroll(frame, page, distance, path, code = "KeyW") {
         eye: window.__strollEye,
         offset: Number(panel.dataset.roam),
         tick: performance.now(),
+        seconds: Number(panel.dataset.streetTime),
       });
       const sample = () =>
         new Promise((resolve) =>
@@ -61,10 +62,10 @@ export async function traceStroll(frame, page, distance, path, code = "KeyW") {
       } finally {
         window.dispatchEvent(new KeyboardEvent("keyup", { code }));
       }
-      await sample();
+      const released = await sample();
       const end = await sample();
       const stop = document.querySelector("#onFoot small").innerText;
-      return { trace, end, stop };
+      return { trace, end, stop, released };
     },
     [distance, code],
   );
@@ -94,6 +95,12 @@ export async function traceStroll(frame, page, distance, path, code = "KeyW") {
   );
   assert.ok(length > 0.1 || track.stop.includes("手前"), track.stop);
   assert.ok(length <= 35.01);
+  assert.equal(track.released.seconds, track.end.seconds, "street pauses on release");
+  assert.ok(frames.every((p, i) => !i || p.seconds >= frames[i - 1].seconds));
+  const elapsed = track.end.seconds - frames[0].seconds;
+  assert.ok(Number.isFinite(elapsed));
+  if (length > 0.1) assert.ok(elapsed > 0, "walking advances street motion");
+  console.log("Street clock", elapsed.toFixed(3), "s over", length.toFixed(2), "m");
   assert.ok(Math.abs(length - track.end.offset) < 0.01);
   return { ...track, maxCm };
 }

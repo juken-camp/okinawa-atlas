@@ -58,15 +58,15 @@ export function woodland(sites: Crown[], compact: boolean, map: T.Texture) {
     const yaw = seed % 997;
     const spread = ((seed >>> 8) & 255) / 255;
     const warmth = ((seed >>> 20) & 255) / 255;
-    const gain = .83 + (seed % 97) * .0026;
-    const r = (.27 + .14 * warmth) * gain,
-      g = (.55 + .12 * warmth) * gain,
-      b = (.56 - .17 * warmth) * gain;
+    const gain = .8 + (seed % 97) * .0031;
+    const r = (.36 + .27 * warmth) * gain,
+      g = (.57 + .19 * warmth) * gain,
+      b = (.57 - .21 * warmth) * gain;
 
     if (!forked) {
-      // Retain the eight-face budget at range. Arch the upper canopy over
-      // two tapered profiles so it also reads from above and in the shadow
-      // map. Ignore the third source tree, which includes an exposed rock.
+      // Eight faces. The two profiles carry the silhouette, even in
+      // dense parks. Keep the cross section below the sky line: the old
+      // cap at .985 h read as a pointed roof above the real leaves.
       const id = spread > .52 ? 1 : 0;
       const base = id ? .12 : .036;
       const width = h / (1 - 2 * base);
@@ -76,15 +76,17 @@ export function woodland(sites: Crown[], compact: boolean, map: T.Texture) {
         const a = yaw + k * 1.54;
         const dx = Math.cos(a), dz = Math.sin(a);
         const flip = (seed >> k) & 1 ? -1 : 1;
+        const view = id || ((k + seed) & 1) * 2;
         for (let j = 0; j < 4; j++) {
           const side = j === 1 || j === 2 ? 1 : -1;
           const top = j > 1;
           const extent = radius * (side + (top ? .07 * flip : 0));
           vertex(
-            x + dx * extent, floor + (top ? width : 0), z + dz * extent,
+            x + dx * extent, top ? y + h + base * width : floor, z + dz * extent,
             dx * side, top ? 1.24 : .12, dz * side,
-            top ? r : .23, top ? g : .22, top ? b : .20,
-            (id + .5 + .49 * side * flip) / 3, top ? .998 : .502, 0,
+            top ? r : .38, top ? g : .34, top ? b : .32,
+            (view + .5 + .487 * side * flip) / 3, top ? .997 : .503,
+            top ? .007 * h : 0,
           );
         }
         surface(false);
@@ -94,31 +96,39 @@ export function woodland(sites: Crown[], compact: boolean, map: T.Texture) {
         const u = j === 4 ? 0 : j === 1 || j === 2 ? 1 : -1;
         const v = j === 4 ? 0 : j >= 2 ? 1 : -1;
         const px = dx * u - dz * v, pz = dz * u + dx * v;
-        const radius = (.38 + spread * .12) * h;
+        const radial = (.38 + spread * .113) * h;
+        const slope = (.036 + .072 * warmth) * u + (.082 - .147 * spread) * v;
         vertex(
-          x + radius * px, y + h * (j === 4 ? .985 : .57), z + radius * pz,
-          px, .87, pz, r, g, b,
-          (id + .5 + u * .49) / 3, .25 + v * .244, 0,
+          x + radial * px, y + h * (.675 + slope + (j === 4 ? .065 : 0)), z + radial * pz,
+          px, .87, pz, .89 * r, .91 * g, .92 * b,
+          (id + .5 + u * .48) / 3, .25 + v * .241, .004 * h,
         );
       }
       surface(true);
       continue;
     }
 
-    // A flared foot and tapered forks. The bark sample lies inside the
-    // opaque trunk of the first profile in the original 768 x 512 atlas.
+    // A continuous bark patch from the same scanned tree, inset to
+    // keep neighbouring cutouts out of the mip footprint. Project in a
+    // different direction on each limb, without a seam or extra vertices.
+    const wood = ((seed >>> 7) % 139) / 139;
+    let grain = 0;
     function ring(
       cx: number, cy: number, cz: number, radius: number,
       n: number, row: number, tone: number,
     ) {
       const first = sway.length;
+      if (!row) grain += 2.1;
       for (let j = 0; j < n; j++) {
         const a = yaw + j * Math.PI * 2 / n;
         const dx = Math.cos(a), dz = Math.sin(a);
+        const face = Math.cos(a + grain);
+        const shade = tone * (.86 + .12 * face + .1 * wood);
         vertex(
           cx + radius * dx, cy, cz + radius * dz,
-          dx, .14, dz, tone, tone * .88, tone * .79,
-          (122 + 7 * dx) / 768, 1 - (row % 2 ? 190 : 234) / 512, 0,
+          dx, .14, dz, shade, shade * (.90 + .1 * wood), shade * (.84 + .15 * wood),
+          .833 + .11 * face + .05 * (wood - .5),
+          .048 + .404 * Math.max(0, Math.min(1, (cy - y) / h)), 0,
         );
         if (row) {
           const p = first + j, q = first + (j + 1) % n;
@@ -139,18 +149,20 @@ export function woodland(sites: Crown[], compact: boolean, map: T.Texture) {
       for (let k = 0; k < (fine ? 3 : 2); k++) {
         const a = angle + k * 1.49;
         const dx = Math.cos(a), dz = Math.sin(a);
-        const slope = k === 0 ? .21 : k === 1 ? .72 : 1.36;
+        const wobble = ((variation >>> (k * 4)) & 15) / 15 - .5;
+        const slope = k === 0 ? .24 + .09 * wobble
+          : k === 1 ? .80 + .45 * wobble : 1.28 + .38 * wobble;
         const tilt = Math.sin(slope), up = Math.cos(slope);
         const id = (variation >>> k) & 1;
         const flip = (variation >>> (k + 5)) & 1 ? -1 : 1;
         for (let j = 0; j < (fine ? 5 : 4); j++) {
           const u = j === 4 ? 0 : j === 1 || j === 2 ? 1 : -1;
           const v = j === 4 ? 0 : j >= 2 ? 1 : -1;
-          const bow = j === 4 ? .61 : fine ? -.09 : .095 * u * v;
+          const bow = j === 4 ? .21 + .1 * wobble : fine ? -.07 : .095 * u * v;
           const reach = bow * up - v * tilt;
           const px = dx * reach - dz * u, pz = dz * reach + dx * u;
           const py = v * up + bow * tilt;
-          const tone = light * (.84 + .30 * py);
+          const tone = light * (.83 + .21 * py);
           vertex(
             cx + radius * px, cy + height * py, cz + radius * pz,
             .71 * px + (cx - x) / h, .62 + .53 * py, .71 * pz + (cz - z) / h,
@@ -164,18 +176,18 @@ export function woodland(sites: Crown[], compact: boolean, map: T.Texture) {
     }
 
     const sides = fine ? 6 : 3;
-    const stem = Math.min(.34, h * (.029 + spread * .014));
-    const fork = y + h * (.13 + ((seed >>> 16) % 55) * .0027);
+    const stem = Math.min(.32, h * (.021 + spread * .013));
+    const fork = y + h * (.13 + ((seed >>> 16) % 55) * .0034);
     const fx = x + Math.cos(yaw) * .034 * h, fz = z + Math.sin(yaw) * .034 * h;
     const lean = h * (.03 + (seed % 89) * .0007);
     const ax = x + Math.cos(yaw + 1.6) * lean;
     const az = z + Math.sin(yaw + 1.6) * lean;
     const tip = .235 - .034 * spread;
     const top = y + h * (1 - tip);
-    ring(x, y - .14, z, 1.6 * stem, sides, 0, .27);
-    if (fine) ring(x, y + .057 * h, z, stem, sides, 1, .58);
-    ring(fx, fork, fz, stem * .75, sides, fine ? 2 : 1, .49);
-    ring(ax, top, az, stem * .18, sides, fine ? 3 : 2, .34);
+    ring(x, y - .14, z, 1.6 * stem, sides, 0, .48);
+    if (fine) ring(x, y + .057 * h, z, stem, sides, 1, .92);
+    ring(fx, fork, fz, stem * .74, sides, fine ? 2 : 1, .83);
+    ring(ax, top, az, stem * .15, sides, fine ? 3 : 2, .54);
     foliage(ax, top, az, (.31 + spread * .055) * h, tip * h, yaw, seed);
 
     const count = 4 + (seed & 1);
@@ -190,23 +202,23 @@ export function woodland(sites: Crown[], compact: boolean, map: T.Texture) {
       const floor = Math.min(.53 * h, Math.max(2.14, .29 * h));
       const level = y + Math.max(floor + half, h * (.50 + ((bits >>> 24) % 91) * .0028));
       const n = fine ? 4 : 3;
-      const t = Math.min(j * .106, (level - .13 * h - fork) / (top - fork));
+      const t = Math.min(j * .084 + .002 * ((bits >>> 11) & 63), (level - .13 * h - fork) / (top - fork));
       const bx = fx + (ax - fx) * t, by = fork + (top - fork) * t;
       const bz = fz + (az - fz) * t;
-      const girth = stem * (.59 - .31 * t);
-      ring(bx, by, bz, girth, n, 0, .42);
+      const girth = stem * (.47 + .0021 * ((bits >>> 4) & 63) - .32 * t);
+      ring(bx, by, bz, girth, n, 0, .73);
       if (fine) {
-        const bend = ((bits >>> 15) % 79) * .005 - .195;
+        const bend = ((bits >>> 15) % 79) * .0065 - .2535;
         const out = .33 + ((bits >>> 6) % 64) * .0065;
         const rise = .31 + (bits % 71) * .0046;
         ring(
           bx + (x + dx - bx) * out - dz * bend,
           by + (level - by) * rise,
           bz + (z + dz - bz) * out + dx * bend,
-          girth * .63, n, 1, .55,
+          girth * .65, n, 1, .82,
         );
       }
-      ring(x + dx, level, z + dz, stem * .11, n, fine ? 2 : 1, .27);
+      ring(x + dx, level, z + dz, stem * .094, n, fine ? 2 : 1, .42);
       const radius = h * (.202 + ((bits >>> 14) % 56) * .00126);
       foliage(x + dx, level, z + dz, radius, half, a, bits);
     }
@@ -232,7 +244,7 @@ export function woodland(sites: Crown[], compact: boolean, map: T.Texture) {
       "#include <normal_fragment_begin>",
       `#include <normal_fragment_begin>
       normal *= faceDirection;
-      float leaf = 1.-step(.5,vMapUv.y);
+      float leaf = (1.-step(.5,vMapUv.y))*(1.-step(.6666667,vMapUv.x));
       totalEmissiveRadiance+=diffuseColor.rgb*leaf*(.32-.24*leafNight)*
           min(vec3(.49),getAmbientLightIrradiance(ambientLightColor)*2.3);`,
     );

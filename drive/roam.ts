@@ -34,7 +34,8 @@ export function stroll(
     offset = new T.Vector2();
   let nearby: Barrier[] = [],
     lastScan = -Infinity,
-    lastMove = 0;
+    lastMove = 0,
+    floor = 0;
   let active = false,
     dist = 0;
   function release() {
@@ -115,6 +116,9 @@ export function stroll(
     get active() {
       return active;
     },
+    get floor() {
+      return floor;
+    },
     get velocity() {
       return lastMove;
     },
@@ -135,6 +139,7 @@ export function stroll(
         )
         .clampLength(0, 1);
       let label = "";
+      let seconds = 0;
       lastMove = 0;
       if (move.lengthSq() > 0.002) {
         // Walking keeps its own real-time pace. Driving and fast-forward
@@ -154,18 +159,21 @@ export function stroll(
         offset.set(next.x, next.z);
         dist += next.path;
         lastMove = elapsed > 0 ? (3600 * next.path) / elapsed : 0;
+        if (lastMove > 0.05) seconds = elapsed / 1000;
         refresh();
       }
       const p = cam.position;
       p.x = origin.x + offset.x / metres;
       p.z = origin.z + offset.y / metres;
+      floor = yAt(p);
       p.y =
-        yAt(p) +
+        floor +
         (1.61 + (reduced.matches ? 0 : 0.027 * Math.sin(dist * 8))) / metres;
       message.textContent =
         label ||
         "出発点から " + Math.round(offset.length()) + " m / " + radius + " m";
       panel.dataset.roam = offset.length().toFixed(2);
+      return seconds;
     },
   };
 }

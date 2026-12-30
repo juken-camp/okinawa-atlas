@@ -11,7 +11,7 @@ const source = (name) => stripTypeScriptTypes(
 const moduleURL = (text) =>
   "data:text/javascript;base64," + Buffer.from(text).toString("base64");
 
-test("ブラウザ内で遮蔽、左右の反射、坑内、上空、停止を波形で検査", {
+test("樹林・公園・時刻による違い、遮蔽、左右の反射、坑内、上空、停止をブラウザの波形で検査", {
   skip: !engine && "AUDIO_ENGINE=chromium または webkit を指定",
 }, async () => {
   assert.ok(["webkit", "chromium"].includes(engine));
@@ -19,14 +19,18 @@ test("ブラウザ内で遮蔽、左右の反射、坑内、上空、停止を�
   const browser = await (engine === "webkit" ? webkit : chromium).launch(
     engine === "chromium" ? {
       executablePath: process.env.CHROME,
-      args: ["--disable-gpu", "--disable-dev-shm-usage"],
+      args: ["--disable-gpu", "--disable-webgl", "--disable-dev-shm-usage"],
     } : { executablePath: webkit.executablePath() },
   );
   try {
-    const page = await browser.newPage();
-    const mixer = moduleURL(source("ambience.ts").replace(
-      "./street-acoustics.ts", moduleURL(source("street-acoustics.ts")),
-    ));
+    const page = await browser.newPage({ offline: true });
+    const walls = moduleURL(source("street-acoustics.ts"));
+    const outdoors = moduleURL(source("outdoor-sound.ts").replace("./street-acoustics.ts", walls));
+    const travel = moduleURL(source("travel-sound.ts"));
+    const mixer = moduleURL(source("ambience.ts")
+      .replace("./travel-sound.ts", travel)
+      .replace("./street-acoustics.ts", walls)
+      .replace("./outdoor-sound.ts", outdoors));
     const data = await page.evaluate(async (url) => {
       const { streetMixer } = await import(url);
       const rate = 24000;
@@ -88,7 +92,34 @@ test("ブラウザ内で遮蔽、左右の反射、坑内、上空、停止を�
           brightness: energy && Math.sqrt(variation / energy),
         };
       }
+      // Inspect the actual heel attacks after the compressor. An identical
+      // stationary trace cancels air noise at each audio render quantum.
+      const ticks = Array.from({ length: 34 }, (_, i) => (i + 1) / 30);
+      const still = await render({ speed: 12 }, ticks.map(t => [t, { seconds: t }]));
+      const run = await render({ speed: 12 }, ticks.map(t => [
+        t, { seconds: t, metres: t * 12 / 3.6 },
+      ]));
+      const contacts = Array.from({ length: 5 }, (_, i) => {
+        const expected = (1.5 + 2 * i) * Math.PI * 3.6 / (12 * 8.5);
+        let n = Math.floor((expected - 0.005) * rate);
+        while (n / rate < expected + 0.08 &&
+          Math.max(Math.abs(run[0][n] - still[0][n]), Math.abs(run[1][n] - still[1][n])) < 0.003)
+          n++;
+        return { dt: n / rate - expected, side: difference(run, still, n / rate, n / rate + 0.024).side };
+      });
       const base = await render({});
+      // Keep the original air/traffic signal identical, then subtract it
+      // after rendering. The grove is on the right of the listener.
+      const grove = { month: 7, vegetation: (x, z) => x > 0 && Math.abs(z) < 0.22 ? 2 : 0 };
+      const open = await render(grove);
+      const night = { ...grove, evening: 1 };
+      const dusk = { ...grove, evening: 0.4 };
+      const dark = await render(night);
+      const park = { ...grove, vegetation: (x, z) => grove.vegetation(x, z) ? 4 : 0 };
+      const off = [[0.31, { moving: false }]];
+      const back = [...off, [0.56, { moving: true, vegetation: undefined, metres: 700 }]];
+      const turn = [[0.38, { yaw: Math.PI }]];
+      const move = [[0.31, { camera: { ...camera, x: -120 }, seconds: 60 }]];
       const car = await render({ traffic });
       const bridge = await render({ traffic: high });
       const tyre = await render(drive);
@@ -104,6 +135,23 @@ test("ブラウザ内で遮蔽、左右の反射、坑内、上空、停止を�
         [0.7, { moving: false }],
       ]);
       return {
+        contacts,
+        breeze: difference(base),
+        grove: difference(open, base),
+        city: difference(await render({ vegetation: () => 0 }), base),
+        park: difference(await render(park), base),
+        dusk: difference(await render(dusk), open),
+        dark: difference(dark, open),
+        winter: difference(await render({ ...night, month: 1 }), dark),
+        rainGrove: difference(await render({ ...grove, wet: true }), await render({ wet: true })),
+        carGrove: difference(await render({ ...grove, walk: false }), await render({ walk: false })),
+        wallGrove: difference(await render({ ...grove, walls }), base),
+        leftGrove: difference(await render(grove, turn), await render({}, turn), 0.62),
+        roofGrove: difference(await render({ ...grove, shelter: 1 }), await render({ shelter: 1 })),
+        airGrove: difference(await render({ ...grove, lift: 1 }), await render({ lift: 1 })),
+        stopGrove: difference(await render(grove, off), null, 0.87),
+        backGrove: difference(await render(grove, back), await render({}, back), 0.77),
+        seekGrove: difference(await render(grove, move), await render({}, move), 0.78),
         car: difference(car, base),
         behind: difference(await render({ traffic, walls }), base),
         highCar: difference(await render({ traffic: high, walls }), bridge),
@@ -130,6 +178,20 @@ test("ブラウザ内で遮蔽、左右の反射、坑内、上空、停止を�
       };
     }, mixer);
     console.log(engine, JSON.stringify(data));
+    for (const [i, { dt, side }] of data.contacts.entries()) {
+      assert.ok(dt >= -0.006 && dt < 0.055);
+      assert.ok(side[i % 2] > side[1 - (i % 2)] * 1.15);
+    }
+    const trees = data.grove.rms;
+    assert.ok(trees > 0.00005 && trees < data.breeze.rms);
+    assert.ok(data.grove.side[1] > 1.4 * data.grove.side[0]);
+    assert.ok(data.leftGrove.side[0] > 1.4 * data.leftGrove.side[1]);
+    for (const v of [data.city, data.roofGrove, data.airGrove, data.stopGrove, data.backGrove, data.seekGrove])
+      assert.ok(v.rms < 1e-6);
+    for (const v of [data.park, data.carGrove, data.rainGrove, data.wallGrove])
+      assert.ok(v.rms > 0 && v.rms < trees * 0.85);
+    assert.ok(data.wallGrove.brightness < data.grove.brightness);
+    for (const v of [data.dusk, data.dark, data.winter]) assert.ok(v.rms > trees * 0.01);
     for (const [open, screened] of [
       [data.car, data.behind], [data.surf, data.shelteredSurf],
     ]) {

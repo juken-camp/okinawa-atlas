@@ -1,3 +1,4 @@
+import { districtSounds } from "./district-sound.ts";
 import { breeze } from "./breeze";
 import { produce } from "./produce";
 import { planter, covers } from "./streetgarden";
@@ -967,6 +968,7 @@ export async function districtScene(baking = false) {
   props.mesh(solid, detail);
   trim.mesh(solid, buildings);
   signs.mesh(signMat, buildings);
+  let sound: ReturnType<typeof districtSounds> | undefined;
   const moving: T.Group[] = [];
   const axles: T.Object3D[][] = [];
   function scaled(model: T.Group, size: number, byHeight: boolean) {
@@ -1187,6 +1189,7 @@ export async function districtScene(baking = false) {
       canvas: HTMLCanvasElement,
       seconds: number,
       onFoot: boolean,
+      listenerSpeed?: number,
     ) {
       buildings.visible = canvas.dataset.hidePlateau !== "true";
       reflection.enabled.value = Number(buildings.visible);
@@ -1235,6 +1238,9 @@ export async function districtScene(baking = false) {
       canvas.dataset.pedestrians = String(crowd(s, seconds));
       canvas.dataset.marketItems = String(fruit.count());
 
+      // Only opt-in listeners need world-space emitter positions.
+      const sources = listenerSpeed === undefined ? undefined : (sound ??= districtSounds(detail));
+      sources?.begin(s, onFoot, listenerSpeed ?? 0);
       moving.forEach((m, i) => {
         // More than a car length between vehicles even at the tightest spacing.
         const leading = i >= 35;
@@ -1265,7 +1271,9 @@ export async function districtScene(baking = false) {
           (leading ? Math.PI : 0) + Math.atan((axis(t - 2) - axis(t + 2)) / 4),
           0,
         );
+        sources?.add(i, m, leading);
       });
+      return sources?.passing;
     },
     report(canvas: HTMLCanvasElement) {
       canvas.dataset.plateauTriangles = String(submitted);

@@ -3,6 +3,7 @@ import { solarPanel } from "./solar-panel";
 import { enclosureAt } from "./enclosure";
 import { streetWalls } from "./skyline";
 import { ambience } from "./ambience";
+import { streetClock } from "./street-clock.ts";
 import { bearings, cameraPath, steadyCamera, smoothReturn } from "./journey-camera";
 import { roadGeometry } from "./roads/ribbon.ts";
 import { tripMap } from "./trip-map";
@@ -14,7 +15,8 @@ import { assetsPending, dashboard } from "./drive-assets";
 import type { districtScene } from "./kokusai";
 type District = Awaited<ReturnType<typeof districtScene>>;
 import { maneuvers, guidance } from "./guidance";
-import { sky, wet } from "./light";
+import { sky, wet, evening } from "./light";
+import { vegetationAt } from "./relief";
 import { instruments, movable } from "./cockpit";
 import { sightline } from "./sightline";
 import { roadMaterial } from "./road";
@@ -524,8 +526,8 @@ export function tour(
       schedule();
     },
   });
-  let streetTime = 0,
-    previousProgress = 0;
+  const timeline = streetClock();
+  let previousProgress = 0;
   let city: District | undefined,
     oldFactor = speed.value,
     chosenRate = false;
@@ -582,7 +584,8 @@ export function tour(
   function start(r: Route, name: string, byCar = false, district?: District) {
     stop(true);
     city = district;
-    streetTime = previousProgress = 0;
+    timeline.reset();
+    previousProgress = 0;
     warming = true;
     deadline = 0;
     panel.classList.add("warming");
@@ -705,7 +708,8 @@ export function tour(
     if (progress >= 1) {
       progress = 0;
       stabilize.reset();
-      streetTime = previousProgress = 0;
+      timeline.reset();
+      previousProgress = 0;
     }
     playing = !playing;
     if (playing) faceForward();
@@ -729,7 +733,7 @@ export function tour(
     progress = T.MathUtils.clamp(target, 0, 1);
     if (!playing && !warming) preview.queue();
     previousProgress = progress;
-    streetTime = progress * duration();
+    timeline.reset(progress * duration());
     last = 0;
     schedule();
   }
@@ -772,6 +776,9 @@ export function tour(
     const sound = audio.scene;
     if (!sound) return;
     if (sound.moving) {
+      sound.evening = evening.value;
+      sound.month = timeOfDay.month;
+      sound.vegetation = decor?.vegetation ?? vegetationAt;
       sound.shore = decor?.shore(sound.camera.x, sound.camera.z);
       sound.walls = city ? undefined : streetWalls();
     }
@@ -834,19 +841,7 @@ export function tour(
     );
     l.ribbon.geometry.setDrawRange(first * 6, (end - first) * 6);
 
-    // Advance background traffic in simulated seconds. Switching speed or
-    // stepping onto the sidewalk at rest should not teleport pedestrians.
-    streetTime += (progress - previousProgress) * total;
-    previousProgress = progress;
-    panel.dataset.streetTime = streetTime.toFixed(3);
-    decor?.update(
-      l.at,
-      l.length,
-      fraction,
-      l.ribbon.geometry,
-      high,
-      streetTime,
-    );
+    const changed = decor?.prepare(l.at, l.length, fraction, l.ribbon.geometry, high);
     if (decor)
       cam.userData.roadside = (
         revision: number,
@@ -864,7 +859,7 @@ export function tour(
           l.length,
           fraction,
           l.ribbon.geometry,
-          streetTime,
+          timeline.seconds,
           terrain,
         );
     const { p, atIndex, sideMeters, side, stride, sway, widths } = riderAt(
@@ -875,19 +870,6 @@ export function tour(
       blend,
     );
     const roadData = l.ribbon.geometry.userData;
-    canvas.dataset.oncoming = String(roadData.oncoming ?? 0);
-    canvas.dataset.compacts = String(roadData.compacts ?? 0);
-    canvas.dataset.passing = String(roadData.passing?.length ?? 0);
-    canvas.dataset.roadTags = String(roadData.tags[Math.round(atIndex)]);
-    canvas.dataset.lighting = String(roadData.roadLights ?? 0);
-    canvas.dataset.flowers = String(roadData.planters ?? 0);
-    canvas.dataset.treeBeds = String(roadData.treeBeds ?? 0);
-    for (const k of supportCounts) {
-      const count = String(roadData[k] ?? 0);
-      if (canvas.dataset[k] !== count) canvas.dataset[k] = count;
-    }
-    canvas.dataset.reflectedTrees = String(roadData.reflectedTrees ?? 0);
-    canvas.dataset.roadMetres = widths.getX(Math.round(atIndex) * 2).toFixed(2);
     const roadAt = (t: number) => {
       if (city) return city.profile(60 + 500 * t) / 69;
       const i = T.MathUtils.clamp(t, 0, 1) * (widths.count / 2 - 1);
@@ -953,8 +935,9 @@ export function tour(
     );
     let shelter =
       city || roam.active ? 0 : enclosureAt(l.ribbon.geometry, atIndex);
+    let walked = 0;
     if (roam.active) {
-      roam.step(dt, heading + yaw, Number(walkSpeed), (point) => {
+      walked = roam.step(dt, heading + yaw, Number(walkSpeed), (point) => {
         if (city) return city.groundAt(point);
         return localFloor(
           l.ribbon.geometry,
@@ -971,8 +954,29 @@ export function tour(
       });
       cam.rotation.x = tilt - 0.045;
     }
+    // Only actual travel advances the street. The observer can walk away
+    // from a paused route while keeping its original station and speed.
+    timeline.advance(
+      !warming && !document.hidden, playing, (progress - previousProgress) * total, dt, walked,
+    );
+    previousProgress = progress;
+    const streetTime = timeline.seconds;
+    panel.dataset.streetTime = streetTime.toFixed(3);
     const here = unproject(roam.active ? cam.position : p);
     timeOfDay.frame(here, streetTime);
+    decor?.update(l.at, l.length, fraction, l.ribbon.geometry, !!changed, streetTime);
+    canvas.dataset.oncoming = String(roadData.oncoming ?? 0);
+    canvas.dataset.compacts = String(roadData.compacts ?? 0);
+    canvas.dataset.roadTags = String(roadData.tags[Math.round(atIndex)]);
+    canvas.dataset.lighting = String(roadData.roadLights ?? 0);
+    canvas.dataset.flowers = String(roadData.planters ?? 0);
+    canvas.dataset.treeBeds = String(roadData.treeBeds ?? 0);
+    for (const k of supportCounts) {
+      const count = String(roadData[k] ?? 0);
+      if (canvas.dataset[k] !== count) canvas.dataset[k] = count;
+    }
+    canvas.dataset.reflectedTrees = String(roadData.reflectedTrees ?? 0);
+    canvas.dataset.roadMetres = widths.getX(Math.round(atIndex) * 2).toFixed(2);
     if (sunPreview.align(cam, timeOfDay.look, w, h, dt, reduced.matches))
       schedule();
     dome.position.copy(cam.position);
@@ -986,16 +990,15 @@ export function tour(
     if (lift !== Number(high)) schedule();
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
+    const slope = T.MathUtils.clamp(rise / 0.23, -0.19, 0.19);
     const glow = lighting.frame(
       cam,
-      now,
-      playing,
-      high,
+      timeline.weather,
       blend,
-      ground,
+      roam.active ? roam.floor : ground,
       car && !roam.active,
       dir,
-      T.MathUtils.clamp(rise / 0.23, -0.19, 0.19),
+      slope,
       shelter,
       !timeOfDay.look && !yaw && !tilt && !panel.classList.contains("panorama"),
     );
@@ -1006,17 +1009,23 @@ export function tour(
     const skyGlow = (glow?.city ?? 0).toFixed(2);
     if (canvas.dataset.skyGlow !== skyGlow) canvas.dataset.skyGlow = skyGlow;
     canvas.dataset.litSources = String(glow?.halos ?? 0);
+    const sound = audio.scene;
+    const done = progress >= 1;
+    const audible = timeline.moving && (!done || roam.active);
+    let passing = roadData.passing;
     if (city) {
-      city.frame(60 + fraction * 500, canvas, streetTime, !car);
+      passing = city.frame(
+        60 + fraction * 500, canvas, streetTime, !car,
+        sound && audible ? (roam.active ? 0 : 500 / total) : undefined,
+      );
       el("landmark").hidden = true;
     } else nearbySigns();
     l.ribbon.visible = !city;
     const remaining = l.length * (1 - fraction);
-    const done = progress >= 1;
+    canvas.dataset.passing = String(passing?.length ?? 0);
     if (done) playing = false;
-    const sound = audio.scene;
     if (sound) {
-      sound.moving = !warming && (playing || (roam.active && roam.velocity > 0.05));
+      sound.moving = audible;
       sound.camera.x = cam.position.x * 69;
       sound.camera.y = cam.position.y * 69;
       sound.camera.z = cam.position.z * 69;
@@ -1025,10 +1034,13 @@ export function tour(
       sound.metres = roam.active ? roam.metres : fraction * l.length;
       sound.speed = roam.active ? roam.velocity : Number(car ? carSpeed : walkSpeed);
       sound.walk = !car || roam.active;
+      sound.stepPhase = roam.active ? roam.metres * 8 : stride * 2;
+      sound.playback = roam.active ? 1 : factor;
+      sound.slope = slope;
       sound.lift = blend;
       sound.wet = Boolean(wet.value);
       sound.shelter = shelter;
-      sound.traffic = roadData.passing;
+      sound.traffic = passing;
     }
     const follow = done && !!continueOnFoot;
     const next = follow ? "徒歩区間へ" : car ? "徒歩へ" : "車へ";

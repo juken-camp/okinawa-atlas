@@ -108,6 +108,7 @@ export function solarPanel(panel: HTMLElement, control: ClockControl) {
   let snapshot: number | undefined;
   let resume = false;
   let marked = NaN;
+  let month: number | undefined;
   let day = "";
   let station = "";
   function edit() {
@@ -217,6 +218,7 @@ export function solarPanel(panel: HTMLElement, control: ClockControl) {
     clearMark();
   };
   function clearMark() {
+    month = undefined;
     delete panel.dataset.localTime;
     delete panel.dataset.solarAltitude;
     delete panel.dataset.solarAzimuth;
@@ -246,6 +248,9 @@ export function solarPanel(panel: HTMLElement, control: ClockControl) {
     if (!confirm.disabled) finish(true);
   };
   return {
+    get month() {
+      return month;
+    },
     get look() {
       return watching ? target : undefined;
     },
@@ -268,6 +273,7 @@ export function solarPanel(panel: HTMLElement, control: ClockControl) {
       if (marked !== Math.floor(stamp / 60000)) {
         marked = Math.floor(stamp / 60000);
         const { date, time } = clockParts(stamp);
+        month = Number(date.slice(5, 7));
         active.textContent = time;
         weather.title = `沖縄 ${date} ${time}（日時指定で変更）`;
         panel.dataset.localTime = date + "T" + time;

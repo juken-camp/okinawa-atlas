@@ -27,7 +27,8 @@ try {
     hasTouch: w <= 900,
     reducedMotion: "no-preference",
   });
-  p.setDefaultTimeout(92000);
+  // Some headless software GPUs need longer for the first shader compilation.
+  p.setDefaultTimeout(Number(env.SCENE_TIMEOUT) || 92000);
   const errors = [];
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (v) => {
