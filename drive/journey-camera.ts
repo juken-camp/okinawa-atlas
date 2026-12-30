@@ -112,11 +112,23 @@ export function bearings(
     const exit = horizon.lengthSq() ? wrap(yawOf(horizon) - local) : 0;
     const next = distant.lengthSq() ? wrap(yawOf(distant) - local) : 0;
     const entry = limit(next, -0.22, 0.22);
+    let lo = Math.min(entry, next, exit),
+      hi = Math.max(entry, next, exit);
+    // A broad fast-forward window can still look along the approach
+    // after rounding a corner. Use the first few metres ahead and the
+    // far exit as the field of view moves onto the outgoing street.
+    const fast = MathUtils.smoothstep(metresPerSecond, 45, 75);
+    if (fast) {
+      const front = tangent(0, car ? 3 : 2.5);
+      const close = front.lengthSq() ? wrap(yawOf(front) - local) : 0;
+      lo = mix(lo, Math.min(close, exit), fast);
+      hi = mix(hi, Math.max(close, exit), fast);
+    }
     const margin = 0.35 - maxLag(metresPerSecond);
     let offset = limit(
       wrap(mean - local),
-      Math.max(-1.2, Math.min(entry, next, exit) - margin),
-      Math.min(1.2, Math.max(entry, next, exit) + margin),
+      limit(lo - margin, -1.2, 1.2),
+      limit(hi + margin, -1.2, 1.2),
     );
     if (lift > 0) {
       // More of the route is visible from above, including the approach.
@@ -140,9 +152,29 @@ export function steadyCamera() {
     elevation = 0,
     station = 0,
     travelSpeed = 0,
+    lookKph = 0,
+    swayRate = 1,
     lastTarget = 0,
     lastGrade = 0,
     valid = false;
+  // Test a station without committing the camera's damping state. Only the
+  // accepted station may advance the vehicle, the street clock and sound.
+  function easeRate(previous: number, target: number, m: number, dt: number) {
+    if (!valid) return target;
+    if (previous === target || m === station) return previous;
+    const w = 1 - Math.exp(-dt / 170 - Math.abs(m - station) / 10);
+    return mix(previous, target, w);
+  }
+  function previewHeading(
+    yaw: number, delta: number, speed: number, dt: number, instant: boolean,
+  ) {
+    if (!valid || instant || delta > 24) return yaw;
+    // A paused bend keeps its angular lag through a round trip overhead.
+    if (delta <= 0.00001) return heading + wrap(yaw - lastTarget);
+    const lag = maxLag(speed);
+    const residual = wrap(yaw - heading) * Math.exp(-dt / 94 - delta / 3.7);
+    return yaw - limit(residual, -lag, lag);
+  }
   return {
     reset() {
       valid = false;
@@ -150,12 +182,69 @@ export function steadyCamera() {
     // A rate change at rest must not pan the paused image. Once moving,
     // let the look-ahead window adapt without altering travel or the clock.
     speed(target: number, m: number, dt: number) {
-      if (!valid) travelSpeed = target;
-      else if (m !== station) {
-        const w = 1 - Math.exp(-dt / 170 - Math.abs(m - station) / 10);
-        travelSpeed = mix(travelSpeed, target, w);
-      }
+      travelSpeed = easeRate(travelSpeed, target, m, dt);
       return travelSpeed;
+    },
+    follow(path: Path, from: number, frame: {
+      car: boolean; kph: number; lift: number; rate: number; total: number;
+      elapsed: number; dt: number; instant: boolean;
+    }) {
+      const { car, kph, lift, rate, total, elapsed, dt, instant } = frame;
+      const factor = rate || total / 60;
+      const target = (kph * factor) / 3.6;
+      const next = Math.min(1, from + (elapsed * factor) / 1000 / total);
+      const sample = (fraction: number) => {
+        const m = fraction * path.length;
+        const speed = easeRate(travelSpeed, target, m, dt);
+        // The look-ahead tangent and vehicle bank also depend on the
+        // physical speed. Keep the paused pose when that input changes.
+        const pace = easeRate(lookKph, kph, m, dt);
+        const pose = bearings(path, fraction, car, pace, lift, speed);
+        return { fraction, speed, pace, ...pose };
+      };
+      let step = sample(next);
+      // Equal speed and the explicit one-minute preview have fixed timing.
+      // At high preview rates give a long step a larger angular allowance,
+      // up to 37° (just under one screen at 320×820 in portrait).
+      if (valid && rate > 1 && next > from) {
+        const metres = (next - from) * path.length;
+        const budget = limit(0.27 + 0.0055 * metres + 0.0006 * dt, 0.3, 0.65);
+        const fits = (test: typeof step) => {
+          const delta = Math.abs(test.fraction * path.length - station);
+          const yaw = previewHeading(test.yaw, delta, test.speed, dt, instant);
+          return Math.abs(wrap(yaw - heading)) <= budget;
+        };
+        if (!fits(step)) {
+          // Keep at least a real-time step, even at a hairpin. Never bank
+          // the skipped time: a catch-up jump would undo the slower pan.
+          let high = next;
+          step = sample(Math.min(next, from + elapsed / 1000 / total));
+          for (let i = 0; i < 6; i++) {
+            const mid = sample((step.fraction + high) / 2);
+            if (fits(mid)) step = mid;
+            else high = mid.fraction;
+          }
+        }
+      }
+      // At intermediate preview speeds the steering wheel can hide the
+      // only visible part of a turn. Once the station is chosen, allow
+      // four degrees toward the outgoing street. The long-range look
+      // above takes over at higher speeds.
+      if (car && lift < 1 && step.speed > 23 && step.speed < 75) {
+        const ahead = path.at(Math.min(1, step.fraction + 18 / path.length))
+          .sub(path.at(step.fraction));
+        if (ahead.lengthSq() > 0.001) {
+          const offset = wrap(Math.atan2(-ahead.x, -ahead.z) - step.yaw);
+          const weight = (1 - lift) * MathUtils.smoothstep(step.speed, 23, 40)
+            * (1 - MathUtils.smoothstep(step.speed, 45, 75));
+          step.yaw += weight * limit(offset - limit(offset, -0.28, 0.28), -0.07, 0.07);
+        }
+      }
+      travelSpeed = step.speed;
+      lookKph = step.pace;
+      // Changing rates while paused must not shift a walker's feet or head.
+      swayRate = easeRate(swayRate, factor, step.fraction * path.length, dt);
+      return { ...step, factor, swayRate };
     },
     advance(
       yaw: number,
@@ -166,25 +255,16 @@ export function steadyCamera() {
     ) {
       const delta = Math.abs(m - station);
       const direct = !valid || instant || delta > 24;
+      heading = previewHeading(yaw, delta, travelSpeed, dt, instant);
       if (direct) {
-        heading = yaw;
         elevation = grade;
       } else if (delta > 0.00001) {
-        // Express the response in elapsed time and travelled metres. At
-        // fast-forward speeds never look back down a lane we already left.
-        const w = 1 - Math.exp(-dt / 94 - delta / 3.7);
-        const da = wrap(yaw - heading);
-        const lag = maxLag(travelSpeed);
-        heading = yaw - limit(da * (1 - w), -lag, lag);
         elevation = mix(
           elevation,
           grade,
           1 - Math.exp(-dt / 168 - delta / 6.35),
         );
-      } else if (yaw !== lastTarget || grade !== lastGrade) {
-        // Preserve the lag at a paused bend through a round trip overhead.
-        // Snapping to the new target on lift used to add up to 9° at once.
-        heading += wrap(yaw - lastTarget);
+      } else if (grade !== lastGrade) {
         elevation += grade - lastGrade;
       }
       valid = true;

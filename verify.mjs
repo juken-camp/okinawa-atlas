@@ -1213,4 +1213,6 @@ import "./tests/school-buses.test.mjs";
 import "./tests/facility-arrival.test.mjs";
 import "./tests/cabin-shell.test.mjs";
 import "./tests/journey-camera.test.mjs";
+import "./tests/camera-look.test.mjs";
+import "./tests/camera-playback.test.mjs";
 import "./tests/vehicle-pose.test.mjs";

@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Vector3 } from "three";
+import { cameraPath, steadyCamera, wrap } from "../drive/journey-camera.ts";
+import { streetClock } from "../drive/street-clock.ts";
+
+const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + " vs " + b);
+function polyline(points) {
+  const p = cameraPath(points.map(([x, z]) => new Vector3(x / 69, 0, z / 69)));
+  return { ...p, length: p.size * 69 };
+}
+const bends = polyline([
+  [0, 0], [0, -127], [185, -127], [185, -130], [185, -292], [82, -292],
+]);
+const line = polyline([[0, 0], [0, -850]]);
+
+function play(route, rate, fps, car = true, kph = 30, instant = false) {
+  const clock = streetClock();
+  const camera = steadyCamera();
+  const total = (route.length * 3.6) / kph;
+  const factor = rate || total / 60;
+  let from = 0, heading, peak = 0, frames = 0, slowed = 0;
+  while (from < 1) {
+    const elapsed = frames ? 1000 / fps : 0;
+    const dt = Math.min(elapsed, 180);
+    const step = camera.follow(route, from, {
+      car, kph, rate, total, elapsed, dt, instant, lift: 0,
+    });
+    const { fraction, yaw } = step;
+    const m = fraction * route.length;
+    const pose = camera.advance(yaw, 0, m, dt, instant);
+    if (heading !== undefined) {
+      peak = Math.max(peak, Math.abs(wrap(pose.heading - heading)));
+      const full = Math.min(1, from + (elapsed * factor) / 1000 / total);
+      const normal = Math.min(full, from + elapsed / 1000 / total);
+      assert.ok(fraction > from && fraction >= normal && fraction <= full);
+      if (fraction < full) slowed++;
+    }
+    clock.advance(true, true, (fraction - from) * total, dt, 0);
+    close(clock.seconds, fraction * total);
+    close(step.factor, factor);
+    heading = pose.heading;
+    from = fraction;
+    assert.ok(++frames < 20000);
+  }
+  close(clock.seconds, total);
+  return { peak, slowed, seconds: (frames - 1) / fps, total };
+}
+
+test("急な曲がり角の早送り。角を過ぎても遅れを取り返すジャンプをしない", () => {
+  for (const fps of [15, 30]) {
+    for (const instant of [false, true]) {
+      const car = play(bends, 60, fps, true, 30, instant);
+      assert.ok(car.slowed > 0);
+      assert.ok(car.peak < (fps === 15 ? 0.5 : 0.39));
+      assert.ok(car.total / car.seconds > 44);
+      const walk = play(bends, 60, fps, false, 4.8, instant);
+      assert.ok(walk.peak < 0.35);
+      assert.ok(walk.total / walk.seconds > 52);
+    }
+  }
+  assert.equal(play(line, 60, 15).slowed, 0);
+});
+
+test("等速と全体を1分は曲がり角でも固定時刻。短い経路に低速の指定も可能", () => {
+  const normal = play(bends, 1, 30);
+  assert.equal(normal.slowed, 0);
+  assert.ok(Math.abs(normal.total - normal.seconds) < 0.034);
+  for (const path of [bends, line, polyline([[1, 0], [1, -1], [2, -1]])]) {
+    const preview = play(path, 0, 30);
+    assert.equal(preview.slowed, 0);
+    assert.ok(Math.abs(preview.seconds - 60) < 0.034);
+  }
+});
+
+test("一時停止中の倍率・移動速度の変更、上空往復、シークで視点と時刻を保持", () => {
+  const c = steadyCamera();
+  const sample = (from, rate, kph, lift = 0, elapsed = 0) => {
+    const frame = {
+      car: true, kph, rate, total: (bends.length * 3.6) / kph,
+      dt: 100, elapsed, lift, instant: false,
+    };
+    const step = c.follow(bends, from, frame);
+    const m = step.fraction * bends.length;
+    const pose = c.advance(step.yaw, -0.08, m, 100, false);
+    return { ...step, ...pose };
+  };
+  const here = 122 / bends.length;
+  const before = sample(here, 1, 10);
+  sample(here, 60, 80, 1);
+  const paused = sample(here, 60, 80);
+  for (const key of ["heading", "grade", "turn", "swayRate", "fraction"]) {
+    close(paused[key], before[key]);
+  }
+  assert.equal(paused.factor, 60);
+  assert.ok(sample(here, 60, 80, 0, 33).fraction > here);
+  c.reset();
+  const sought = sample(0.97, 2, 48);
+  assert.equal(sought.fraction, 0.97);
+  assert.equal(sought.swayRate, 2);
+  close(sought.heading, sought.yaw);
+});
+
+test("長い描画待ちと折り返しでも進行を止めず到着できる", () => {
+  const back = polyline([[0, 0], [0, -51], [0, -51], [0, 80]]);
+  const preview = play(back, 5, 2);
+  assert.ok(preview.seconds < preview.total + 0.5);
+  assert.ok(Number.isFinite(preview.peak));
+});
+
+test("スマホの目線で緩やかに出口を追い、左右の鋭い角で前方18mを見失わない", () => {
+  const rad = Math.PI / 180;
+  for (const sign of [-1, 1]) {
+    const angle = sign * 105 * rad;
+    const path = polyline([
+      [0, 0], [0, -110],
+      [-170 * Math.sin(angle), -110 - 170 * Math.cos(angle)],
+    ]);
+    const camera = steadyCamera();
+    let from = 88 / path.length, previous;
+    const sample = (elapsed, rate = 5, lift = 0) => {
+      const step = camera.follow(path, from, {
+        car: true, kph: 30, rate, total: path.length * 3.6 / 30,
+        dt: 180, elapsed, lift, instant: false,
+      });
+      from = step.fraction;
+      return camera.advance(step.yaw, 0, from * path.length, 180, false).heading;
+    };
+    for (let i = 0; i < 6; i++) {
+      const heading = sample(i ? 500 : 0);
+      if (previous !== undefined) {
+        assert.ok(Math.abs(wrap(heading - previous)) < 33 * rad);
+      }
+      const ahead = path.at(from + 18 / path.length).sub(path.at(from));
+      const target = Math.atan2(-ahead.x, -ahead.z);
+      assert.ok(Math.abs(wrap(target - heading)) < 22 * rad);
+      if (i === 2) {
+        const stop = from;
+        close(sample(0, 60), heading);
+        sample(0, 60, 1);
+        close(sample(0, 5), heading);
+        close(from, stop);
+      }
+      previous = heading;
+    }
+  }
+});

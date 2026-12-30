@@ -5,6 +5,7 @@ import { streetWalls } from "./skyline";
 import { ambience } from "./ambience";
 import { streetClock } from "./street-clock.ts";
 import { bearings, cameraPath, steadyCamera, smoothReturn } from "./journey-camera";
+import { eyeFov, lookDrag } from "./camera-look";
 import { roadGeometry } from "./roads/ribbon.ts";
 import { tripMap } from "./trip-map";
 import { openingRate, rateLabel, routeDistance } from "./route-playback";
@@ -228,6 +229,8 @@ export function tour(
   const seek = el("seek") as HTMLInputElement,
     pace = el("pace") as HTMLInputElement,
     speed = el("speed") as HTMLSelectElement;
+  speed.title = "早送りでは急なカーブで再生速度を抑えます";
+  speed.setAttribute("aria-description", speed.title);
   const mini = tripMap(
     project,
     terrain,
@@ -443,7 +446,7 @@ export function tour(
     tilt = 0,
     decor: ReturnType<typeof scenery> | undefined;
   const look = el("look");
-  let drag: { x: number; y: number; id: number } | undefined;
+  let drag: ReturnType<typeof lookDrag> | undefined;
   const stabilize = steadyCamera(),
     recenter = smoothReturn();
   function faceForward(animate = true) {
@@ -456,25 +459,22 @@ export function tour(
     faceForward();
   };
   look.onpointerdown = (e) => {
-    if (!e.isPrimary) return;
+    if (!e.isPrimary || drag) return;
     if (switching) cancelSwitch();
     pause();
     recenter.cancel();
     look.setPointerCapture(e.pointerId);
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    drag = lookDrag(e, yaw, tilt, look.clientWidth, look.clientHeight, cam.fov);
   };
   look.onpointermove = (e) => {
     if (!drag || drag.id !== e.pointerId) return;
-    yaw += (e.clientX - drag.x) * 0.008;
-    tilt = high
-      ? 0
-      : T.MathUtils.clamp(tilt + (e.clientY - drag.y) * 0.006, -0.95, 1.1);
-    drag.x = e.clientX;
-    drag.y = e.clientY;
+    const next = drag.move(e.clientX, e.clientY, high);
+    if (next.yaw === yaw && next.tilt === tilt) return;
+    ({ yaw, tilt } = next);
     schedule();
   };
-  look.onpointerup = look.onpointercancel = () => {
-    drag = undefined;
+  look.onpointerup = look.onpointercancel = look.onlostpointercapture = (e) => {
+    if (drag?.id === e.pointerId) drag = undefined;
   };
   look.onkeydown = (e) => {
     if (roam.active && e.key === " ") return;
@@ -797,14 +797,9 @@ export function tour(
     if (!currentRoute) return cam;
     const l = currentRoute;
     const total = duration() || 1;
-    const factor = Number(speed.value) || total / 60;
-    if (!warming && last && playing && now >= last)
-      progress = Math.min(
-        1,
-        progress +
-          (Math.min(500, Math.max(0, now - last)) * factor) / 1000 / total,
-      );
-    fraction = progress;
+    const rate = Number(speed.value);
+    const elapsed =
+      !warming && last && playing ? T.MathUtils.clamp(now - last, 0, 500) : 0;
     const dt = cameraTime ? T.MathUtils.clamp(now - cameraTime, 0, 180) : 0;
     cameraTime = now;
     const slide = (current: number, target: number, ms: number) =>
@@ -814,16 +809,21 @@ export function tour(
     lift = slide(lift, Number(high), 1150);
     const blend = T.MathUtils.smootherstep(lift, 0, 1);
     const kph = Number(car ? carSpeed : walkSpeed);
-    const travelSpeed = stabilize.speed(
-      (kph * factor) / 3.6,
-      fraction * l.length,
-      dt,
-    );
     const {
+      fraction: nextStation,
+      factor,
+      swayRate,
       lane: dir,
       yaw: gaze,
       turn,
-    } = bearings(l, fraction, car, kph, blend, travelSpeed);
+    } = stabilize.follow(l, progress, {
+      car,
+      kph,
+      lift: blend,
+      rate, total, elapsed, dt,
+      instant: reduced.matches,
+    });
+    progress = fraction = nextStation;
     cam.userData.blocked = l.blocked;
     cam.userData.road = {
       at: l.at,
@@ -875,7 +875,7 @@ export function tour(
       l,
       fraction,
       dir,
-      factor,
+      swayRate,
       blend,
     );
     const roadData = l.ribbon.geometry.userData;
@@ -891,7 +891,7 @@ export function tour(
     };
     const ground = city && !car ? city.groundAt(p) : roadAt(fraction);
     cam.aspect = w / h;
-    cam.fov = T.MathUtils.lerp(w < h ? 83 : 62, 60, blend);
+    cam.fov = T.MathUtils.lerp(eyeFov(w, h), 60, blend);
     cam.position.copy(p);
     const eye = car ? 0.021 : 0.024;
     cam.position.y =
@@ -1048,9 +1048,11 @@ export function tour(
       sound.yaw = cam.rotation.y;
       sound.seconds = streetTime;
       sound.metres = roam.active ? roam.metres : fraction * l.length;
-      sound.speed = roam.active ? roam.velocity : Number(car ? carSpeed : walkSpeed);
+      sound.speed = roam.active ? roam.velocity : kph;
       sound.walk = !car || roam.active;
       sound.stepPhase = roam.active ? roam.metres * 8 : stride * 2;
+      // The multiplier thins footfalls. Keep the same alternating steps
+      // through a bend, using the actual station above for their phase.
       sound.playback = roam.active ? 1 : factor;
       sound.slope = slope;
       sound.lift = blend;
@@ -1063,7 +1065,7 @@ export function tour(
     if (toggle.textContent !== next) toggle.textContent = next;
     toggle.disabled = (done && !follow) || !!switching;
     if (car)
-      gauge(playing && !warming ? Number(carSpeed) : 0, l.length * fraction);
+      gauge(playing && !warming ? kph : 0, l.length * fraction);
     const facing = cam.getWorldDirection(new T.Vector3());
     if (lift === 1)
       facing.set(-Math.sin(heading + yaw), 0, -Math.cos(heading + yaw));
@@ -1158,13 +1160,15 @@ export function tour(
           : (car ? "車" : "徒歩") + "　" + destination + " まで",
     );
     label("remain", "残り " + routeDistance(remaining));
+    // A short landscape screen has the speed selector directly below
+    // the clock. Leave the narrow space beside the move control for time.
+    const compactClock = w <= 680 && h <= 520;
     label(
       "clock",
       format(progress * total) +
         " / " +
         format(total) +
-        "　" +
-        rateLabel(factor),
+        (compactClock ? "" : (rate > 1 ? "　最大" : "　") + rateLabel(factor)),
     );
     const tick = Math.round(progress * 10000);
     if (seek.valueAsNumber !== tick) seek.valueAsNumber = tick;
