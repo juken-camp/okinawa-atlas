@@ -237,6 +237,9 @@ export function streetDetail(
   const lookup = streetCache(redraw);
   const supplement = streetGsi(redraw);
   let extraKey = "", extraCount = 0;
+  // A cropped selection depends on the viewing angle, not only its bounds.
+  const check = new T.Matrix4();
+  let cropped: T.Matrix4 | undefined;
   let skyline: SkyLine | undefined,
     lots: ReturnType<typeof streetBuildings> | undefined;
   let detailed = false,
@@ -261,6 +264,7 @@ export function streetDetail(
     detailed = false;
     extraKey = "";
     extraCount = 0;
+    cropped = undefined;
     layers.length = 0;
     image = undefined;
     view = undefined;
@@ -270,13 +274,22 @@ export function streetDetail(
     box: LocalView,
     cells: StreetSource[],
     pixel: number,
+    cam: T.Camera,
+    elevation: number,
     blocks?: StreetSet,
     extra?: ReturnType<typeof supplement>,
   ) {
     const start = performance.now();
     clear();
     extraKey = extra?.key ?? "";
-    if (blocks) extraCount = appendGsi(box, blocks, extra);
+    if (blocks)
+      extraCount = appendGsi(box, blocks, extra, () => {
+        cropped = new T.Matrix4().multiplyMatrices(
+          cam.projectionMatrix,
+          cam.matrixWorldInverse,
+        );
+        return { matrix: cropped.elements, ground: elevation };
+      });
     const c = streetCanvas(box, cells, style, pixel, blocks);
     if (!c) return;
     image = c;
@@ -345,6 +358,10 @@ export function streetDetail(
           !view ||
           detailed !== !!set.parts ||
           extraKey !== (extra?.key ?? "") ||
+          (cropped &&
+            !cropped.equals(
+              check.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse),
+            )) ||
           !containsView(view, box) ||
           Math.abs(spacing - pixel) > pixel * 0.12 ||
           layers.length !== cells.length ||
@@ -356,6 +373,8 @@ export function streetDetail(
             box,
             cells,
             pixel,
+            cam,
+            elevation,
             set.parts ? streetRecords(box, set.parts) : undefined,
             extra,
           );
@@ -373,6 +392,7 @@ export function streetDetail(
       canvas.dataset.tagLevels = String(lots?.levels ?? 0);
       canvas.dataset.gsi = String(lots?.gsi ?? 0);
       canvas.dataset.gsiExtra = String(extraCount);
+      canvas.dataset.gsiLimited = String(!!cropped);
       canvas.dataset.detail = view
         ? String(Math.round(view.density * 10) / 10)
         : "0";

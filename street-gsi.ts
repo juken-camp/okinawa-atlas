@@ -212,16 +212,67 @@ export function streetGsi(
   };
 }
 
+const rowLimit = 850;
+const vertexLimit = 5600;
+type Projection = { matrix: readonly number[]; ground: number };
+
+// Only the overflow path computes screen priorities. Use the same camera as
+// the terrain. A footprint near the edge can still touch the image even if
+// its centre is outside it. Bound both its sides and its roof in clip space.
+function trim(rows: StreetRecord[], { matrix: m, ground }: Projection) {
+  // 0.2 map units covers the tallest optional estimate (13.1 m) on level
+  // ground. This bound affects ranking only, never coordinates or heights.
+  const y = ground + 0.1;
+  const a = m.map(Math.abs);
+  function distance(row: StreetRecord) {
+    const x = (row.x0 + row.x1) / 2,
+      z = (row.y0 + row.y1) / 2,
+      dx = (row.x1 - row.x0) / 2,
+      dz = (row.y1 - row.y0) / 2;
+    const w =
+      m[3] * x + m[7] * y + m[11] * z + m[15] +
+      a[3] * dx + a[7] * 0.1 + a[11] * dz;
+    if (w <= 0) return Infinity;
+    const u =
+      Math.abs(m[0] * x + m[4] * y + m[8] * z + m[12]) -
+      a[0] * dx - a[4] * 0.1 - a[8] * dz;
+    const v =
+      Math.abs(m[1] * x + m[5] * y + m[9] * z + m[13]) -
+      a[1] * dx - a[5] * 0.1 - a[9] * dz;
+    return Math.max(0, u, v) / w;
+  }
+  // Values <= 1 can touch the screen. Prefer those to the extra margin
+  // retained for short pans. Break ties by stable source ID, not load order.
+  const ranked = rows.map((row) => ({ row, score: distance(row) }));
+  ranked.sort((a, b) => a.score - b.score || a.row.id - b.row.id);
+  let n = 0,
+    vertices = 0;
+  for (const { row } of ranked) {
+    vertices += row.points.length / 2;
+    if (n === rowLimit || vertices > vertexLimit) break;
+    rows[n++] = row;
+  }
+  rows.length = n;
+}
+
 // Attach to the freshly filtered display set only. Keep all original rows and
 // use the same clipping, elevation and raster/mesh path as the school surveys.
-export function appendGsi(box: LocalView, base: StreetSet, overlay?: Overlay) {
+export function appendGsi(
+  box: LocalView,
+  base: StreetSet,
+  overlay: Overlay | undefined,
+  projection: () => Projection,
+) {
   if (!overlay) return 0;
   const rows = streetRecords(box, overlay.parts).get("gsi");
-  if (!rows?.length || rows.length > 850) return 0;
+  if (!rows?.length) return 0;
   let vertices = 0;
   for (const b of rows) {
     vertices += b.points.length / 2;
-    if (vertices > 5600) return 0;
+    if (rows.length > rowLimit || vertices > vertexLimit) {
+      trim(rows, projection());
+      break;
+    }
   }
   base.set("gsi", (base.get("gsi") ?? []).concat(rows));
   return rows.length;

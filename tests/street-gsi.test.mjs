@@ -203,22 +203,34 @@ test("通常地図に既存の学校外形・高さを残し、画面内のみ�
   const box = { left: 0, right: 4, top: 0, bottom: 4, density: 120 };
   const base = streetRecords(box, [[school, campus]]);
   const offscreen = { ...row, id: row.id + 1, x0: 6, x1: 7 };
-  assert.equal(appendGsi(box, base, { parts: [[row, offscreen], [row]] }), 1);
+  const unneeded = () => assert.fail("No projection for an uncropped view");
+  assert.equal(
+    appendGsi(box, base, { parts: [[row, offscreen], [row]] }, unneeded),
+    1,
+  );
   assert.deepEqual(base.get("gsi"), [school, row]);
   assert.deepEqual(base.get("campus"), [campus]);
   const many = Array.from({ length: 851 }, (_, i) => ({
     ...row,
     id: row.id + i + 1,
   }));
-  assert.equal(appendGsi(box, base, { parts: [many] }), 0);
-  assert.equal(
-    appendGsi(box, base, {
-      parts: [
-        many.slice(0, 80).map((r) => ({ ...r, points: new Float32Array(150) })),
-      ],
-    }),
-    0,
-  );
+  // The artificial 4 x 4 view has x and z in [0, 4]. The entire
+  // school inventory and measured campus must survive both limits.
+  const camera = () => ({
+    matrix: [0.5, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0, 0, -1, -1, 0, 1],
+    ground: 0,
+  });
+  const limited = new Map(base);
+  assert.equal(appendGsi(box, limited, { parts: [many] }, camera), 850);
+  assert.deepEqual(limited.get("gsi"), [school, row, ...many.slice(0, 850)]);
+  assert.equal(streetBuildings(box, limited).measured, 1);
+  const intricate = many
+    .slice(0, 80)
+    .map((r) => ({ ...r, points: new Float32Array(150) }));
+  const dense = new Map(base);
+  assert.equal(appendGsi(box, dense, { parts: [intricate] }, camera), 74);
+  assert.deepEqual(dense.get("gsi"), [school, row, ...intricate.slice(0, 74)]);
+  assert.deepEqual(dense.get("campus"), [campus]);
   assert.deepEqual(base.get("gsi"), [school, row]);
   assert.equal(streetBuildings(box, base).measured, 1);
   const sample = [
@@ -231,6 +243,56 @@ test("通常地図に既存の学校外形・高さを残し、画面内のみ�
   assert.deepEqual(result.rows.map((shape) => shape[0]), [13.1, 17.25, 6.5, 9]);
   assert.equal(result.measured, 1);
   assert.equal(result.levels, 1);
+});
+
+test("予算を超えると画角内と中央を優先し、区画の取得順・視点の高さに依存しない", () => {
+  const box = { left: 0, right: 10, top: 0, bottom: 10, density: 100 };
+  // The visible part is offset inside the raster, as in an oblique view.
+  // A high ID near the focus must beat a lower ID in the padded margin.
+  function row(id, x, z) {
+    return {
+      id: 2 ** 47 + id,
+      kind: "gsi",
+      measure: 0,
+      level: 0,
+      x0: x,
+      y0: z,
+      x1: x + 0.03,
+      y1: z + 0.03,
+      points: new Float32Array([x, z, x + 0.03, z, x, z + 0.03]),
+    };
+  }
+  const near = Array.from({ length: 800 }, (_, i) =>
+    row(i + 900, 2.5 + (i % 40) / 40, 2.5 + Math.floor(i / 40) / 20),
+  );
+  const edge = Array.from({ length: 50 }, (_, i) =>
+    row(i + 850, 4.9, 2.5 + i / 50),
+  );
+  const far = Array.from({ length: 850 }, (_, i) =>
+    row(i, 5.1 + (i % 50) / 50, 4.5 + Math.floor(i / 50) / 17),
+  );
+  const read = (parts, ground, center) => {
+    const data = new Map();
+    assert.equal(
+      appendGsi(box, data, { parts }, () => ({
+        matrix: [
+          0.5, 0, 0, 0, 0, 0.25, 0, 0, 0, 0.5, 0, 0,
+          -center * 0.5, -center * 0.5 - ground * 0.25, 0, 1,
+        ],
+        ground,
+      })),
+      850,
+    );
+    return data.get("gsi");
+  };
+  const first = read([far, near, edge], 0, 3);
+  assert.deepEqual(new Set(first), new Set([...near, ...edge]));
+  assert.deepEqual(read([edge, near, far], 0, 3), first);
+  assert.deepEqual(new Set(read([edge, far, near], 1.25, 3)), new Set(first));
+  assert.deepEqual(new Set(read([far, edge, near], 0, 3.01)), new Set(first));
+  const moved = new Set(read([far, near, edge], 0, 5.5));
+  assert.ok(far.filter((r) => moved.has(r)).length > 750);
+  assert.equal(near.length + edge.length + far.length, 1700);
 });
 
 const turn = () => new Promise((resolve) => setImmediate(resolve));
@@ -366,7 +428,7 @@ test("取得できない場合は既存の表示を保ち、同一区画へ連�
   assert.equal(h.calls.length, 1);
 });
 
-test("名護の近景を実ファイルで再生し、既存街区の後に同じレイヤーへ統合して解放する", async (t) => {
+test("名護と密集市街地を実ファイルで再生し、移動・再拡大・復帰時に同一区画を再利用する", async (t) => {
   // Canvas and terrain are stubs. The real street window, decoders, overlay
   // cache and mesh lifecycle run without a WebGL context.
   const { Mesh, Scene, OrthographicCamera } = await import("three");
@@ -450,4 +512,63 @@ test("名護の近景を実ファイルで再生し、既存街区の後に同�
   assert.equal(scene.children.length, 0);
   assert.equal(mesh.children.length, 0);
   detail.clear();
+
+  // The 21.12-unit padded window in this district is over budget.
+  // Reuse the same pair of street files and a single settlement file.
+  events.length = 0;
+  cam.left = cam.bottom = -8;
+  cam.right = cam.top = 8;
+  cam.updateProjectionMatrix();
+  const aim = (x) => {
+    cam.position.set(x, 14, 412);
+    cam.lookAt(x, 0, 412);
+    cam.updateMatrixWorld(true);
+  };
+  aim(-428);
+  draw();
+  while (canvas.dataset.streetState === "loading") {
+    await next();
+    draw();
+  }
+  assert.equal(canvas.dataset.streetState, "ready");
+  const original = Number(canvas.dataset.lots);
+  await next();
+  draw();
+  const first = Number(canvas.dataset.gsiExtra);
+  assert.equal(canvas.dataset.gsiLimited, "true");
+  assert.ok(first > 0 && first <= 850);
+  assert.equal(prepared, original + first);
+  const still = scene.children[0];
+  draw();
+  assert.equal(scene.children[0], still);
+  // Even inside the normal raster reuse margin, refresh a cropped set once
+  // after a camera change. Never rebuild the layer during the gesture.
+  aim(-427.85);
+  draw(true);
+  assert.equal(scene.children[0], still);
+  draw();
+  assert.notEqual(scene.children[0], still);
+  assert.equal(scene.children.length, 1);
+  assert.equal(canvas.dataset.gsiLimited, "true");
+  assert.ok(Number(canvas.dataset.gsiExtra) > 0);
+  aim(-428);
+  cam.zoom = 2;
+  cam.updateProjectionMatrix();
+  draw();
+  assert.equal(canvas.dataset.gsiLimited, "false");
+  assert.ok(Number(canvas.dataset.gsiExtra) > 0);
+  cam.zoom = 1;
+  cam.updateProjectionMatrix();
+  draw();
+  assert.equal(canvas.dataset.gsiLimited, "true");
+  assert.equal(Number(canvas.dataset.gsiExtra), first);
+  assert.equal(prepared, original + first);
+  assert.deepEqual(events.sort(), [
+    "./settlements/3500-1739.bin",
+    "./streets/14002-6956.bin",
+    "./streets/14002-6957.bin",
+  ]);
+  detail.clear();
+  assert.equal(scene.children.length, 0);
+  assert.equal(mesh.children.length, 0);
 });
