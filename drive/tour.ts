@@ -8,7 +8,7 @@ import { advanceLift, bearings, cameraPath, steadyCamera, smoothReturn } from ".
 import { canLook, eyeFov, lookDrag, lookTilt } from "./camera-look";
 import { roadGeometry } from "./roads/ribbon.ts";
 import { tripMap } from "./trip-map";
-import { openingRate, rateLabel, routeDistance, tripArrival } from "./route-playback";
+import { openingRate, rateLabel, routeDistance, tripArrival, approachingEnd } from "./route-playback";
 import { stroll } from "./roam";
 import { eyeCorrection, localFloor } from "./walk-height.ts";
 import { seekPreview } from "./frame-budget.ts";
@@ -1126,7 +1126,7 @@ export function tour(
     panel.classList.toggle("looking", !!yaw || !!tilt);
     const traveled = l.length * fraction;
     const rest = l.length - traveled;
-    let cue = guidance(l.turns, traveled, rest, "到着します");
+    let cue = guidance(l.turns, traveled, rest, approachingEnd(destinationGap));
     if (arrival) cue = { icon: "✓", text: arrival.title };
     const cueLabel =
       w <= 376 || h <= 520

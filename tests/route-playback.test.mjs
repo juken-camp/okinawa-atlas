@@ -6,6 +6,7 @@ import {
   routeDistance,
   tapStation,
   tripArrival,
+  approachingEnd,
 } from "../drive/route-playback.ts";
 import { cueGraphic, guidance } from "../drive/guidance.ts";
 import { guide } from "../drive/street-guide.ts";
@@ -170,7 +171,10 @@ test("進行方向、折り返し、目的地、到着の図を端末の記号�
   const art = cues.map((c) => cueGraphic(c.icon));
   assert.equal(new Set(art).size, 6);
   for (const icon of art) {
-    assert.match(icon, /^<svg [^>]+><path d="[MLHVQCSvcmlaZ0-9. ,-]+"\/><\/svg>$/);
+    assert.match(
+      icon,
+      /^<svg [^>]+><path d="[MLHVQCSvcmlaZ0-9. ,-]+"\/><\/svg>$/,
+    );
   }
   assert.equal(cueGraphic(""), "");
   assert.equal(cueGraphic('<svg onload="">'), "");
@@ -181,6 +185,15 @@ test("長い施設名でも未計算距離を先頭に出し、検索した目�
   const end = tripArrival(name, 135.6, false);
   assert.equal(end.line, "未計算 約136 m ・ " + name);
   assert.doesNotMatch(end.title + end.heading, /到着/);
+  assert.equal(
+    guidance([], 50, 50, approachingEnd(5)).text,
+    "約50 m先で終点です",
+  );
+  assert.equal(guidance([], 50, 7, approachingEnd(5)).text, "まもなく終点です");
+  assert.equal(
+    guidance([], 50, 7, approachingEnd(4.99)).text,
+    "まもなく到着します",
+  );
   assert.equal(tripArrival(name, 5, false).heading, "終点");
   assert.equal(tripArrival(name, 4.9, false).heading, "到着");
   assert.equal(tripArrival(name, 4.9, false).line, "");

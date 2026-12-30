@@ -1,5 +1,6 @@
 import { watchPaint } from "./start-clock.ts";
-import {carDeparture, parkingColors} from "../parking-legs.ts";
+import { parkingColors } from "../parking-legs.ts";
+import { rideEntryHint, rideGapLine, ridePoints, rideRepresentative } from "./ride-access.ts";
 import {legMinutes, type ParkMap} from "../parking-map.ts";
 import "./launcher.css";
 import { placeDistrict, type Point, routeLocation as coordinate } from "../explore.ts";
@@ -73,6 +74,7 @@ export function launch(input: Launch) {
   const { signal } = controller;
   let mode = input.mode ?? "car";
   const ends: [Point | undefined, Point | undefined] = [input.from, input.to];
+  const points = () => ridePoints(mode, ends, input);
   let custom = !!(input.from || input.to);
   let prepared: Ride | undefined;
   let reviewOnly: Route | undefined;
@@ -185,6 +187,7 @@ export function launch(input: Launch) {
     cancelTask();
     choosing = undefined;
     if (input.parking) return parkingPreview(input.parking);
+    const { from, to } = points();
     level(
       "３Ｄドライブ",
       `<div class="dialog-body">
@@ -199,7 +202,7 @@ export function launch(input: Launch) {
       .join("")}</div>
     ${
       custom
-        ? `<div class="ride-points"><div>${ends.map((p, i) => `<button data-ride="point" data-i="${i}"><span>${title[i]}${p?.byAddress ? "<br>代表点" : ""}</span><b>${p ? pointName(p) : "地名・施設・高校を選ぶ"}</b>${icon("right", 17)}</button>`).join("")}</div><button class="icon-button" data-ride="swap" aria-label="出発地と目的地を入れ替える">${icon("swap")}</button></div>
+        ? `<div class="ride-points"><div>${[from, to].map((p, i) => `<button data-ride="point" data-i="${i}"><span>${title[i]}${rideRepresentative(p) ? "<br>代表点" : ""}</span><b>${p ? pointName(p) : "地名・施設・高校を選ぶ"}</b>${icon("right", 17)}</button>`).join("")}</div><button class="icon-button" data-ride="swap" aria-label="出発地と目的地を入れ替える">${icon("swap")}</button></div>
     <div class="ride-modes">${modes.map((m) => `<button data-ride="${m}" aria-pressed="${m === mode}">${icon(m, 18)}${label[m]}</button>`).join("")}</div>
     <div id="rideSummary" role="status"></div>`
         : `<div class="ride-banner"><span>那覇市　約500 m</span><strong>国際通りを走ろう</strong><span>建物の形・壁面写真を一部使用した３Ｄ映像</span></div>`
@@ -254,7 +257,7 @@ export function launch(input: Launch) {
       }, 25000);
       job.postMessage({
         area,
-        from: coordinate(carDeparture(from)),
+        from: coordinate(from),
         to: coordinate(to),
         car: true,
       });
@@ -326,7 +329,7 @@ export function launch(input: Launch) {
       arm(true);
       return;
     }
-    const [from, to] = ends;
+    const { from, to, route: reuse } = points();
     const summary = box("rideSummary");
     if (!from || !to) {
       summary.textContent =
@@ -344,14 +347,12 @@ export function launch(input: Launch) {
         "出発地と目的地が近すぎます。別の場所を選んでください。";
       return;
     }
-    busLookup(from, to, area, token);
+    if (ends[0] && ends[1]) busLookup(ends[0], ends[1], area, token);
     summary.innerHTML = `<span class="loading-spinner"></span> ${label[mode]}の経路を調べています…`;
     try {
       let route: Route | null | undefined;
-      const reuse =
-        input.from && input.to && same(from, input.from) && same(to, input.to);
-      if (mode === "car") route = reuse && input.car ? input.car : await computeCar(area, from, to);
-      else if (mode === "walk" && reuse && input.walk) route = input.walk;
+      if (reuse) route = reuse;
+      else if (mode === "car") route = await computeCar(area, from, to);
       else {
         const result = await request({
           mode,
@@ -378,7 +379,9 @@ export function launch(input: Launch) {
            ${input.pin ? `<div class="ride-relocate">${title.map((t,i) => `<button data-ride="adjust" data-i="${i}">${icon("pin", 16)}${t}を調整</button>`).join("")}</div>` : ""}`;
         return;
       }
+      const hint = rideEntryHint(mode, from, to);
       summary.innerHTML = checkSummary(route, mode, !!input.pin) +
+        (hint ? "<span>" + safe(hint) + "</span>" : "") +
         (input.noSteps && mode === "walk" ? "<span>階段の回避を適用（記録のある範囲）</span>" : "");
       prepared = {
         area,
@@ -490,9 +493,9 @@ export function launch(input: Launch) {
     screen.setAttribute("aria-label", "３Ｄドライブ 試験版");
     const origin = ride.pilot ? "那覇市" : input.parking
       ? (ride.mode === "walk" ? input.parking.parking.point : input.parking.from).name
-      : ends[0]?.name;
+      : points().from?.name;
     const metres = ride.pilot ? "約500 m" : meters(ride.route.length);
-    const incomplete = !ride.pilot && Math.max(...ride.route.gaps) >= 5;
+    const gaps = ride.pilot ? "" : rideGapLine(ride.route);
     screen.innerHTML = `<div class="ride-starting">
      <div class="ride-loading">
       <div class="ride-card">
@@ -507,7 +510,7 @@ export function launch(input: Launch) {
        <strong>地図を読み込んでいます</strong>
        <div class="ride-stages"><span aria-current="step">地図</span><span>街並み</span><span>描画</span></div>
       </div>
-      <small>試験版 ・ 運転案内には使えません${incomplete ? "<br>計算できた区間のみを再生します" : ""}</small>
+      <small>試験版 ・ 運転案内には使えません${gaps ? "<br>" + safe(gaps) + "<br>計算できた区間のみを再生します" : ""}</small>
       <div class="ride-courtesy" hidden>出発地点付近　© OpenStreetMap contributors</div>
      </div>
      <button class="light" id="rideCancel">中止</button>
@@ -687,15 +690,14 @@ export function launch(input: Launch) {
         render();
         break;
       case "review": {
-        const [from, to] = ends;
+        const { from, to } = points();
         const leg=prepared?.route ?? reviewOnly;
         if (!input.pin || !leg || !custom || !from || !to || finished) return;
         // Suspend this dialog rather than rebuilding it. Keep scroll, bus
         // choice, the exact computed route and the already selected mode.
-        const departure = mode === 'car' ? carDeparture(from) : from;
-        const review = routeCheck(departure, to, leg, mode);
+        const review = routeCheck(from, to, leg, mode);
         dialog.close();
-        input.pin(0, departure, (p, n) => {
+        input.pin(0, from, (p, n) => {
           if (finished) return;
           if (p && n !== undefined) {
             select(n, p);
@@ -712,7 +714,8 @@ export function launch(input: Launch) {
         if (!input.pin || n === undefined) return;
         cancelTask();
         dialog.close();
-        input.pin(n, ends[n] ?? ends[n ? 0 : 1], (p) => {
+        const { from, to } = points();
+        input.pin(n, n ? to ?? from : from ?? to, (p) => {
           if (!finished) select(n, p);
         });
         break;

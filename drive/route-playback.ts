@@ -66,6 +66,10 @@ export function routeDistance(metres: number) {
     : Math.round(metres) + " m";
 }
 
+export function approachingEnd(gap: number) {
+  return gap >= 5 ? "終点です" : "到着します";
+}
+
 // The road-network leg and the uncovered gap are distinct. The destination
 // can be dozens of characters long. Put the part that matters before it,
 // since the secondary line is ellipsised on narrow phones.
