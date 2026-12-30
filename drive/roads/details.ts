@@ -12,6 +12,7 @@ import { shoreFill, type ShoreBanks } from "./shore-fill.ts";
 import { retainLots } from "./retaining.ts";
 import { guardFaces } from "./guards.ts";
 import { bridges } from "./bridges.ts";
+import { throughArches } from "./through-arch.ts";
 import { extradosed } from "./extradosed.ts";
 import { channelSoffits } from "./viaduct.ts";
 import { pavements } from "./pavement.ts";
@@ -502,6 +503,7 @@ export function roadDetails(
         geo,
       );
       extradosed(steel, batch, slats, samples, geo);
+      throughArches(steel, slats, branches, samples);
       raised.geometry.dispose();
       raised.geometry = steel.bake();
       raised.position.set(steel.ox, 0, steel.oz);

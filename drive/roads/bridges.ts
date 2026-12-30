@@ -262,12 +262,13 @@ function joint(
 
 // Continue the slab across both shoulders, using the measured
 // asymmetric footways. Background asphalt is recessed away from joints.
-function externalDeck(
-  span: Span,
+export function externalDeck(
+  span: Pick<Span, "section">,
   b: Details,
   slats: Pickets,
   at: Alignment,
   knots: number[],
+  slabOnly = false,
 ) {
   const [road, l, r, walkL, walkR] = span.section;
   const left = road * 0.5 + l,
@@ -279,6 +280,7 @@ function externalDeck(
     [left + walkL, -0.49, 0x656c6f],
   ];
   loft(b, at, knots, () => profile);
+  if (slabOnly) return;
   for (const sign of [-1, 1]) {
     const d = sign > 0 ? left : right,
       walk = sign > 0 ? walkL : walkR;

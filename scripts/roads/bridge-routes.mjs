@@ -189,3 +189,32 @@ export function causewayRoutes() {
     }
   return trips;
 }
+
+// Both the two public junctions and short independent pavement ways
+// matter here. The longer ride refines the nearby strip into more faces.
+export function archRoutes() {
+  const routes = [];
+  for (const [key, mode, x, z, u, v] of [
+    ["transit", "car", 127.7472049, 26.3681242, 127.7485728, 26.3620921],
+    ["stroll", "walk", 127.7472049, 26.3681242, 127.7485728, 26.3620921],
+    ["road", "car", 127.7482328, 26.3644934, 127.7483032, 26.3636831],
+    ["side", "walk", 127.7482328, 26.3644934, 127.7483032, 26.3636831],
+    ["west", "walk", 127.7481842, 26.3644966, 127.7482573, 26.3636774],
+    ["east", "walk", 127.7482745, 26.3644903, 127.7483476, 26.3636711],
+  ]) {
+    const a = { lon: x, lat: z, name: "比謝川北" },
+      b = { lon: u, lat: v, name: "比謝川南" };
+    for (const rev of [false, true])
+      routes.push({
+        id: "hija-" + key + (rev ? "-rev" : ""),
+        mode,
+        area: 0,
+        region: "比謝川",
+        metres: key === "transit" || key === "stroll" ? (rev ? 201 : 407) : 12,
+        from: rev ? b : a,
+        to: rev ? a : b,
+        holdout: false,
+      });
+  }
+  return routes;
+}

@@ -10,6 +10,39 @@ import { shoreDistance } from "../../drive/roads/foreshore.ts";
 
 const mm = (v) => +v.toFixed(3);
 
+// Through bridges also have transverse frames above the roadway.
+// Test the bottom of each frame, and still inspect every lower face for
+// pavement intrusions, including any directly below a transverse frame.
+export function deckSteel(steel, p, radius) {
+  if (!steel?.visible) return () => ({ rise: null });
+  const pos = steel.geometry.attributes.position;
+  const unit = 69 * steel.scale.x;
+  const top = surfaceAt(
+    steel.geometry,
+    p.x,
+    p.z,
+    steel.position.x,
+    steel.position.z,
+    radius,
+    unit,
+  );
+  return (x, z, y) => {
+    let overhead = Infinity;
+    const high = top(x, z, (a, b, c, u, v, w) => {
+      const h = pos.getY(a) * unit,
+        k = pos.getY(b) * unit,
+        l = pos.getY(c) * unit;
+      if (Math.min(h, k, l) <= y + 6) return true;
+      overhead = Math.min(overhead, h * u + k * v + l * w - y);
+      return false;
+    });
+    return {
+      rise: high == null ? null : mm(high - y),
+      overhead: Number.isFinite(overhead) ? mm(overhead) : undefined,
+    };
+  };
+}
+
 export function channelDecks(ctx, m, radius = 150, bed = false) {
   const { scene, g } = ctx;
   const signed = shoreDistance(g.userData.deck);
@@ -21,18 +54,11 @@ export function channelDecks(ctx, m, radius = 150, bed = false) {
     radius,
   );
   const gap = foundationGap(scene, p, radius + 1);
-  const steel = scene.getObjectByName("road-steel");
-  const top = steel?.visible
-    ? surfaceAt(
-        steel.geometry,
-        p.x,
-        p.z,
-        steel.position.x,
-        steel.position.z,
-        radius + 1,
-        69 * steel.scale.x,
-      )
-    : undefined;
+  const clearance = deckSteel(
+    scene.getObjectByName("road-steel"),
+    p,
+    radius + 1,
+  );
   for (const { e, first, last } of batch.userData.arms) {
     if (!(e.bits & BRIDGE) || !(e.detail?.layer > 0) || e.structure || e.fill)
       continue;
@@ -71,7 +97,6 @@ export function channelDecks(ctx, m, radius = 150, bed = false) {
         if (y == null || branches(x, z) > y + 0.003) continue;
         const soil = ground(x, z);
         if (!bed && y - soil <= 0.5) continue;
-        const high = top?.(x, z);
         rows.push({
           length: mm(e.metres),
           d,
@@ -83,7 +108,7 @@ export function channelDecks(ctx, m, radius = 150, bed = false) {
             ? (d <= 4.5 && joint(e.a)) || (e.metres - d <= 4.5 && joint(e.b))
             : undefined,
           gap: mm(gap(x, z, y, soil)),
-          rise: high == null ? null : mm(high - y),
+          ...clearance(x, z, y),
         });
       }
     }

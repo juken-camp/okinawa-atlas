@@ -71,16 +71,17 @@ export function raisedArch(
   a: Through,
   r: number,
   width: number,
+  paint?: { web: Coating; flange: Coating },
 ) {
   const n = a.bays,
     d = a.end - a.start;
   const crossed = a.kind === "nielsen";
-  const coat: Coating = crossed
-    ? [0x788994, 0xc4d7d8, 0xe8eadd]
-    : [0x71182e, 0xbe244a, 0xe96c7a];
-  const flange: Coating = crossed
-    ? [0x6d7b84, 0x98aeae, 0xc9dad7]
-    : [0x70102a, 0xac1f42, 0xd45368];
+  const coat: Coating =
+    paint?.web ??
+    (crossed ? [0x788994, 0xc4d7d8, 0xe8eadd] : [0x71182e, 0xbe244a, 0xe96c7a]);
+  const flange: Coating =
+    paint?.flange ??
+    (crossed ? [0x6d7b84, 0x98aeae, 0xc9dad7] : [0x70102a, 0xac1f42, 0xd45368]);
   const spread = width / 2 + (crossed ? 0.81 : 0.65);
   const toSpan = (t: number) => at(a.start + t * d);
   const lo = toSpan(0).top - 0.29,

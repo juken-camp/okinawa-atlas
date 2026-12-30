@@ -1,3 +1,4 @@
+import { archDesign, type ArchRows } from "./through-arch.ts";
 import { shortTurn, easeTurns } from "./short-turn.ts";
 import { stationSearch } from "./station-search.ts";
 import { paintStart } from "./paint-phase.ts";
@@ -401,6 +402,7 @@ export function buildBranches(
   }
   const driven = new Set(samples.map((s) => s.link));
   const shore = shoreDistance(geo.userData.deck);
+  let arches: ArchRows[] | undefined;
   const channels = new Map<Link, ChannelReach>();
   const drawn = new Set<Link>();
   const turns: number[] = [];
@@ -411,6 +413,10 @@ export function buildBranches(
     const first = idx.length,
       a0 = vertices.length / 3;
     const { a, b, dx, dz, metres, bits } = e;
+    // Triangle subdivision can insert vertices between the original
+    // pairs. Keep only the actual edge stations on a recorded span.
+    const design = bits & BRIDGE ? archDesign(e) : undefined;
+    const seats = design ? ([] as number[]) : undefined;
     const start = join(e, a, widths),
       end = join(e, b, widths);
     const lead = cutback(a),
@@ -461,6 +467,7 @@ export function buildBranches(
       const ox = (T.MathUtils.lerp(start.x, end.x, f) * scale) / 69;
       const oz = (T.MathUtils.lerp(start.z, end.z, f) * scale) / 69;
       const k = vertices.length / 3;
+      if (seats) seats.push(k);
       if (arm && !arm.cut && i > 0 && i < count) turns.push(k);
       // Like the ribbon, both triangles use the flat attribute at the
       // end of the interval. Select the paint nearest its midpoint.
@@ -521,6 +528,18 @@ export function buildBranches(
       previous = k;
     }
     if (bits & BRIDGE) {
+      if (
+        design &&
+        seats &&
+        a.links.length === 2 &&
+        b.links.length === 2 &&
+        levels?.grade(a.x, a.z, e, vertices[3 * a0 + 1]) === undefined
+      )
+        (arches ??= []).push({
+          design,
+          seats,
+          onRoute: driven.has(e),
+        });
       // Preserve only regular strips, not links refined against another
       // plane, crowded mouths or decks already owned by a profile/solver.
       if (
@@ -650,6 +669,7 @@ export function buildBranches(
   if (turns.length) easeTurns(vertices, state, turns, height);
   if (cuts.length) terrain.push(cuts);
   const g = new T.BufferGeometry();
+  if (arches) g.userData.throughArches = arches;
   if (arms) {
     g.userData.arms = arms;
     g.userData.gradingInput = input;
