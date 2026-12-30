@@ -65,3 +65,20 @@ export function routeDistance(metres: number) {
     ? (metres / 1000).toFixed(2) + " km"
     : Math.round(metres) + " m";
 }
+
+// The road-network leg and the uncovered gap are distinct. The destination
+// can be dozens of characters long. Put the part that matters before it,
+// since the secondary line is ellipsised on narrow phones.
+export function tripArrival(destination: string, gap: number, parking: boolean) {
+  if (!(gap >= 5))
+    return {
+      title: parking ? "駐車場に到着" : "到着しました",
+      line: "",
+      heading: parking ? "経由地" : "到着",
+    };
+  return {
+    title: parking ? "駐車場付近で終了" : "経路の終点です",
+    line: "未計算 約" + routeDistance(gap) + (parking ? "" : " ・ " + destination),
+    heading: parking ? "経由地" : "終点",
+  };
+}

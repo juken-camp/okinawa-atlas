@@ -4,7 +4,7 @@ import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { publishedFacility } from "../address-facilities.ts";
 import { parseAddress } from "../address-search.ts";
-import { findPlaces, prepareSearch, sourceLandmark } from "../explore.ts";
+import { findPlaces, prepareSearch, routeLocation, sourceLandmark } from "../explore.ts";
 import { loadDistricts } from "../locality.ts";
 import { meetingOffer, meetingPlace } from "../meeting.ts";
 import { searchAt } from "../place-search.ts";
@@ -91,6 +91,8 @@ test("公表住所の施設候補には元の代表点を使い、貼り付け�
       const [site] = places;
       assert.deepEqual(site, { ...expected, byAddress: true }, text);
       assert.notEqual(site, expected, text);
+      assert.equal(routeLocation(site).facility, true, text);
+      assert.equal(routeLocation(site).approximateArrival, true, text);
       assert.equal(sourceLandmark(site), undefined, text);
       assert.equal(meetingOffer({ origin: isg, destination: site, mode: "walk" }), undefined);
       assert.match(note, /番地.*未収録.*施設の代表点/);
@@ -106,6 +108,7 @@ test("公表住所の施設候補には元の代表点を使い、貼り付け�
     assert.doesNotMatch(note, /施設の代表点/);
   }
   for (const [text, name, kind] of [
+    ["那覇市泉崎1-1-1", "那覇市泉崎1丁目1番1号", "住居表示"],
     ["1960-104 Shiraho Ishigaki City", "石垣市字白保1960-104", "地番"],
     ["浦添市西洲3-1-1", "浦添市西洲3丁目1-1", "地番"],
     ["那覇市おもろまち4-4-9", "那覇市おもろまち4丁目4番9号", "住居表示"],
@@ -115,6 +118,10 @@ test("公表住所の施設候補には元の代表点を使い、貼り付け�
   ]) {
     const { places, note } = await search(text);
     assert.deepEqual([places[0]?.name, places[0]?.kind], [name, kind], text);
+    if (kind === "住居表示" || kind === "地番") {
+      const { lon, lat } = places[0];
+      assert.deepEqual(routeLocation(places[0]), { lon, lat, campus: false, facility: false }, text);
+    }
     assert.doesNotMatch(note, /施設の代表点/);
   }
   // A delayed address response must not replace the next explicit name.

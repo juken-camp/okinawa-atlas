@@ -8,7 +8,7 @@ import { advanceLift, bearings, cameraPath, steadyCamera, smoothReturn } from ".
 import { canLook, eyeFov, lookDrag, lookTilt } from "./camera-look";
 import { roadGeometry } from "./roads/ribbon.ts";
 import { tripMap } from "./trip-map";
-import { openingRate, rateLabel, routeDistance } from "./route-playback";
+import { openingRate, rateLabel, routeDistance, tripArrival } from "./route-playback";
 import { stroll } from "./roam";
 import { eyeCorrection, localFloor } from "./walk-height.ts";
 import { seekPreview } from "./frame-budget.ts";
@@ -1071,6 +1071,7 @@ export function tour(
       sound.traffic = passing;
     }
     const follow = done && !!continueOnFoot;
+    const arrival = done ? tripArrival(destination, destinationGap, follow) : undefined;
     const next = follow ? "徒歩区間へ" : car ? "徒歩へ" : "車へ";
     if (toggle.textContent !== next) toggle.textContent = next;
     toggle.disabled = (done && !follow) || !!switching;
@@ -1097,7 +1098,7 @@ export function tour(
       label("guideAddress", update.address || "経路周辺");
       const parked = follow && !roam.active;
       label("guideNote", parked ? destination : update.note);
-      label("guideHeading", parked ? "経由地" : done ? "到着" : update.compass + "へ");
+      label("guideHeading", !roam.active && arrival ? arrival.heading : update.compass + "へ");
       if (roam.active)
         panel.querySelector("#onFoot strong")!.textContent =
           update.address || "周辺を散策";
@@ -1126,13 +1127,7 @@ export function tour(
     const traveled = l.length * fraction;
     const rest = l.length - traveled;
     let cue = guidance(l.turns, traveled, rest, "到着します");
-    if (done)
-      cue = {
-        icon: "✓",
-        text: follow
-          ? destinationGap >= 5 ? "駐車場付近で終了" : "駐車場に到着"
-          : destinationGap >= 5 ? "映像の終点 ・ 目的地付近" : "到着しました",
-      };
+    if (arrival) cue = { icon: "✓", text: arrival.title };
     const cueLabel =
       w <= 376 || h <= 520
         ? cue.text
@@ -1152,18 +1147,15 @@ export function tour(
       arrow.dataset.symbol = cue.icon;
       arrow.innerHTML = cueGraphic(cue.icon);
     }
-    label("stage", done ? "到着地点" : car ? "車で街を進む" : "徒歩で街を進む");
+    label("stage", arrival ? (arrival.line ? "再生の終点" : "到着地点") : car ? "車で街を進む" : "徒歩で街を進む");
     label(
       "tripName",
-      done && destinationGap >= 5
-        ? follow
-          ? "未計算 約" + Math.round(destinationGap) + " m"
-          : destination + "まで約" + Math.round(destinationGap) + " mは未計算"
-        : city
+      arrival?.line ||
+        (city
           ? car
             ? "那覇・国際通り　500 m 実証区間"
             : "国際通りの歩道　500 m 実証区間"
-          : (car ? "車" : "徒歩") + "　" + destination + " まで",
+          : (car ? "車" : "徒歩") + "　" + destination + " まで"),
     );
     label("remain", "残り " + routeDistance(remaining));
     // Speed limits stay on the selector even with a folded panel.

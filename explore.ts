@@ -30,7 +30,9 @@ export type Point = {
 };
 export function routeLocation(p:Point) {
   const campus=p.school!=null
-  const facility=!campus && !["ピン","座標","地図上の地点","地図で指定","指定地点","現在地","自宅","道路","地名","住所","バス停","駅","出入口","通路"].includes(p.kind)
+  // Numbered address records are fixed points. A facility matched by its
+  // published address (byAddress) still represents the named facility.
+  const facility=!campus && !["ピン","座標","地図上の地点","地図で指定","指定地点","現在地","自宅","道路","地名","住所","住居表示","地番","バス停","駅","出入口","通路"].includes(p.kind)
   const coord={lon:p.lon,lat:p.lat,campus,facility}
   return facility && p.kind!=="駐車場" && !p.carExit
     ? {...coord,approximateArrival:true} : coord

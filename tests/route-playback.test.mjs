@@ -5,6 +5,7 @@ import {
   rateLabel,
   routeDistance,
   tapStation,
+  tripArrival,
 } from "../drive/route-playback.ts";
 import { cueGraphic, guidance } from "../drive/guidance.ts";
 import { guide } from "../drive/street-guide.ts";
@@ -173,4 +174,18 @@ test("進行方向、折り返し、目的地、到着の図を端末の記号�
   }
   assert.equal(cueGraphic(""), "");
   assert.equal(cueGraphic('<svg onload="">'), "");
+});
+
+test("長い施設名でも未計算距離を先頭に出し、検索した目的地に到着したと案内しない", () => {
+  const name = "沖縄県立博物館・美術館（おきみゅー）";
+  const end = tripArrival(name, 135.6, false);
+  assert.equal(end.line, "未計算 約136 m ・ " + name);
+  assert.doesNotMatch(end.title + end.heading, /到着/);
+  assert.equal(tripArrival(name, 5, false).heading, "終点");
+  assert.equal(tripArrival(name, 4.9, false).heading, "到着");
+  assert.equal(tripArrival(name, 4.9, false).line, "");
+  const parking = tripArrival(name, 19.8, true);
+  assert.equal(parking.heading, "経由地");
+  assert.equal(parking.line, "未計算 約20 m");
+  assert.match(parking.title, /駐車場付近/);
 });
