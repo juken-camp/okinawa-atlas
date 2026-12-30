@@ -1,3 +1,11 @@
+// Interpolate positions in the asphalt's local frame. Subtracting
+// world coordinates per pixel costs centimetres on western islands.
+export const crossingVertex = `
+ stripes=crossPaint;
+ stripes.xy-=blockOrigin;
+ vec2 paintXZ=position.xz-blockOrigin;
+`;
+
 // Approximate dimensions of Japanese pavement markings. Distances in
 // metres. Derivative filtering converges to average paint coverage instead
 // of making thin paint wider with distance or flashing between on and off.

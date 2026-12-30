@@ -288,3 +288,7 @@ node --test tests/roads/hillside.test.mjs
 - 嘉手納町 [橋梁長寿命化修繕計画](https://www.town.kadena.okinawa.jp/life/be7b88a152991b19f6f5abecc54a6a20a6ced2ca.pdf) 令和7年4月改訂版PDF4頁11番、7頁。[平成30年版](https://www.town.kadena.okinawa.jp/life/d6ae3d2b0166a1404dd5a8ac66c12f8fdcb4745c.pdf) PDF18、19、22頁で位置も確認。水釜大木線、橋長93m、幅員12.8m、2径間、1991年、下路の単純ランガー桁＋単純合成鈑桁。国交省[令和3年度の市町村橋梁](https://www.mlit.go.jp/road/sisaku/yobohozen/xls/r03/01-3.xlsx) 153178行と照合。[日本橋梁建設協会の橋梁年鑑](https://www.jasbc.or.jp/kyoryodb/detail.php?id=11281) に最大支間75.4mとRC床版、完工1990年。完工と架設は別欄。
 - 国土地理院 [2023年度撮影](https://cyberjapandata.gsi.go.jp/xyz/nendophoto2023/18/224095/111158.png) と[全国最新写真](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/224095/111158.jpg)。同じ画に見えるため1資料として照合。北の短い桁と南に寄った赤系の上弦材、横構の並び。約0.535m/画素で全長約169画素、上部工約136画素。遠近・視差・画像の位置ずれを含む概寸。画像を配布せず寸法の事実と方向の判断に限る。
 - © OpenStreetMap contributors、ODbL 1.0。既存 lanes/3501-1736.bin 行3848、車道[170432613](https://www.openstreetmap.org/way/170432613)、橋外形1317119307、西歩道1459973239、東歩道1459973257を照合。北端127.7482328,26.3644934、南端127.7483032,26.3636831。既存の軸を使い `python3 scripts/roads/through-arch.py | cmp - drive/roads/through-arch.json`。元の道路データは独立した採点には使わない。
+
+### 宮古の横断標示（2026-12-30）
+
+`miyako-bars` は公開道路の開発用追加経路。既存の車道網で検索し、© OpenStreetMap contributors（ODbL 1.0）の lanes/3473-1757.bin 行576〜580にある交差点の前後を利用。[国土地理院 全国最新写真](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/222302/112467.jpg)の同一画面で、交差点・沿道と横断の明るい帯を確認。タイル内の概略画素は東から (174,99)、(143,87)、(82,64)。z18はこの緯度で約0.54m/画素。個々の塗装幅や退色を実測できる解像度ではない。画像は再配布せず、横断の追加・位置調整には使用しない。

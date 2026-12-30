@@ -19,7 +19,7 @@ import { roadDetails } from "./roads/details.ts";
 import { roadSurvey } from "./road-areas.ts";
 import { concrete, concreteSamplers } from "./roads/concrete.ts";
 import { soilTextures } from "./materials";
-import { paintShader } from "./roads/paint.ts";
+import { crossingVertex, paintShader } from "./roads/paint.ts";
 import { buildBranches } from "./roads/branches.ts";
 import { network, type Link } from "./roads/network.ts";
 import { shoreBanks } from "./roads/shore-fill.ts";
@@ -130,7 +130,8 @@ export function junctions(
           "#include <uv_vertex>",
           `#include <uv_vertex>
           ${asphaltVertex}
-          strip=carriage;paintBits=markings;stripes=crossPaint;worldPt=position.xz;`,
+          ${crossingVertex}
+          strip=carriage;paintBits=markings;worldPt=paintXZ;`,
         );
     s.fragmentShader =
       paintShader +

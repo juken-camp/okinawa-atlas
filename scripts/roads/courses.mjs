@@ -177,6 +177,18 @@ export function selected() {
         ...accessRoutes(),
         ...exitRoutes(),
         ...surfaceRoutes(),
+        // Three tagged crossings on the same public road in Miyako.
+        // Lane tile 3473-1757, edges 576 to 580.
+        {
+          id: "miyako-bars",
+          region: "宮古",
+          area: 2,
+          mode: "car",
+          metres: 60,
+          from: pin("横断手前", 125.28690040111542, 24.742388152170708),
+          to: pin("西側交差点", 125.28568804264069, 24.742812011788935),
+          holdout: false,
+        },
         // A lowland reference route picked from the car graph.
         {
           id: "city-probe-01",

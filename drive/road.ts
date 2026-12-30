@@ -10,7 +10,7 @@ import {
 import { acrossShader } from "./roads/sections.ts";
 import { concrete, concreteSamplers } from "./roads/concrete.ts";
 import { soilTextures } from "./materials";
-import { paintShader } from "./roads/paint.ts";
+import { crossingVertex, paintShader } from "./roads/paint.ts";
 import { roadSpan } from "./street-profile";
 import { reflections } from "./skyline";
 import * as T from "three";
@@ -79,8 +79,8 @@ export function roadMaterial(
  // vehicles. On matched footways reuse these flat components instead
  // of occupying another varying. Negative z marks a path station.
  if(walking&&vergeM.z!=0.&&roadWidth<2.6)finish.xyz=vec3(vergeM.zw,-1.-uv.y);
- stripes=crossPaint;
- vMapUv=position.xz;${asphaltVertex}vAoMapUv=cover.x>0.?cover:vec2(0.,-cover.y);
+ ${crossingVertex}
+ vMapUv=paintXZ;${asphaltVertex}vAoMapUv=cover.x>0.?cover:vec2(0.,-cover.y);
  // Roughness shares the asphalt UV. Carry continuous shoulder widths
  // here without another pair of varyings on mobile. The surface class
  // itself is a flat attribute and must not be interpolated.
