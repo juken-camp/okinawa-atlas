@@ -220,10 +220,19 @@ export function steadyCamera() {
     lastTarget = 0,
     lastGrade = 0,
     valid = false;
+  let seeking = false, retain = 0, yawOffset = 0;
   // Test a station without committing the camera's damping state. Only the
   // accepted station may advance the vehicle, the street clock and sound.
   function easeRate(previous: number, target: number, m: number, dt: number) {
-    if (!valid) return target;
+    if (!valid) {
+      if (!retain || target === previous) return target;
+      // Blend positive speeds proportionally. Let repeated tiny nudges
+      // shed the old look-ahead over distance as well as a single move.
+      const weight = Math.min(retain ** 1.5, MathUtils.smootherstep(retain, 0, 1));
+      return target && previous
+        ? target * (previous / target) ** weight
+        : mix(target, previous, weight);
+    }
     if (previous === target || m === station) return previous;
     const w = 1 - Math.exp(-dt / 170 - Math.abs(m - station) / 10);
     return mix(previous, target, w);
@@ -243,7 +252,11 @@ export function steadyCamera() {
   }
   return {
     reset() {
-      valid = false;
+      valid = seeking = false;
+      retain = yawOffset = 0;
+    },
+    seek() {
+      seeking = true;
     },
     // A rate change at rest must not pan the paused image. Once moving,
     // let the look-ahead window adapt without altering travel or the clock.
@@ -256,6 +269,13 @@ export function steadyCamera() {
       elapsed: number; dt: number; instant: boolean;
     }) {
       const { car, kph, lift, rate, total, elapsed, dt, instant } = frame;
+      if (seeking) {
+        // Coalesced slider events refer to the last point actually shown.
+        // A nearby nudge should not discard the whole paused look-ahead.
+        const distance = Math.abs(from * path.length - station);
+        retain = valid && !instant ? Math.max(0, 1 - distance / 4) : 0;
+        valid = seeking = false;
+      }
       const factor = rate || total / 60;
       const target = (kph * factor) / 3.6;
       // Smooth playback, real time and the one-minute preview keep their
@@ -351,6 +371,22 @@ export function steadyCamera() {
       travelSpeed = step.speed;
       lookKph = step.pace;
       nearWeight = step.near;
+      if (retain) {
+        // Preserve only existing lag, without overshooting a reversed seek.
+        const back = wrap(heading - step.yaw);
+        yawOffset = retain ** 2 * limit(
+          wrap(heading - lastTarget), Math.min(0, back), Math.max(0, back),
+        );
+        if (yawOffset && lift < 1) {
+          const reach = car ? 18 : 9;
+          const previous = lookAhead(path, station / path.length, heading, reach, 0.35, Math.PI);
+          const toward = lookAhead(
+            path, step.fraction, step.yaw + yawOffset, reach,
+            0.35 + Math.abs(previous), Math.abs(yawOffset),
+          );
+          if (toward * yawOffset < 0) yawOffset += (1 - lift) * toward;
+        }
+      }
       // Changing rates while paused must not shift a walker's feet or head.
       swayRate = easeRate(swayRate, factor, step.fraction * path.length, dt);
       return { ...step, factor, swayRate, paced: !!plan };
@@ -376,9 +412,9 @@ export function steadyCamera() {
         heading = next - nearWeight * limit(
           turn - limit(turn, -peak, peak), -0.48, 0.48,
         );
-      } else heading = next;
+      } else heading = next + yawOffset;
       if (direct) {
-        elevation = grade;
+        elevation = grade + retain ** 2 * (elevation - lastGrade);
       } else if (delta > 0.00001) {
         elevation = mix(
           elevation,
@@ -388,6 +424,7 @@ export function steadyCamera() {
       } else if (grade !== lastGrade) {
         elevation += grade - lastGrade;
       }
+      retain = yawOffset = 0;
       valid = true;
       station = m;
       lastTarget = yaw;

@@ -101,6 +101,77 @@ test("一時停止中の倍率・移動速度の変更、上空往復、シー�
   close(sought.heading, sought.yaw);
 });
 
+function atCorner() {
+  const camera = steadyCamera(), dt = 1000 / 30;
+  const sample = (fraction, elapsed = 0, rate = 1, instant = false, lift = 0) => {
+    const step = camera.follow(bends, fraction, {
+      car: true, kph: 30, total: bends.length * 3.6 / 30, elapsed, rate, dt, instant, lift,
+    });
+    const m = step.fraction * bends.length;
+    const pose = camera.advance(step.yaw, -0.15 + 0.005 * (m - 120), m, dt, instant);
+    return { ...step, ...pose };
+  };
+  let stopped = sample(110 / bends.length);
+  for (let i = 0; i < 48; i++) stopped = sample(stopped.fraction, dt);
+  return { camera, sample, stopped, dt };
+}
+
+test("曲がり角で小さくシークしても、距離は正確に変わり、停止中の視線が急に跳ばない", () => {
+  for (const offset of [0, -0.1, 0.1]) {
+    for (const rate of [1, 60]) {
+      const { camera, sample, stopped, dt } = atCorner();
+      const target = stopped.fraction + offset / bends.length;
+      camera.seek();
+      camera.seek(); // One render for successive slider events.
+      const nudged = sample(target, 0, rate);
+      close(nudged.fraction, target);
+      const tolerance = !offset ? 1e-8 : rate === 1 ? 0.045 : 0.08;
+      assert.ok(Math.abs(wrap(nudged.heading - stopped.heading)) < tolerance);
+      assert.ok(Math.abs(nudged.grade - stopped.grade) < (offset ? 0.001 : 1e-8));
+      sample(target, 0, rate, false, 1);
+      const back = sample(target, 0, rate);
+      close(back.grade, nudged.grade);
+      close(wrap(back.heading - nudged.heading), 0);
+      assert.ok(sample(target, dt, rate).fraction > target);
+    }
+  }
+});
+
+test("遠いシーク・動きを減らす設定・リセットは直前の曲がり角を持ち越さない", () => {
+  for (const [distance, instant, reset] of [[8, false, false], [0.1, true, false], [0.1, false, true]]) {
+    const { camera, sample, stopped } = atCorner();
+    const target = stopped.fraction + distance / bends.length;
+    camera.seek();
+    if (reset) camera.reset();
+    const sought = sample(target, 0, 60, instant);
+    camera.reset();
+    const direct = sample(target, 0, 60, instant);
+    for (const key of ["heading", "grade", "turn", "swayRate", "fraction"]) {
+      close(sought[key], direct[key]);
+    }
+  }
+});
+
+test("倍率変更後に少しずつ前後へシークしても、古い先読みは距離とともに消える", () => {
+  const { camera, sample, stopped } = atCorner();
+  let previous = stopped;
+  for (let i = 1; i <= 120; i++) {
+    const target = stopped.fraction + Math.min(i, 120 - i) * 0.1 / bends.length;
+    camera.seek();
+    const step = sample(target, 0, 60);
+    close(step.fraction, target);
+    assert.ok(step.swayRate >= previous.swayRate - 1e-8 && step.swayRate <= 60 + 1e-8);
+    assert.ok(Math.abs(wrap(step.heading - previous.heading)) < 0.18);
+    previous = step;
+  }
+  assert.ok(previous.swayRate > 45);
+  camera.seek();
+  const same = sample(stopped.fraction, 0, 1);
+  close(wrap(same.heading - previous.heading), 0);
+  close(same.grade, previous.grade);
+  close(same.swayRate, previous.swayRate);
+});
+
 test("長い描画待ちと折り返しでも進行を止めず到着できる", () => {
   const back = polyline([[0, 0], [0, -51], [0, -51], [0, 80]]);
   const preview = play(back, 5, 2);

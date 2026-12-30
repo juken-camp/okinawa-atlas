@@ -245,6 +245,7 @@ export function scenery(
         (m) =>
           offsets.getX(2 * Math.round((m / length) * (widths.count / 2 - 1))),
         pace,
+        geo,
       ),
     );
     const n = Math.floor((length * t) / 20);

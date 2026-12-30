@@ -1,4 +1,5 @@
 import { routeStyle, trafficFlow, vehiclePose } from "./flow";
+import { supportedPose } from "./axle-contact.ts";
 import { trafficWindows } from "./traffic-window";
 import { props } from "./props";
 import { light, night, wet } from "./light";
@@ -102,6 +103,7 @@ export function traffic(scene: T.Scene, redraw: () => void) {
     walk: boolean,
     pathOffset: (m: number) => number,
     pace: number,
+    surface?: T.BufferGeometry,
   ) {
     kei.clear();
     hatch.clear();
@@ -134,24 +136,27 @@ export function traffic(scene: T.Scene, redraw: () => void) {
       const cab = n % 10 < 2,
         compact = !cab && n % 10 < 6;
       const body = cab ? taxi : compact ? hatch : kei;
-      const pose = vehiclePose(
-        route,
-        station,
-        direction,
-        cab ? 2.64 : compact ? 2.54 : 2.3,
-      );
+      const base = cab ? 2.64 : compact ? 2.54 : 2.3;
+      const pose = vehiclePose(route, station, direction, base);
       if (!pose) continue;
-      const { x: px, y: py, z: pz, yaw, pitch, steering, lane } = pose;
       // Keep a following vehicle away from the observer even where OSM
       // has a road centreline but no usable, continuous sidewalk.
       if (
         walk &&
         [-2.5, 0, 2.5].some(
-          (offset) => Math.abs(pathOffset(station + offset) - lane) < 1.37,
+          (offset) => Math.abs(pathOffset(station + offset) - pose.lane) < 1.37,
         )
       )
         continue;
       if (!admit(car)) continue;
+      const { x: px, y: py, z: pz, yaw, pitch, steering } = supportedPose(
+        route,
+        station,
+        direction,
+        base,
+        pose,
+        surface,
+      );
       if (direction < 0) oncoming++;
       passing.push({ x: px * 69, y: py * 69, z: pz * 69, speed, id });
       function part(

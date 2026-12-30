@@ -750,7 +750,7 @@ export function tour(
     audio.mute();
     cancelSwitch();
     street.reset();
-    stabilize.reset();
+    stabilize.seek();
     progress = T.MathUtils.clamp(target, 0, 1);
     if (!playing && !warming) preview.queue();
     previousProgress = progress;

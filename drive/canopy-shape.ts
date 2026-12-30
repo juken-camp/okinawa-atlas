@@ -170,7 +170,7 @@ export function woodland(sites: Crown[], compact: boolean, map: T.Texture) {
         const a = yaw + j * Math.PI * 2 / n;
         const dx = Math.cos(a), dz = Math.sin(a);
         const face = Math.cos(a + grain);
-        const shade = tone * (.93 + .06 * face + .065 * wood);
+        const shade = tone * (1.06 + .08 * face + .054 * wood);
         // Shortest rotation from local up to the stem. The foot at
         // ground level stays horizontal to keep the whole flare buried.
         const up = -(dx * tx + dz * tz);
@@ -201,23 +201,26 @@ export function woodland(sites: Crown[], compact: boolean, map: T.Texture) {
       const light = .85 + (variation % 53) * .0048;
       const age = ((variation >>> 4) & 63) / 63 - .5;
       for (let k = 0; k < (fine ? 3 : 2); k++) {
-        const a = angle + k * 1.49;
+        const a = angle + k * (fine ? 2.035 + .092 * (age + .5) : 1.49);
         const dx = Math.cos(a), dz = Math.sin(a);
         const wobble = ((variation >>> (k * 4)) & 15) / 15 - .5;
         const slope = k === 0 ? .24 + .09 * wobble
-          : k === 1 ? .80 + .45 * wobble : 1.28 + .38 * wobble;
+          : k === 1 ? .595 + .26 * wobble : .846 + .22 * wobble;
         const tilt = Math.sin(slope), up = Math.cos(slope);
         const id = (variation >>> k) & 1;
         const flip = (variation >>> (k + 5)) & 1 ? -1 : 1;
-        // Reuse the centre triangles of the near-horizontal leaf cards
-        // for one more bend in the main stem, at the same peak budget.
-        const bowed = fine && k < 2;
+        // Bend both sloping sprays to keep their outer silhouettes from
+        // collapsing edge-on. Twist the upright one at the same budget.
+        const bowed = fine && k !== 0;
         for (let j = 0; j < (bowed ? 5 : 4); j++) {
           const u = j === 4 ? 0 : j === 1 || j === 2 ? 1 : -1;
           const v = j === 4 ? 0 : j >= 2 ? 1 : -1;
-          const bow = j === 4 ? .21 + .1 * wobble : fine ? -.07 : .095 * u * v;
+          const bow = j === 4 ? .29 + .18 * wobble :
+            bowed ? -.082 + .091 * u * v : .088 * u * v;
           const reach = bow * up - v * tilt;
-          const px = dx * reach - dz * u, pz = dz * reach + dx * u;
+          const shape = k === 2 ? .96 - .072 * wobble : 1;
+          const px = (dx * reach - dz * u) * shape;
+          const pz = (dz * reach + dx * u) * shape;
           const py = v * up + bow * tilt;
           const tone = light * (.83 + .21 * py);
           vertex(
@@ -312,7 +315,7 @@ export function woodland(sites: Crown[], compact: boolean, map: T.Texture) {
     alphaToCoverage: true,
     vertexColors: true,
   });
-  material.customProgramCacheKey = () => "grove-branch-grain";
+  material.customProgramCacheKey = () => "grove-grain-fringe";
   material.onBeforeCompile = (s) => {
     leafResponse(s);
     // Give the bark its own scale. Reflect the scan within its padded
@@ -323,6 +326,16 @@ export function woodland(sites: Crown[], compact: boolean, map: T.Texture) {
         groveUV.y=.045+.41*abs(2.*fract(groveUV.y*5.46)-1.);
       }
       diffuseColor *= texture2D(map,groveUV);
+      // The leaf atlas is 3x2. As a spray turns almost edge-on, its
+      // projected texels collapse into a dark, straight line. Measure
+      // the aspect of the UV footprint (2 * determinant / trace) and
+      // thin that spray only. The other two planes still carry the
+      // volume, even under the crown. No extra atlas lookup or blend.
+      vec2 du = dFdx(vMapUv)*vec2(3.,2.);
+      vec2 dv = dFdy(vMapUv)*vec2(3.,2.);
+      float solid = 2.*abs(du.x*dv.y-du.y*dv.x)/max(dot(du,du)+dot(dv,dv),1e-12);
+      if (vMapUv.y<.5 && vMapUv.x<.6666667)
+        diffuseColor.a*=smoothstep(.235,.59,solid);
     `);
     s.fragmentShader = s.fragmentShader.replace(
       "#include <normal_fragment_begin>",
