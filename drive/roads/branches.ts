@@ -461,7 +461,7 @@ export function buildBranches(
       const ox = (T.MathUtils.lerp(start.x, end.x, f) * scale) / 69;
       const oz = (T.MathUtils.lerp(start.z, end.z, f) * scale) / 69;
       const k = vertices.length / 3;
-      if (arm && i > 0 && i < count) turns.push(k);
+      if (arm && !arm.cut && i > 0 && i < count) turns.push(k);
       // Like the ribbon, both triangles use the flat attribute at the
       // end of the interval. Select the paint nearest its midpoint.
       const cross = graph.paint.along(
@@ -504,7 +504,7 @@ export function buildBranches(
       if (i) {
         if (i === count - tailCount + 1) tailStart = idx.length;
         if (state[k] !== STRUCTURE) pairs.push(previous, k);
-        if (detail && (!arm || i === (arm.start ? 1 : count))) {
+        if (detail && (!arm || arm.cut || i === (arm.start ? 1 : count))) {
           const old = idx.length;
           fittedPair(e, previous, k, project, {
             vertices,

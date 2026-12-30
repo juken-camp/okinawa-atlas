@@ -70,6 +70,30 @@ test("狭い短絡路だけを方向に依存せず両交差点と中間に分�
   for (let i = 0; i < 5; i++)
     assert.ok(Math.abs(a.marks[i] + b.marks[4 - i] - 1) < 1e-8);
 });
+test("切土上は路肩の一対だけを加えて遠い側の三差路の中点を維持", () => {
+  const cut = { roll: 0.06, lift: -1.5, mark: false };
+  for (const reverse of [false, true]) {
+    const a = plan({ ...cut, reverse });
+    assert.equal(a.cut, true);
+    const xs = a.marks
+      .map((f) => (reverse ? 1 - f : f) * 13.26 - 0.38)
+      .sort((x, y) => x - y);
+    assert.equal(xs.length, 4);
+    assert.ok(xs[1] > 4.4 && xs[1] < 4.59);
+    assert.ok(Math.abs(xs[2] - 6.25) < 1e-8);
+  }
+  for (const opt of [
+    { roll: 0.03 },
+    { lift: -5 },
+    { lift: 0.1 },
+    { mark: true },
+    { over: true },
+    { sea: () => 0 },
+    { path: [3, 7 / 69, -12 / 69, 7 / 69, 12 / 69, 0] },
+  ])
+    assert.equal(plan({ ...cut, ...opt }), undefined, JSON.stringify(opt));
+});
+
 test("未支持・別層・橋・未舗装・海・他の動線が横切る場合は従来形状を維持する", () => {
   const other = [3, 7 / 69, -12 / 69, 7 / 69, 12 / 69, 0];
   for (const opts of [
@@ -152,5 +176,44 @@ test("実際の取付けで極端な三角形がなく、下流側の支持を�
         assert.ok(point.gap < 0.27, JSON.stringify(point));
     },
     { trackArms: true },
+  );
+});
+
+test("緩い切土の取付けは路肩まで主路面の下に収まり、奥側は支持が続く", async () => {
+  const c = approachRoutes().find((q) => q.id === "approach-takuji");
+  await inspectCourse(
+    c,
+    async (ctx) => {
+      const m = 1375;
+      await ctx.update(m / ctx.length);
+      const { batch, p, ground, base, branches, route, visible } =
+        localSurfaces(ctx, m, 76);
+      const { e } = batch.userData.arms.find(
+        ({ e }) =>
+          e.width === 3 &&
+          Math.abs(e.metres - 12.58) < 0.02 &&
+          Math.hypot(e.b.x - p.x, e.b.z - p.z) * 69 < 4,
+      );
+      let under = 0,
+        exposed = 0;
+      for (let s = 0; s < e.metres; s += 0.25)
+        for (const d of [-1.4, 0, 1.4]) {
+          const x = (e.b.x - p.x) * 69 - e.dx * s + e.dz * d;
+          const z = (e.b.z - p.z) * 69 - e.dz * s - e.dx * d;
+          const y = branches(x, z),
+            main = route(x, z, visible);
+          assert.ok(Number.isFinite(y));
+          if (main != null) {
+            under++;
+            assert.ok(y <= main - 0.01 && y > main - 0.05);
+          } else {
+            exposed++;
+            const gap = base(x, z, y, ground(x, z));
+            assert.ok(gap >= -0.02 && gap < 0.27);
+          }
+        }
+      assert.ok(under > 45 && exposed > 80);
+    },
+    { trackArms: true, sharedHeight: true, portalPairs: true, hillside: true },
   );
 });
