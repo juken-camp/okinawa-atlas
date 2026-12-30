@@ -1,3 +1,4 @@
+import type { LobbyScreen } from "./entrance-court.ts";
 import * as T from "three";
 import type { planterShelf } from "./gallery-plan.ts";
 import { type Bed } from "./setback";
@@ -73,7 +74,7 @@ function stucco(refresh: () => void) {
     return img;
   };
   const m = new T.MeshStandardMaterial({
-    map: layer("Diffuse", "#bbb9ac", true),
+    map: layer("Diffuse", "#757363", true),
     normalMap: layer("nor_gl", "#8080ff"),
     normalScale: new T.Vector2(0.58, 0.58),
     roughnessMap: layer("arm", "#ffe000"),
@@ -105,7 +106,8 @@ function stucco(refresh: () => void) {
           "#include <color_fragment>",
           `#include <color_fragment>
         diffuseColor.rgb*=1.56-.39*moisture;
-        diffuseColor.rgb+=vec3(.046,.042,.038)*vColor.rgb;`,
+        diffuseColor.rgb+=vec3(.046,.042,.038)*vColor.rgb;
+        diffuseColor.rgb=min(diffuseColor.rgb,vec3(.86));`,
         )
         .replace(
           "#include <roughnessmap_fragment>",
@@ -119,8 +121,8 @@ function stucco(refresh: () => void) {
 export function gardens(parent: T.Group, redraw: () => void) {
   const maximum = innerWidth < 800 ? 3 : 6;
   const concrete = stucco(redraw);
-  const block = new T.InstancedMesh(castBlock(), concrete, maximum * 12);
-  const basework = new T.InstancedMesh(masonry(), concrete, maximum * 48);
+  const block = new T.InstancedMesh(castBlock(), concrete, maximum * 16);
+  const basework = new T.InstancedMesh(masonry(), concrete, maximum * 52);
   for (const m of [block, basework]) m.castShadow = m.receiveShadow = true;
   const shrubs = planter(parent, redraw, true);
   shrubs.material.alphaToCoverage = false;
@@ -250,7 +252,62 @@ export function gardens(parent: T.Group, redraw: () => void) {
       shrubs.setMatrixAt(shrubs.count++, matrix);
     }
   }
+  // The frames and deep openings share both InstancedMeshes with the
+  // yard. Reserve a few blocks for porches, but never take away a bed.
+  // This CC0 wall scan is unpainted, with mean linear reflectance
+  // (.179, .172, .126). Entrances typically have a thin pale coating.
+  // Correct the ochre cast of the scan for these instances only. Aim for
+  // ~.50 dry diffuse reflectance, preserving the grain and inner shadows.
+  const coating = new T.Color(2.16, 2.25, 3.1);
+  function lobby(q: LobbyScreen) {
+    const { x, y, z, angle, height, rows, columns, seed } = q;
+    const n = rows * columns;
+    if (
+      block.count + n > block.instanceMatrix.count ||
+      basework.count + 4 > basework.instanceMatrix.count
+    )
+      return false;
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
+    const width = columns * 0.4;
+    const h = height - rows * 0.4 - 0.084;
+    const u0 = (1 - columns) * 0.2;
+    const ivory = [0xe2e3da, 0xe9e2d5, 0xdedfd8, 0xe8e9df][(seed >>> 7) & 3];
+    const frame = (u: number, v: number, w: number, h: number) => {
+      matrix
+        .makeRotationY(angle)
+        .scale(scale.set(w, h, 0.161))
+        .setPosition(x + c * u, y + v, z - s * u);
+      basework.setColorAt(
+        basework.count,
+        tone.setHex(ivory).multiply(coating).multiplyScalar(0.96),
+      );
+      basework.setMatrixAt(basework.count++, matrix);
+    };
+    frame(0, h / 2, width, h);
+    for (const sign of [-1, 1])
+      frame(sign * (width / 2 + 0.034), height / 2, 0.068, height);
+    frame(0, height - 0.042, width, 0.084);
+    for (let i = 0; i < n; i++) {
+      const u = u0 + 0.4 * (i % columns);
+      matrix
+        .makeRotationY(angle)
+        .setPosition(
+          x + c * u,
+          y + h + 0.2 + Math.floor(i / columns) * 0.4,
+          z - s * u,
+        );
+      tone
+        .setHex(ivory)
+        .multiply(coating)
+        .multiplyScalar(0.894 + 0.011 * ((seed + i * 7) % 13));
+      block.setColorAt(block.count, tone);
+      block.setMatrixAt(block.count++, matrix);
+    }
+    return true;
+  }
   return {
+    lobby,
     shelf,
     begin() {
       block.count = shrubs.count = basework.count = panels = beds = 0;

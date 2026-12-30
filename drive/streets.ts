@@ -1,3 +1,4 @@
+import { courtMesh, courtShader, entranceCourt, lobbyScreen, type LobbyScreen } from "./entrance-court";
 import { regionalHeight } from "./settlements.ts";
 import { structure } from "./structure-use.ts"
 import { workMaterial } from "./work-material.ts"
@@ -204,6 +205,7 @@ function city(
   const uv: number[] = [];
   const walls: number[] = [];
   const shells: Shell[] = [];
+  const screens: LobbyScreen[] = [];
   const roof = new T.Color("#fffdf7"),
     shade = new T.Color("#92aabe"),
     light = new T.Color("#ccdce5");
@@ -234,7 +236,7 @@ function city(
     if (style.schoolArea) schoolCount++;
     if (style.plateau) plateauCount++;
     if (style.regional) regionalCount++;
-    let longestEdge = 0, galleries = 0;
+    let longestEdge = 0, galleries = 0, lobby = false;
     let ux = 1,
       uz = 0;
     if (tour) {
@@ -417,13 +419,47 @@ function city(
         // Split the ground floor only on a slope. Previously UVs
         // sheared the upper windows across horizontal gallery floors.
         const cut = entranceCut((baseA-ground)*69, (baseD-ground)*69, metres, stories);
-        const split = cut.split ? ground + cut.first / 69 : high;
+        const entry = !pitch && entranceCourt(
+          style, wall, variant, j, length, cut.first, shape, winding,
+          (x,z) => 69*(height(left+x,top+z)-ground),
+        );
+        const split = cut.split || entry ? ground + cut.first / 69 : high;
         const start = cut.split ? .5 : floors;
         const lowA = ((bottom-ground)*69 - cut.a)*.5/(cut.first-cut.a);
         const lowD = ((bottom-ground)*69 - cut.b)*.5/(cut.first-cut.b);
-        uv.push(0,lowA,panel, 0,start,panel, span,start,panel,
-                0,lowA,panel, span,start,panel, span,lowD,panel);
-        if (cut.split) {
+        if (entry) {
+          // Split only this storey's wall. Leave all other bays, upper
+          // windows and the measured outline intact. The returns and
+          // ceiling must survive the switch to distant eaves.
+          const dx = (d.x-a.x)/length, dz = (d.y-a.y)/length;
+          const at=(u:number, depth:number, h:number, s:number, t:number,
+                    part:number, tone:number) => {
+            vertices.push(a.x+u*dx-depth*dz*winding,ground+h/69,
+              a.y+u*dz+depth*dx*winding);
+            if (part===-42) colors.push(.604*tone,.165*tone,.068*tone);
+            else colors.push(col.r*tone,col.g*tone,col.b*tone);
+            uv.push(s,t,part);
+          };
+          for (const [l,r] of [[0,entry.from],[entry.to,length]]) {
+            for (const i of [0,1,2,0,2,3]) {
+              const u=i===1 || i===2 ? r : l;
+              const top=i>=2;
+              const t=top?.5:lowA+(lowD-lowA)*u/length;
+              at(u,0,top?cut.first:(bottom-ground)*69,span*u/length,t,panel,1);
+            }
+          }
+          courtMesh(entry,panel,at);
+          const screen = lobbyScreen(entry, a, d, winding, ground*69);
+          if (screen) screens.push(screen);
+          lobby = true;
+          bottom = split;
+          uv.push(0,.5,panel, 0,floors,panel, span,floors,panel,
+                  0,.5,panel, span,floors,panel, span,.5,panel);
+        } else {
+          uv.push(0,lowA,panel, 0,start,panel, span,start,panel,
+                  0,lowA,panel, span,start,panel, span,lowD,panel);
+        }
+        if (cut.split && !entry) {
           push(a.x, bottom, a.y, col);
           push(a.x, split, a.y, col);
           push(d.x, split, d.y, col);
@@ -444,7 +480,7 @@ function city(
     }
     if(tour) {
       const flags=(observed?.photo?1:0) | (pitch ? (observed?.form===6 ? 4 : 2) : 0);
-      shells.push(shellRange(vertices,first,left,top,style.plateau,style.schoolArea,trim,!!style.regional,flags,galleries));
+      shells.push(shellRange(vertices,first,left,top,style.plateau,style.schoolArea,trim,!!style.regional,flags,galleries,lobby));
     }
   }
   const g = new T.BufferGeometry();
@@ -508,7 +544,7 @@ function city(
         vec2 ridgeSlope=vec2(0.);
         float roofGloss=0.;
         float roughSheet=-1., metalSheet=0.;
-        ${workMaterial}${galleryShader}${roofFinishShader}if(facade.z< -1.5) {
+        ${workMaterial}${courtShader}${galleryShader}${roofFinishShader}if(facade.z< -1.5) {
           vec2 metre=facade.xy;
           float id=abs(facade.z);
           vec2 stainUV=metre*.078+fract(id*vec2(.681,.224));
@@ -681,12 +717,25 @@ function city(
             float fold=cos(83.7*projected.x+sin(projected.x*14.4))*(1.-smoothstep(.022,.087,footprint));
             vec3 linen=mix(vec3(.373,.359,.32),vec3(.39,.485,.501),shadeID);
             vec3 fabric=linen*(sliding?.82+.18*fold:.87+.13*slat)*(.74+.26*lamp);
-            float veil=curtain?(sliding?pulled:closing):blind;
+            bool domestic=household>=0.;
+            if(domestic) {
+              // A partially drawn pair of linen curtains, behind the frame
+              // and leaves. Positions repeat with the building in every view.
+              float opening=.045+.352*fract(household*7.1);
+              float shift=(fract(household*13.)-.5)*.14;
+              float hem=abs(projected.x-.5+shift);
+              float blur=clamp(footprint*.45,.012,.11);
+              pulled=smoothstep(opening-blur,opening+blur,hem);
+              vec3 cotton=mix(vec3(.45,.42,.365),vec3(.235,.319,.331),shadeID);
+              fabric=cotton*(.88+.12*fold)*(.66+.34*lamp);
+            }
+            bool folded=sliding||(domestic&&household>.43);
+            float veil=folded?pulled:curtain?closing:blind;
             room*=.82+.27*shadeID;
             float covered=veil*smoothstep(.0,curtainDepth,depth);
             room=mix(room,fabric,covered*.88);
             ${roomShading}
-            float through=sliding?.43+.13*fold:.38+.105*slat;
+            float through=folded?.43+.13*fold:.38+.105*slat;
             roomLight=mix(1.,mix(roomLight,through,covered),nearby);
             diffuseColor.rgb=mix(diffuseColor.rgb,room,pane*nearby*(curtain?.87:.62));
           }
@@ -754,6 +803,7 @@ function city(
     mesh.userData.schoolCount = schoolCount;
     mesh.userData.walkWalls = walls;
     mesh.userData.footprints = build;
+    mesh.userData.lobbyScreens = screens;
     buildingView(mesh,shells);
   }
   return mesh;
@@ -1048,7 +1098,7 @@ export function streets(
   const added = new Map<string, ReturnType<typeof city>>();
   // The low-resolution map layer is hidden at street level. Count only the
   // detailed neighborhood meshes Three actually submits for the current eye.
-  let gallerySubmitted = 0;
+  let gallerySubmitted = 0, entriesSubmitted = 0;
   let works=0, films=0, vessels=0, striped=0, assumedWorks=0;
   let photoSubmitted=0, recordedSubmitted=0, estimatedSubmitted=0;
   let triangles = 0, schoolSubmitted = 0, plateauSubmitted = 0, regionalSubmitted = 0;
@@ -1058,6 +1108,7 @@ export function streets(
     plateauSubmitted += this.userData.plateauCount ?? 0;
     regionalSubmitted += this.userData.regionalCount ?? 0;
     gallerySubmitted += this.userData.galleryStoreys ?? 0;
+    entriesSubmitted += this.userData.lobbies ?? 0;
     works+=this.userData.structures??0;
     films+=this.userData.greenhouses??0;
     vessels+=this.userData.tanks??0;
@@ -1287,7 +1338,7 @@ export function streets(
     schoolSubmitted = 0;
     plateauSubmitted = 0;
     regionalSubmitted = 0;
-    gallerySubmitted = 0;
+    gallerySubmitted = entriesSubmitted = 0;
     works=films=vessels=striped=assumedWorks=0;
     photoSubmitted = recordedSubmitted = estimatedSubmitted = 0;
     canvas.dataset.streetPhoto = String(
@@ -1473,6 +1524,7 @@ export function streets(
       if (canvas.dataset.schoolBuildings !== buildings) canvas.dataset.schoolBuildings = buildings;
       const plateau = String(plateauSubmitted);
       if (canvas.dataset.plateauBuildings !== plateau) canvas.dataset.plateauBuildings = plateau;
+      if (canvas.dataset.entryCourts !== String(entriesSubmitted)) canvas.dataset.entryCourts = String(entriesSubmitted);
       if (canvas.dataset.galleryStoreys !== String(gallerySubmitted)) canvas.dataset.galleryStoreys = String(gallerySubmitted);
       canvas.dataset.sheetLayers=String(sheets.surfaceReady.value*16);
       const observedUses=[works,films,vessels,striped,assumedWorks].join("/");

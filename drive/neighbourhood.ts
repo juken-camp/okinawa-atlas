@@ -1,3 +1,4 @@
+import type { LobbyScreen } from "./entrance-court.ts";
 import { regionalHeight } from "./settlements.ts";
 import { farmGroup, structure } from "./structure-use.ts";
 import { hedgeSites } from "./shrub-sites.ts";
@@ -1006,6 +1007,23 @@ export function neighbourhood(
         trim.box(q.x,q.y+q.ledge+.01,q.z,q.length*.97,.042,q.depth*.93,0x43352a,q.angle);
       }
       canvas.dataset.galleryPots = String(made);
+      // Submitted walls know the exact ground and cut of their openings.
+      // Use those anchors, without reprojecting from the local DEM.
+      const lobbies: LobbyScreen[] = [];
+      for (const m of blocks) {
+        const x = m.position.x * unit - ox, z = m.position.z * unit - oz;
+        for (const q of (m.userData.lobbyScreens ?? []) as LobbyScreen[]) {
+          const u = x + q.x, v = z + q.z;
+          if (u*u+v*v < 65*65) lobbies.push({...q,x:u,z:v});
+        }
+      }
+      lobbies.sort((a,b)=>a.x*a.x+a.z*a.z-b.x*b.x-b.z*b.z || a.seed-b.seed);
+      let screens = 0;
+      for(const q of lobbies) {
+        if (screens >= (innerWidth<800 ? 2:4) || !yard.lobby(q)) break;
+        screens++;
+      }
+      canvas.dataset.lobbyScreens = String(screens);
       const stats = yard.flush();
       canvas.dataset.entryBeds = String(stats.beds);
       canvas.dataset.entryScreens = String(stats.panels);

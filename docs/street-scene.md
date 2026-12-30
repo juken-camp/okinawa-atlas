@@ -878,3 +878,19 @@ BASE=http://127.0.0.1:4173/ SHOTS=shots/sky SKY_JOBS=profile SKY=required node s
 node scripts/check-sky-exposure.mjs shots/sky/stations.json
 node --test tests/sky-horizon.test.mjs
 ```
+
+## 集合住宅の玄関と一戸ずつの窓
+
+沖縄の外壁の白い塗装や、日差しを遮る奥まった入口の資料として、[石垣・登野城の建物](https://commons.wikimedia.org/wiki/File:2015-12-16_FamilyMart%EF%BC%88%E3%83%95%E3%82%A1%E3%83%9F%E3%83%AA%E3%83%BC%E3%83%9E%E3%83%BC%E3%83%88%E7%9F%B3%E5%9E%A3%E7%99%BB%E9%87%8E%E5%9F%8E%E4%BB%B2%E9%81%93%E5%BA%97%EF%BC%89DSCF1745.jpg)、[ホテルパティーナ石垣島](https://commons.wikimedia.org/wiki/File:Hotel_Patina_Ishigakijima.jpg)、[国頭村の建物](https://commons.wikimedia.org/wiki/File:Kunigami_Supermarket_202601.jpg)の写真を比較した。観察のための参照であり、上の写真自体は配布データに含めていない。
+
+建物の外周・高さ・用途の由来はこれまで通り各データに従う。個々の玄関、花ブロック、戸別の窓並びやカーテン、色、劣化は推定した意匠。校舎や事業所の出入口を案内する根拠には使わない。
+
+- 外周から入口の候補を1辺だけ選び、2〜8層の住宅にのみ0.88〜1.75 mの奥行きを与える。地形の傾斜、建物の凹部、他の外周との交差、扉の前の余白を確認し、収まらない場合は従来の外壁を残す。外周、経路探索、衝突範囲は変わらない。
+- 近景の透かし壁は既存のBlender製の花ブロック形状と実寸40 cm角を流用。現地の白い塗装に合わせ、既存の無塗装コンクリートの色だけを補正する。画面幅800 px未満で最大2か所、それ以外で最大4か所。近景の庭と同じ描画単位を使う。
+- 既存の外壁画像では室外機が2室の間にある。室外機、扉、欄干を切らない単位を選び、建物、階、横位置で窓の組み合わせを変える。反射像、開口、壁面の色で同じ位置を参照する。視点移動や時刻変更で住戸は入れ替わらない。
+
+```sh
+node --test tests/entrance-court.test.mjs tests/courtyard.test.mjs
+node scripts/check-window-address.mjs
+ENGINE=chromium node scripts/check-window-address.mjs
+```

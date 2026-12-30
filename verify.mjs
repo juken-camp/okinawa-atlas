@@ -1154,6 +1154,7 @@ import "./tests/coast.test.mjs";
 import "./tests/regional-colour.test.mjs";
 import "./tests/island-surface.test.mjs";
 import "./tests/courtyard.test.mjs";
+import "./tests/entrance-court.test.mjs";
 import "./tests/street-guide.test.mjs";
 import "./tests/street-gsi.test.mjs";
 import "./tests/street-resource-audit.test.mjs";

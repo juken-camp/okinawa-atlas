@@ -12,6 +12,7 @@ export type Shell = {
   regional: boolean;
   roofFlags: number;
   galleries: number;
+  lobby: boolean;
   trim: number[];
   detailCount: number;
 };
@@ -26,6 +27,7 @@ export function shellRange(
   regional = false,
   roofFlags = 0,
   galleries = 0,
+  lobby = false,
 ): Shell {
   const bounds = new T.Box3();
   const v = new T.Vector3();
@@ -43,6 +45,7 @@ export function shellRange(
     regional,
     roofFlags,
     galleries,
+    lobby,
     trim,
     detailCount,
   };
@@ -117,7 +120,7 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
       g.setIndex(stream);
       ready = true;
     }
-    let galleries = 0,
+    let lobbies = 0, galleries = 0,
       plateau = 0,
       school = 0,
       regional = 0,
@@ -140,6 +143,7 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
       else both += length;
       if (f & 1) {
         if (!(flags[k] & 4)) galleries += row.galleries;
+        if (row.lobby) lobbies++;
         if (row.plateau) plateau++;
         if (row.school) school++;
         if (row.regional) regional++;
@@ -174,6 +178,7 @@ export function buildingView(mesh: T.Mesh, rows: Shell[]) {
       else b = out;
     }
     mesh.userData.galleryStoreys = galleries;
+    mesh.userData.lobbies = lobbies;
     mesh.userData.plateauCount = plateau;
     mesh.userData.schoolCount = school;
     mesh.userData.regionalCount = regional;

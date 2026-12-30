@@ -1,3 +1,5 @@
+import { bayAddress } from "./window-address.ts";
+
 // Draw the same footprint all the way up. Every bay is keyed in facade
 // space (not screen/world position), so neither zooming nor turning the
 // camera changes the screens, blind heights or wash of the wall.
@@ -8,24 +10,14 @@ export const windowBays = `
           float style=floor(mod(packedFace,262144.)/512.);
           float role=mod(style,8.);
           float panel=mod(packedFace,4.);
-          vec2 origin=vec2(mod(panel,2.),floor(panel/2.))*.5;
           float seed=fract(floor(mod(packedFace,512.)*.25)*.618034);
           float storey=floor(facade.y*2.);
           float storeyY=fract(facade.y*2.);
           vec2 indexRC=floor(facade.xy*vec2(1.,2.));
-          // Each source texture contains two *complete* floors. Vary floor
-          // and orientation without sliding an AC unit across a floor joint.
-          float mixID=fract(dot(indexRC,vec2(.618033,.41356))+seed*4.53+indexRC.x*indexRC.y*.173);
-          float flip=step(.5,mixID);
-          float upper=step(.46,fract(mixID*3.78+seed));
-          // Behind real relief retain the photographed glazing and
-          // flowers but skip the guard painted into the image itself.
-          bool openBay=galleryRC && layoutId<1.5 && storey>.5;
-          float interior=openBay ? max(.365+.139*storeyY, storeyY) : storeyY;
-          vec2 local=vec2(fract(facade.x),.5*(interior+upper));
-          local.x=mix(local.x,1.-local.x,flip);
-          vec2 coord=origin+.008+.484*local;
-          vec2 slope=.484*vec2(1.-2.*flip,1.);
+          vec2 st=vec2(fract(facade.x),storeyY);
+          bool gallery=galleryRC;
+          ${bayAddress}
+          vec2 slope=vec2(slopeX,.484);
           vec4 baySample=textureGrad(atlas,coord,dFdx(facade.xy)*slope,dFdy(facade.xy)*slope);
           vec3 wall=baySample.rgb;
           float showDoor=step(.5,role)*(1.-step(4.5,role))*step(abs(floor(facade.x)-floor(style/8.)),.1);

@@ -1,3 +1,4 @@
+import { bayAddress } from "./window-address.ts";
 import * as T from "three";
 import { streetImage } from "./drive-assets";
 import { evening, night } from "./day-cycle.ts";
@@ -113,14 +114,8 @@ export function reflections(
     float layoutId=mod(floor(id/262144.),8.);
     vec2 indexRC=floor(uv);
     vec2 st=fract(uv);
-    float mixID=fract(dot(indexRC,vec2(.618033,.41356))+seed*4.53+indexRC.x*indexRC.y*.173);
-    float flip=step(.5,mixID);
-    float upper=step(.46,fract(mixID*3.78+seed));
     bool gallery=id>=2097152.;
-    bool openBay=gallery && layoutId<1.5 && indexRC.y>.5;
-    float innerY=openBay ? max(.365+.139*st.y,st.y) : st.y;
-    vec2 coord=vec2(mod(panel,2.),floor(panel/2.))*.5+.008+
-      .484*vec2(mix(st.x,1.-st.x,flip),.5*(innerY+upper));
+    ${bayAddress}
     float lod=clamp(1.32+log2(1.+distanceM*.095)+1.4*(1.-tilt),1.6,4.8);
     vec4 wall=textureLod(reflectionWall,coord,lod);
     vec3 paint=wall.rgb;
