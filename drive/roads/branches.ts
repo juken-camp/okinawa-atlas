@@ -10,6 +10,7 @@ import { channelRows, type ChannelReach } from "./channels.ts";
 import { shoreDistance, openChannelJoints } from "./foreshore.ts";
 import { fittedPair, roadbed, uneven } from "./roadbed.ts";
 import type { Levels } from "./overpasses.ts";
+import { landward } from "./landward.ts";
 import { continuation } from "./continuation.ts";
 import { pavedMedians } from "./infill.ts";
 import { entries } from "./bank-sides.ts";
@@ -50,6 +51,7 @@ function surface(
   geo: T.BufferGeometry,
   height: (x: number, z: number) => number,
   terrain: number[][],
+  paths?: Graph,
   levels?: Levels,
 ) {
   const bankSide =
@@ -57,6 +59,18 @@ function surface(
       ? entries(graph, !!geo.userData.formations)
       : undefined;
   const beyond = continuation(samples, geo, height, terrain);
+  if (beyond)
+    landward(
+      graph,
+      paths,
+      samples,
+      geo,
+      height,
+      shoreDistance(geo.userData.deck),
+      beyond,
+      carry,
+      levels,
+    );
   const closest = stationSearch(samples);
   const hit = { index: -1, mix: 0, dist: 0 };
   const pos = geo.attributes.position;
@@ -247,6 +261,7 @@ export function buildBranches(
   terrain: number[][] = [],
   walls: number[][] = [],
   margins?: Map<Link, number[]>,
+  paths?: Graph,
 ) {
   terrain.push([], [], [], levels?.cuts ?? []);
   const state: number[] = [],
@@ -254,7 +269,16 @@ export function buildBranches(
   const carry = new Set<Link>(),
     fillRanges: number[] = [],
     groundRanges: number[] = [];
-  const project = surface(graph, carry, samples, geo, height, terrain, levels);
+  const project = surface(
+    graph,
+    carry,
+    samples,
+    geo,
+    height,
+    terrain,
+    paths,
+    levels,
+  );
   const refine = uneven(geo, samples);
   let refined = 0,
     extraTriangles = 0;

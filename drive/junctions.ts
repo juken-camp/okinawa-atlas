@@ -265,6 +265,7 @@ export function junctions(
       cuts,
       walls,
       margins,
+      paths,
     );
     details.update(
       samples,
