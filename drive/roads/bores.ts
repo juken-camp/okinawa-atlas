@@ -103,7 +103,22 @@ export async function readBores(
   return out;
 }
 type Height = (x: number, z: number) => number;
+// Only a host sampler carrying its own locally validated pass data
+// can calibrate a pair. Direct road builds keep the island datum.
+type PassField = {
+  matches: (b: Bore) => boolean;
+  weight: Height;
+  profiles: ReadonlyMap<string, unknown[]>;
+};
+const passes = new WeakMap<Height, PassField>();
+export function registerPasses(height: Height, field: PassField) {
+  passes.set(height, field);
+}
+export function passFor(height: Height) {
+  return passes.get(height);
+}
 export function portalLevels(b: Bore, height: Height) {
+  const paired = passFor(height)?.matches(b);
   const end = b.line[b.line.length - 1],
     length = end[2],
     start = b.line[0];
@@ -139,9 +154,15 @@ export function portalLevels(b: Bore, height: Height) {
     // cut at the opposite mouth. A DEM with a large shared bias is
     // no reason to excavate both sides of a pass still further.
     const difference = Math.abs(a - l[0] - (z - r[0]));
+    // A host that already reconciled both approaches can leave the
+    // natural ridge above each mouth. Keep the common road offset
+    // small in this case, without relaxing the original cut bounds.
     const offset = submerged
       ? Math.min(datum, 0)
-      : datum + Math.min(1.25, difference * 0.5);
+      : Math.min(
+          paired ? 1.5 : Infinity,
+          datum + Math.min(1.25, difference * 0.5),
+        );
     y = Math.max(Math.min(floor(a, l[0]), a), a - bound, l[0] + offset);
     Y = Math.max(Math.min(floor(z, r[0]), z), z - bound, r[0] + offset);
   }

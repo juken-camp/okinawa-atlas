@@ -1,8 +1,8 @@
 // Independent validation only. Source: 国土地理院ベクトルタイル提供実験
 // https://maps.gsi.go.jp/development/vt_expt.html and 全国最新写真（シームレス）.
 // No additional network requests in the application. Pass a private cache directory.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { referenceTile } from "./reference-tile.mjs";
 import { createHash } from "node:crypto";
 import { VectorTile } from "@mapbox/vector-tile";
 import { PbfReader } from "pbf";
@@ -14,38 +14,7 @@ if (!cache)
     "Usage: node scripts/roads/reference.mjs <local cache directory>",
   );
 mkdirSync(cache, { recursive: true });
-const host = "https://cyberjapandata.gsi.go.jp/xyz/";
-function tile(id) {
-  const key = id.replaceAll("/", "_");
-  const file = cache + "/" + key;
-  if (!existsSync(file)) {
-    if (!process.env.FETCH_GSI)
-      throw Error("Missing tile " + id + ". Opt in with FETCH_GSI=1.");
-    const local = "public/ortho/" + id.slice("seamlessphoto/".length);
-    if (id.startsWith("seamlessphoto/") && existsSync(local)) {
-      writeFileSync(file, readFileSync(local));
-    } else {
-      const bytes = execFileSync(
-        "curl",
-        [
-          "--compressed",
-          "-sS",
-          "-L",
-          "--max-time",
-          "45",
-          "-w",
-          "%{http_code}",
-          host + id,
-        ],
-        { maxBuffer: 8000000 },
-      );
-      const status = +bytes.subarray(-3).toString();
-      if (![200, 404].includes(status)) throw Error(id + " HTTP " + status);
-      writeFileSync(file, status === 200 ? bytes.subarray(0, -3) : "");
-    }
-  }
-  return readFileSync(file);
-}
+const tile = (id) => referenceTile(cache, id);
 // Optional offline survey of the wall and road envelopes recorded by
 // arm-location. Stay near the current trip and fetch vectors only.
 const arms =

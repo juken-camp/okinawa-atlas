@@ -43,3 +43,25 @@ export function approachRoutes() {
     to: { name: region + "・B", lon: u, lat: v },
   }));
 }
+
+/** Remaining pair after the three development passes. Keep it out of fits. */
+export function checkPassRoute() {
+  const region = "本島北部の別の両坑口";
+  return {
+    id: "approach-pass-extra",
+    mode: "car",
+    area: 0,
+    region,
+    metres: 493,
+    from: {
+      name: region + "・A",
+      lon: 127.96607851982117,
+      lat: 26.65405112292324,
+    },
+    to: {
+      name: region + "・B",
+      lon: 127.97269284725189,
+      lat: 26.664593409531154,
+    },
+  };
+}

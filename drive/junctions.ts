@@ -27,6 +27,7 @@ import { protectShore, shoreDistance } from "./roads/foreshore.ts";
 import { groundPlan } from "./roads/ground.ts";
 import { walkPlan } from "./roads/walk-plan.ts";
 import { roadPages } from "./roads/pages.ts";
+import { passFor } from "./roads/bores.ts";
 import { describe } from "./roads/stations.ts";
 import { streetImage } from "./drive-assets";
 import { wet } from "./light";
@@ -49,7 +50,12 @@ export function junctions(
   };
   const plan = walkPlan(refresh),
     ground = groundPlan(refresh, height);
-  const pages = roadPages(refresh, observe, earthworkFor(height)?.profiles),
+  const pages = roadPages(
+      refresh,
+      observe,
+      earthworkFor(height)?.profiles,
+      passFor(height)?.profiles,
+    ),
     survey = roadSurvey(refresh);
   let dirty = true,
     disposed = false,

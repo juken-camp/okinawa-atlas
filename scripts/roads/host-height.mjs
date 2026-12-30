@@ -9,6 +9,10 @@ if (!outDir || existsSync(outDir))
   throw new Error("Choose a new output folder");
 const scene = resolve("drive/scene.ts");
 const sampler = "function height(x: number, z: number)";
+const options =
+  process.env.SHARED_HEIGHT === "1" && process.env.PORTAL_PAIRS === "1"
+    ? ",650,undefined,{portalPairs:true}"
+    : "";
 const before = "const terrain = await makeIsland(ride.area, scene, samples);";
 let installed = 0;
 await build({
@@ -41,7 +45,7 @@ await build({
                   `
             if (ended) return;
             const height = ride.pilot ? rawHeight : await streetEarthwork(
-              rawHeight, ride.area, ride.route.path.map(({lon,lat})=>project(lon,lat))
+              rawHeight, ride.area, ride.route.path.map(({lon,lat})=>project(lon,lat))${options}
             );
             console.info("road-lab height",height===rawHeight?"fallback":"active");
             `,

@@ -1,6 +1,6 @@
 import * as T from "three";
 import { smoothProfile } from "../profile.ts";
-import { traceBore, portalLevels, type Bore } from "./bores.ts";
+import { passFor, traceBore, portalLevels, type Bore } from "./bores.ts";
 
 type Entry = {
   approaches: Map<number, number>;
@@ -27,6 +27,7 @@ export function boreGrades(
     n = p.count / 2 - 1,
     step = length / n,
     data = g.userData;
+  const field = passFor(height);
   let added = false;
   const { marks, approaches } = state;
   for (const b of bores) {
@@ -171,7 +172,20 @@ export function boreGrades(
     // of its slope on long descents.
     const delta: Float64Array = data.terrainShift;
     const guided = smoothProfile(
-      y.map((h, i) => (h + delta[i]) / 69),
+      y.map((h, i) => {
+        if (!field || !delta[i]) return (h + delta[i]) / 69;
+        // h1 compared its control against the envelope before the bore
+        // was cut. Do not apply that mountain's artificial residual
+        // again to the rebuilt approach on the shared ground.
+        const x = (p.getX(i * 2) + p.getX(i * 2 + 1)) * 0.5;
+        const z = (p.getZ(i * 2) + p.getZ(i * 2 + 1)) * 0.5;
+        const drift =
+          (data.initialDeck(i / n) - data.relief[i]) * 69 - delta[i];
+        const retain =
+          1 -
+          field.weight(x, z) * T.MathUtils.smoothstep(Math.abs(drift), 4, 14);
+        return (h + delta[i] * retain) / 69;
+      }),
       step,
     );
     for (let i = 0; i <= n; i++) if (!marks.has(i)) y[i] = guided[i] * 69;

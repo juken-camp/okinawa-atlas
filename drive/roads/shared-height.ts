@@ -1,6 +1,8 @@
 // Optional shared sampler. This module is not an entry point of the school
 // map or of the road-only build. Install once, before placing any scenery.
 import { lowerPlain } from "./lowland.ts";
+import { passGround } from "./passes.ts";
+import { registerPasses } from "./bores.ts";
 import { MathUtils } from "three";
 import files from "./tiles.json" with { type: "json" };
 import { groundRows, groundField, prepareGround } from "./ground.ts";
@@ -147,11 +149,15 @@ function limitsFor(path: Point[], base: Height, sample: Height) {
   return result;
 }
 
+// Preserve the original roof and absolute locks for hosts that only
+// share h1. A host moving both portals must opt the whole scene in.
+export type ReliefOptions = { portalPairs?: boolean };
 export function withRelief(
   base: Height,
   rows: Map<string, Page>,
   cover: Map<number, number>,
   path: Point[],
+  options: ReliefOptions = {},
 ): Height {
   const field = groundField(rows);
   const shore = shoreEdges(rows);
@@ -293,10 +299,12 @@ export function withRelief(
   }
   // The optional urban correction must reach the ground, side streets
   // and buildings together. Leave the original coarse residual unchanged.
-  const plain = rows.size ? lowerPlain(sample, cover) : undefined;
-  return plain
-    ? prepareGround(plain.height, rows, plain.depth)
-    : prepareGround(sample, rows);
+  const pass = options.portalPairs ? passGround(base, sample, rows) : undefined;
+  const shared = pass?.height ?? sample;
+  const plain = rows.size ? lowerPlain(shared, cover) : undefined;
+  const height = plain?.height ?? shared;
+  if (pass) registerPasses(height, pass);
+  return prepareGround(height, rows, plain?.depth);
 }
 
 export async function streetHeight(
@@ -305,6 +313,7 @@ export async function streetHeight(
   path: Point[],
   limitMs = 650,
   formation = streetEarthwork,
+  options: ReliefOptions = {},
 ): Promise<Height> {
   if (!validPath(area, path) || !(limitMs > 0)) return base;
   // The host may supply its existing f1 + local reserve loader. Never
@@ -341,7 +350,7 @@ export async function streetHeight(
     if (!pages || pages.some((p) => !p) || performance.now() > deadline)
       return base;
     const rows = new Map(plan.ids.map((id, i) => [id, pages[i]!]));
-    const sample = withRelief(base, rows, plan.cover, path);
+    const sample = withRelief(base, rows, plan.cover, path, options);
     return performance.now() > deadline ? base : sample;
   } catch {
     return base;

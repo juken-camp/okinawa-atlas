@@ -64,6 +64,7 @@ export function roadPages(
   refresh: () => void,
   observe?: (job: Promise<void>) => void,
   profiles?: ReadonlyMap<string, unknown[]>,
+  passProfiles?: ReadonlyMap<string, unknown[]>,
 ) {
   // The offline model measures the final state, even when gzip or the
   // digest finishes after the first paint. Do not extend the player's
@@ -72,6 +73,8 @@ export function roadPages(
     observe?.(job);
     return firstFrame(job, ms);
   }
+  const localProfile = (type: "b2" | "t1", id: string) =>
+    (type === "b2" ? profiles : passProfiles)?.get(id);
   const known = new Set(index);
   const limits: Record<string, number[][]> = paths.spanLimits;
   const tunnels: Record<string, number[][]> = paths.boreLimits;
@@ -98,7 +101,7 @@ export function roadPages(
       x: number,
       z: number,
     ) => {
-      if (!boxes || (type === "b2" && profiles?.has(id))) return;
+      if (!boxes || localProfile(type, id)) return;
       const key = type + "/" + id;
       if (warmed.has(key)) return;
       const page = cache.get(id);
@@ -144,9 +147,9 @@ export function roadPages(
     }
   }
   function profile(type: "b2" | "t1", id: string, signal: AbortSignal) {
-    // Bundled profiles take the same applySpans path. Neither coverage
+    // Bundled profiles take the same validation path. Neither coverage
     // nor the terrain digest can stand in for lane data validation.
-    const local = type === "b2" && profiles?.get(id);
+    const local = localProfile(type, id);
     if (local) return Promise.resolve(local);
     const job = warmed.get(type + "/" + id);
     if (!job) return optionalPage(type, id, signal);

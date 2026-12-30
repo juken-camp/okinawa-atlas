@@ -72,7 +72,7 @@ export function fittedTerrain(area, grades = true) {
   return enhanced.get(key);
 }
 
-export function sharedTerrain(area, path, preload = []) {
+export function sharedTerrain(area, path, preload = [], options = {}) {
   if (earthworkTiles(area, path).length) return fittedTerrain(area);
   const base = terrain(area);
   const plan = reliefPlan(area, path);
@@ -88,7 +88,7 @@ export function sharedTerrain(area, path, preload = []) {
       return [id, page];
     }),
   );
-  return withRelief(base, rows, plan.cover, path);
+  return withRelief(base, rows, plan.cover, path, options);
 }
 
 export function inspectCourse(c, inspect, extra = {}) {
@@ -100,7 +100,9 @@ export function inspectCourse(c, inspect, extra = {}) {
   const height =
     extra.height ??
     (extra.sharedHeight || process.env.SHARED_HEIGHT === "1"
-      ? sharedTerrain(c.area, points, preload)
+      ? sharedTerrain(c.area, points, preload, {
+          portalPairs: extra.portalPairs ?? process.env.PORTAL_PAIRS === "1",
+        })
       : process.env.EARTHWORK === "1"
         ? fittedTerrain(c.area)
         : terrain(c.area));

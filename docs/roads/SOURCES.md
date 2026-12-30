@@ -243,3 +243,21 @@ cmp drive/roads/shore-fixtures.json "$OUT/shore-fixtures.json"
 
 - 各区画中心から276 m以内、基準の傾き2%以下で強い不一致のない範囲。64地点で水面、無効値、標高18 m超、起伏2.5 m超を除外。海岸・構造物を避け、20 cm以上余裕を取り、1.5%勾配で抑制し平滑化。連続面積の条件を満たす3領域のみ。34.5 m格子の下げ幅をdm単位で切り捨て、同一行の連続値を圧縮。未記録は0。実際の補正勾配は量子化後最大1.739%。
 - `node scripts/roads/lowland.mjs > "$OUT/lowland.json" && cmp drive/roads/lowland.json "$OUT/lowland.json"`。Node 24と既存のImageMagickを使用。1,300格子点、4,605 B、gzip -9n で1,355 B。共有標高を有効にする場合のみコードに含む。追加のページ取得なし。
+
+### 両坑口の連動補正
+
+反復96B、2026-12-30。© OpenStreetMap contributors（ODbL 1.0）の坑道・道路線を含む既存 t1、[国土地理院の標高タイル](https://maps.gsi.go.jp/development/demtile.html) DEM5A/5B（z15）を加工。両端の地表を共通の高さで調整する。実測した坑内の縦断はない。地理院の[利用規約](https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html)を参照。
+
+- `pass-grid.mjs` は登録68本のうち長さ280 m以上、坑口両側の同系列の標高標本が各25 m以上・散らばり1 m以下・取付の勾配6%以内、共通の上方ずれが10 m以上あるものを選ぶ。h1の近傍点も両端で5 mを超える過大値を示し、半径700 m内に別の坑道・橋・立体交差がない4本。
+- `pass-cuts.py` は地表の高さを17.25 m間隔（アプリ換算）で調べる。島の広域地形が1 m超高い点でのみ切り下げる。欠測は3格子より近い値を減衰させて推定し、それ以遠では切らない。平滑化後も局所の上限超過は0.5 m以内。坑口の半径最大600 m、外側35%で0に戻す。Webメルカトル座標、格納は0.1 m単位。既存の切り下げ量を重複加算しない。ダムの水面・トンネル内部・橋の下は道路面資料として用いない。
+- `passes.json` は補正格子と既存t1の5枚、46,185 B（gzip -n9で17,433 B）。任意の共有標高モジュール内のみ。通常のマップ・道路版に格子を加えない。別照合に [地理院ベクトルタイル提供実験](https://maps.gsi.go.jp/development/vt_expt.html) のz15等高線を使用。開発3区間と別の1区間で13枚。生成・配信には含めない。DEMと由来が重なる場合がある。元資料の測量年は不明。
+- 再生成の出力先を入力元から分ける。Python環境にPillowが必要。地理院のキャッシュがない初回だけ `pass-cuts.py` に `--fetch-gsi`、等高線の取得に `FETCH_GSI=1` を指定。等高線の入力名とSHA-256は標準エラーに出力する。
+
+```sh
+node scripts/roads/pass-grid.mjs > "$OUT/grid.json"
+python3 scripts/roads/pass-cuts.py "$CACHE" < "$OUT/grid.json" > "$OUT/passes.json"
+cmp "$OUT/passes.json" drive/roads/passes.json
+node scripts/roads/height-locks.mjs
+node scripts/roads/pass-contours.mjs "$CACHE"
+node --test tests/roads/pass-ground.test.mjs
+```
