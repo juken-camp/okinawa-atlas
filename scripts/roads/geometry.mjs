@@ -101,6 +101,7 @@ export function inspectCourse(c, inspect, extra = {}) {
     extra.height ??
     (extra.sharedHeight || process.env.SHARED_HEIGHT === "1"
       ? sharedTerrain(c.area, points, preload, {
+          hillside: extra.hillside ?? process.env.HILLSIDE === "1",
           portalPairs: extra.portalPairs ?? process.env.PORTAL_PAIRS === "1",
         })
       : process.env.EARTHWORK === "1"

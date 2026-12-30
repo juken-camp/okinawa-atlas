@@ -1,5 +1,6 @@
 // Optional shared sampler. This module is not an entry point of the school
 // map or of the road-only build. Install once, before placing any scenery.
+import { gradeTargets } from "./grade-targets.ts";
 import { lowerPlain } from "./lowland.ts";
 import { passGround } from "./passes.ts";
 import { registerPasses } from "./bores.ts";
@@ -74,14 +75,19 @@ export function reliefPlan(area: number, path: Point[]) {
   return { ids: [...wanted].sort(), cover };
 }
 
-type Residual = Point & { delta: number };
+type Residual = Point & { delta: number; fit: number; influence: number };
 function reduce(offset: number, requested: number) {
   return clamp(requested, Math.min(0, offset), Math.max(0, offset));
 }
 
 // Remove short changes of the offset along the trip. Limit the amount
 // of excavation where the road's profile could not follow the terrain.
-function limitsFor(path: Point[], base: Height, sample: Height) {
+function limitsFor(
+  path: Point[],
+  base: Height,
+  sample: Height,
+  grades?: Map<string, Page>,
+) {
   const result = new Map<number, Residual[]>();
   if (path.length < 2) return result;
   // Even arc spacing keeps the result independent of route point density.
@@ -111,6 +117,11 @@ function limitsFor(path: Point[], base: Height, sample: Height) {
       delta = sample(x, z) * 69 - raw;
     nodes.push({ x, z, raw, delta });
   }
+  // A sustained ascent near successive elevation controls can be more
+  // informative than a plane across the steep opposing hillside.
+  const grade = grades && gradeTargets(nodes, grades, step);
+  const high = grade && hi.slice(),
+    low = grade && hi.slice();
   // Filter the correction, not the base field. Only attenuate, so that
   // a fixed cell, a sea-level knot or a weak fit stays protected.
   for (let i = 0; i <= n; i++) {
@@ -120,6 +131,9 @@ function limitsFor(path: Point[], base: Height, sample: Height) {
     const { raw, delta } = nodes[i];
     limit[i] = reduce(delta, sum / 36);
     hi[i] = lo[i] = raw + limit[i];
+    if (grade && high && low)
+      high[i] = low[i] =
+        raw + lerp(limit[i], grade.target[i], grade.strength[i]);
   }
   // Reserve a small margin below the deck's 14.5% grade limit for
   // interpolation. Do not force the terrain to follow a floating deck.
@@ -127,6 +141,10 @@ function limitsFor(path: Point[], base: Height, sample: Height) {
     for (let k = sign > 0 ? 1 : n - 1; k >= 0 && k <= n; k += sign) {
       hi[k] = Math.max(hi[k], hi[k - sign] - step * 0.135);
       lo[k] = Math.min(lo[k], lo[k - sign] + step * 0.135);
+      if (high && low) {
+        high[k] = Math.max(high[k], high[k - sign] - step * 0.135);
+        low[k] = Math.min(low[k], low[k - sign] + step * 0.135);
+      }
     }
   }
   for (let k = 0; k <= n; k++) {
@@ -137,7 +155,19 @@ function limitsFor(path: Point[], base: Height, sample: Height) {
         : clamp(limit[k], 0, Math.max(0, lo[k] - raw + 0.35));
     // Index all points in range, including zeros, so a route that
     // doubles back cannot grade the same terrain twice.
-    const p = { x, z, delta: want - delta };
+    // Split the vertical residual between the measured controls and
+    // the two-sided grade envelope. Never relax the deck grade.
+    const fit =
+      grade && high && low
+        ? 0.5 * grade.target[k] + 0.25 * (high[k] + low[k]) - raw * 0.5 - delta
+        : 0;
+    const p = {
+      x,
+      z,
+      delta: want - delta,
+      fit,
+      influence: grade?.strength[k] ?? 0,
+    };
     for (let i = Math.floor(x - 2); i <= x + 2; i++)
       for (let j = Math.floor(z - 2); j <= z + 2; j++) {
         const id = key(i, j);
@@ -151,7 +181,7 @@ function limitsFor(path: Point[], base: Height, sample: Height) {
 
 // Preserve the original roof and absolute locks for hosts that only
 // share h1. A host moving both portals must opt the whole scene in.
-export type ReliefOptions = { portalPairs?: boolean };
+export type ReliefOptions = { portalPairs?: boolean; hillside?: boolean };
 export function withRelief(
   base: Height,
   rows: Map<string, Page>,
@@ -191,11 +221,14 @@ export function withRelief(
   function constrain(id: number, i: number, j: number, values: Float32Array) {
     const list = limits?.get(id);
     if (!list) return;
+    const climb = options.hillside && list.some((p) => p.influence > 0);
     for (let k = 0; k <= n; k++)
       for (let l = 0; l <= n; l++) {
         const q = k * (n + 1) + l,
           raw = values[q] * 69;
-        if (!raw) continue;
+        if (!raw && !climb) continue;
+        let fit = 0,
+          weight = 0;
         const x = i + k / n,
           z = j + l / n;
         let nearest = 4,
@@ -208,10 +241,41 @@ export function withRelief(
           const w = (1 - smoothstep(d, 1, 4)) / (1 + 16 * d) ** 2;
           sum += p.delta * w;
           total += w;
+          if (climb && p.influence) {
+            fit += p.fit * p.influence * w;
+            weight += p.influence * w;
+          }
         }
         if (total) {
           const adjustment = (sum / total) * (1 - smoothstep(nearest, 0.25, 4));
-          values[q] = reduce(raw, raw + adjustment) / 69;
+          const normal = reduce(raw, raw + adjustment);
+          if (!weight) {
+            values[q] = normal / 69;
+            continue;
+          }
+          // Keep a shoulder-wide plateau, feather over the adjoining
+          // grid, and protect both absolute structures and the shore.
+          const h = base(x, z) * 69;
+          const cut = clamp(raw + fit / weight, -58, 38);
+          let rate =
+            (weight / total) *
+            field.strength(x, z) *
+            smoothstep(h, 6, 14) *
+            (1 - smoothstep(nearest, 0.1, 1.41));
+          if (cut > normal && signed) {
+            const inland = -signed(x, z);
+            rate *= lerp(
+              smoothstep(inland, 69, 103.5),
+              smoothstep(inland, 45, 74),
+              smoothstep(h, 17, 32),
+            );
+          }
+          for (const pin of pins.get(id) ?? [])
+            rate = Math.min(
+              rate,
+              smoothstep(Math.hypot(x - pin.x, z - pin.z), 4, 6),
+            );
+          values[q] = lerp(normal, cut, rate) / 69;
         }
       }
   }
@@ -291,7 +355,7 @@ export function withRelief(
   }
   // The route scan populated some cells before the longitudinal
   // limits were known. Apply the same final step as on a cache miss.
-  limits = limitsFor(path, base, sample);
+  limits = limitsFor(path, base, sample, options.hillside ? rows : undefined);
   for (const [id, values] of cache) {
     const i = Math.round(id / 65536),
       j = id - i * 65536;

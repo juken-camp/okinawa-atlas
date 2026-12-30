@@ -9,9 +9,14 @@ if (!outDir || existsSync(outDir))
   throw new Error("Choose a new output folder");
 const scene = resolve("drive/scene.ts");
 const sampler = "function height(x: number, z: number)";
+const requested = {
+  portalPairs: process.env.PORTAL_PAIRS === "1",
+  hillside: process.env.HILLSIDE === "1",
+};
 const options =
-  process.env.SHARED_HEIGHT === "1" && process.env.PORTAL_PAIRS === "1"
-    ? ",650,undefined,{portalPairs:true}"
+  process.env.SHARED_HEIGHT === "1" &&
+  (requested.portalPairs || requested.hillside)
+    ? ",650,undefined," + JSON.stringify(requested)
     : "";
 const before = "const terrain = await makeIsland(ride.area, scene, samples);";
 let installed = 0;

@@ -180,3 +180,9 @@ if (ended) return;
 
 - `SHARED_HEIGHT=1 PORTAL_PAIRS=1 node scripts/roads/host-height.mjs /tmp/road-pass-trial` は固定基点用の一時ビルド。標準のプレビューとは別ポートで `approach-omoto,approach-central,approach-takuji,approach-pass-extra` の坑口と取付を確認。比較は `PIN_VIEW` と `PIN_DECK=1` で道路からの相対高さをそろえ、地形自体の高さの変化は別記。
 - f1適用地域はそちらを優先。h1失敗・Web Cryptoなし・元地形不一致で両端の補正なし。t1の5枚は手元の同一データで照合。lanesの取得と内容検証には依存し、欠落時に坑道を作る保証はない。切替は初期化時に限る。解除には第6引数の `portalPairs` を外す。
+
+### 勾配のある山道での追加試作
+
+[反復98](ITERATIONS.md#98登りと下りに共通する地形補正) は既定で無効。共有標高を使う場合だけ `streetHeight` の第6引数に `hillside: true` を渡す。両坑口の選択とは独立。`SHARED_HEIGHT=1 PORTAL_PAIRS=1 HILLSIDE=1 node scripts/roads/host-height.mjs /tmp/road-hills` は両方を含む別ビルド。h1の記録、橋・坑口の固定、予備、通信失敗時の振る舞いを維持。解除は `hillside` を外す。
+
+慶留間島の山頂付近に大きな縦断誤差が残る。地表が高くなると深い盛土の標本が減り、既定用の `hill-seat` の旧3点法をこの組合せに強制すると4 m以上が27点で、必要な140点を満たさない。既定の試験は変更せず、[別の高密度検査](SOURCES.md#山道の補正の照合)を併用した。現時点では既定呼び出しを維持し、地形・建物・植生と一緒に確認してから判断する。

@@ -261,3 +261,18 @@ node scripts/roads/height-locks.mjs
 node scripts/roads/pass-contours.mjs "$CACHE"
 node --test tests/roads/pass-ground.test.mjs
 ```
+
+### 山道の補正の照合
+
+2026-12-30、[地理院タイル・標高](https://maps.gsi.go.jp/development/ichiran.html) の DEM5A/B/C PNG z15、DEM10B PNG z14 で、切土前の地表と実際の舗装高さを別々に比較。参照できたのは10B。タイルをリポジトリや配布物へ含めない。画素中心を基準に双線形補間し、有効な重みが55%を下回る場合は除外。路面の左右対から描画上の0.002単位を引く。隣接標本には相関がある。地理院の地盤標高は舗装の測量値ではなく、歩行網・h1の由来と重なる。ここで示す値は独立検証に数えない。写真と道路中心は[慶留間の斜面](ITERATIONS.md#97慶留間の山道の法面と短い盛土)参照。
+
+```sh
+COURSES=shore-tokashiki-walk,kume,kume-school node scripts/roads/hill-elevation.mjs > /tmp/climb.jsonl
+python3 scripts/roads/hill-score.py "$CACHE" /tmp/climb.jsonl --fetch-gsi
+# 二度目以降は --fetch-gsi を外して同じタイルを使う
+SHARED_HEIGHT=1 PORTAL_PAIRS=1 HILLSIDE=1 node scripts/roads/short-bank-contact.mjs
+node scripts/roads/height-locks.mjs
+node --test tests/roads/hillside.test.mjs
+```
+
+両案の地表または舗装で5 mm超変わる地点を同じ母集団として集計。出力配列は絶対差の平均、中央値、P95、最大（m）。`uncutGap` は元地表と造成後の路面との差で、切土・盛土を作った後の隙間の測定は別の `short-bank-contact` を使う。

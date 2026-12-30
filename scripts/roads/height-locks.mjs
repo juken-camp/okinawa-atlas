@@ -9,13 +9,20 @@ import { passFor, portalLevels } from "../../drive/roads/bores.ts";
 import files from "../../drive/roads/tiles.json" with { type: "json" };
 
 // Run all original exact island-height comparisons before repeating
-// them with selected long tunnels coupled at both ends.
-for (const portalPairs of [false, true])
+// them with selected long tunnels coupled at both ends, with and
+// without the optional hillside model.
+for (const { portalPairs, hillside } of [
+  { portalPairs: false, hillside: false },
+  { portalPairs: true, hillside: false },
+  { portalPairs: false, hillside: true },
+  { portalPairs: true, hillside: true },
+])
   for (const family of ["b2", "t1"]) {
     const seen = new Set();
     const result = {
       family,
       portalPairs,
+      hillside,
       converted: 0,
       f1: 0,
       fallback: 0,
@@ -51,7 +58,7 @@ for (const portalPairs of [false, true])
               ]
             : line;
         const raw = terrain(area),
-          adjusted = sharedTerrain(area, path, [], { portalPairs });
+          adjusted = sharedTerrain(area, path, [], { portalPairs, hillside });
         if (earthworkFor(adjusted)) {
           result.f1++;
           continue;
