@@ -1226,3 +1226,4 @@ import "./tests/fixture-materials.test.mjs";
 import "./tests/district-start.test.mjs";
 import "./tests/actor-surface.test.mjs";
 import "./tests/sky-horizon.test.mjs";
+import "./tests/sky-meter.test.mjs";

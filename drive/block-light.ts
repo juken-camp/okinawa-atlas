@@ -1,3 +1,4 @@
+import { streetMeter } from "./sky-meter.ts";
 import { type Haze, hazeAt } from "./district-haze.ts";
 import type { RoomShell } from "./window-wash.ts";
 import { evening } from "./day-cycle.ts";
@@ -26,6 +27,13 @@ const centre = { value: new T.Vector4(0, 0, 0, 0) };
 let district: Haze | undefined;
 export function skyGlow(x: number, z: number) {
   return hazeAt(district, x, z);
+}
+
+const meterEye = new T.Vector3();
+export function shadeFromHere(p: T.Vector3, dir: T.Vector3, sun: T.Vector3) {
+  const data = field.value?.image.data;
+  if (!(data instanceof Uint8Array) || centre.value.w < 0.5) return 0;
+  return streetMeter(data, centre.value, meterEye.copy(p).multiplyScalar(69), dir, sun);
 }
 
 type Result = {

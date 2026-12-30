@@ -1,3 +1,5 @@
+import { gain, night, wet } from "./light.ts";
+import { daylightMeter } from "./sky-meter.ts";
 import { skipLampShadow, streetKey } from "./emitters";
 import "./stage.css";
 import { cabinView, cabinReady } from "./cabin.ts";
@@ -44,7 +46,7 @@ async function run(ride: Ride) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.toneMapping = T.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  const meter = daylightMeter();
   root.append(canvas);
   let pending = 0,
     ended = false,
@@ -183,6 +185,10 @@ async function run(ride: Ride) {
       terrain.visible = !player.city && !Number(canvas.dataset.tiles);
       try {
         cabinView.drivers = cabinView.parked = 0;
+        renderer.toneMappingExposure = meter(
+          gain.value, now, moving && !wet.value && night.value < 1,
+        );
+        if (!moving) canvas.dataset.iris = renderer.toneMappingExposure.toFixed(3);
         renderer.render(scene, eye);
         const cabins = cabinReady.value
           ? `${cabinView.drivers}/${cabinView.parked}`

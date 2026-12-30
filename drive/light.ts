@@ -1,4 +1,5 @@
-import { skyGlow } from "./block-light.ts";
+import { lensGain } from "./sky-meter.ts";
+import { skyGlow, shadeFromHere } from "./block-light.ts";
 import { portalLight } from "./enclosure";
 import { nightLights } from "./emitters";
 import { nextGust } from "./breeze";
@@ -20,6 +21,7 @@ import { shower } from "./shower";
 import { wetGlass } from "./windshield";
 import { night, evening } from "./day-cycle.ts";
 export { night, evening };
+export const gain = { value: 0 };
 export const light = { value: new T.Vector3(1, 1, 1) },
   wet = { value: 0 };
 export function sky(
@@ -333,6 +335,18 @@ export function sky(
         bounce.intensity = baseBounce + a * 0.132;
         scene.environmentIntensity = baseEnv + a * 0.034;
       }
+      // Read the existing CPU-side roof field. No cross-origin pixel
+      // reads or GPU sync; don't amplify the pilot's baked daylight.
+      gain.value = street || !sun.castShadow
+        ? 0
+        : lensGain(
+            shadeFromHere(p, dir, sunlight.value),
+            sunlight.value.y,
+            shelter,
+            lift,
+            wet.value,
+            night.value,
+          );
       const exposure = portalLight(shelter, lift, night.value);
       beams.intensity = driving ? exposure.beam : 0;
       if (scene.fog instanceof T.FogExp2) {
