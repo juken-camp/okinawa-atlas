@@ -177,7 +177,13 @@ function foundation(b: Details, s: Station, y: number, fill: number) {
 // below the centre line and daylight below the downhill shoulder. Do
 // not change the DEM (water, buildings and other roads share it).
 type Ground = (x: number, z: number) => number;
-function earthwork(s: Station, level: number, height: Ground) {
+function reach(drop: number, lift: number) {
+  return Math.max(
+    Math.min(3.8, drop * 1.58 + 0.32),
+    lift ? Math.min(5.6, (lift + 0.52) * 0.72) : 0,
+  );
+}
+function earthwork(s: Station, level: number, height: Ground, lift: number) {
   if (
     !s.link ||
     s.link.kind >= 10 ||
@@ -188,44 +194,65 @@ function earthwork(s: Station, level: number, height: Ground) {
     return 0;
   const ground = (d: number) =>
     69 * height(s.x + s.nx * (d / 69), s.z + s.nz * (d / 69));
+  const middle = ground(0);
   const base = Math.min(
-    ground(0),
+    middle,
     ground(-radius(s, -1) - 0.19),
     ground(radius(s, 1) + 0.19),
   );
   const drop = level - base;
   // Require dry land under the width of the formation. A large
   // elevation discrepancy can indicate a missing structure.
-  if (base <= 0.12 || drop <= 0 || drop >= 3.5) return 0;
-  const run = Math.min(3.8, drop * 1.58 + 0.32);
+  const extended = lift || drop >= 3.5;
+  if (extended && (s.link.structure || s.link.fill || s.bankPath)) return 0;
+  const threshold = extended ? 1.5 : 0.12;
+  if (base <= threshold || drop <= 0) return 0;
+  // A cross slope can exceed the ordinary limit at one verge long
+  // before the centre could clear another road. Do not cut a hole
+  // through an otherwise continuous dry approach at that threshold.
+  if (!lift && (level - middle >= 4 || drop >= 5.5)) return 0;
+  const run = reach(drop, lift);
   // Probe both toes too, leaving the shore at its original level.
   if (
-    Math.min(ground(-radius(s, -1) - run), ground(radius(s, 1) + run)) <= 0.12
+    Math.min(ground(-radius(s, -1) - run), ground(radius(s, 1) + run)) <=
+    threshold
   )
     return 0;
   return drop;
 }
 
-function bank(b: Details, s: Station, y: number, drop: number, height: Ground) {
+function bank(
+  b: Details,
+  s: Station,
+  y: number,
+  drop: number,
+  height: Ground,
+  lift: number,
+) {
   // Roll off the lip into graded gravel, not the concrete side of a
   // bridge. Vary the toe on the two sides to return to solid ground.
   const l = radius(s, 1),
     r = radius(s, -1);
-  const run = Math.min(3.8, drop * 1.58 + 0.32);
+  const run = reach(drop, lift);
   function depth(d: number) {
     const h = height(s.x + s.nx * (d / 69), s.z + s.nz * (d / 69)) * 69;
     return Math.max(0.56, y - h + 0.34);
   }
+  const lip = drop > 0.65 ? -0.016 : -0.024;
+  const ledge = lift ? 0.19 : 0.022;
+  const knee = lift ? Math.min(5.6, (lift + 0.52) * 0.72) : run * 0.43;
+  const bend = (d: number) =>
+    lift ? Math.min(lift + 0.52, d - 0.04) : d * 0.39;
   const a = depth(-r - run),
     c = depth(l + run);
   const row = b.row(s, y, [
     [-r - run, -a, 0x656143],
-    [-r - run * 0.43, -a * 0.39, 0x867e64],
-    [-r - 0.022, -0.024, 0x514d44],
+    [-r - knee, -bend(a), 0x867e64],
+    [-r - ledge, lip, 0x514d44],
     [-r + 0.16, -0.084, 0x534e44],
     [l - 0.16, -0.084, 0x534e44],
-    [l + 0.022, -0.024, 0x514d44],
-    [l + run * 0.43, -c * 0.39, 0x867e64],
+    [l + ledge, lip, 0x514d44],
+    [l + knee, -bend(c), 0x867e64],
     [l + run, -c, 0x656143],
   ]);
   b.banks.push(row);
@@ -245,12 +272,16 @@ export function structures(
 ) {
   let support = 0;
   const soil = new Float32Array(samples.length);
+  const lift = new Float32Array(samples.length);
   const levels = samples.map((s, i) => {
     if (live(s)) return 0;
     const level = y(s);
     const rise = initial ? Math.max(0, level - 69 * initial(s.m / length)) : 0;
-    if (rise > 0.04) return rise;
-    const depth = earthwork(s, level, height);
+    if (rise > 0.04) lift[i] = rise;
+    const depth = earthwork(s, level, height, lift[i]);
+    // The grade correction is measured from an already smoothed
+    // profile. Its foot can be metres above the ground on a bend.
+    if (lift[i] && depth < rise + 0.42) return rise;
     soil[i] = depth;
     return depth > 0.38 ? depth : 0;
   });
@@ -276,7 +307,7 @@ export function structures(
       const s = samples[k];
       const at =
         soil[k] > 0
-          ? bank(b, s, y(s), soil[k], height)
+          ? bank(b, s, y(s), soil[k], height, lift[k])
           : foundation(b, s, y(s), levels[k]);
       if (previous >= 0) {
         b.strip(previous, at, 8);

@@ -8,6 +8,7 @@ import {
 } from "./shore-routes.mjs";
 import { channelRoutes } from "./channel-routes.mjs";
 import { heightRoutes } from "./height-routes.mjs";
+import { approachRoutes } from "./approach-routes.mjs";
 import { surfaceRoutes } from "./surface-routes.mjs";
 import { gradeRoutes } from "./grade-routes.mjs";
 import { throughRoutes, tunnelRoutes } from "./tunnel-routes.mjs";
@@ -164,6 +165,7 @@ export function selected() {
         ...shoreRoutes(),
         ...channelRoutes(),
         ...heightRoutes(),
+        ...approachRoutes(),
         ...landingRoutes(),
         ...accessRoutes(),
         ...exitRoutes(),

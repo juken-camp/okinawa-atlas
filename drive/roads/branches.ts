@@ -147,19 +147,49 @@ function surface(
     const middle = h - 0.018 / 69;
     const local = next ?? ground;
     const remote = guard ? local : Math.min(local, middle + span);
-    return {
-      y: T.MathUtils.lerp(
-        ((d < 8.5 ? swept(index, x, z) : undefined) ?? h) - 0.018 / 69,
-        remote,
-        Math.max(
-          separate,
-          T.MathUtils.smoothstep(
-            d,
-            Math.max(apron + 0.54, edge + (pass === undefined ? 2.6 : 6)),
-            22,
-          ),
+    const y = T.MathUtils.lerp(
+      ((d < 8.5 ? swept(index, x, z) : undefined) ?? h) - 0.018 / 69,
+      remote,
+      Math.max(
+        separate,
+        T.MathUtils.smoothstep(
+          d,
+          Math.max(apron + 0.54, edge + (pass === undefined ? 2.6 : 6)),
+          22,
         ),
       ),
+    );
+    // A ground-level turn corrected by the active uphill approach
+    // needs its own fill once the apron no longer carries its edges.
+    if (
+      !guard &&
+      d > apron + 0.54 &&
+      y - raw > 4 / 69 &&
+      raw > 1.5 / 69 &&
+      geo.userData.graded &&
+      e.kind < 10 &&
+      !e.fill &&
+      s.link &&
+      s.link.kind < 10 &&
+      s.link !== e &&
+      !s.link.structure &&
+      !s.link.detail?.layer &&
+      !(s.bits & BRIDGE) &&
+      !s.span &&
+      next === undefined &&
+      [e.a, e.b].every((p) =>
+        p.links.every(
+          (q) =>
+            !q.structure &&
+            !q.detail?.layer &&
+            !(q.bits & BRIDGE) &&
+            q.kind < 10,
+        ),
+      )
+    )
+      carry.add(e);
+    return {
+      y,
       gap: Math.min(2, d - apron),
       pin: guard ? STRUCTURE : d <= apron + 0.54 ? FIXED : FREE,
     };
