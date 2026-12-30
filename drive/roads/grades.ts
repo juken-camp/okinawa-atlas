@@ -408,8 +408,12 @@ export function spanSection(g: T.BufferGeometry, s: Station) {
   if (field?.ends.has(s.index)) return;
   const p = field?.stations.get(s.index);
   if (!p || !(s.bits & BRIDGE)) return;
-  const [width, l, r, a, b] = p.span.section;
   s.span = p;
+  section(s, p);
+}
+
+function section(s: Station, p: Located) {
+  const [width, l, r, a, b] = p.span.section;
   s.width = width;
   s.shoulderL = p.along ? l : r;
   s.shoulderR = p.along ? r : l;
@@ -425,4 +429,48 @@ export function spanSection(g: T.BufferGeometry, s: Station) {
   // between the white edge stripe and the barrier, on either shoulder.
   s.walkL = width / 2 + (walkL ? s.shoulderL + walkL * 0.5 : s.shoulderL * 0.5);
   s.walkR = width / 2 + (walkR ? s.shoulderR + walkR * 0.5 : s.shoulderR * 0.5);
+}
+
+// The tag extends beyond the deck, so the dry approach can meet its
+// cross-section before the actual bearing. The final sample of a trip
+// stopping at that node has an anchor but no active bridge strip.
+export function landingSections(g: T.BufferGeometry, samples: Station[]) {
+  for (let i = 0; i < samples.length; i++) {
+    const tip = samples[i];
+    const p =
+      tip.span ??
+      (!i || i === samples.length - 1 ? bearing(g, tip.index) : undefined);
+    const seats = p?.span.bearings;
+    if (!p || !seats) continue;
+    section(tip, p);
+    if (p.m > seats[0] && p.m < seats[1]) continue;
+    const dir = p.m <= seats[0] === p.along ? -1 : 1;
+
+    const edge = samples[i + dir]?.link;
+    if (
+      !edge ||
+      edge.structure ||
+      edge.detail?.layer ||
+      edge.detail?.dm ||
+      edge.kind > 10
+    )
+      continue;
+    for (let j = i + dir; samples[j]; j += dir) {
+      const s = samples[j],
+        d = Math.abs(s.m - tip.m);
+      if (
+        d >= 20 ||
+        s.span ||
+        s.link !== edge ||
+        s.dx * tip.dx + s.dz * tip.dz < 0.9
+      )
+        break;
+      if (d <= 3) section(s, p);
+      else {
+        const t = T.MathUtils.smoothstep(d, 3, 20);
+        for (const k of ["width", "vergeL", "vergeR"] as const)
+          s[k] = T.MathUtils.lerp(tip[k], s[k], t);
+      }
+    }
+  }
 }

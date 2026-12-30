@@ -22,6 +22,19 @@ export const crossings = [
     127.9296017,
     26.9986309,
   ],
+  // The route runs over both short approach pieces in the tagged way.
+  // Keep the 240 m structural length distinct from its full chainage.
+  [
+    "geruma",
+    "慶留間橋",
+    123891237,
+    240,
+    127.2935736,
+    26.1769016,
+    127.2928976,
+    26.1746366,
+    22,
+  ],
   [
     "aka",
     "阿嘉大橋",
@@ -117,7 +130,17 @@ export const crossings = [
 export function bridgeRoutes() {
   const out = [];
   for (const mode of ["car", "walk"])
-    for (const [key, name, way, length, x, y, u, v] of crossings) {
+    for (const [
+      key,
+      name,
+      way,
+      length,
+      x,
+      y,
+      u,
+      v,
+      approaches = 0,
+    ] of crossings) {
       const a = { name: name + "・起点側", lon: x, lat: y };
       const b = { name: name + "・終点側", lon: u, lat: v };
       for (const reverse of [false, true]) {
@@ -131,7 +154,7 @@ export function bridgeRoutes() {
           to: reverse ? a : b,
           reverse,
           way,
-          structure: length,
+          structure: length + approaches,
         });
       }
     }

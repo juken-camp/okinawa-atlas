@@ -105,7 +105,7 @@ function bedReport(rows) {
     far: count(rows.filter((q) => q.offshore >= 7.5)),
   };
 }
-export async function shellReport(c, m, bed = false) {
+export async function shellReport(c, m, bed = false, offline = []) {
   return inspectCourse(
     { ...c, metres: m },
     async (ctx) => {
@@ -123,7 +123,7 @@ export async function shellReport(c, m, bed = false) {
         rows: process.env.DETAIL ? rows : undefined,
       };
     },
-    { trackArms: true },
+    { trackArms: true, offline },
   );
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)

@@ -60,15 +60,22 @@ function packet(f) {
   return { decode, message };
 }
 test("each page agrees with the immutable lane order, direction and geometry", async () => {
-  const ways = new Set();
-  let edges = 0;
+  const ways = new Set(),
+    added = new Set();
+  let edges = 0,
+    addedEdges = 0;
   for (const f of readdirSync("public/roads/b2")) {
     const { decode } = packet(f);
     const spans = await decode();
     assert.ok(spans?.length);
     for (const s of spans) {
-      ways.add(s.way);
-      edges += s.rows.length;
+      if (s.way === 123891237) {
+        added.add(s.way);
+        addedEdges += s.rows.length;
+      } else {
+        ways.add(s.way);
+        edges += s.rows.length;
+      }
       for (const [m, y] of s.grade)
         assert.ok(Math.abs(levelAt(s, m) - y) < 1e-6);
       for (const [a, z, m] of s.line) assert.ok(Number.isFinite(levelAt(s, m)));
@@ -76,11 +83,14 @@ test("each page agrees with the immutable lane order, direction and geometry", a
   }
   // The original 11 bridges and 58 rows remain, plus two paired
   // structures (four directional ways and five lane rows).
-  for (const [, , way] of crossings) assert.ok(ways.has(way));
+  for (const [, , way] of crossings)
+    assert.ok((way === 123891237 ? added : ways).has(way));
   for (const way of [743286959, 743286960, 660728463, 660728468])
     assert.ok(ways.has(way));
   assert.equal(ways.size, 15);
   assert.equal(edges, 63);
+  assert.equal(added.size, 1);
+  assert.equal(addedEdges, 8);
 });
 test("二つの車道の対応を片方だけや異なる向きの記録から作らない", async () => {
   const { decode, message } = packet("3503-1737.bin");

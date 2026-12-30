@@ -501,7 +501,8 @@ function render(
   const drop = underArch(b, span, at, r);
   const knots: number[] = [],
     seats: number[] = [];
-  let start = 0;
+  const first = span.bearings?.[0] ?? 0;
+  let start = first;
   for (const d of span.supports) {
     const n = Math.ceil(d / 9);
     for (let k = 0; k < n; k++) knots.push(start + (d * k) / n);
@@ -528,8 +529,11 @@ function render(
     .filter(
       (m, i, v) => m > from - 12 && m < to + 12 && (!i || m - v[i - 1] > 0.01),
     );
-  if (boundaries.length > 1)
-    loft(b, at, boundaries, (s) => {
+  const girder = span.bearings
+    ? boundaries.filter((m) => m >= first && m <= start)
+    : boundaries;
+  if (girder.length > 1)
+    loft(b, at, girder, (s) => {
       const y = -apron(s.m);
       return [
         [r - w + 0.27, y, 0x656c6f],
@@ -547,9 +551,24 @@ function render(
   // Even a trip starting exactly on the first expansion joint must have
   // something beneath the end of the deck. Bury the foot below terrain.
   for (const dir of [1, -1]) {
-    if (dir > 0 ? from > 5 : to < start - 5) continue;
-    const s = at(dir > 0 ? 0 : start),
+    if (dir > 0 ? from > first + 5 : to < start - 5) continue;
+    const s = at(dir > 0 ? first : start),
       h = s.top;
+    // A tag extending past a confirmed dry bearing represents approach
+    // fill, not another cantilever. Fit the return to the slab footprint,
+    // between the wing walls, down below the terrain.
+    if (span.bearings) {
+      const back = dir > 0 ? 0 : span.line[span.line.length - 1][2];
+      const edge = width / 2 - 0.09;
+      loft(b, at, [back, s.m], (f) => [
+        [r - edge, -f.top - 0.38, 0x605e4c],
+        [r - edge, -0.85, 0x938f7e],
+        [r - edge, -0.46, 0x6d6c65],
+        [r + edge, -0.46, 0x6d6c65],
+        [r + edge, -0.85, 0x938f7e],
+        [r + edge, -f.top - 0.38, 0x605e4c],
+      ]);
+    }
     b.post(
       s,
       -2.7,

@@ -312,10 +312,15 @@ export function protectShore(
           if (b && (natural || (tide ??= c.tide.signed(x, z)) > 0)) {
             const at = lerp(b.start, b.end, clamp(m / e.metres, 0, 1));
             const end = b.span.line[b.span.line.length - 1][2];
-            if (Math.min(at, end - at) > landing) return false;
+            const seats = b.span.bearings;
+            if (
+              Math.min(at - (seats?.[0] ?? 0), (seats?.[1] ?? end) - at) >
+              landing
+            )
+              return false;
           }
           if (
-            !(natural && b) &&
+            !(b && (natural || b.span.bearings)) &&
             (m > landing || c.joints?.has(e.a)) &&
             (e.metres - m > landing || c.joints?.has(e.b)) &&
             (natural || (tide ??= c.tide.signed(x, z)) >= -shoreAllowance)

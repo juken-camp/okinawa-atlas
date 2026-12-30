@@ -52,7 +52,10 @@ function surface(
   terrain: number[][],
   levels?: Levels,
 ) {
-  const bankSide = geo.userData.formations ? entries(graph) : undefined;
+  const bankSide =
+    geo.userData.formations || graph.approaches
+      ? entries(graph, !!geo.userData.formations)
+      : undefined;
   const beyond = continuation(samples, geo, height, terrain);
   const closest = stationSearch(samples);
   const hit = { index: -1, mix: 0, dist: 0 };

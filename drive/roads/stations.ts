@@ -11,7 +11,7 @@ import {
 import { paintCode } from "./paint-phase.ts";
 import { openings, type Station } from "./openings.ts";
 import { distanceSquared, type Graph } from "./network.ts";
-import { pathAxis, spanSection } from "./grades.ts";
+import { landingSections, pathAxis, spanSection } from "./grades.ts";
 import { supports, avoidSupports, pinch, turnMargins } from "./supports.ts";
 import { earthworkCut } from "../verge.ts";
 import { reserveFootpath } from "./walk-garden.ts";
@@ -208,6 +208,8 @@ export function describe(
       step,
     );
   }
+  if (graph.approaches && (data.landings || data.bridgeCount))
+    landingSections(geo, samples);
   fitDividers(graph, samples, mouths);
   if (data.walk && data.formations)
     for (const s of samples) {

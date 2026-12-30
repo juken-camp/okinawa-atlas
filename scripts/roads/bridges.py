@@ -88,12 +88,25 @@ SPANS = [
        [28.15, 40, 28.15],
        [[0, 8.12, 2.32], [48.15, 8.68, 0], [96.3, 8.12, -2.32]])
       for way, start in [(660728463, (-5331, 19785)), (660728468, (-5484, 19891))]],
+    # 慶留間島 → 外地島. The 4 m through lane pair is inside the 5 m
+    # carriageway, with the 2 m walk on the left facing Fukaji. Estimated
+    # datum and crest, tangents and support intervals from pp.13–16.
+    (123891237, (-125862, 52886), 240, [4, .5, .5, 2, 0],
+     [30, 30, 50, 80, 50],
+     [[0, 8.25, 4.5], [112, 13.29, 4.5], [176, 14.197, -1.667],
+      [262, 12.763, -1.667]]),
     # 慶留間島 → 阿嘉島.
     (123891404, (-127100, 50814), 530, [5.5, 1, 1.25, 2, 0],
      [33, 33, 36, 36, 64.5, 125, 64.5, 36, 36, 33, 33],
      [[0, 9, 3.4], [265, 16.15, 0], [530, 9, -3.4]]),
 ]
 
+
+# Some mapped bridge tags continue past the observed expansion joints.
+# Explicit estimates only, in metres from the tagged endpoints. Resolve
+# the discrepancy with the two joints, never by fitting an unknown gap.
+# Survey method and uncertainty in docs/roads/BRIDGES.md.
+APPROACHES = {123891237: (6, 16)}
 
 # Distances measured in the same direction as the section above.
 # Ikei starts at A2, the OPPOSITE end to the prefecture's bearing table.
@@ -148,7 +161,9 @@ def build(target):
     pages = defaultdict(list)
     for way, start, length, section, supports, grade in SPANS:
         assert abs(sum(supports) - length) < .01, (way, sum(supports))
-        assert grade[-1][0] == length
+        lead, tail = APPROACHES.get(way, (0, 0))
+        total = lead + length + tail
+        assert grade[-1][0] == total
         assert len(graph[start]) == 1, (way, start)
         current, prev = start, None
         refs = defaultdict(list)
@@ -167,12 +182,17 @@ def build(target):
             d += math.dist(current, nxt) * size / math.cosh(math.pi*(1-z/33554432))
             line.append([*nxt, d])
             prev, current = current, nxt
-        assert abs(d/length - 1) < .03, (way, d, length)
+        assert abs((d - lead - tail)/length - 1) < .03, (way, d, length)
+        if way in APPROACHES:
+            assert way not in TWIN and way not in ARCHES
+            assert len(line) >= 3 and 0 < lead < line[1][2] and 0 < tail < d - line[-2][2]
         for item in line:
-            item[2] = round(length*item[2]/d, 3)
+            item[2] = round(total*item[2]/d, 3)
         for name, rows in refs.items():
             pages[name].append(dict(way=way, rows=rows, line=line, section=section,
                                     supports=supports, grade=grade))
+            if way in APPROACHES:
+                pages[name][-1]["bearings"] = [lead, lead + length]
             if way in TWIN:
                 pages[name][-1]["pair"] = TWIN[way]
             if way in ARCHES:

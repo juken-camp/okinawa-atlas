@@ -54,6 +54,7 @@ export function network(rows: Iterable<Segment>) {
   const cells = new Map<number, Link[]>();
   const links = new Map<Segment, Link>();
   const controls: Segment[] = [];
+  let approaches = false;
   function endpoint(x: number, z: number, ref?: number) {
     // Quantized collisions have exact source node identities when available.
     const key = ref ? -1e14 - ref : nodeKey(x, z);
@@ -98,6 +99,7 @@ export function network(rows: Iterable<Segment>) {
     a.links.push(e);
     b.links.push(e);
     links.set(row, e);
+    if (structure?.span.bearings) approaches = true;
     const steps = Math.ceil(len * 8);
     let previous = NaN;
     for (let i = 0; i <= steps; i++) {
@@ -189,6 +191,7 @@ export function network(rows: Iterable<Segment>) {
   return {
     nodes,
     links,
+    approaches,
     controls,
     match,
     nearLane,

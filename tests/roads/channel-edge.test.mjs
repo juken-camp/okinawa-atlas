@@ -83,7 +83,8 @@ test("横断勾配と記録の反転があっても桁の両側が開いたま�
 });
 test("岸から見る周辺橋の光が通る部分を独立に検査する", async () => {
   const c = channelRoutes().find((q) => q.id === "channel-geruma-walk");
-  const report = await channelEdgeReport(c);
+  // Exercise the same channel fallback if the surveyed span cannot load.
+  const report = await channelEdgeReport(c, ["roads/b2/"]);
   assert.equal(report.spans, 1);
   check(report);
 });

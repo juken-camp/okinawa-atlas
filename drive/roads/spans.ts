@@ -18,6 +18,9 @@ export type Tower = {
 };
 type Pair = { mate: number; depth: number; tower?: Tower };
 export type Span = {
+  // First and last bearing on the tagged centreline, in engineering
+  // metres. A short approach can share the first or last source edge.
+  bearings?: [number, number];
   pair?: Pair;
   banks?: Formation[];
   arch?: Arch;
@@ -114,11 +117,33 @@ function shape(s: Span) {
     }
     end = p[2];
   }
+  let length = end;
+  if (s.bearings !== undefined) {
+    if (
+      !tuple(s.bearings, 2) ||
+      s.arch ||
+      s.pair ||
+      s.banks ||
+      s.line.length < 3
+    )
+      return false;
+    const [first, last] = s.bearings;
+    if (
+      !(
+        first > 0 &&
+        first < s.line[1][2] &&
+        last < end &&
+        last > s.line[s.line.length - 2][2]
+      )
+    )
+      return false;
+    length = last - first;
+  }
   if (
     (s.arch !== undefined && !archShape(s.arch, end)) ||
-    end < 70 ||
+    length < 70 ||
     end > 5000 ||
-    Math.abs(s.supports.reduce((a, v) => a + v, 0) - end) > 0.02
+    Math.abs(s.supports.reduce((a, v) => a + v, 0) - length) > 0.02
   )
     return false;
   for (let j = 0; j < s.grade.length; j++) {

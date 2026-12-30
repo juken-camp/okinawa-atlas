@@ -5,7 +5,9 @@ import { shellReport } from "../../scripts/roads/bridge-shell.mjs";
 
 for (const c of channelRoutes()) {
   test(c.id + " 岸から見える連続した橋の桁を途中で切らない", async () => {
-    const result = await shellReport(c, c.metres, true);
+    // The surveyed Geruma span must still fall back to its original chain.
+    const offline = c.id === "channel-geruma-walk" ? ["roads/b2/"] : [];
+    const result = await shellReport(c, c.metres, true, offline);
     // The bed survey uses twice as many sections. Exposed water should
     // account for most of the span, even after excluding both landings.
     assert.ok(result.n >= 0.4 * result.bed.all.n, JSON.stringify(result));

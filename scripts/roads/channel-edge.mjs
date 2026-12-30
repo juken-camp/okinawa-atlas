@@ -71,20 +71,24 @@ export function channelEdge(batch, steel) {
   }
   return r;
 }
-export async function channelEdgeReport(c) {
-  return inspectCourse(c, async (ctx) => {
-    await ctx.update(ctx.t);
-    const steel = ctx.scene.getObjectByName("road-steel");
-    const batch = ctx.scene.children.find(
-      (o) => o.geometry?.attributes?.carriage,
-    ).geometry;
-    return {
-      id: c.id,
-      m: c.metres,
-      ...channelEdge(batch, steel),
-      triangles: steel.geometry.index.count / 3,
-    };
-  });
+export async function channelEdgeReport(c, offline = []) {
+  return inspectCourse(
+    c,
+    async (ctx) => {
+      await ctx.update(ctx.t);
+      const steel = ctx.scene.getObjectByName("road-steel");
+      const batch = ctx.scene.children.find(
+        (o) => o.geometry?.attributes?.carriage,
+      ).geometry;
+      return {
+        id: c.id,
+        m: c.metres,
+        ...channelEdge(batch, steel),
+        triangles: steel.geometry.index.count / 3,
+      };
+    },
+    { offline },
+  );
 }
 if (
   process.argv[1] &&
