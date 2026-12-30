@@ -117,5 +117,5 @@ export function streetKey(counts?:LocalCounts,failed=false){
  </div>
  <p class="hint">信号の色は地図上の記号です。歩行者用信号の有無や現在の点灯状況は分かりません。図にない道や建物、工事、通行規制もあるため、現地の表示を優先してください。</p>
  ${note}
- <p class="hint">道路と建物の登録情報は © OpenStreetMap contributors を加工。学校周辺の一部は国土地理院「地理院地図Vector提供実験」を加工しています。建物の高さは実際と異なる場合があります。</p>`
+ <p class="hint">道路と建物の登録情報は © OpenStreetMap contributors を加工。一部の建物の外形は国土地理院「地理院地図Vector提供実験」を加工しています。一部の堅ろう建物の高さは、国土交通省「PLATEAU」の那覇市の建物データを参考に、面積と区分から推定しています。外形や高さには誤差があります。</p>`
 }

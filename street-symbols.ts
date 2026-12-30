@@ -233,8 +233,9 @@ export function streetBuildings(box: LocalView, data: StreetSet) {
               : footprint < 300
                 ? 6.5
                 : 9;
+      const display = kind === "gsi" ? (row.gsiEstimate ?? estimate) : estimate;
       shape[0] =
-        measure > 0 ? measure : measure < 0 ? -measure * 3.25 : estimate;
+        measure > 0 ? measure : measure < 0 ? -measure * 3.25 : display;
       rows.push(shape);
     }
   return { rows, measured, levels, gsi };

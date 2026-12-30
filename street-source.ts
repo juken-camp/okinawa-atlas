@@ -7,6 +7,8 @@ export type StreetRecord = {
   id: number;
   kind: string;
   measure: number;
+  // Display-only estimate for the optional 3102 layer. Never a recorded tag.
+  gsiEstimate?: number;
   level: number;
   points: Float32Array;
   x0: number;

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { appendGsi, streetGsi } from "./street-gsi.ts";
 import { streetCache, streetRecords, type StreetSet } from "./street-source.ts";
 import {
   drawLots,
@@ -234,6 +235,8 @@ export function streetDetail(
   make: MakeSkyline,
 ) {
   const lookup = streetCache(redraw);
+  const supplement = streetGsi(redraw);
+  let extraKey = "", extraCount = 0;
   let skyline: SkyLine | undefined,
     lots: ReturnType<typeof streetBuildings> | undefined;
   let detailed = false,
@@ -256,6 +259,8 @@ export function streetDetail(
     skyline = undefined;
     lots = undefined;
     detailed = false;
+    extraKey = "";
+    extraCount = 0;
     layers.length = 0;
     image = undefined;
     view = undefined;
@@ -266,9 +271,12 @@ export function streetDetail(
     cells: StreetSource[],
     pixel: number,
     blocks?: StreetSet,
+    extra?: ReturnType<typeof supplement>,
   ) {
     const start = performance.now();
     clear();
+    extraKey = extra?.key ?? "";
+    if (blocks) extraCount = appendGsi(box, blocks, extra);
     const c = streetCanvas(box, cells, style, pixel, blocks);
     if (!c) return;
     image = c;
@@ -305,7 +313,10 @@ export function streetDetail(
     rasterTime = performance.now() - start;
   }
   return {
-    clear,
+    clear() {
+      supplement();
+      clear();
+    },
     draw(
       cam: T.Camera,
       pixel: number,
@@ -326,12 +337,14 @@ export function streetDetail(
       const local =
         box && Math.max(box.right - box.left, box.bottom - box.top) <= 23;
       const set = lookup(box && (pixel <= 0.018 || local) ? box : undefined);
+      const extra = supplement(box, set.parts);
       if (!allowed || (!box && !moving)) {
         if (view) clear();
       } else if (box) {
         if (
           !view ||
           detailed !== !!set.parts ||
+          extraKey !== (extra?.key ?? "") ||
           !containsView(view, box) ||
           Math.abs(spacing - pixel) > pixel * 0.12 ||
           layers.length !== cells.length ||
@@ -344,6 +357,7 @@ export function streetDetail(
             cells,
             pixel,
             set.parts ? streetRecords(box, set.parts) : undefined,
+            extra,
           );
         }
       }
@@ -358,6 +372,7 @@ export function streetDetail(
       canvas.dataset.tagHeight = String(lots?.measured ?? 0);
       canvas.dataset.tagLevels = String(lots?.levels ?? 0);
       canvas.dataset.gsi = String(lots?.gsi ?? 0);
+      canvas.dataset.gsiExtra = String(extraCount);
       canvas.dataset.detail = view
         ? String(Math.round(view.density * 10) / 10)
         : "0";

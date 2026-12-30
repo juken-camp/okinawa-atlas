@@ -1,4 +1,5 @@
 import { chromium, webkit } from "playwright";
+import { rideResource, watchMapResources } from "./tests/street-resource-audit.mjs"
 import assert from "node:assert/strict";
 import {mkdirSync,writeFileSync} from "node:fs"
 import {catalog} from "./catalog.ts"
@@ -14,7 +15,6 @@ const jpeg=process.env.IMAGE_FORMAT==="jpeg"
 const b=isWebKit?await webkit.launch({executablePath:webkit.executablePath()}):await chromium.launch({executablePath:process.env.CHROME||"/usr/bin/chromium",args:["--enable-unsafe-swiftshader","--disable-dev-shm-usage"]})
 mkdirSync(dir,{recursive:true})
 const origin=new URL(base).origin
-const rideResource=u=>/\/(?:trip|drive|launcher|kokusai|blocks|lanes|frontage|settlements|wayside|car)(?:\/|\.|-)/.test(new URL(u).pathname)
 const path=slug=>base+"school/"+slug+"/"
 const id=name=>catalog.find(s=>s.short===name).index
 const frames=async p=>p.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true)))))
@@ -51,8 +51,13 @@ async function run(key,width,fn,opts={}){
  const p=await b.newPage({viewport:{width,height},isMobile:touch,hasTouch:touch,locale:"ja-JP",timezoneId:"Asia/Tokyo",reducedMotion:"reduce",...opts})
  p.setDefaultTimeout(42000)
  p.on("pageerror",e=>errors.push(String(e)))
- p.on("response",r=>{if(r.status()>=400&&new URL(r.url()).origin===origin)errors.push(`${r.status()} ${r.url()}`)})
- p.on("request",r=>urls.push(r.url()))
+ const network=watchMapResources(base,urls)
+ const mainFrame=r=>{try{return r.frame()===p.mainFrame()}catch{return false}}
+ p.on("response",r=>{
+   network.response(r.url(),mainFrame(r),r.status())
+   if(r.status()>=400&&new URL(r.url()).origin===origin)errors.push(`${r.status()} ${r.url()}`)
+ })
+ p.on("request",r=>network.request(r.url(),mainFrame(r),r.isNavigationRequest()))
  // Block analytics and any remote tiles. All school-centre checks below
  // must work with local static files, including in the production smoke test.
  await p.route("**/*",async route=>{

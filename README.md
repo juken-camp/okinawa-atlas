@@ -33,6 +33,8 @@ npm run preview
 
 ## 校地と航空写真
 
+- 学校から離れた場所も、拡大して少し待つと[国土地理院の建物外形](docs/street-gsi.md)を補います。対象は37市町村の一部で、灰色の建物の高さは推定です。取得できない場合も既存の地図とルート検索を使えます。
+
 - 「校地と周辺道路」などのボタンで学校の周囲を拡大できます。緑はOpenStreetMapの登録形状、A〜Cは登録された門または入口の位置です。校地・共用校地・旧校地・代表点を含む建物を区別し、出典へのリンクを付けています。写真や地図の時点は異なります。学校が指定する通用門や通行可否は各校へご確認ください。
 - `school-sites.json` は © OpenStreetMap contributors（[ODbL](https://www.openstreetmap.org/copyright)）を加工。2026年12月17日のGeofabrik九州抽出から `python scripts/school-sites.py kyushu.osm.pbf` で再現します。更新時は way ID、学校ノード、利用制限および地理院写真を再照合します。
 - `python scripts/aerial.py` は国土地理院の[全国最新写真（シームレス）](https://maps.gsi.go.jp/development/ichiran.html)を学校の周囲中心に取得。学校代表点と登録入口の周囲はズーム18の原画像を用意し、ユーザーが航空写真を選んだ場合のみ読み込みます。
