@@ -2,7 +2,7 @@
 // builder, pose weights and instance transforms. No replacement actors in
 // the player. A triangle is a potential occluder; cutout alpha, footwear
 // contact planes and cast shadows are deliberately not modelled here.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import {
   Box3,
@@ -14,7 +14,7 @@ import {
   Vector3,
 } from "three";
 import assert from "node:assert/strict";
-import { pedestrians } from "../../drive/pedestrians.ts";
+import * as people from "../../drive/pedestrians.ts";
 
 let models;
 function bodies() {
@@ -22,13 +22,20 @@ function bodies() {
   const group = new Group(),
     data = gunzipSync(readFileSync("public/kokusai/walkers.bin"));
   const maps = Array.from({ length: 4 }, () => new Texture());
-  pedestrians(
+  // The newer actor builder appends a shorter index stream for shadows.
+  // The regular draw range still ends at the original body triangles.
+  const body = Uint8Array.from(data).buffer;
+  const shadowFile = "public/kokusai/walker-shadows.bin";
+  const shadows = people.readCasts && existsSync(shadowFile)
+    ? people.readCasts(Uint8Array.from(readFileSync(shadowFile)).buffer)
+    : [];
+  people.pedestrians(
     group,
     () => 0,
     () => 0,
     () => false,
     new MeshBasicMaterial(),
-    Uint8Array.from(data).buffer,
+    people.readCasts ? { body, shadows } : body,
     maps,
   );
   const sources = group.children.filter(
@@ -54,7 +61,12 @@ export function walkerRays(row, camera) {
   for (const pose of row.shapes) {
     const base = src.get(pose.nodes);
     assert.ok(base, "Unknown mesh, check the captured build");
-    assert.equal(pose.faces, base.geometry.index.count);
+    // An optional shadow file may have failed during capture.
+    assert.ok(
+      pose.faces === base.geometry.index.count ||
+        pose.faces === base.geometry.drawRange.count,
+      "Unknown index stream, check the captured build",
+    );
     const actor = new Mesh(base.geometry, base.material);
     actor.matrixAutoUpdate = false;
     actor.matrixWorld.fromArray(pose.transform);

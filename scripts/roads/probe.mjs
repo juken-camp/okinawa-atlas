@@ -12,7 +12,7 @@ export function installProbe(seed) {
     seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  let started, previousStamp, clock;
+  let started, previousStamp, clock, advancedRow = -1;
   const raf = requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (callback) =>
     raf((stamp) => {
@@ -20,7 +20,15 @@ export function installProbe(seed) {
       // for the short moving sequence, never during first paint or stationary views.
       if (previousStamp !== stamp) {
         previousStamp = stamp;
-        clock = state.steps ? clock + state.delta : stamp;
+        // A busy compositor can skip rendering across several callbacks.
+        // Only advance the moving capture after a screen pass produced a row.
+        if (!state.steps) {
+          advancedRow = -1;
+          clock = stamp;
+        } else if (advancedRow !== state.rows.length) {
+          advancedRow = state.rows.length;
+          clock = (clock ?? stamp) + state.delta;
+        }
       }
       started = performance.now();
       return callback(clock);
@@ -240,6 +248,16 @@ export function installProbe(seed) {
           state.budget = null;
         }
         if (window.walkerShapes) row.shapes = window.walkerShapes(scene);
+        // The newer traffic clock also advances on foot. Preserve the
+        // simulated time and a coarse check of the actual GLB placements.
+        if (window.walkerShapes && Array.isArray(g.userData.passing))
+          row.traffic = {
+            seconds: Number(document.getElementById("tour")?.dataset.streetTime),
+            walk: Boolean(g.userData.walk),
+            cars: g.userData.passing.map(({ id, x, y, z, reflection }) =>
+              [id, x, y, z, reflection?.model],
+            ),
+          };
         state.rows.push(row);
         if (state.record)
           state.images.push(c.toDataURL("image/jpeg", 0.94).split(",")[1]);
