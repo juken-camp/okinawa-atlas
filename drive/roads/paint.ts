@@ -26,6 +26,20 @@ float chevron(float along,float offset,float overhead) {
  float stripe=ink(d,.1645,min(2.6,footprint.y));
  return axis*mix(stripe,.047,smoothstep(2.1,4.5,footprint.y));
 }
+float tactileDots(vec2 pathUV,vec2 pixel) {
+ // Keep the round relief up close. Where a pixel spans rows of
+ // bumps, integrate per axis, preserving the visible columns.
+ vec2 dotDelta=abs(fract(pathUV*15.)-.5);
+ vec2 dotSpan=pixel*15.;
+ float roundDot=1.-smoothstep(.08,.27,length(dotDelta));
+ // The radial mask covers .101882 of a cell. Its equivalent square
+ // has side .3192. Match variance with a smooth edge plus one pixel
+ // (variance w*w/5 and span*span/12), staying inside the cell.
+ vec2 w=min(vec2(.34),sqrt(.00675+(5./12.)*dotSpan*dotSpan));
+ vec2 axis=smoothstep(-w,w,dotDelta+.1596)-smoothstep(-w,w,dotDelta-.1596);
+ axis=mix(axis,vec2(.3192),smoothstep(vec2(.47),vec2(.97),dotSpan));
+ return mix(roundDot,axis.x*axis.y,smoothstep(.12,.36,max(dotSpan.x,dotSpan.y)));
+}
 float bars(float s,float period,float halfSize,float pixel){
  float r=mod(s+.5*period,period)-.5*period;
  return mix(band(r,halfSize,pixel),2.*halfSize/period,smoothstep(.42,1.,pixel/period));

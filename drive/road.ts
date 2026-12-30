@@ -284,8 +284,8 @@ export function roadMaterial(
    if(abs(crossing)<5. && code>=2.){
      marks=max(marks,crossBars(zebraUV,zebraPixel));
      if(paving&&mod(profile.z,16.)>=8.&&abs(crossing)<1.45&&across>.22&&across<.62){
-       float dotGap=length(fract(pathUV*15.)-.5);
-       road=vec3(.56,.346,.045)*(.58+.42*smoothstep(.08,.27,dotGap));
+       float dotMask=tactileDots(pathUV,pixel);
+       road=vec3(.56,.346,.045)*(1.-.42*dotMask);
      }
    }
    road=mix(road,paint,marks*(.78+.22*smoothstep(.035,.145,patches.r)));

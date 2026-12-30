@@ -139,3 +139,22 @@ DETAIL=1 node scripts/roads/occlusion.mjs pulses.json "$PRE" "$POST" > hits.json
 4. `local` はほかの条件に該当しない。全比較版に共通した標本を `matchedLocal` に併記。人物・車体や日影の可能性も含む。人数の少ないフレームを選び直さない。
 
 `profile-rays.mjs` で記録済み左右頂点から元と同じ対角線の三角形を復元し、最初の交点までの距離を調べる。全幅16.8mに含まれる透明領域を避けるため、隣接断面の狭い方の半幅より10cm内側までを直線近似する。曲線や交差点の実際の塗り分け、反射・遮蔽物全てを再現する検査ではない。急坂で測定点が隠れたまま実際の画面が瞬いた可能性も残る。
+
+## 横断歩道脇の点状ブロック
+
+`TACTILE=1` は低速の画質検査専用。実際の運転画面と同じ画面で点の処理だけを旧式に戻したもの、対象を特別な色にしたもの、復帰後を比較する。描画時刻・太陽の影地図を固定し、初回は何も変えない材質の複製と旧式の再描画も確認する。開発用コースの例。各実行の出力先は別にする。
+
+```sh
+export BASE=http://127.0.0.1:4273/ ENGINE=webkit WIDTH=393 HEIGHT=852
+export QUICK=1 WALKERS=1 TRACE_IO=1 TACTILE=1 FRAMES=6
+COURSES=shuri STATION=1066.7 START_M=1062.2 SHOTS=shots/step node scripts/roads/capture.mjs
+COURSES=naha STATION=517.6 START_M=508.5 SHOTS=shots/park node scripts/roads/capture.mjs
+COURSES=ishigaki STATION=178.7 START_M=169.2 SHOTS=shots/bay node scripts/roads/capture.mjs
+COURSES=shuri STATION=1207.4 START_M=1204.5 SHOTS=shots/turn node scripts/roads/capture.mjs
+node scripts/roads/tactile-temporal.mjs shots/{step,park,bay,turn}/*/stats.json
+unset TACTILE
+DETAIL=1 node scripts/roads/ink-check.mjs
+WEBKIT=1 DETAIL=1 node scripts/roads/ink-check.mjs
+```
+
+ImageMagick 7 の `magick` を使用。各撮影の stats.json に PNG、実描画の行列、道路・歩道の頂点を保存。主経路の帯と立体歩道で視線に最初に当たる点を使う。前後3コマで同じ層、投影し直した差2mm以内、各コマの線形補間の4画素すべてが対象に収まる場合に限り、中央が極値なら前後との差の小さい方を採る。母数は同一地点を追った点数。隣接する画素を含み、独立した事象数ではない。表示サイズと描画バッファは一致しない場合がある。固定環境での比較には別に `TACTILE` を外し、通常のビルド間の `PIN_VIEW` を使う。

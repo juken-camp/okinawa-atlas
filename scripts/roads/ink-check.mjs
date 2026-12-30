@@ -47,8 +47,18 @@ try {
       shader +
         `
       out vec4 colour;
-      uniform bool transverse, approaches;
+      uniform bool transverse, approaches, tactile;
       void main(){
+       if(tactile){
+         // One full cell at close range, unresolved, oblique and mid-distance.
+         vec2 uv=gl_FragCoord.xy/${h}./15.;
+         colour=vec4(
+           tactileDots(uv,vec2(.004)),
+           tactileDots(uv,vec2(.12)),
+           tactileDots(uv,vec2(.004,.12)),
+           tactileDots(uv,vec2(.022,.031)));
+         return;
+       }
        if(approaches){
          // Near, far and unpaired crossings, first on a two-way street,
          // then on each signed one-way carriageway. Last channel always
@@ -145,6 +155,31 @@ try {
     gl.readPixels(0, 0, 3, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     if (gl.getError() || gl.isContextLost()) throw Error("WebGL error");
     data.approaches = Array.from(pixels.slice(0, 12));
+    gl.uniform1i(gl.getUniformLocation(p, "tactile"), 1);
+    gl.viewport(0, 0, h, h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, 0, h, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    if (gl.getError() || gl.isContextLost()) throw Error("WebGL error");
+    const duty = [0, 0, 0, 0];
+    let nearError = 0,
+      rowDrift = 0,
+      contrast = 0;
+    for (let i = 0; i < h * h; i++) {
+      const x = i % h,
+        y = Math.floor(i / h);
+      const d = Math.hypot((x + 0.5) / h - 0.5, (y + 0.5) / h - 0.5);
+      const t = Math.min(1, Math.max(0, (d - 0.08) / 0.19));
+      const dot = 1 - t * t * (3 - 2 * t);
+      nearError = Math.max(nearError, Math.abs(pixels[4 * i] / 255 - dot));
+      for (let k = 0; k < 4; k++) duty[k] += pixels[4 * i + k] / (255 * h * h);
+      for (const k of [1, 2]) {
+        const reference = k === 1 ? 0 : x;
+        const diff = pixels[4 * i + k] - pixels[4 * reference + k];
+        rowDrift = Math.max(rowDrift, Math.abs(diff));
+      }
+      contrast = Math.max(contrast, pixels[4 * i + 2] - pixels[2]);
+    }
+    data.tactile = { duty, nearError, rowDrift, contrast };
     return data;
   }, paintShader);
   assert.deepEqual(
@@ -177,6 +212,13 @@ try {
   );
   assert.equal(report.absent, 0);
   if (!process.env.MEASURE_ONLY) {
+    const { duty, nearError, rowDrift, contrast } = result.tactile;
+    assert.ok(
+      duty.every((v) => Math.abs(v - 0.101882) < 0.002),
+      "dot area",
+    );
+    assert.ok(nearError < 1 / 255, "near tactile shape");
+    assert.ok(rowDrift <= 1 && contrast > 50, "unresolved rows, clear columns");
     for (const name of ["divider", "margin", "stop"]) {
       assert.ok(report[name].peakError < 0.01, name + " area");
       assert.ok(report[name].maxSwing < 0.25, name + " peak flicker");

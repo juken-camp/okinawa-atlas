@@ -261,6 +261,15 @@ export function installProbe(seed) {
         state.rows.push(row);
         if (state.record)
           state.images.push(c.toDataURL("image/jpeg", 0.94).split(",")[1]);
+        window.roadTactile?.(
+          renderer,
+          original,
+          scene,
+          camera,
+          main,
+          row,
+          state.rows.length === 1,
+        );
         if (!--state.steps) {
           if (state.stroll)
             window.dispatchEvent(

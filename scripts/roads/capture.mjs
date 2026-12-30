@@ -11,6 +11,7 @@ import { installSpace } from "./space.mjs";
 import { installCosts } from "./costs.mjs";
 import { installAtlasAudit } from "./atlas-audit.mjs";
 import { installMovingShapes } from "./moving-shapes.mjs";
+import { installTactile } from "./tactile-probe.mjs";
 import { installProbe } from "./probe.mjs";
 
 const env = process.env;
@@ -139,6 +140,12 @@ async function capture(course) {
     }
   });
   await p.addInitScript(installProbe, seed);
+  if (env.TACTILE === "1") {
+    assert.ok(
+      !pin && !course.holdout && env.PERF !== "1" && !env.COSTS && frames >= 3,
+    );
+    await p.addInitScript(installTactile);
+  }
   if (env.COSTS) await p.addInitScript(installCosts);
   if (env.ATLAS === "1") await p.addInitScript(installAtlasAudit);
   if (env.WALKERS === "1") await p.addInitScript(installMovingShapes);
