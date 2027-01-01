@@ -44,6 +44,10 @@ export const windowBays = `
           float shadeID=fract(.31*bayIndex.x+.25*seed+.367*storey);
           float sideStrip=abs(fract(facade.x+.5)-.5);
           float fadeRC=1.-smoothstep(.048,.16,length(pixel));
+          // Distance to a sill end and signed distance *below* its lip.
+          // A return without a sill has no such source. Illustrative only.
+          vec2 spout=vec2(1.);
+          float renderMask=1.;
           // On an unmarked return, keep the ground-floor pane, podium
           // and AC fixings. The upper column uses an existing stair screen.
           bool landing=role==0. && storey>.5 && bayIndex.x+1.==floor(style/8.);
@@ -57,6 +61,8 @@ export const windowBays = `
             float edgeY=smoothstep(low-pixel.y*.45,low+pixel.y*.6,modUV.y)*
                        (1.-smoothstep(high-pixel.y*.6,high+pixel.y*.45,modUV.y));
             float opening=edgeX*edgeY;
+            spout=vec2(edgeRC.x-gap,low-.036-modUV.y);
+            renderMask=1.-opening;
             float groove=1.-smoothstep(.004,.012+pixel.y,edgeRC.y);
             float shoulder=1.-smoothstep(.014,.026+pixel.x,sideStrip);
             // Thin, antialiased reveals. Suppress subpixel slats in the distance.
@@ -104,6 +110,8 @@ export const windowBays = `
               float lip=min(.5-abs(panelUV.x),min(panelUV.y,1.-panelUV.y));
               float edgeBlur=min(.13,max(pixel.x*2.,pixel.y));
               float slit=smoothstep(-edgeBlur,edgeBlur,lip);
+              renderMask=1.-slit;
+              spout=vec2((abs(panelUV.x)-.5)/(sliding?2.24:3.15),-panelUV.y/1.39-.024);
               float ledge=(1.-smoothstep(.006,.026+edgeBlur,abs(lip+.027)))*fadeRC;
               stair*=1.-.21*ledge;
               // A 0.4 m flower-block, the same four-lobed aperture as
@@ -133,6 +141,8 @@ export const windowBays = `
             glazingArea=opening*(1.-frame)*(1.-slat)*(1.-core);
             inset=opening*(1.-smoothstep(.0,.074,subEdge))*(1.-core);
           }else if(panel>1.5){
+            // Most of the gallery photograph is shaded or fitted out.
+            if(role<4.5) renderMask=.21*smoothstep(.88,.97,storeyY);
             // Retain the photographed recess and masonry. Tangled balcony
             // planters and ACs should not all be the same colour.
             vec3 plasterCast=mix(vec3(.90,.96,.87),vec3(1.,.95,.85),seed);
@@ -142,6 +152,24 @@ export const windowBays = `
             vec2 railing=vec2(1.-smoothstep(.18,.26,modUV.y),smoothstep(.77,.88,modUV.y));
             wall*=.94+.085*shadeID-.17*railing.y+.076*railing.x;
           }else{
+            if(role<4.5) {
+              // Sills in the two office sheets. Use the addressed strip,
+              // including its reversal, not a mark through the centre AC.
+              if(panel<.5){
+                float px=1024.*coord.x;
+                float slot=step(190.,px)+step(340.,px);
+                float mid=98.+162.*slot-2.*step(1.5,slot);
+                float upper=step(.25,coord.y);
+                spout=vec2((abs(px-mid)-65.)/165.,.188+.03*upper-storeyY);
+                // Keep the unit casing and the full run of its riser clear.
+                float unit=upper*(1.-smoothstep(.204,.232,storeyY));
+                renderMask=1.-unit*(1.-smoothstep(38.,44.,abs(px-108.)));
+                renderMask*=smoothstep(6.,10.,min(abs(px-181.),min(px-8.,504.-px)));
+              }else{
+                spout=vec2(edgeRC.x-.056,.071-storeyY);
+                renderMask=.57;
+              }
+            }
             // Leave some rooms screened or shadowed even in a glazed office.
             // Avoid duplicating the exact arrangement of desks down a block.
             float glass=smoothstep(.039,.11,wall.b-wall.r)*(1.-smoothstep(.13,.36,wall.r));

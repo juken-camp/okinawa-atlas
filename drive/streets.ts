@@ -337,6 +337,12 @@ function city(
       ? shape.map((v) => height(left + v.x, top + v.y))
       : [];
     const winding = tour && T.ShapeUtils.isClockWise(shape) ? -1 : 1;
+    // Use the wall's illustrative paint age on exposed intermediate lips.
+    // The upper coping, general trim and school/industrial finishes stay
+    // in their own material ranges. No extra attribute or texture.
+    const key = (((variant >>> 6) % 127) * 0.618034) % 1;
+    const lipID = style.schoolArea || style.industrial || !style.entrance
+      ? -1 : -1.125 - ((key * 9.303) % 1) * 0.25;
     for (let j = 0; j < shape.length; j++) {
       const a = shape[j],
         d = shape[(j + 1) % shape.length];
@@ -425,6 +431,9 @@ function city(
               }
             }
           }
+          // Unwrap the soffit out from the surveyed edge and continue
+          // up the lip. Using x + z pinches the UVs to zero on diagonals.
+          const alongPhase = ((variant % 251 + j * 97) % 251) / 251;
           for (
             let floor = 1;
             floor <= stories-(pitch?1:0);
@@ -450,7 +459,16 @@ function city(
               push(v.x, y, v.y, y === sill ? shade : light);
               if (floor === stories && vertices.length / 3 > bandStart)
                 uv.push(v === e ? 0 : length, y === sill ? 0 : 1, -45);
-              else uv.push((v.x+v.y)*14.,(y+(v===a||v===d?0:.005))*14.,-1);
+              else {
+                const along = v === d || v === f ? length : 0;
+                const inner = v === a || v === d;
+                const depth = inner ? 0 : projection;
+                const u = alongPhase + along * (14 / 69);
+                const t = y * 14 + depth * (14 / 69);
+                // The soffit closes against the wall here. Pack a single
+                // exact bit at the inner vertices only (decoded below).
+                uv.push(u, t, inner ? -127 / 128 : vertices.length / 3 > bandStart ? lipID : -1);
+              }
             }
             if (kind && floor < stories) {
               galleries++;
@@ -575,7 +593,7 @@ function city(
           )
           .replace(
             "#include <begin_vertex>",
-            "#include <begin_vertex>\nroofUV=((modelMatrix*vec4(position,1.)).xz-photoOrigin)/12.;elevationID=elevationUV.z< -60.5?floor(elevationUV.z+.5):elevationUV.z;wallCoord=vec3(elevationUV.xy,(elevationUV.z-elevationID)*128.);eyePos=(modelViewMatrix*vec4(position,1.)).xyz;",
+            "#include <begin_vertex>\nroofUV=((modelMatrix*vec4(position,1.)).xz-photoOrigin)/12.;elevationID=elevationUV.z==-0.9921875?-1.:elevationUV.z< -60.5?floor(elevationUV.z+.5):elevationUV.z;wallCoord=vec3(elevationUV.xy,(elevationUV.z-elevationID)*128.);eyePos=(modelViewMatrix*vec4(position,1.)).xyz;",
           );
       shader.fragmentShader =
         "uniform sampler2D detailPhoto,glazing;varying vec2 roofUV;uniform vec3 tint;uniform float rainGloss,night,evening;uniform sampler2D concrete,mineral;uniform sampler2D entries; uniform sampler2D atlas; flat in float elevationID; varying vec3 wallCoord; varying vec3 eyePos;\n" +
@@ -590,7 +608,7 @@ function city(
         vec3 facade=vec3(wallCoord.xy,officePane?elevationID-4194304.:elevationID);
         vec3 minerals=texture2D(mineral,vNormalMapUv).rgb;
         vec3 aging=texture2D(concrete,vNormalMapUv).rgb;
-        float glassMask=0.;
+        float glassMask=0., porousFilm=0.;
         vec2 ridgeSlope=vec2(0.);
         float roofGloss=0.;
         float roughSheet=-1., metalSheet=0.;
@@ -624,6 +642,13 @@ function city(
           float ledge=texture2D(concrete,vNormalMapUv*vec2(3.65,.48)).r;
           diffuseColor.rgb*=clamp(.81+.96*(aging.r-.19)+.66*(ledge-.19),.54,1.08);
           diffuseColor.rgb*=mix(vec3(.92,.87,.79),vec3(1.),smoothstep(.05,.18,ledge));
+          if(facade.z<=-1.125 && facade.z>=-1.375){
+            float exposure=smoothstep(.115,.914,-4.*(facade.z+1.125));
+            float runoff=smoothstep(.001,.016,.182-ledge);
+            float visible=1.-smoothstep(.016,.073,fwidth(vNormalMapUv.x));
+            float trail=exposure*visible*(.10+.75*runoff)*(1.+.12*rainGloss);
+            diffuseColor.rgb*=mix(vec3(1.),vec3(.51,.48,.435),trail);
+          }
         }else{
           vec3 normalWall=normalize(cross(dFdx(eyePos),dFdy(eyePos)));
           float grazing=1.-min(1.,abs(dot(normalWall,normalize(eyePos))));
@@ -710,6 +735,36 @@ function city(
           float coat=(.18+.82*salt)*(1.-pane);
           float oxide=smoothstep(.19,.37,streak+.06*aging.r);
           diffuseColor.rgb*=mix(vec3(1.),vec3(.89,.80,.73),coat*drip*oxide);
+          // Weathering is illustrative. Reuse the mineral samples, without
+          // ageing the glazing, door, vent, signs or sheet-metal frontage.
+          // Atlas alpha is transmission, not coverage. Even the lightly
+          // tinted glass transmits at least 2*(255-214)/255 at full size.
+          float renderFace=renderMask*(1.-smoothstep(.006,.27,pane))*(1.-hasEntry)*fadeRC;
+          if(role<5.5 && renderFace>.005){
+            // +Z points south. The annual exposure must not turn with
+            // the camera, change with the time selector or reset each floor.
+            float sunward=.5+.5*dot(normalWall,viewMatrix[2].xyz);
+            float service=smoothstep(.115,.914,salt);
+            float worn=renderFace*service;
+            // Linear red of concrete_wall_004 is concentrated around .18.
+            // The elongated existing sample carries the run from the lip.
+            float damp=clamp(.36+32.*(.179-streak),0.,1.);
+            float intake=fract((shadeID+3.21)*shadeID*8.138+.492*step(.5,modUV.x));
+            float fall=spout.y;
+            float bendRun=clamp((streak-.18)*.79,-.013,.013);
+            float fine=1.-smoothstep(.012,.045,max(pixel.x,pixel.y));
+            float tail=abs(spout.x+bendRun*smoothstep(.0,.18,fall));
+            float drain=1.-smoothstep(.004,.036+.022*intake+pixel.x*.58,tail);
+            drain*=smoothstep(.0,.019,fall)*(1.-smoothstep(.012,.065+.259*intake,fall));
+            drain*=fine*(.28+.72*intake)*(.56+.8*damp);
+            float seep=drip*smoothstep(.36,.91,damp);
+            float foot=splash*(.24+.49*damp);
+            porousFilm=worn*min(1.,drain+.73*seep+foot);
+            vec3 tide=mix(vec3(.40,.45,.385),vec3(.48,.426,.36),sunward);
+            diffuseColor.rgb*=mix(vec3(1.),tide,porousFilm);
+            float chalk=worn*sunward*(1.-.71*rainGloss)*(1.-damp)*(1.-under);
+            diffuseColor.rgb*=vec3(1.)+chalk*vec3(.124,.109,.089);
+          }
           // Reproject the same sky as the cabin glass. Vary blind heights by
           // window, holding them fixed as the camera turns or time changes.
           // Independently glazed panes: a very small tilt and a shallow
@@ -810,16 +865,29 @@ function city(
             float saltAir=(1.-pane)*(1.-hasEntry)*(.31+.26*seed);
             float peel=clamp(lime.oxide*(.37+.63*wash)+.28*splash,0.,.84);
             diffuseColor.rgb*=mix(vec3(1.),lime.albedo*mix(vec3(1.01),vec3(.68,.63,.53),peel),saltAir);
-            ridgeSlope+=lime.slope*saltAir;
+            ridgeSlope+=lime.slope*saltAir*(1.+.64*porousFilm);
           }
           diffuseColor.rgb*=1.-.39*lamp*pane;
           ${interiorLighting}
         }`,
           )
           .replace(
+            "#include <aomap_fragment>",
+            `#include <aomap_fragment>
+        // Occlude only diffuse and specular sky. The sun has its PCF
+        // receiver, and the local evening spill is added after this.
+        if(elevationID==-1.){
+          float root=clamp(wallCoord.z,0.,1.);
+          float foot=root*(.19+.81*root)*(1.-smoothstep(.28,.96,fwidth(wallCoord.z)));
+          reflectedLight.indirectDiffuse*=vec3(1.)-vec3(.29,.31,.33)*foot;
+          reflectedLight.indirectSpecular*=1.-.34*foot;
+        }`,
+          )
+          .replace(
             "#include <roughnessmap_fragment>",
             `#include <roughnessmap_fragment>
         roughnessFactor=mix(clamp(minerals.g,.62,.98)-.19*rainGloss,.15,glassMask);
+        roughnessFactor+=min(1.-roughnessFactor,porousFilm*(.049-.16*rainGloss));
         if(facade.z< -1.5)roughnessFactor=mix(max(.18,roughnessFactor-roofGloss),.31,rainGloss);
         if(roughSheet>=0.)roughnessFactor=mix(clamp(roughSheet,.21,.94),.24,.88*rainGloss);
 `,

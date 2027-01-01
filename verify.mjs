@@ -1255,3 +1255,5 @@ import "./tests/stair-return.test.mjs";
 import "./tests/opaque-shop.test.mjs";
 import "./tests/stair-screen.test.mjs";
 import "./tests/lodging-centre.test.mjs";
+import "./tests/facade-rain.test.mjs";
+import "./tests/facade-soffit.test.mjs";
