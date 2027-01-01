@@ -1,4 +1,4 @@
-import type { Point } from "./explore.ts";
+import { mapCentre, type Point } from "./explore.ts";
 import { selectedCaption } from "./selected-place.ts";
 
 // The point across from the field being edited is the natural place to
@@ -10,9 +10,9 @@ export type TripScope = {
   status: HTMLElement;
 };
 
-export function focusOptions(ends: TripScope["ends"], changing: End) {
+function endpoints(ends: TripScope["ends"]) {
   const order: End[] = [0, 1];
-  const choices = order.flatMap(index => {
+  return order.flatMap(index => {
     const point = ends[index];
     if (!point) return [];
     const name = point.name;
@@ -21,6 +21,23 @@ export function focusOptions(ends: TripScope["ends"], changing: End) {
     const title = extra ? name + "　" + extra : name;
     return [{ index, side, title, point, label: side + "「" + title + "」" }];
   });
+}
+
+// A named endpoint is never the other end, even when one is missing.
+// Keep both labels when distinct ends happen to share a coordinate.
+export function explicitFocus(name: string, ends?: TripScope["ends"]) {
+  const word = name.replace(/\s/gu, "");
+  if (/^(?:地図|マップ)の?(?:中心|中央)(?:点)?$/u.test(word))
+    return { point: mapCentre(), label: "地図の中心" };
+  const side = /^(?:出発地|出発点|出発地点)$/u.test(word) ? "出発地" :
+    /^(?:目的地|到着地|到着点|到着地点)$/u.test(word) ? "目的地" : "";
+  if (!side) return;
+  const item = ends && endpoints(ends).find(option => option.side === side);
+  return item ?? { point: undefined, label: side };
+}
+
+export function focusOptions(ends: TripScope["ends"], changing: End) {
+  const choices = endpoints(ends);
   const selected = choices.find(item => item.index !== changing) ?? choices[0];
   const [a, b] = ends;
   const single = a && b && a.lon === b.lon && a.lat === b.lat;

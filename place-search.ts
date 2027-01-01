@@ -23,7 +23,7 @@ import {
   findParkingAround,
   parkingAroundQuery,
 } from "./around-search.ts";
-import { aroundFocus, type TripScope } from "./near-control.ts";
+import { aroundFocus, explicitFocus, type TripScope } from "./near-control.ts";
 import { placeHints } from "./place-hints.ts";
 import type { Coord } from "./foot.ts";
 import { addressInput, parseAddress } from "./address-search.ts";
@@ -139,18 +139,23 @@ export function searchAt(
   let parking: ReturnType<typeof parkingQuery>;
   let nearParking: ReturnType<typeof parkingAroundQuery>;
   let around: ReturnType<typeof aroundQuery>;
+  let fixed: ReturnType<typeof explicitFocus>;
   const focus = scope && aroundFocus(scope, () => redraw());
   const redraw = addressInput(input, (result) => {
     const { points, message, fallback, exclusive } = result;
     const q = input.value.trim();
     const area = nearParking ?? around;
-    const choice = focus?.(!!area && !area.name);
+    const active = focus?.(!!area && !area.name);
+    if (fixed && !fixed.point)
+      return deliver(q, [], fixed.label + "が未設定です。先に地点を選ぶか、施設名や番地を入力してください。");
+    const choice = fixed ?? active;
     if (nearParking) {
       getParks();
       if (loading || !parks || message?.endsWith("確認中…"))
         return deliver(q, [], "周辺を確認中…");
       const nearby = findParkingAround(
-        nearParking, choice?.point ?? origin, result, parks, missing, choice?.label,
+        fixed ? { ...nearParking, name: "", keyword: nearParking.name } : nearParking,
+        choice?.point ?? origin, result, parks, missing, choice?.label,
       );
       return deliver(q, nearby.places, nearby.note, nearby.at, nearby.next);
     }
@@ -159,7 +164,8 @@ export function searchAt(
       if (loading || message?.endsWith("確認中…") || (around.service && !catalog))
         return deliver(q, [], "周辺を確認中…");
       const nearby = findAround(
-        around, choice?.point ?? origin, result, catalog, missing, choice?.label,
+        fixed ? { ...around, name: "" } : around,
+        choice?.point ?? origin, result, catalog, missing, choice?.label,
       );
       return deliver(q, nearby.places, nearby.note, nearby.at);
     }
@@ -323,8 +329,9 @@ export function searchAt(
     nearParking = parking ? parkingAroundQuery(text) : undefined;
     around = parking ? undefined : aroundQuery(text);
     const target = nearParking ?? around;
+    fixed = target?.name ? explicitFocus(target.name, scope?.ends) : undefined;
     pair = target ? undefined : pairedFacility(text);
-    return pair !== undefined ? "" : target?.name ?? text;
+    return pair !== undefined || fixed ? "" : target?.name ?? text;
   });
   input.oninput = () => {
     // Retry only after another intentional input, never as part of the

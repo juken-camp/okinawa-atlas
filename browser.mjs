@@ -1121,6 +1121,17 @@ async function driveScope(p,mobile,urls) {
    assert.doesNotMatch(await status.innerText(),/半径|近く/)
    assert.match(await field.inputValue(),/宮古島市/)
    assert.equal(await widen.count(),0)
+   // A written endpoint overrides the switch only for that query.
+   await field.fill("出発地付近の駐車場")
+   await status.filter({hasText:"出発地「那覇空港」の半径2 km"}).waitFor()
+   assert.equal(await group.isVisible(),false)
+   await field.fill("目的地周辺のコンビニ")
+   await status.filter({hasText:"目的地「那覇市役所」から半径800m"}).waitFor()
+   assert.equal(await branch().count(),0)
+   assert.equal(await group.isVisible(),false)
+   await field.fill("この辺の駐車場")
+   await status.filter({hasText:"目的地「那覇市役所」の半径2 km"}).waitFor()
+   assert.equal(await sides.last().getAttribute("aria-pressed"),"true")
  }
  await edit("to")
  await check(false)

@@ -6,6 +6,7 @@ import { findParkingAround, parkingAroundQuery } from "../around-search.ts";
 import { findPlaces, mapCentre, prepareSearch, setCenter } from "../explore.ts";
 import { loadDistricts } from "../locality.ts";
 import { areaOf } from "../map-state.ts";
+import { explicitFocus } from "../near-control.ts";
 import { loadParks } from "../parking-search.ts";
 import { separation } from "../commute.ts";
 import { searchAt } from "../place-search.ts";
@@ -13,6 +14,11 @@ import { searchAt } from "../place-search.ts";
 test("駐車場の周辺指定は完全な分類だけ。市町村・駐車場名・出入口の検索を優先", () => {
   for (const [q, name] of [
     ["近くの駐車場", ""],
+    ["この辺の駐車場", ""],
+    ["このへんにある駐車場", ""],
+    ["この辺りのパーキング", ""],
+    ["目的地周辺の駐車場", "目的地"],
+    ["沖縄ホテル近くの駐車場", "沖縄ホテル"],
     ["この周辺にあるパーキング", ""],
     ["駐車場 付近", ""],
     ["nearby parking", ""],
@@ -29,6 +35,17 @@ test("駐車場の周辺指定は完全な分類だけ。市町村・駐車場�
     "Takedive駐車場", "那覇空港 駐車場 P1", "那覇空港周辺 駐車場 入口",
     "沖縄県庁近くのコンビニの駐車場", "沖縄県庁近くのコンビニ",
   ]) assert.equal(parkingAroundQuery(q), undefined, q);
+});
+
+test("明示した出発地と目的地は同一座標でも区別。施設名の一部をキーワードにしない", () => {
+  const point = { name: "自宅", lon: 127.64, lat: 26.2, kind: "自宅" };
+  const same = { ...point, name: "集合場所", kind: "ピン" };
+  const ends = [point, same];
+  assert.equal(explicitFocus("出発地", ends).point, point);
+  assert.equal(explicitFocus("目的地", ends).point, same);
+  assert.equal(explicitFocus("到着地点", [point, undefined]).point, undefined);
+  assert.equal(explicitFocus("目的地ホテル", ends), undefined);
+  assert.equal(explicitFocus("地図の中心公園", ends), undefined);
 });
 
 test("駐車場の中心を選択。照合した地点・番地・地図、条件解除と市内検索は別操作", async t => {
@@ -152,6 +169,48 @@ test("駐車場の中心を選択。照合した地点・番地・地図、条�
   assert.ok(all.group.hidden);
   assert.doesNotMatch(all.note, /半径/);
   assert.match((await pick.type("那覇空港 駐車場 P1")).places[0].name, /那覇空港P1/);
+  // A written location must override an earlier switch, keep that
+  // switch untouched and work the same after reversing the trip.
+  const [hotel] = findPlaces("那覇ビーチサイドホテル");
+  const [other] = findPlaces("先島ビジネスホテル");
+  const [centre] = findPlaces("下地島空港");
+  setCenter(centre.lon, centre.lat);
+  for (const [from, to] of [[airport, hotel], [hotel, airport]]) {
+    const path = Object.freeze([from, to]);
+    const trip = picker(from, path);
+    const here = await trip.type("この辺の駐車場");
+    assert.equal(here.group.hidden, false);
+    around(here.places, from);
+    around((await trip.switchTo(1)).places, to);
+    for (const [name, point] of [
+      ["出発地", from], ["目的地", to], ["地図の中心", centre], ["先島ビジネスホテル", other],
+    ]) {
+      const rows = await trip.type(name + "近くの駐車場");
+      assert.equal(rows.group.hidden, true, name);
+      around(rows.places, point);
+      assert.ok(rows.note.includes(name));
+    }
+    const ambiguous = await trip.type("アパホテル近くの駐車場");
+    assert.deepEqual(ambiguous.places, []);
+    assert.equal(ambiguous.action, undefined);
+    assert.ok((await trip.type("出発地付近のコンビニ")).note.includes(from.name));
+    assert.ok((await trip.type("目的地の近くのトイレ")).note.includes(to.name));
+    assert.match((await trip.type("マップの中心周辺のコンビニ")).note, /^地図の中心/);
+    const airportEnd = from === airport ? "出発地" : "目的地";
+    await trip.type(airportEnd + "の周辺 無料駐車場");
+    const retry = await trip.accept();
+    assert.ok(retry.group.hidden && retry.note.includes(airportEnd));
+    around(retry.places, airport);
+    around((await trip.type("このあたりの駐車場")).places, to);
+  }
+  const missing = picker(airport, [airport, undefined]);
+  for (const q of ["目的地周辺の駐車場", "到着地近くのカフェ"]) {
+    const empty = await missing.type(q);
+    assert.match(empty.note, /目的地が未設定/);
+    assert.equal(empty.places.length, 0);
+    assert.equal(empty.action, undefined);
+  }
+
   const unscoped = picker(miyako);
   assert.match((await unscoped.type("近くの駐車場")).note, /宮古島市 駐車場/);
   setCenter(airport.lon, airport.lat);

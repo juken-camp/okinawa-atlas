@@ -34,7 +34,9 @@ import { municipality } from "./search-region.ts";
 function relation(input: string) {
   if (!input || input.length > 200) return;
   const q = input.normalize("NFKC").replace(/\s+/g, " ").trim();
-  const jp = /近く|周辺|付近|附近|近辺|ちかく|しゅうへん|ふきん/u.exec(q);
+  const jp =
+    /^(?:この(?:辺り?|へん|あたり)|ここら(?:辺|へん))(?=の|にある|\s)/u.exec(q) ??
+    /近く|周辺|付近|附近|近辺|ちかく|しゅうへん|ふきん/u.exec(q);
   let name = "",
     category = "";
   if (jp) {
@@ -127,7 +129,7 @@ function centre(
 }
 
 export function findParkingAround(
-  query: NonNullable<ReturnType<typeof parkingAroundQuery>>,
+  query: NonNullable<ReturnType<typeof parkingAroundQuery>> & { keyword?: string },
   origin: Point | Coord,
   address: AddressMatches,
   index: ParkIndex,
@@ -170,7 +172,8 @@ export function findParkingAround(
   if (result.places.length) return { ...result, at };
   if (index.partial)
     return { places: [], note: "駐車場資料の一部を取得できません。もう一度検索してください。" };
-  const next = parkingSuggestion(index, anchor, name, query.category);
+  // Removing a filter must preserve an explicitly requested endpoint.
+  const next = parkingSuggestion(index, anchor, query.keyword ?? name, query.category);
   const note = title + "の半径2 km内（直線の目安）に、条件に合う駐車場の記録がありません。" +
     (next ? "" : "市町村名と「駐車場」で範囲を指定できます。");
   return { ...result, note, at, next };
