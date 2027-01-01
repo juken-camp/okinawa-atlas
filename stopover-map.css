@@ -1,0 +1,78 @@
+.whole-open {
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 10px;
+  border-radius: 12px;
+  color: var(--deep);
+  background: #e5f5f4;
+  font-size: 14px;
+  gap: 6px;
+}
+#mapCard:has(.whole-route) { max-width: 416px; padding: 6px 11px 8px }
+.whole-route {
+  flex: 1;
+  min-width: 0;
+  color: var(--deep);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.whole-route > div,
+.whole-route span,
+.whole-route button b {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+}
+.whole-route > div:first-child { gap: 12px }
+.whole-route strong { color: var(--navy); font-size: 15px }
+.whole-route .icon-button { margin-left: auto; width: 40px; height: 40px; flex: none; background: var(--soft) }
+.whole-route > div:nth-child(2) { margin: 1px 0 7px }
+.whole-route > div:nth-child(2) span { flex: 1 }
+.whole-route i {
+  flex: none;
+  border-radius: 50%;
+  width: 20px;
+  line-height: 20px;
+  text-align: center;
+  color: white;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+}
+.whole-route span b { white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
+.whole-route [data-act=stopPart] {
+  display: grid;
+  gap: 1px;
+  flex: 1;
+  background: #eef5f8;
+  color: var(--navy);
+  font-size: 13px;
+  padding: 5px 2px;
+  min-height: 45px;
+  align-content: center;
+  justify-items: center;
+  border-radius: 11px;
+}
+.whole-route button span { font-size: 12px; white-space: nowrap }
+.whole-route button span::before {
+  content: "";
+  border-top: 4px solid var(--ink);
+  width: 21px;
+}
+.whole-route [data-id="1"] span::before { border-top-style: dashed }
+.whole-route small { display: block; font-size: 11px; color: #425e72; margin-top: 5px; text-align: center }
+@media (max-width: 1120px) {
+  #world:has(.whole-route) #scale { bottom: calc(var(--point-height, 150px) + 41px) }
+}
+@media (max-height: 475px) and (min-width: 540px) {
+  #workspace:has(.whole-route) #side,
+  #world:has(.whole-route) #scale { display: none }
+  #mapCard:has(.whole-route) {
+    bottom: 17px;
+    width: clamp(266px, 45%, 360px);
+    max-width: none;
+    left: 10px;
+    transform: none;
+  }
+}

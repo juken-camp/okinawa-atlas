@@ -19,7 +19,7 @@ function report(plan:Planner){
  const startLabel=(t:number)=>clockText(t)+" 出発"
  if(mode==="walk"&&walk){
    const w=walkClock(g,walk.length,pace)!
-   return {summary:startLabel(w.start),html:`<div class="clock-line">${point("出発の目安",w.start)}${icon("right",18)}${point("到着の目安",w.end)}</div>
+   return {summary:startLabel(w.start),html:`<div class="clock-line">${point(plan.via?"駐車場を出る目安":"出発の目安",w.start)}${icon("right",18)}${point("到着の目安",w.end)}</div>
     ${hint(`徒歩${w.walk}分。信号待ち、道路までの移動や${reverse?"目的地付近":"校内"}の移動を見込んで余裕を調整してください。`)}`}
  }
  if(!trip)return empty
@@ -45,8 +45,9 @@ export function planClock(p:Planner){
  const service=trip?clock.services.get(serviceKey(trip)):undefined
  const {summary,html}=report(p)
  return `<details class="time-card" ${clock.open?"open":""}>
- <summary>${icon("time",18)}出発時刻を逆算 <b data-time-summary>${summary}</b>${icon("down",17)}</summary>
+ <summary>${icon("time",18)}${p.via?"駐車場からの出発":"出発時刻を逆算"} <b data-time-summary>${summary}</b>${icon("down",17)}</summary>
  <div class="time-body">
+ ${p.via?'<p class="hint">駐車後に歩き始める時刻です。車の移動と駐車に必要な時間は別に見込んでください。</p>':""}
  <div class="clock-fields">${timeInput("time",reverse?"目的地の到着目標":"学校の到着目標",g.time)}${minutePicker("early","早めに着く余裕",g.early)}</div>
  ${trip?`<div class="clock-service">
  ${minutePicker("boarding",trip.kind==="rail"?"駅に早く着く時間":"バス停に早く着く時間",g.boarding)}

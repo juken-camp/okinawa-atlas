@@ -1289,6 +1289,24 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 .every-pair>div{flex:1;min-width:0;border-radius:16px;background:#f3f8f9;padding:0 5px 0 12px}
 .every-pair .swap{width:42px;height:42px;background:var(--sea);color:var(--teal)}
 .every-pair .swap:disabled{opacity:.55}
+.pair-tools{display:grid;flex:none;justify-items:center;gap:7px}
+.pair-tools .stop-add{display:grid;justify-items:center;align-content:center;gap:1px;min-height:48px;min-width:44px;padding:3px 2px;border-radius:13px;background:var(--sea);color:var(--deep);font-size:10px;line-height:1.4}
+.stop .every-dot{background:var(--teal);border-color:var(--teal)}
+.stop-summary{border:1px solid var(--line);border-radius:15px;padding:11px;margin:4px 0 10px;background:#f0f8f8;color:var(--deep)}
+.stop-summary>div:first-child{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;font-size:14px}
+.stop-summary>div:first-child>b{font-size:17px;color:var(--navy)}
+.stop-summary p{font-size:12px;color:#416172;line-height:1.5;margin:5px 0;overflow-wrap:anywhere}
+.stop-summary .stop-warn{color:#874416;font-weight:700}
+.stop-summary [role=group]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
+.stop-summary button{display:grid;align-content:center;min-height:56px;background:white;border:1px solid #c2dfdf;border-radius:11px;color:var(--deep);padding:6px 2px;font-size:12px;line-height:1.45;text-wrap:balance}
+.stop-summary p span{display:inline-block}
+.stop-summary button span{grid-column:1/-1}
+.stop-summary button{grid-template-columns:auto auto;justify-content:center;align-items:baseline;gap:1px 6px}
+.stop-summary button strong{font-size:15px;color:inherit}
+.stop-summary button b{font-size:12px;color:inherit;font-weight:600}
+@media(max-width:374px){.stop-summary button{grid-template-columns:auto}}
+.stop-summary button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:white}
+@media(max-width:360px){.stop-summary{padding:9px 7px}.stop-summary button{font-size:11px}.stop-summary>div:first-child>b{font-size:15px}}
 .every-end{display:flex;align-items:center}
 .every-end+.every-end{border-top:1px solid #dceaea}
 .every-end>button:first-child{display:flex;align-items:center;text-align:left;justify-content:flex-start;gap:10px;min-width:0;flex:1;padding:9px 4px 9px 1px;min-height:53px}

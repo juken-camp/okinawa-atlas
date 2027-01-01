@@ -1,3 +1,6 @@
+import {stopSummary} from "./stopover-view.ts"
+import {stopMapButton} from "./stopover-map.ts"
+import {legPins,tripPoint} from "./trip-pins.ts"
 import {endpointNote} from "./selected-place.ts"
 import {sameAccess} from "./route-access.ts"
 import {dailyCheck,sharedAccessView} from "./route-check.ts"
@@ -118,6 +121,9 @@ function landmarks(r:Route){
 }
 const driveLink=`<button class="route-drive" data-act="drive" data-key="route">${icon("play",16)}<span>この道を徒歩で３Ｄ体験</span><small>試験版</small>${icon("right",15)}</button>`
 export function travelResult(p:Planner){
+ return (p.stop?stopSummary(p)+stopMapButton(p):"")+legResult(p)
+}
+function legResult(p:Planner){
  if(p.busy)return '<div class="busy" role="status"><span class="loading-spinner"></span>端末内で経路を計算しています</div>'
  if(p.daily&&p.error&&!p.error.includes("取得"))return `<p class="warn">${safe(p.error)}</p>`
  if(p.error)return `<div class="blank"><h3>${safe(p.error)}</h3><button class="light" data-act="retry">${icon("refresh",17)}再試行</button></div>`
@@ -134,13 +140,13 @@ export function travelResult(p:Planner){
  ${options(p.trips.map((q,i)=>[String(i),p.busCheck?busChoice(q):q.line] as const),String(p.tripIndex))}</select></label>`:""
  if(mode==="walk"?!walk:!t)return `<div class="blank">${icon("sign",30)}<h3>${mode==="bus"?"直通バスの候補がありません":mode==="rail"?"駅までの徒歩候補がありません":"経路が見つかりませんでした"}</h3>
  <p>${mode==="bus"?"近くの停留所を通る、乗り換えなしの収録路線を検索します。未収録の路線もあります。":mode==="rail"?"沖縄本島で両端から徒歩約2km以内の駅が対象です。":"出発地を近くの道路に合わせてください。島をまたぐ場合や未収録の道路では計算できません。"}</p>
- ${busInfo}${choices}<button class="light" ${p.daily?'data-act="adjustPoint" data-key="from"':'data-act="pick"'}>${icon("pick",17)}出発位置を調整する</button>${guide}</div>`
+ ${busInfo}${choices}<button class="light" ${p.daily?`data-act="adjustPoint" data-key="${legPins(p)[0]}"`:'data-act="pick"'}>${icon("pick",17)}${p.daily&&legPins(p)[0]==="via"?"駐車場の位置":p.daily&&legPins(p)[0]==="stop"?"立ち寄り先":"出発位置"}を調整する</button>${guide}</div>`
  const showMap=`<button class="light full" data-act="journey">${icon("map",17)}全経路を地図で見る</button>`
  const settings=`<p class="hint">道路上の概算です。信号待ち・施設内の移動は含みません。地図の「発」「着」は道路上の計算地点です。階段には未登録の箇所があります。</p>`
  if(mode==="walk"&&walk){
-   if(sameAccess(walk))return sharedAccessView(walk,p.daily?"outing":"commute",p.reverse)+(p.daily?entryAdvice(p):"")
+   if(sameAccess(walk))return sharedAccessView(walk,p.daily?"outing":"commute",p.reverse,legPins(p))+(p.daily?entryAdvice(p):"")
    const {summary:s}=profile(walk),notice=p.daily?dailyCheck(walk):""
-   return `<div class="walk-top"><div><small>徒歩の目安</small><b>${walkEstimate(walk.length,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${p.daily?entryAdvice(p):""}${notice}${walk.length>=1?mapAndSteps:showMap}${walk.length>=1?reviewButton(0,p.daily?"歩く道の詳細を見る":undefined)+driveLink:""}${planClock(p)}${chart(walk)}
+   return `<div class="walk-top"><div><small>徒歩の目安</small><b>${walkEstimate(walk.length,pace)}</b></div><div><small>道路距離</small><b>${meters(s.length)}</b></div><div><small>${!s.known&&s.observedGain!=null?"登り（一部）":"登り合計"}</small><b>${s.observedGain==null?"—":"約"+s.observedGain+" m"}</b></div></div>${p.daily?entryAdvice(p):""}${notice}${walk.length>=1?mapAndSteps(!!(p.via||p.stop)):showMap}${walk.length>=1?reviewButton(0,p.daily?"歩く道の詳細を見る":undefined)+driveLink:""}${p.parkingBack||p.stop?"":planClock(p)}${chart(walk)}
    ${landmarks(walk)}${notice?"":gapInfo(...s.gaps)}${settings}`
  }
  const walkPart=(leg:Route,station:string,side:string)=>{
@@ -176,5 +182,5 @@ export function miniRoute(p:Planner){
  if(p.motor&&p.car)text=sameAccess(p.car)?"入口の位置を確認":"車 "+carTime(p.car.length,p.kph??30)+" · "+meters(p.car.length)
  if(!p.motor&&p.mode==="walk"&&p.walk)text=sameAccess(p.walk)?"入口の位置を確認":"徒歩 "+time(p.walk,p.pace)+" · "+meters(p.walk.length)
  if(p.mode!=="walk"&&t)text=t.board+" → "+t.exit
- return `<button data-act="commute" class="mini-main">${icon(p.motor?"car":p.mode,20)}<span><b>${safe(text)}</b><small>${safe(s?.name||(p.motor?p.via?.name:"")||p.destination?.name||"")}　経路の詳細</small></span>${icon("right",17)}</button><button data-act="closeMap" class="icon-button" aria-label="経路を閉じる">${icon("close")}</button>${p.walk&&p.mode==="walk"?chart(p.walk,true):""}`
+ return `<button data-act="commute" class="mini-main">${icon(p.motor?"car":p.mode,20)}<span><b>${safe(text)}</b><small>${safe(s?.name||tripPoint(p,legPins(p)[1])?.name||"")}　経路の詳細</small></span>${icon("right",17)}</button><button data-act="closeMap" class="icon-button" aria-label="経路を閉じる">${icon("close")}</button>${p.walk&&p.mode==="walk"?chart(p.walk,true):""}`
 }

@@ -1,5 +1,6 @@
 import { safe } from "./catalog.ts";
 import { meters } from "./commute.ts";
+import type { LegPins } from "./trip-pins.ts";
 import type { Point } from "./explore.ts";
 import type { Route } from "./foot.ts";
 import type { DisplayRoute } from "./map-state.ts";
@@ -15,6 +16,7 @@ export function sharedAccessView(
   route: Route,
   source: "outing" | "commute" | "drive" | "noMap",
   reverse = false,
+  pins: LegPins = ["from", "to"],
 ) {
   const drive = source === "drive";
   const commute = source === "commute";
@@ -30,11 +32,12 @@ export function sharedAccessView(
         ? `data-ride="adjust" data-i="${i}"`
         : commute
           ? `data-act="${campus ? "entry" : "pick"}"`
-          : `data-act="adjustPoint" data-key="${i ? "to" : "from"}"`;
+          : `data-act="adjustPoint" data-key="${pins[i]}"`;
       const gap = route.gaps[i];
-      const point = commute && campus ? "学校の入口" : name;
+      const label = pins[i] === "via" ? "駐車場" : pins[i] === "stop" ? "立ち寄り先" : name;
+      const point = commute && campus ? "学校の入口" : label;
       const value = gap < 0.05 ? "道路上" : gapLabel(gap);
-      const content = `<span>${name}</span><b>${value}</b>`;
+      const content = `<span>${label}</span><b>${value}</b>`;
       return canEdit
         ? `<button ${attr} aria-label="${point}を地図で調整　${gap < 0.05 ? value : "道路まで約" + value}">${content}${icon("pick", 16)}</button>`
         : `<div>${content}</div>`;

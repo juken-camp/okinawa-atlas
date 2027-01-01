@@ -1,31 +1,57 @@
+import type { DisplayRoute } from "./map-state.ts";
 import type { NearbyValue } from "./nearby.ts";
 import { accessCheck } from "./route-access.ts";
 import type { CarPark } from "./parking-search.ts";
-import { walkingPoint, type Point } from "./explore.ts";
+import { routeLocation, walkingPoint, type Point } from "./explore.ts";
 import { walkingTime } from "./commute.ts";
 
 export type ParkingPlan = {
   origin?: Point;
   destination?: Point;
   via?: Point;
+  parkingBack?: boolean;
   motor?: boolean;
   mode?: "walk" | "bus" | "rail";
 };
 
 // Preserve the requested points when switching between the two legs.
-// In particular the walk always starts at the parking point, even for
-// one-way access roads. Never carry a car route into a walking request.
+// Outbound: car to the lot, then on foot. Return: walk back to the
+// lot, then recalculate from its exit, never reverse the outbound line.
 export function carDeparture(point: Point) {
   return point.carExit ? { ...point, ...point.carExit } : point;
 }
 
-export function parkingLeg({ origin, destination, via, motor, mode }: ParkingPlan) {
+export const parkingOrder = (back?: boolean) =>
+  back ? (["walk", "car"] as const) : (["car", "walk"] as const);
+
+export function parkingLeg({ origin, destination, via, parkingBack, motor, mode }: ParkingPlan) {
   if (!origin || !destination) return;
+  if (via && parkingBack)
+    return motor
+      ? { from: carDeparture(via), to: destination }
+      : { from: walkingPoint(origin), to: walkingPoint(via) };
   if (!motor && mode === "walk")
     return { from: walkingPoint(via ?? origin), to: walkingPoint(destination) };
   return {
     from: motor ? carDeparture(origin) : (via ?? origin),
     to: motor && via ? via : destination,
+  };
+}
+
+// Match each candidate to exactly the same directed request as its
+// detailed leg. On return trips, only the car departs from the exit.
+export function parkingQueryLeg(
+  from: Point, to: Point, sites: CarPark[], motor: boolean, back: boolean,
+) {
+  const reverse = motor === back;
+  const anchor = reverse ? to : from;
+  const fixed = motor ? (back ? anchor : carDeparture(anchor)) : walkingPoint(anchor);
+  return {
+    from: routeLocation(fixed),
+    targets: sites.map(({ point }) =>
+      routeLocation(motor ? (back ? carDeparture(point) : point) : walkingPoint(point)),
+    ),
+    reverse, motor,
   };
 }
 
@@ -95,4 +121,16 @@ export function orderParks(options: Option[], byWalk: boolean) {
   );
 }
 
-export const parkingColors = ["#145ab7", "#007253"] as const;
+export const parkingColors = { car: "#145ab7", walk: "#007253" } as const;
+
+// Frame the full walk plus both disconnected access points. An exit
+// can be on the far side of a lot. Never draw the unmeasured gap.
+export function parkingBounds({ from, to, legs, parking }: DisplayRoute) {
+  const { back, around, point } = parking!;
+  const walk = legs[back ? 0 : 1];
+  const drive = legs[back ? 1 : 0];
+  const shared = back && point.carExit ? [point, point.carExit] : [point];
+  if (around)
+    return [...shared, ...walk.path, back ? from : to, back ? drive.path[0] : drive.path.at(-1)!];
+  return [...shared, from, ...drive.path, ...walk.path, to];
+}

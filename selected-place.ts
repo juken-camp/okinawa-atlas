@@ -19,7 +19,7 @@ export function selectedCaption(p?: Point) {
 // Scope IDs to each surface so a drive dialog can cover an open route.
 // Explicitly reference the extra description. Exclude it from the implicit
 // names of the buttons in the drive and commute pickers.
-type Slot = "from" | "to" | "commute" | "ride-from" | "ride-to";
+type Slot = "from" | "to" | "stop" | "commute" | "ride-from" | "ride-to";
 
 function note(text: string, id?: string) {
   return (

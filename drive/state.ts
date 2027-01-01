@@ -17,7 +17,12 @@ export type Ride = {
   carKph?: number;
   // Only the existence of the next leg is sent to the player.
   parkingAhead?: boolean;
+  pickupAhead?: true;
 };
+export function nextParkingMode(ride: Ride): Mode | undefined {
+  if (ride.parkingAhead) return "walk";
+  if (ride.pickupAhead) return "car";
+}
 export type Signal =
   "ready" | "error" | "ended" | "parked" | "terrain" | "inset" | "rendering" | "painted";
 export type Request = {
@@ -40,10 +45,13 @@ export function validateRide(data: Ride) {
         data.walkPace < 20 ||
         data.walkPace > 200)) ||
     (data.stationGoal !== undefined &&
-      (data.stationGoal !== true || data.pilot || data.parkingAhead || data.area !== 0)) ||
+      (data.stationGoal !== true || data.pilot || data.parkingAhead || data.pickupAhead || data.area !== 0)) ||
     (data.parkingAhead !== undefined &&
       (typeof data.parkingAhead !== "boolean" ||
         (data.parkingAhead && (data.mode !== "car" || data.pilot)))) ||
+    (data.pickupAhead !== undefined &&
+      (data.pickupAhead !== true || data.mode !== "walk" || data.pilot ||
+        data.parkingAhead !== undefined)) ||
     "bus" in data
   )
     return false;

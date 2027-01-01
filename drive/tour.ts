@@ -70,7 +70,7 @@ export function tour(
   walkPace = 80,
   previewMs = 96,
   carKph = 30,
-  continueOnFoot?: () => void,
+  transfer?: { next: "car" | "walk"; open: () => void },
 ) {
   const panel = document.createElement("section");
   panel.id = "tour";
@@ -147,9 +147,9 @@ export function tour(
   toggle.onclick = () => {
     if (roam.active) return;
     roam.cancelPending();
-    if (active && progress >= 1 && continueOnFoot) {
+    if (active && progress >= 1 && transfer) {
       stop();
-      continueOnFoot();
+      transfer.open();
       return;
     }
     if (active && city) {
@@ -1101,9 +1101,9 @@ export function tour(
       sound.shelter = shelter;
       sound.traffic = passing;
     }
-    const follow = done && !!continueOnFoot;
+    const follow = done && !!transfer;
     const arrival = done ? tripArrival(destination, destinationGap, follow) : undefined;
-    const next = follow ? "徒歩区間へ" : car ? "徒歩へ" : "車へ";
+    const next = follow ? (transfer.next === "car" ? "車区間へ" : "徒歩区間へ") : car ? "徒歩へ" : "車へ";
     if (toggle.textContent !== next) toggle.textContent = next;
     toggle.disabled = (done && !follow) || !!switching;
     if (car)

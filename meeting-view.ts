@@ -52,7 +52,7 @@ export function receiveMeeting(
 export function offerMeeting(
   present: Present,
   offer: Meeting | undefined,
-  via: boolean,
+  via: boolean | "stop",
   useDestination: (point: Point) => void,
 ) {
   let query = "", area = "", group = "";
@@ -137,7 +137,9 @@ export function offerMeeting(
       body.querySelector("#meetScope")!.textContent = include?.checked
         ? "２地点と移動手段を共有します。相手の端末で経路を再検索します。"
         : via && meeting === offer
-          ? "目的地だけを共有します。出発地と経由する駐車場は含みません。"
+          ? via === "stop"
+            ? "目的地だけを共有します。出発地と立ち寄り先は含みません。"
+            : "目的地だけを共有します。出発地と経由する駐車場は含みません。"
           : "目的地だけを共有します。";
     }
     if (include) {

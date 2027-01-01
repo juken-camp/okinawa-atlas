@@ -3,8 +3,8 @@ import { meters } from "./commute.ts";
 import { icon } from "./ui.ts";
 import { stepLabel, type Step, type StepChoice } from "./route-steps.ts";
 
-export const mapAndSteps = `<div class="route-choice">
-  <button class="light" data-act="journey" aria-label="全経路を地図で見る">${icon("map", 18)}全体地図</button>
+export const mapAndSteps = (leg = false) => `<div class="route-choice">
+  <button class="light" data-act="journey" aria-label="${leg ? "この区間" : "全経路"}を地図で見る">${icon("map", 18)}${leg ? "区間地図" : "全体地図"}</button>
   <button class="light" data-act="routeSteps">${icon("list", 18)}道順を見る</button>
 </div>`;
 

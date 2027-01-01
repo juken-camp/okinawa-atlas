@@ -1,4 +1,5 @@
-import {parkingColors} from "./parking-legs.ts"
+import {parkingBounds,parkingColors,parkingOrder} from "./parking-legs.ts"
+import { stopBounds, stopInk } from "./stopover-svg.ts";
 import { reviewBounds, reviewFrame, parkingFrame, routePair, sameAccess } from "./route-access.ts";
 import {siteOf,entries,outline} from "./sites.ts"
 import { aerial, nahaTerrain, inNahaCore } from "./twin";
@@ -324,19 +325,15 @@ export function createMap(view: MapState, events: Events) {
       animate({x:mid.x,z:mid.z,extent,pitch:Math.PI/2,yaw:0});
       return;
     }
-    if (journey?.parking) {
-      const {parking, legs:[drive, walk]} = journey;
-      // The access and walking networks stop at different places. Include
-      // both ends when zooming in, without inventing a path between them.
-      const leading = parking.around ? [drive.path.at(-1)!] : [journey.from, ...drive.path];
+    if (journey?.parking || journey?.stopover) {
       const box = new T.Box3();
-      for (const p of [...leading, parking.point, ...walk.path, journey.to])
+      for (const p of journey.stopover ? stopBounds(journey) : parkingBounds(journey))
         box.expandByPoint(project(p.lon, p.lat));
       const size = box.getSize(new T.Vector3()), mid = box.getCenter(new T.Vector3());
       const frame = parkingFrame(W, H, el("mapCard"), besidePark.matches, size.x, size.z);
       parkCenter = frame.center;
       parkOffset = frame.offset;
-      animate({ x: mid.x, z: mid.z, extent: frame.extent, pitch: 1.26, yaw: 0 });
+      animate({ x: mid.x, z: mid.z, extent: frame.extent, pitch: journey.stopover ? Math.PI / 2 : 1.26, yaw: 0 });
       return;
     }
     if (journey)
@@ -442,7 +439,7 @@ export function createMap(view: MapState, events: Events) {
   }
   new ResizeObserver(resize).observe(field);
   new ResizeObserver(() => {
-    if (view.journey?.parking && !manual && W && H && !view.picking) frameRoute();
+    if ((view.journey?.parking || view.journey?.stopover) && !manual && W && H && !view.picking) frameRoute();
   }).observe(el("mapCard"));
   resize();
   const order = labelOrder(districts);
@@ -563,8 +560,9 @@ export function createMap(view: MapState, events: Events) {
     const reading = selected >= 0;
     // Reserve the right-hand controls when fitting an entire route.
     const checking = view.journey?.preview !== undefined;
-    const off = view.picking ? 0 : view.journey?.parking ? parkOffset : mobile() && (view.reach || view.journey) ? -22 : 0;
-    const centerY = view.picking ? 0.5 : checking ? reviewCenter : view.journey?.parking ? parkCenter : view.journey?.section ? sectionCenter : view.reach ? (H<350?.38:Math.max(.35,.5-75/H)) :
+    const overview = view.journey?.parking || view.journey?.stopover;
+    const off = view.picking ? 0 : overview ? parkOffset : mobile() && (view.reach || view.journey) ? -22 : 0;
+    const centerY = view.picking ? 0.5 : checking ? reviewCenter : overview ? parkCenter : view.journey?.section ? sectionCenter : view.reach ? (H<350?.38:Math.max(.35,.5-75/H)) :
       view.journey && mobile() && el("mapGrade") ? (H<400?.47:.39) : view.journey || reading
         ? 0.5
         : mobile() && H > W
@@ -877,7 +875,9 @@ export function createMap(view: MapState, events: Events) {
       if(r.spot)mark(pathPoint(r.spot),"reach-spot","発","#bc284b",13)
     }
     const trip = view.journey;
-    if (trip) {
+    if (trip?.stopover) {
+      lines += stopInk(trip, pathPoint, rects, W, H);
+    } else if (trip) {
       const endpoints: string[] = [];
       const circles = (pt: Coord, label: string, color: string, r: number, lift = 0) => {
         const { x, y:base, visible } = pathPoint(pt);
@@ -893,10 +893,11 @@ export function createMap(view: MapState, events: Events) {
       lines +=
         '<g id="footpath" fill="none" stroke-linejoin="round" stroke-linecap="round">';
       const shared = checking && trip.legs.length===1 && sameAccess(trip.legs[0]);
+      const parkModes = parkingOrder(trip.parking?.back);
       for (const [j, leg] of trip.legs.entries()) {
         if(shared)continue;
         if (leg.path.length < 2) continue;
-        const dash = trip.parking && j===1 ? ' stroke-dasharray="9 6"' : "";
+        const dash = trip.parking && parkModes[j]==="walk" ? ' stroke-dasharray="9 6"' : "";
         const path = leg.path.map(pathPoint);
         let d = "",
           outline = "",
@@ -915,7 +916,7 @@ export function createMap(view: MapState, events: Events) {
             continue;
           }
           const col =
-            trip.parking ? parkingColors[j] :
+            trip.parking ? parkingColors[parkModes[j]] :
             trip.legs.length === 3 && j === 1
               ? slopePalette.transit
               : (trip.colors?.[i - 1] ?? slopePalette.flat);
@@ -962,7 +963,7 @@ export function createMap(view: MapState, events: Events) {
         // Retain actual end points of the two networks if separated.
         for(const [i,pt] of [trip.legs[0].path.at(-1)!, trip.legs[1].path[0]].entries()){
           if(!isClose(pt,via,18)&&!isClose(pt,end,16)&&!isClose(pt,start,16))
-            circles(pt,"",parkingColors[i],5);
+            circles(pt,"",parkingColors[parkModes[i]],5);
         }
       }
       // Hollow circles are the requested positions. Never imply that the
@@ -1327,7 +1328,7 @@ export function createMap(view: MapState, events: Events) {
       }
       return;
     }
-    if(view.journey?.preview!==undefined)return;
+    if(view.journey?.preview!==undefined||view.journey?.stopover)return;
     if(view.reach){
       if(!motion&&layer&&view.reach.area){
         const hit=layer.pick(px,py,W,H,cam,e.pointerType==="touch"?15:10)

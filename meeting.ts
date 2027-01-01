@@ -78,13 +78,13 @@ function canSearch(from: Point, to: Point, mode: Mode) {
 // A parking transfer, different islands or a mode without regional data
 // cannot be reproduced. In that case only offer the public destination.
 export function meetingOffer(
-  plan: Pick<Planner, "origin" | "destination" | "mode" | "motor" | "via" | "busDay">,
+  plan: Pick<Planner, "origin" | "destination" | "mode" | "motor" | "via" | "stop" | "busDay">,
 ): Meeting | undefined {
   const to = approved(plan.destination);
   if (!to) return;
   const from = approved(plan.origin);
   const mode = plan.motor ? "car" : plan.mode;
-  if (!from || plan.via || (mode === "bus" && plan.busDay) || !canSearch(from, to, mode)) return { to };
+  if (!from || plan.via || plan.stop || (mode === "bus" && plan.busDay) || !canSearch(from, to, mode)) return { to };
   return { to, route: { from, mode } };
 }
 

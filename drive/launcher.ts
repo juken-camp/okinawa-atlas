@@ -1,7 +1,6 @@
 import { watchPaint } from "./start-clock.ts";
-import { parkingColors } from "../parking-legs.ts";
 import { rideEntryHint, rideGapLine, ridePoints, rideRepresentative, stationGoal } from "./ride-access.ts";
-import {legMinutes, type ParkMap} from "../parking-map.ts";
+import {legMinutes, previewLeg, type ParkMap} from "../parking-map.ts";
 import "./launcher.css";
 import { placeDistrict, type Point, routeLocation as coordinate } from "../explore.ts";
 import { searchAt } from "../place-search.ts";
@@ -25,7 +24,7 @@ import { areas, samples } from "./samples.ts";
 import pilot from "./kokusai-route.json";
 import type { Route } from "../foot.ts";
 import { busJourney } from "../bus-journey.ts";
-import type { Mode, Ride } from "./state.ts";
+import { nextParkingMode, type Mode, type Ride } from "./state.ts";
 
 type End = 0 | 1;
 function checkSummary(route: Route, mode: Mode, input: Launch) {
@@ -161,7 +160,9 @@ export function launch(input: Launch) {
   }
   function startControls() {
     const action = input.parking
-      ? mode === "car" ? "駐車場までドライブ" : "徒歩で目的地へ"
+      ? input.parking.parking.back
+        ? mode === "walk" ? "徒歩で駐車場へ" : "目的地までドライブ"
+        : mode === "car" ? "駐車場までドライブ" : "徒歩で目的地へ"
       : !custom ? "国際通りを体験する" : mode === "car" ? "ドライブを始める" : "徒歩で出発する";
     return `<div class="ride-caution">${icon("alert", 18)}<div><b>試験版です。運転案内には使えません。</b><p>地図データから再現した３Ｄ映像です。街並みや信号、交通規制は実際と異なります。運転中の操作・閲覧はおやめください。</p></div></div>
     <button class="ride-start primary" data-ride="start" disabled>${icon("play", 18)}<span>${action}</span></button>
@@ -171,31 +172,27 @@ export function launch(input: Launch) {
   // The two legs may follow completely different one-way / walking networks.
   // Only post the selected route, never a stitched line through the car park.
   function parkingPreview(map: ParkMap) {
-    const i = mode === "car" ? 0 : 1;
-    const parking = map.parking.point;
-    const from = i === 0 ? map.from : parking;
-    const to = i === 0 ? parking : map.to;
-    const route = map.legs[i];
+    const { i, order, from, to, route, color } = previewLeg(map, mode);
     const minutes = legMinutes(map,{pace:input.pace,kph:input.carKph});
-    const pace = i === 0 ? "時速" + (input.carKph ?? 30) + " km" : "分速" + input.pace + " m";
-    level("区間の３Ｄ下見",`<div class="dialog-body ride-parking" style="--leg:${parkingColors[i]}">
-      <div class="ride-modes">${modes.map((m,n) => `<button data-ride="${m}" aria-pressed="${m === mode}">${icon(m, 18)}${label[m]} 約${minutes[n]}分</button>`).join("")}</div>
+    const pace = mode === "car" ? "時速" + (input.carKph ?? 30) + " km" : "分速" + input.pace + " m";
+    level("区間の３Ｄ下見",`<div class="dialog-body ride-parking" style="--leg:${color}">
+      <div class="ride-modes">${order.map((m,n) => `<button data-ride="${m}" aria-pressed="${m === mode}">${icon(m, 18)}${label[m]} 約${minutes[n]}分</button>`).join("")}</div>
       <div id="rideSummary" role="status">
         <div class="ride-stops">
-          <div><small>${i===0?'出発地':'駐車場'}</small><b>${pointName(from)}${endpointNote(from).html}</b></div>
+          <div><small>${i===0?'出発地':map.parking.back&&map.parking.point.carExit?'駐車場の出口付近':'駐車場'}</small><b>${pointName(from)}${endpointNote(from).html}</b></div>
           <div><small>${i===0?'駐車場':'目的地'}</small><b>${pointName(to)}${endpointNote(to).html}</b></div>
         </div>
         <div class="ride-route-distance"><strong>${label[mode]}　${meters(route.length)}</strong><b>${pace}で約${minutes[i]}分</b></div>
         ${gapNotice(route)}
-        ${input.noSteps && i === 1 ? "<span>記録のある階段を避ける設定</span>" : ""}
+        ${input.noSteps && mode === "walk" ? "<span>記録のある階段を避ける設定</span>" : ""}
       </div>
-      <p class="ride-fine">${i===0?'到着後は「徒歩区間へ」で続きも見られます。':''}駐車時間や場内の移動、信号待ちは含みません。</p>
+      <p class="ride-fine">${i===0?`到着後は「${label[order[1]]}区間へ」で続きも見られます。`:''}駐車時間や場内の移動、信号待ちは含みません。</p>
       <div class="ride-launch">${startControls()}</div>
     </div>`);
     prepared = {
       mode, route, area: areaOf(from), to: coordinate(to), name: to.name,
       noSteps: input.noSteps, walkPace: input.pace, carKph: input.carKph,
-      parkingAhead: i === 0,
+      ...(i === 0 ? mode === "car" ? { parkingAhead: true } : { pickupAhead: true } : {}),
     };
     arm(true);
   }
@@ -522,7 +519,7 @@ export function launch(input: Launch) {
     screen.id = "rideScreen";
     screen.setAttribute("aria-label", "３Ｄドライブ 試験版");
     const origin = ride.pilot ? "那覇市" : input.parking
-      ? (ride.mode === "walk" ? input.parking.parking.point : input.parking.from).name
+      ? previewLeg(input.parking, ride.mode).from.name
       : points().from?.name;
     const metres = ride.pilot ? "約500 m" : meters(ride.route.length);
     const gaps = ride.pilot ? "" : rideGapLine(ride.route);
@@ -657,12 +654,14 @@ export function launch(input: Launch) {
               }),
             );
             break;
-          case "parked":
-            if (!sent || !screen.classList.contains("arrived") || !input.parking || !ride.parkingAhead) return;
+          case "parked": {
+            const next = nextParkingMode(ride);
+            if (!sent || !screen.classList.contains("arrived") || !input.parking || !next) return;
             exit();
-            mode = "walk";
+            mode = next;
             render();
             break;
+          }
           case "ended":
             exit();
             break;

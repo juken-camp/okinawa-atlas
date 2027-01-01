@@ -20,6 +20,7 @@ export function placeTimes(
   planner: Pick<Planner, "motor" | "kph" | "pace" | "noSteps"> & {
     mode: Planner["mode"] | "car";
   },
+  section?: "立ち寄り先" | "駐車場",
 ) {
   const motor = planner.mode === "car" || !!planner.motor;
   if (!anchor || (!motor && planner.mode !== "walk")) return;
@@ -30,7 +31,7 @@ export function placeTimes(
   const speed = motor ? (planner.kph ?? 30) : planner.pace;
   const mode = motor ? "車" : "徒歩";
   const label = motor ? "車の時間で比較" : "徒歩時間で比較";
-  const point = reverse ? "目的地" : "出発地";
+  const point = section ? section + (reverse ? "まで" : "から") : reverse ? "目的地" : "出発地";
   panel.innerHTML = `<div class="near-order">
     <div><small>${point}</small><b>${safe(anchor.name)}</b></div>
     <button type="button" class="near-sort" aria-pressed="false">${icon(motor ? "car" : "walk", 17)}<span>${label}</span></button>

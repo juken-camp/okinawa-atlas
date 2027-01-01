@@ -37,6 +37,10 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.via-heading button {
+  margin-left: auto;
+  flex: none;
+}
 .park-transfer p {
   font-size: 12px;
   margin: 6px 0 4px;
@@ -375,7 +379,7 @@
   border-radius: 8px;
   background: currentColor;
 }
-.park-key button:last-child span::before {
+.park-key button[data-key="walk"] span::before {
   background: repeating-linear-gradient(
     to right,
     currentColor 0 6px,

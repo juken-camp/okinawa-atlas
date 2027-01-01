@@ -15,7 +15,7 @@ import { tour } from "./tour.ts";
 import { switchGoal } from "./ride-access.ts";
 import { makeIsland, project, type Elevation } from "../terrain.ts";
 import { loadDistricts } from "../locality.ts";
-import { validateRide, type Ride, type Signal } from "./state.ts";
+import { nextParkingMode, validateRide, type Ride, type Signal } from "./state.ts";
 
 const parent = window.parent;
 const inform = (event: Signal) =>
@@ -111,6 +111,7 @@ async function run(ride: Ride) {
   const fringe = distant ? streetHorizon(scene, height, schedule) : undefined;
   const drawStreets = streets(scene, height, schedule, !!distant, arrival);
   const route = ride.route;
+  const next = nextParkingMode(ride);
   const player = tour(
     scene,
     project,
@@ -125,7 +126,7 @@ async function run(ride: Ride) {
     // allowance. Play, look around and GPU-backed devices stay responsive.
     software ? 2800 : 96,
     ride.carKph,
-    ride.parkingAhead ? () => stop("parked") : undefined,
+    next ? { next, open: () => stop("parked") } : undefined,
   );
   let w = 0,
     h = 0;
