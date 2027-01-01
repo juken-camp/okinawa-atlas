@@ -1241,3 +1241,6 @@ import "./tests/named-parking.test.mjs";
 import "./tests/terrain-rehearsal.test.mjs";
 import "./tests/plinth.test.mjs";
 import "./tests/root-contact.test.mjs";
+import "./tests/lamp-bearing.test.mjs";
+import "./tests/garden-source.test.mjs";
+import "./tests/garden-placement.test.mjs";

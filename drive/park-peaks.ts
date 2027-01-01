@@ -26,6 +26,7 @@ export type Peak = {
   code: number;
   photo: number;
   adjacent: number;
+  garden?: boolean;
 };
 export function decodePeaks(
   key: string,
@@ -132,6 +133,23 @@ export function eligiblePeak(
   if (photo === 4)
     return adjacent >= 5 && crownHeight(code) >= 4 && crownDensity(code) >= 1;
   return green && adjacent >= 1;
+}
+
+// Outside mapped green sites an isolated peak is too often a roof
+// edge, a traffic island or a coloured vehicle. Require contiguous
+// green in the orthophoto and an independent, occupied height cell.
+// No parks, campuses or forest inferred from the settlement layer.
+export function eligibleGarden(
+  { code, photo, adjacent }: Peak,
+  site: number,
+  plot: number,
+  land: number,
+) {
+  const h = crownHeight(code);
+  return site === 0 && plot !== 6 && plot !== 1 && land > 0 &&
+    h >= 4 && h <= 12 && crownDensity(code) >= 1 &&
+    photo >= 1 && photo <= 3 && adjacent >= 4 && adjacent <= 8 &&
+    acceptCrown(code, site, plot, land, photo);
 }
 
 export function patchStream(

@@ -187,6 +187,9 @@ Source imagery for CHM © 2016 Maxar. CC BY 4.0.
 https://registry.opendata.aws/dataforgood-fb-forests/
 https://creativecommons.org/licenses/by/4.0/
 樹冠高の予測値を加工し、対応する地表の範囲に絞って小区画の高さ・密度・樹冠の偏りに集約しています。
+/garden-canopy/ は住宅付近の樹冠候補。Meta and World Resources Institute (WRI), 2024.
+High Resolution Canopy Height Maps. Source imagery for CHM © 2016 Maxar.
+Accessed 1 January 2027. CC BY 4.0. 国土地理院「全国最新写真（シームレス）」の緑・濃淡を併用。
 /park-canopy/ は上記の樹冠高から推定した樹頂候補に、国土地理院「全国最新写真（シームレス）」
 を加工した緑の色・明暗の判定を組み合わせたものです。
 https://maps.gsi.go.jp/development/ichiran.html#seamlessphoto

@@ -120,12 +120,13 @@ def peaks(values, origin_x, origin_y):
     return zip(x + origin_x, z + origin_y, high, shape)
 
 
-def extract(cache, output):
+def extract(cache, output, plans=None):
     gdal.UseExceptions()
     gdal.SetCacheMax(48 << 20)
     gdal.SetConfigOption("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR")
     meta = json.loads(SOURCE.read_bytes())
-    plans = coverage()
+    if plans is None:
+        plans = coverage()
     quality = usable(cache, meta)
     output.mkdir(parents=True, exist_ok=True)
     counts = {}

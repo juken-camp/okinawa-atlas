@@ -1,6 +1,7 @@
 import { patchStream } from "./park-peaks.ts";
 import counts from "./park-crowns.json";
-import { canopyStream } from "./canopy.ts";
+import settlement from "./garden-crowns.json";
+import { canopyBuffer, canopyStream } from "./canopy.ts";
 import { readSpaces, spaceCoverage, type GreenSite } from "./green-spaces.ts";
 import {
   coastField,
@@ -35,7 +36,7 @@ function greenSites() {
       return [];
     }));
 }
-const cache = new Map<string, Promise<Plot[]>>();
+const cache = new Map<string, Promise<Plot[] | undefined>>();
 function page(id: string) {
   const hit = cache.get(id);
   if (hit) return hit;
@@ -43,7 +44,7 @@ function page(id: string) {
     .then((data) => decodePlots(id, data))
     .catch(() => {
       if (cache.get(id) === result) cache.delete(id);
-      return [];
+      return undefined;
     });
   cache.set(id, result);
   if (cache.size > 6) cache.delete(cache.keys().next().value!);
@@ -63,10 +64,14 @@ export function nearPlots(refresh: () => void) {
     dirty = true,
     alive = true;
   let pages: Plot[][] = [];
+  let plotsReady = false;
   let sites: GreenSite[] = [];
   const spaces = spaceCoverage();
   const crowns = canopyStream(seen, refresh);
   const peaks = patchStream(counts, refresh);
+  const yards = patchStream(settlement, refresh, (key, signal) =>
+    canopyBuffer("garden-canopy", key, signal),
+  );
   preparing(greenSites()).then((data) => {
     if (!alive || !data.length) return;
     sites = data;
@@ -120,10 +125,14 @@ export function nearPlots(refresh: () => void) {
     const name = ids.join(",");
     if (name !== request) {
       request = name;
+      plotsReady = false;
       // A slow response for the previous island must not replace a newer one.
       preparing(Promise.all(ids.map(page))).then((data) => {
         if (alive && name === request) {
-          pages = data;
+          // An empty plot page is valid. Missing data is different,
+          // in particular near the boundary between two districts.
+          plotsReady = ids.length > 0 && data.every(p => p !== undefined);
+          pages = data.filter((p): p is Plot[] => !!p);
           dirty = true;
           refresh();
         }
@@ -174,10 +183,23 @@ export function nearPlots(refresh: () => void) {
     // Only request the fine CHM data where mapped parks or campuses are
     // in range. Keep the 8.6 m layer active if masks or peaks are missing.
     peaks.update(ox, oz, spaces.greens > 0);
+    const range = innerWidth < 800 ? 124 : 164;
+    const nearby = peaks.nearby(ox, oz, range);
+    // An unloaded exclusion mask is not proof of an empty site.
+    const masksReady = plotsReady && sites.length > 0;
+    yards.update(ox, oz, masksReady);
+    if (masksReady) {
+      for (const p of yards.nearby(ox, oz, range)) {
+        p.garden = true;
+        nearby.push(p);
+      }
+    }
     return {
       walls,
+      yardPages: yards.ready,
+      masksReady,
       peakPages: peaks.ready,
-      peaks: peaks.nearby(ox, oz, innerWidth < 800 ? 124 : 164),
+      peaks: nearby,
       surfaces,
       greens: spaces.greens,
       parkArea: gardens || !!spaces.greens,
@@ -202,6 +224,7 @@ export function nearPlots(refresh: () => void) {
       alive = false;
       crowns.dispose();
       peaks.dispose();
+      yards.dispose();
       if (mask.value === tex) mask.value = null;
       if (shore.value === edge) shore.value = null;
       edge.dispose();

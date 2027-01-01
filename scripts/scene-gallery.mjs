@@ -242,7 +242,7 @@ try {
     console.log("Course", id);
     const errors = [];
     const heights = { f1: 0, b2: 0, recovered: false, source: null };
-    let parkPages = 0;
+    let parkPages = 0, yardPages = 0;
     let skippedGuide = 0;
     let failedTiles = 0,
       groveRequests = 0;
@@ -334,6 +334,12 @@ try {
           pendingRoofs.push(r);
           return;
         }
+      }
+      if (env.YARDS === "no-plots" && url.pathname.includes("/plots/"))
+        return r.abort();
+      if (url.pathname.includes("/garden-canopy/")) {
+        yardPages++;
+        if (env.YARDS === "off" || env.CROWNS === "off") return r.abort();
       }
       if (url.pathname.includes("/park-canopy/")) {
         parkPages++;
@@ -461,6 +467,8 @@ try {
     // Inspect a facade from a second bearing without reloading the route.
     // Multi-view captures use immediate recentring to avoid mixing a
     // return animation with the next fixed stop.
+    const eyeShift = Number(env.TILT || 0);
+    assert.ok(Number.isSafeInteger(eyeShift) && Math.abs(eyeShift) <= 8);
     const angles = (env.PAN || "0").split(",").map(Number);
     assert.ok(angles.every(Number.isSafeInteger) && angles.every(x => Math.abs(x) <= 42));
     const multi = angles.length > 1;
@@ -474,20 +482,24 @@ try {
         const name = id + "-" + pos + turn + "-" + weather;
         if (weather === "rain") rainChosen = true;
         await f.evaluate(
-          ({ pos, weather, pan, multi }) => {
+          ({ pos, weather, pan, multi, eyeShift }) => {
             const e = (id) => document.getElementById(id);
             e("weather").value = /^\d{4}$/.test(weather)?"sun":weather;
             e("weather").dispatchEvent(new Event("change"));
             e("seek").value = pos;
             e("seek").dispatchEvent(new Event("input"));
-            if (multi || pan) {
+            if (multi || pan || eyeShift) {
               e("front").click();
               const key = pan < 0 ? "ArrowRight" : "ArrowLeft";
               for (let i = 0; i < Math.abs(pan); i++)
                 e("look").dispatchEvent(new KeyboardEvent("keydown", { key }));
+              for (let i = 0; i < Math.abs(eyeShift); i++)
+                e("look").dispatchEvent(new KeyboardEvent("keydown", {
+                  key: eyeShift > 0 ? "ArrowUp" : "ArrowDown",
+                }));
             }
           },
-          { pos, weather, pan, multi },
+          { pos, weather, pan, multi, eyeShift },
         );
         await f.evaluate(
           () =>
@@ -919,6 +931,32 @@ try {
               "mapped trees outside the full geometry budget",
             );
           }
+        }
+        if (env.SURVEY_LIGHTS) {
+          const { surveyLamps, alignedLamps, pathLamps } = sample.stats;
+          assert.ok(+pathLamps >= 0 && +pathLamps <= +alignedLamps);
+          assert.ok(+alignedLamps <= +surveyLamps && +surveyLamps <= 12);
+          if (env.SURVEY_LIGHTS === "required")
+            assert.ok(+alignedLamps > 0, "no lamps following mapped paths");
+          console.log("Street lights", name, +surveyLamps, "aligned", +alignedLamps, "paths", +pathLamps);
+        }
+        if (env.YARDS) {
+          const { yardCrowns, yardCrownPages, parkCrowns, crownAnchors, canopy } = sample.stats;
+          const total = +yardCrowns + +parkCrowns;
+          assert.ok(+yardCrowns >= 0 && total <= +crownAnchors && total <= +canopy);
+          assert.ok(+yardCrownPages <= 4 && +yardCrownPages <= yardPages);
+          if (env.YARDS === "no-plots" || env.CROWNS === "off") {
+            assert.equal(sample.stats.yardMasks, "false");
+            assert.equal(yardPages, 0);
+            assert.equal(+yardCrowns, 0);
+          }
+          if (env.YARDS === "required")
+            assert.ok(+yardCrowns > 0 && +yardCrownPages > 0, "no supported settlement crowns here");
+          if (env.YARDS === "off" || env.CROWNS === "off") {
+            assert.equal(+yardCrowns, 0);
+            assert.equal(+yardCrownPages, 0);
+          }
+          console.log("Settlement crowns", name, +yardCrowns, "of", +crownAnchors, "fine pages", +yardCrownPages);
         }
         if (env.PARK_PEAKS) {
           const { parkCrowns, parkCrownPages, crownAnchors, canopy } = sample.stats;

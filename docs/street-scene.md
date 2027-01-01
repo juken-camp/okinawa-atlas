@@ -940,3 +940,12 @@ ENGINE=chromium node scripts/check-window-address.mjs
 
 - `node --test tests/root-contact.test.mjs tests/plinth.test.mjs` で向き、移動、距離の境界を確認。
 - `PAN=-10 WEATHER=sun SETTLED=required node scripts/scene-gallery.mjs 2w:5500,7720`。久米と若狭を同じ目線で再撮影。壁から遠い交差点に差がないこと、近景の建物のすぐ下が濡れた土や車道にならないこと、出入口前と壁際で明るさが異なることを確認する。
+
+### 地図上の街灯と照らす方向
+
+支柱の位置は `public/wayside/` の [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) の街灯。向きと高さの記録は含まれていない。付近の道路や歩行者用の道と支柱の位置関係を調べ、沖縄の収録分17区画2,454地点のうち、条件を満たす2,298地点に限って灯具の腕の向きを推定した。高さは5.15m、7.64m、8.8mの3種類で、現地の実測値や照度を表すものではない。絶対位置に加えて記録の順番を照合し、データを更新したときに別の支柱に誤った向きを適用しない。
+
+地図の線の端、離れすぎた地点、向きを決められない156地点は、移動経路の脇で方向が決まる場合に限り、従来の推定を使う。通行の邪魔になる場合、建物や水面、他の設備と重なる場合は描かない。近いものから最大12基。経路の明るさ判定や信号の挙動には用いない。
+
+- `node scripts/lamp-facing.mjs --write` で元データから再生成。`node scripts/lamp-facing.mjs` で一致を検査。派生表は `drive/lamp-facing.json`（ODbL 1.0）。
+- `node --test tests/lamp-bearing.test.mjs` で灯具モデル、方位の符号、近さと欠損時の処理を検査。`SURVEY_LIGHTS=required` で向きを復号して配置したことをブラウザで確認。`TILT=3` で視線を上に3段階変えられる。

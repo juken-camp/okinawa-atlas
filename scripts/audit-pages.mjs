@@ -52,6 +52,13 @@ for(const name of colour)local("ground-colour/"+name)
 const finishes=Object.keys(JSON.parse(readFileSync("drive/roof-finish.json","utf8"))).map(k=>k+".bin").sort()
 assert.deepEqual(readdirSync("dist/roof-finish").sort(),finishes)
 for(const name of finishes)local("roof-finish/"+name)
+const crowns=Object.keys(JSON.parse(readFileSync("drive/garden-crowns.json","utf8"))).map(k=>k+".bin").sort()
+assert.deepEqual(readdirSync("dist/garden-canopy").sort(),[...crowns,"sources.json"].sort())
+local("garden-canopy/sources.json")
+for(const name of crowns){
+  local("garden-canopy/"+name)
+  local("plots/"+name)
+}
 for(const dir of ["kokusai","street"])for(const file of readdirSync("public/"+dir))local(dir+"/"+file)
 for(let i=0;i<4;i++)local(`car-${i}.bin`)
 let count=0,guides=0

@@ -5,7 +5,7 @@ const allowed = new WeakMap();
 export function rideResource(raw, i, urls) {
   return (
     !allowed.get(urls)?.has(i) &&
-    /\/(?:trip|drive|launcher|kokusai|blocks|lanes|frontage|settlements|street-gsi-data|wayside|car)(?:\/|\.|-)/.test(
+    /\/(?:trip|drive|launcher|kokusai|blocks|lanes|frontage|settlements|canopy|park-canopy|garden-canopy|street-gsi-data|wayside|car)(?:\/|\.|-)/.test(
       new URL(raw).pathname,
     )
   );

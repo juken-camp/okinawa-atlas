@@ -1,4 +1,6 @@
 import {skirt,type Apron} from "./plinth.ts";
+import { decodeLights, nearbyLights, lightPose, type Aim } from "./lamp-bearing.ts";
+import lampFaces from "./lamp-facing.json";
 import {shelter} from "./open-sided.ts";
 import type { LobbyScreen } from "./entrance-court.ts";
 import { regionalHeight } from "./settlements.ts";
@@ -85,11 +87,17 @@ let stops: ReturnType<typeof mappedStops> | undefined;
 // categories come only from the independently validated building survey.
 let institutions: { x: number; z: number }[] | undefined;
 const cache = new Map<string, Promise<Row[]>>();
+const lampAims = new WeakMap<Row, Aim>();
+const lampRecords: Record<string, (number | string)[]> = lampFaces;
 function streetPage(key: string) {
   if (!cache.has(key)) {
     cache.set(
       key,
-      packed<Row[]>("wayside/" + key).catch(() => []),
+      packed<Row[]>("wayside/" + key).then((rows) => {
+        for (const [row, aim] of decodeLights(rows, lampRecords[key]))
+          lampAims.set(row, aim);
+        return rows;
+      }).catch(() => []),
     );
     if (cache.size > 8) cache.delete(cache.keys().next().value!);
   }
@@ -744,7 +752,7 @@ export function neighbourhood(
         const ring = [];
         for (let i = 1; i < b.length; i += 2)
           ring.push(x + b[i] * metres, z + b[i + 1] * metres);
-        reserved.add([ring], 1.45);
+        reserved.add([ring], 1.45, "building");
       }
       for (const lot of lots)
         reserved.add([lot.map((n, k) => n - (k % 2 ? oz : ox))], 0.6);
@@ -800,6 +808,7 @@ export function neighbourhood(
       canvas.dataset.plotWalls = String(fence.drawn);
       canvas.dataset.plotFences = String(fence.fences);
       canvas.dataset.plotHeights = String(fence.tagged);
+      const nearbyPosts = nearbyLights(localRows, ox, oz);
       const fixtures = landscape(
         localRows,
         ox,
@@ -807,7 +816,6 @@ export function neighbourhood(
         ground,
         nearest,
         trim,
-        lamps,
         obstacles,
         legacySeats,
       );
@@ -818,7 +826,7 @@ export function neighbourhood(
       const hedge = hedgeSites(localRows, ox, oz, innerWidth < 800 ? 76 : 96);
       const room = [];
       const { parkArea } = parcels;
-      if (avenue.length || hedge.length || parkArea || candidates.length) {
+      if (nearbyPosts.length || avenue.length || hedge.length || parkArea || candidates.length) {
         // Project a continuous camera corridor onto the local ground. The
         // direction, lateral offsets and final short step match the player.
         const endM = Math.min(length, station + 201);
@@ -856,6 +864,27 @@ export function neighbourhood(
         const lateral = q.dz * (x - q.x) - q.dx * (z - q.z);
         return foot.y + walkLift(g, q.m, lateral);
       }
+      // OSM supplies positions. Use the local street or path for the arm,
+      // and the actual sidewalk where available for the foot of the post.
+      let posts = 0, oriented = 0, pathLights = 0;
+      for (const { row, x, z } of nearbyPosts) {
+        const p = nearest(x, z);
+        const aim = lampAims.get(row);
+        const pose = lightPose(aim, x, z, p);
+        if (!pose || parcels.water(x, z) || blocked(x, z, .37)) continue;
+        const u = row[1] / unit, v = row[2] / unit;
+        if (g.userData.nearLane?.(u, v, .13) || !clear(x, z, .2, .83)) continue;
+        const y = surface(x, z) ?? frontGround(x, z, p);
+        if (!Number.isFinite(y)) continue;
+        if (!lamps.place(u, (y - .027) / unit, v, pose.height, pose.yaw)) break;
+        obstacles.push(x, z);
+        posts++;
+        if (aim) oriented++;
+        if (aim?.scale === 1) pathLights++;
+      }
+      canvas.dataset.surveyLamps = String(posts);
+      canvas.dataset.alignedLamps = String(oriented);
+      canvas.dataset.pathLamps = String(pathLights);
       function protectedSite(
         x: number,
         z: number,
@@ -917,7 +946,11 @@ export function neighbourhood(
               !g.userData.nearLane?.(p.x / unit, p.z / unit, .85))
           : [],
         parcels.peaks,
+        reserved.nearBuilding,
       );
+      canvas.dataset.yardCrowns = String(wild.yardCrowns);
+      canvas.dataset.yardMasks = String(parcels.masksReady);
+      canvas.dataset.yardCrownPages = String(parcels.yardPages);
       canvas.dataset.parkCrowns = String(wild.parkCrowns);
       canvas.dataset.parkCrownPages = String(parcels.peakPages);
       canvas.dataset.lotGreen = String(wild.gardens);
@@ -1255,7 +1288,7 @@ export function neighbourhood(
         streetHomes: String(homes),
         streetShops: String(fronts),
         streetObjects: String(
-          fixtures + wild.points + wild.row + low.hedges + furniture.length,
+          fixtures + posts + wild.points + wild.row + low.hedges + furniture.length,
         ),
       });
     }
@@ -1483,13 +1516,12 @@ function landscape(
   ground: Ground,
   nearest: Nearest,
   trim: Batch,
-  lamps: ReturnType<typeof props>,
   obstacles: number[],
   legacySeats: boolean,
 ) {
   let used = 0;
   for (const [k, X, Z, A, B] of rows) {
-    if (k === "tree" || k === "grove" || k === "coast" || k === "hedge")
+    if (k === "light" || k === "tree" || k === "grove" || k === "coast" || k === "hedge")
       continue;
     const x = X - ox,
       z = Z - oz;
@@ -1499,18 +1531,6 @@ function landscape(
       if (p.d < p.w / 2 + 0.4) continue;
       const y = p.d < p.w / 2 + 2 ? p.y : ground(x, z),
         angle = Math.atan2(-p.dz, p.dx);
-      if (
-        k === "light" &&
-        lamps.place(
-          X / unit,
-          y / unit,
-          Z / unit,
-          7.64,
-          Math.atan2(p.dx, p.dz) +
-            (p.dz * (x - p.x) - p.dx * (z - p.z) > 0 ? Math.PI : 0),
-        )
-      )
-        used++;
       if (legacySeats && k === "bench" && used < 80) {
         const block = (
           u: number,

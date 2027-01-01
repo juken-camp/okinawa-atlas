@@ -65,3 +65,11 @@ TRIPS='{"a":["26.163624,127.772037","26.164421,127.772259"]}' \
   SHOTS=shots/woods-light node scripts/scene-gallery.mjs aw:3441,4400
 python scripts/canopy-check.py shots/woods-light
 ```
+
+## 建物近くの樹冠候補
+
+[高さ、写真、許諾と再現方法](garden-canopy.md)。位置は高解像度の衛星画像による樹冠高の推定と、国土地理院の航空写真による緑のまとまりの照合結果。現地で測った幹の位置や現在の生育を示すものではない。校庭・公園の樹頂とは別に判定し、同じ樹木数の上限に含める。
+
+- 周囲に建物がある地点（輪郭から32m以内）に限り、樹高4～12mで航空写真の中心と隣接する4画素以上が緑色の候補を調べる。建物内、水面、農地、駐車場、通路、樹木同士の重なりを除く。重複する低木を増やさない。
+- 地物のファイルが読み込め、用途を照合できた場合だけ周囲の細かいデータを読む。敷地内に公園のデータが0件の場合と、通信失敗で空になった場合を分ける。読み込めないときは上位の粗いデータを引き続き使う。
+- `node --test tests/garden-source.test.mjs tests/garden-placement.test.mjs` で56区画の写真照合と除外条件を確認。`scripts/scene-gallery.mjs` の `YARDS=required` で描画数、`YARDS=off` で樹頂データ欠落、`YARDS=no-plots` で用途情報が欠落した場合を検査できる。

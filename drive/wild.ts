@@ -1,4 +1,4 @@
-import { eligiblePeak, type Peak } from "./park-peaks.ts";
+import { eligibleGarden, eligiblePeak, type Peak } from "./park-peaks.ts";
 import type { LotPlant } from "./parking-layout.ts";
 import { woodland, type Crown } from "./canopy-shape.ts";
 import { leafResponse } from "./canopy-light.ts";
@@ -86,6 +86,7 @@ export function wildPlants(
   land?: LandLevel,
   planting: LotPlant[] = [],
   peaks: Peak[] = [],
+  nearBuilding?: (x: number, z: number) => boolean,
 ) {
   const woods: Crown[] = [],
     grass = new Batch();
@@ -96,7 +97,8 @@ export function wildPlants(
   let closeTrees = 0,
     estimated = 0,
     supported = 0,
-    parkCrowns = 0;
+    parkCrowns = 0,
+    yardCrowns = 0;
   let trees = 0,
     low = 0;
   const maxTrees = mobile ? 350 : 590,
@@ -213,7 +215,7 @@ export function wildPlants(
     cover: number;
     crown: number;
     anchored: boolean;
-    fine?: boolean;
+    fine?: "park" | "yard";
   }[] = [];
   const extent = mobile ? 124 : 164;
   // Actual metre coordinates of the original CHM cells, including on
@@ -226,20 +228,20 @@ export function wildPlants(
   // resolution height and image both agree. No jitter, no new tree budget.
   // Keep exact mapped tree nodes and street rows ahead of satellite peaks.
   const refined = new Set<number>();
-  for (const { x, z, code, photo, adjacent } of peaks) {
+  for (const peak of peaks) {
+    const { x, z, code, photo, adjacent, garden } = peak;
     const use = site(x, z);
-    if (use !== PARK && use !== CAMPUS) continue;
+    if (!garden && use !== PARK && use !== CAMPUS) continue;
     const a = x + ox,
       b = z + oz,
       u = a / 69,
       v = b / 69;
     // The centre and ring were sampled on the matching z17 grid,
     // including parks beyond the smaller runtime orthophoto set.
-    if (
-      !eligiblePeak(code, use, plot(x, z), coverAt(u, v), photo, adjacent) ||
-      reserved(x, z)
-    )
-      continue;
+    const accepted = garden
+      ? eligibleGarden(peak, use, plot(x, z), coverAt(u, v))
+      : eligiblePeak(code, use, plot(x, z), coverAt(u, v), photo, adjacent);
+    if (!accepted || reserved(x, z) || (garden && !nearBuilding?.(x, z))) continue;
     if (avenue.some((t) => (x - t.x) ** 2 + (z - t.z) ** 2 < 3.8 ** 2))
       continue;
     const q = nearest(x, z);
@@ -255,7 +257,7 @@ export function wildPlants(
       cover: 2,
       crown: code,
       anchored: true,
-      fine: true,
+      fine: garden ? "yard" : "park",
     });
   }
   for (
@@ -363,7 +365,8 @@ export function wildPlants(
         if (crowded(x, z)) continue;
         estimated++;
         if (anchored) supported++;
-        if (fine) parkCrowns++;
+        if (fine === "park") parkCrowns++;
+        if (fine === "yard") yardCrowns++;
       }
       if (
         closeTrees < (mobile ? 3 : 5) &&
@@ -379,7 +382,9 @@ export function wildPlants(
         trees++;
       }
     }
-    if (low >= maxLow || d > 90 * 90) continue;
+    // A crown over a garden is not evidence for a cluster of shrubs
+    // at the same position. Leave the entrance and pavement accessible.
+    if (fine === "yard" || low >= maxLow || d > 90 * 90) continue;
     const crop = cover === 3;
     const patch =
       0.5 +
@@ -491,6 +496,7 @@ export function wildPlants(
     estimated,
     supported,
     parkCrowns,
+    yardCrowns,
     closeTrees,
     points,
     row,

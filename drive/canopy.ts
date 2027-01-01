@@ -67,7 +67,7 @@ export function plantHeight(code: number, seed: number) {
 }
 
 export async function canopyBuffer(
-  folder: "canopy" | "park-canopy",
+  folder: "canopy" | "park-canopy" | "garden-canopy",
   key: string,
   signal: AbortSignal,
 ) {

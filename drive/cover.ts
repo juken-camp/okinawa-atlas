@@ -85,13 +85,17 @@ export function photoCover(pixels: Uint8ClampedArray, width = 0) {
 // Local spatial bins protect *interiors* as well as walls. A test against
 // the nearest edge alone lets trees emerge through roofs on wide buildings.
 export function protectedLand() {
-  type Shape = { rings: number[][]; padding: number; rightOfWay: boolean };
+  type Shape = {
+    rings: number[][];
+    padding: number;
+    kind: "parcel" | "building" | "rightOfWay";
+  };
   const grid = new Map<number, Shape[]>();
   const bin = (n: number) => Math.floor(n / 16);
   function add(
     rings: number[][],
     padding = 0,
-    type: "parcel" | "rightOfWay" = "parcel",
+    kind: Shape["kind"] = "parcel",
   ) {
     let x0 = Infinity,
       x1 = -Infinity,
@@ -105,7 +109,7 @@ export function protectedLand() {
         z1 = Math.max(z1, ring[i + 1]);
       }
     }
-    const shape = { rings, padding, rightOfWay: type === "rightOfWay" };
+    const shape = { rings, padding, kind };
     for (
       let x = Math.max(-12, bin(x0 - padding));
       x <= Math.min(11, bin(x1 + padding));
@@ -130,12 +134,12 @@ export function protectedLand() {
   ) {
     const cell = grid.get(bin(x) * 32 + bin(z));
     if (!cell) return false;
-    for (const { rings, padding: buffer, rightOfWay } of cell) {
+    for (const { rings, padding: buffer, kind } of cell) {
       // A PLATEAU road envelope can include pavement and planted medians.
       // Only for mapped trees/equipment outside traffic lanes. A tree
       // needs the full canopy buffer. A surveyed cabinet checks the actual
       // outline at <= 25 cm intervals and keeps a separate facade standoff.
-      if (rightOfWay && mapped) continue;
+      if (kind === "rightOfWay" && mapped) continue;
       const padding = mapped && exactOutline ? Math.min(buffer, 0.62) : buffer;
       let inside = false;
       for (const ring of rings) {
@@ -147,18 +151,7 @@ export function protectedLand() {
           if (v > z !== ring[i + 1] > z && x < u + (dx * (z - v)) / dz)
             inside = !inside;
           if (padding) {
-            const t = Math.min(
-              1,
-              Math.max(
-                0,
-                ((x - u) * dx + (z - v) * dz) / (dx * dx + dz * dz || 1),
-              ),
-            );
-            if (
-              (x - u - t * dx) ** 2 + (z - v - t * dz) ** 2 <
-              padding * padding
-            )
-              return true;
+            if (within(x - u, z - v, dx, dz, padding)) return true;
           }
         }
       }
@@ -166,5 +159,29 @@ export function protectedLand() {
     }
     return false;
   }
-  return { add, contains };
+  function within(x: number, z: number, dx: number, dz: number, r: number) {
+    const t = Math.min(1, Math.max(0, (x * dx + z * dz) / (dx * dx + dz * dz || 1)));
+    return (x - t * dx) ** 2 + (z - t * dz) ** 2 < r * r;
+  }
+  // A sparse set of photo/CHM peaks, checked only after contains() has
+  // rejected building interiors and lots. Do not treat an adjacent
+  // parking lot, wall or right-of-way as evidence of a building.
+  function nearBuilding(x: number, z: number, r = 32) {
+    for (let u = Math.max(-12, bin(x - r)); u <= Math.min(11, bin(x + r)); u++)
+      for (let v = Math.max(-12, bin(z - r)); v <= Math.min(11, bin(z + r)); v++) {
+        const cell = grid.get(u * 32 + v);
+        if (!cell) continue;
+        for (const shape of cell) {
+          if (shape.kind !== "building") continue;
+          for (const ring of shape.rings) {
+            for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+              const a = ring[j], b = ring[j + 1];
+              if (within(x - a, z - b, ring[i] - a, ring[i + 1] - b, r)) return true;
+            }
+          }
+        }
+      }
+    return false;
+  }
+  return { add, contains, nearBuilding };
 }
