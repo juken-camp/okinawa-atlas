@@ -10,6 +10,7 @@ import { BRIDGE } from "../street-profile.ts";
 import type { Graph } from "./network.ts";
 import { sameBank, type Formation } from "./formations.ts";
 import {
+  approachCurve,
   landingAt,
   landingGrade,
   outwardGrade,
@@ -388,15 +389,19 @@ export function fitGrades(
         const dir = i ? -1 : 1;
         // The through grade starts at the bearing, which may be on
         // a very different part of the slope from the current tip.
-        const line = landing.path?.line;
-        const start = line?.[landing.m ? line.length - 1 : 0];
+        const line = landing.path?.line ?? landing.span.line;
+        const start = line[landing.m ? line.length - 1 : 0];
         const baseTerrain =
-          d > 24 && start && height
-            ? (height(start[0] / 128, start[1] / 128) + 0.002) * 69
+          d > 24 && height
+            ? T.MathUtils.lerp(
+                initial(i),
+                (height(start[0] / 128, start[1] / 128) + 0.002) * 69,
+                landing.path ? 1 : T.MathUtils.smoothstep(d, 24, 39),
+              )
             : initial(i);
         const run = T.MathUtils.clamp(
           15 * Math.abs(base - baseTerrain),
-          78,
+          Math.max(78, d),
           435,
         );
         const to = i + dir * Math.round((run - d) / step);
@@ -410,19 +415,19 @@ export function fitGrades(
           run * t * u * (slope * u - endSlope * t);
         // Start gently, and cap the far tangent of the quadratic
         // surface so a steep DEM sample cannot oversteepen a bend.
+        const goal =
+          !landing.path && base >= baseTerrain
+            ? Math.max(estimate, initial(i))
+            : estimate;
         const adjusted = T.MathUtils.lerp(
           y,
-          estimate,
+          goal,
           landing.path
             ? T.MathUtils.smoothstep(d, 8, 14)
             : T.MathUtils.smoothstep(d, 12, 21),
         );
-        const tangent = T.MathUtils.clamp(
-          (2 * (adjusted - base)) / d - slope,
-          -0.11,
-          0.11,
-        );
-        y = base + (d * (slope + tangent)) / 2;
+        y =
+          base + approachCurve(d, adjusted - base, slope, !!landing.path).rise;
       }
     }
     write(i, y);
@@ -552,10 +557,14 @@ export function fitGrades(
       const rise =
         joint && d && d > 8
           ? step *
-            ((2 *
-              (y - levelAt(joint.span, joint.m) - (joint.path ? 0.029 : 0))) /
-              d -
-              riseAt(joint))
+            (joint.path
+              ? (2 * (y - levelAt(joint.span, joint.m) - 0.029)) / d -
+                riseAt(joint)
+              : approachCurve(
+                  d,
+                  y - levelAt(joint.span, joint.m),
+                  riseAt(joint),
+                ).tangent)
           : tip?.path && !held(end - sign)
             ? walkRise(tip)
             : joint

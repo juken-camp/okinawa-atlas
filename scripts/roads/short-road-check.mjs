@@ -162,13 +162,18 @@ if (
   const setbacks = (process.env.SETBACKS || "1.5,3.4,8.7,15.5")
     .split(",")
     .map(Number);
-  assert.ok(setbacks.length && setbacks.every((m) => m > 0 && m < 45));
+  const approach = Number(process.env.APPROACH ?? 52);
+  assert.ok(Number.isFinite(approach) && approach > 6);
+  assert.ok(
+    setbacks.length &&
+      setbacks.every((m) => m > 0 && m < 165 && m <= approach - 6),
+  );
   const routes = roadApproaches();
   assert.ok(routes.length);
 
   const reverse = process.env.REVERSE_TRIP === "1";
   for (const course of routes) {
-    const trips = roadEnds(course, setbacks);
+    const trips = roadEnds(course, setbacks, approach);
     for (const side of ["from", "to"]) {
       const shore = trips.filter((t) => t.side === side);
       const { outer, m, sign } = shore[0];

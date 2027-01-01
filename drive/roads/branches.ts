@@ -507,9 +507,23 @@ export function buildBranches(
       detail && geo.userData.graded && !fit && !widths.has(e)
         ? shortTurn(e, driven, project, height, graph, paths, shore)
         : undefined;
-    const count = arm
+    const parts = arm
       ? arm.marks.length - 1
       : Math.ceil(metres / (fit ? 2.35 : 7.2));
+    // Sample the actual trip end on its ground link. A coarse cell
+    // straddling this point can cut across the change of grade even
+    // when both underlying profiles meet to within millimetres.
+    const cut =
+      !arm && seat && Math.abs(seat) < metres && driven.has(e)
+        ? ((seat > 0 ? seat : metres + seat) + start.extend) /
+          (metres + start.extend + end.extend)
+        : 0;
+    const split =
+      cut > 0 &&
+      (Math.abs(cut * parts - Math.round(cut * parts)) * metres) / parts > 0.24
+        ? Math.ceil(cut * parts)
+        : 0;
+    const count = split ? parts + 1 : parts;
     let previous = -1,
       leadEnd = first,
       tailStart = first;
@@ -526,7 +540,9 @@ export function buildBranches(
       tailCount = arm ? 1 : cover(b);
     if (detail) refined++;
     for (let i = 0; i <= count; i++) {
-      const f = arm?.marks[i] ?? i / count;
+      const f =
+        arm?.marks[i] ??
+        (!split || i < split ? i / parts : i === split ? cut : (i - 1) / parts);
       const m = f * (metres + start.extend + end.extend) - start.extend;
       const change = fit?.at(m) ?? 0;
       const off = fit?.trim ? 0 : change;

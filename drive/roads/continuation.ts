@@ -1,7 +1,12 @@
 import * as T from "three";
 import { bearing } from "./grades.ts";
 import { levelAt } from "./spans.ts";
-import { bridgeCut, outwardGrade, type Landing } from "./landings.ts";
+import {
+  approachCurve,
+  bridgeCut,
+  outwardGrade,
+  type Landing,
+} from "./landings.ts";
 import type { Station } from "./openings.ts";
 import { otherEnd, type Link, type Node } from "./network.ts";
 import { BRIDGE, SIDEWALK, UNPAVED } from "../street-profile.ts";
@@ -19,7 +24,13 @@ type Grade = (
 // Keep the HUD, camera samples, old destination and route graph immutable.
 // A change in the bridge bit at a shared abutment is a connection. Two
 // edges crossing in plan, and two arms of a dual road, are not.
-function trace(s: Station, e: Link, sign: number, reach: number) {
+function trace(
+  s: Station,
+  e: Link,
+  sign: number,
+  reach: number,
+  seated: boolean,
+) {
   const front = (s.forward ? 1 : -1) * sign;
   const to = front > 0 ? e.b : e.a;
   const length = clamp(
@@ -65,7 +76,7 @@ function trace(s: Station, e: Link, sign: number, reach: number) {
     { d: number; x: number; z: number; w: number }
   >();
   for (const [p, d] of enter) {
-    if (p.links.length < 3 || d >= reach) continue;
+    if (p.links.length < (seated ? 2 : 3) || d >= reach) continue;
     let approach: Link | undefined;
     for (const row of p.links) {
       if (!segments.has(row)) continue;
@@ -78,6 +89,29 @@ function trace(s: Station, e: Link, sign: number, reach: number) {
     }
     if (!approach) continue;
     const k = approach.b === p ? 1 : -1;
+    if (p.links.length === 2) {
+      // Both sides of a mitre must project to its centre station.
+      // The scaled bisector has unit projection onto either tangent.
+      const q = p.links[0] === approach ? p.links[1] : p.links[0];
+      if (
+        !segments.has(q) ||
+        q.kind !== approach.kind ||
+        q.fill ||
+        q.detail?.layer ||
+        q.bits & BRIDGE
+      )
+        continue;
+      const j = q.a === p ? 1 : -1;
+      const scale = 1 + k * j * (q.dx * approach.dx + q.dz * approach.dz);
+      if (scale < 1.79 || scale > 1.99999) continue;
+      planes.set(p, {
+        d,
+        x: (k * approach.dx + j * q.dx) / scale,
+        z: (k * approach.dz + j * q.dz) / scale,
+        w: Math.max(approach.width, q.width) * 0.55,
+      });
+      continue;
+    }
     planes.set(p, {
       d,
       x: approach.dx * k,
@@ -107,7 +141,7 @@ function trace(s: Station, e: Link, sign: number, reach: number) {
         const a = (x - p.x) * 69,
           b = (z - p.z) * 69;
         const u = Math.hypot(a, b);
-        const f = clamp((u - plane.w) / 19, 0, 1);
+        const f = clamp((u - plane.w) / (p.links.length === 2 ? 4 : 19), 0, 1);
         // Ease out. A symmetric ease accelerates the middle of the
         // branch just as it rotates off the junction's tangent plane.
         level = lerp(
@@ -226,18 +260,33 @@ function extension(
   const reach = offset
     ? offset + 0.5
     : clamp(110 + delta * 14 + hillside * 168, 165, 450);
-  const { segments, distance, along } = trace(s, e, sign, reach);
+  const { segments, distance, along } = trace(s, e, sign, reach, !!offset);
   // Integrate the outgoing grade for a short transition, then merge
   // progressively onto the local terrain. The same curve reaches all
   // arms at a junction, independent of the way they are digitised.
   // The approach interpolates the level and tangent at the bearing.
   // At a short end it reduces to the old almost-linear profile.
-  const approach =
-    joint && offset && offset > 8 ? slope + outwardGrade(joint) : 0;
+  const curve =
+    joint && offset && offset > 8
+      ? approachCurve(
+          offset,
+          -slope * offset,
+          outwardGrade(joint),
+          !!joint.path,
+        )
+      : undefined;
   const target = (d: number, ground: number) => {
     if (offset) {
       const u = Math.min(d, offset);
-      return (origin + u * (slope + approach * (1 - u / offset))) / 69;
+      if (!curve) return (origin + u * slope) / 69;
+      const { tangent, run } = curve;
+      const bend = Math.max(0, u + run - offset);
+      return (
+        (origin -
+          u * tangent +
+          (tangent + slope) * offset * (bend / run) ** 2) /
+        69
+      );
     }
     const tangent = Math.min(9, d);
     const distance = tangent * (1 - tangent / 18);

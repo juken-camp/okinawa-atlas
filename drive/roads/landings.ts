@@ -70,14 +70,15 @@ function* approachLinks(root: Node, deck: Link) {
   let p = root,
     edge = deck,
     along = 0;
-  for (let j = 0; j < 8; j++) {
+  for (let j = 0; j < 18; j++) {
     const e = ahead(p, edge, along);
     if (!e) break;
     // Measure the bearing against its real first approach segment.
     // The trip endpoint can already be on the far side of a bend.
     const direction = (edge.a === p) === (e.a === p) ? -1 : 1;
+    const bend = along >= 18 && p.links.length === 2 && e.width === edge.width;
     if (
-      (edge.dx * e.dx + edge.dz * e.dz) * direction <= 0.88 ||
+      (edge.dx * e.dx + edge.dz * e.dz) * direction <= (bend ? 0.8 : 0.88) ||
       e.kind > 10 ||
       e.kind !== deck.kind ||
       e.structure ||
@@ -93,6 +94,30 @@ function* approachLinks(root: Node, deck: Link) {
     p = otherEnd(e, p);
     edge = e;
   }
+}
+
+// Blend from the bridge tangent into a bounded ground grade. A
+// single parabola over a long approach would force the far tangent
+// beyond the slope cap or leave the road metres below the hillside.
+// Shorten just the vertical curve in that case, keeping at least 24 m
+// of transition. Both the active trip and the continuation use it.
+export function approachCurve(
+  d: number,
+  rise: number,
+  slope: number,
+  walk = false,
+) {
+  const free = (2 * rise) / d - slope;
+  const tangent = MathUtils.clamp(free, -0.11, 0.11);
+  const run =
+    walk || free === tangent || Math.abs(tangent - slope) < 1e-6
+      ? d
+      : MathUtils.clamp(
+          (2 * (d * tangent - rise)) / (tangent - slope),
+          Math.min(24, d),
+          d,
+        );
+  return { tangent, run, rise: d * tangent + 0.5 * run * (slope - tangent) };
 }
 
 // Outward tangent of the last three surveyed metres.
@@ -185,7 +210,7 @@ export function landingAt(
   // the raw ground profile. A fragment without either is ambiguous.
   const reach =
     Number.isFinite(g.userData.relief?.[index]) && span.grade?.length >= 2
-      ? 42
+      ? 165
       : 18;
   const at = x(index),
     az = z(index);
