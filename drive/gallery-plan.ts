@@ -52,6 +52,22 @@ export function galleryType(
       : 1;
 }
 
+// Metres from the wall. Use the same datum for the metalwork and
+// projecting RC fins. A 0.54 m slab used to put both faces at 0.513 m.
+export const galleryPostInset = 0.032;
+export function galleryPanelDepth(projection: number) {
+  return projection - 0.027;
+}
+
+export function galleryPier(projection: number) {
+  // Stop between the rail and its uprights, below the continuous coping.
+  // Taper inferred end screens towards the backing wall, keeping the
+  // 220 mm nose. Even with a neighbour in a different tile, no part of
+  // the screen may leave the previous fin's envelope.
+  const nose = galleryPanelDepth(projection) - galleryPostInset * 0.5;
+  return { factor: nose / projection, taper: Math.min(0.08, nose / 8) };
+}
+
 // Bit 21 indicates the recess behind a raised gallery. The detail mesh
 // and its reflection must use the same frame of the two-floor image.
 export function facadeId(wall: Wall, gallery: number) {

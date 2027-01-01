@@ -4,6 +4,7 @@ import { appearance, combine } from "../drive/frontage.ts";
 import { elevation, shellHeight, buildingSeed } from "../drive/elevations.ts";
 import {
   planterShelf,
+  galleryPier,
   galleryType,
   bandAboveBase,
   bandThickness,
@@ -12,6 +13,7 @@ import {
   hasBands,
 } from "../drive/gallery-plan.ts";
 import { gallery } from "../drive/gallery.ts";
+import { entranceCourt } from "../drive/entrance-court.ts";
 import { mountUnit } from "../drive/split-system.ts";
 import { Batch } from "../drive/palm.ts";
 import { readFileSync } from "node:fs";
@@ -227,4 +229,79 @@ test("柱のない長い側面でも一段40三角形以内で両端を閉じる
         assert.ok(v.some(([x, h, d]) => x > 34.65 && h > 0.6 && d === 0));
       }
     }
+});
+
+test("廊下の柱は手すり前板・縦桟から離れ、笠木とレールの下面につながる", () => {
+  for (const projection of [0.54, 0.79]) {
+    const { factor } = galleryPier(projection);
+    const nose = projection * factor;
+    assert.ok(nose > 0 && factor < 0.95);
+    for (const kind of [1, 2, 3]) {
+      const v = [];
+      gallery(14, { projection, piers: true }, kind, 12, (...p) => v.push(p));
+      let panels = 0,
+        posts = 0,
+        lips = 0;
+      for (let i = 0; i < v.length; i += 6) {
+        const [x0, y, z, , , part] = v[i];
+        const [x1, , other] = v[i + 2];
+        if (part === -48 && other !== z) {
+          if (y > 0) {
+            assert.ok(z < nose && nose < other);
+            lips++;
+          }
+        } else if (part === -49 && x1 - x0 < 0.1) {
+          assert.ok(nose - z > 0.015);
+          posts++;
+        } else {
+          assert.ok(z - nose > 0.015);
+          if (part === -46 || part === -47) panels++;
+        }
+      }
+      assert.equal(panels, 1);
+      assert.equal(lips, kind === 1 ? 1 : 2);
+      assert.equal(posts > 0, kind !== 1);
+    }
+  }
+});
+
+test("廊下の袖壁は端部の縦樋、金具、室外機のメッシュと玄関開口を避ける", () => {
+  const style = { family: 2, entrance: 2, edge: 0 };
+  const width = 6.3;
+  const a = width / 69;
+  const ring = [
+    { x: 0, y: 0 },
+    { x: a, y: 0 },
+    { x: a, y: a },
+    { x: 0, y: a },
+  ];
+  for (const projection of [0.54, 0.79]) {
+    const { factor, taper } = galleryPier(projection);
+    assert.ok(taper > 0.05 && taper <= 0.08);
+    const inset = (d) => 0.22 - taper * (1 - d / (factor * projection));
+    assert.ok(0.30 - 0.102 / 2 - inset(0.055 + 0.113 / 2) > 0.01);
+    assert.ok(0.30 - 0.078 / 2 - inset(0.059 + 0.078 / 2) > 0.02);
+    const wall = {
+      projection,
+      piers: true,
+      layout: projection === 0.54 ? 4 : 1,
+      stories: 2,
+      role: 2,
+      span: 1,
+    };
+    const court = entranceCourt(style, wall, 128, 0, width, 3.2, ring, 1, () => 0);
+    assert.ok(court);
+    assert.ok(Math.min(court.from, width - court.to) > 0.22 + 0.03);
+    for (const seed of [128, 136]) {
+      const site = unitSite(style, wall, seed, width, 6.4, 0, 1, 2);
+      assert.ok(site?.onDeck);
+      const mesh = new Batch();
+      mountUnit(mesh, site, (...p) => p, 0);
+      assert.ok(mesh.p.length > 0);
+      for (let i = 0; i < mesh.p.length; i += 3) {
+        const room = width / 2 - Math.abs(mesh.p[i]);
+        assert.ok(room > inset(mesh.p[i + 2]) + 0.14);
+      }
+    }
+  }
 });

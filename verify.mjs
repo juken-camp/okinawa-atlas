@@ -1244,3 +1244,4 @@ import "./tests/root-contact.test.mjs";
 import "./tests/lamp-bearing.test.mjs";
 import "./tests/garden-source.test.mjs";
 import "./tests/garden-placement.test.mjs";
+import "./tests/podium.test.mjs";

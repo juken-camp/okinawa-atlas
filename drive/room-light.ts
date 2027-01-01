@@ -141,7 +141,7 @@ export const interiorLighting = `
 // keeps the silhouette behind curtain folds while moving across a room.
 // Fade out fine objects when the projected opening is a handful of pixels.
 export const roomShading = `
-  if(evening>0.){
+  if(evening>0. || officePane){
     float depthOfShelf=.38+.32*shadeID;
     vec2 inRoom=roomUV+drift*depthOfShelf;
     float blur=clamp(footprint*.55,.007,.083);
@@ -153,16 +153,44 @@ export const roomShading = `
               (1.-smoothstep(.57-blur,.57+blur,edgeSide));
     float objects=max(bookcase,counter)*smoothstep(depthOfShelf,depthOfShelf+.07,depth);
     float detail=1.-smoothstep(.069,.216,footprint);
-    float pool=1.-smoothstep(.12,.59,length(vec2(hit.x-.49,hit.y-.87)));
-    // Dark floor, occluded reveals and local illumination under the panel.
-    roomLight*=mix(.30,1.08,smoothstep(.025,.67,hit.y))*(1.-.14*side);
-    roomLight+=.33*pool+.16*ceiling;
-    roomLight*=1.-.84*objects*detail;
-    if(!curtain && panel>1.5){
-      float fabricEdge=smoothstep(.135,.186,abs(projected.x-.5));
-      float drape=mix(fabricEdge,1.,step(.46,fabricID));
-      float cloth=.63+.22*fold+.097*hit.y;
-      roomLight=mix(roomLight,cloth,drape*.77);
+    // Return skylight from behind the glass, even on the shaded side.
+    // Intersect the same shelves used by the lamps. These planes sit
+    // behind the cloth and their projected width fades with distance.
+    if(officePane && night<1. && hasEntry<=0.){
+      float sky=(1.-night)*(1.-.36*evening)*(1.-.33*rainGloss);
+      float aperture=.77+.23*fabricID;
+      float head=smoothstep(.26,.97,hit.y);
+      float lift=(.006+.05*head)*(.59+.41*shadeID)
+              +(1.-depth)*(.084*side+.104*ceiling)*(.37+.63*head);
+      vec3 lightWall=mix(vec3(.69,.82,.95),vec3(.94,.908,.80),fabricID)*lift;
+      float front=smoothstep(.075,.286,inRoom.y)*(1.-smoothstep(.44,.58,edgeSide));
+      float rim=smoothstep(.264-blur,.284+blur,inRoom.y)*counter*(1.-bookcase);
+      vec3 wood=mix(vec3(.057,.045,.034),vec3(.016,.029,.039),shadeID);
+      // Shelves catch light on their return while the back stays shaded.
+      float lip=smoothstep(.107-blur,.15+blur,edgeSide);
+      float recess=bookcase*smoothstep(.286,.36,inRoom.y)*(1.-lip);
+      float finish=.42+.58*smoothstep(.18,.56,fabricID);
+      vec3 joinery=wood*(.36+front+.48*head)*(1.-.64*recess)+vec3(.048,.044,.032)*rim;
+      vec3 indirect=mix(lightWall,joinery*finish,objects*detail);
+      vec3 clothLight=fabric*(.23+.28*clamp(projected.y,0.,1.));
+      indirect=mix(indirect,clothLight,covered);
+      // Remove part of the light previously inherited from the outer wall.
+      // Keep the original transmission mask and Fresnel split.
+      room*=1.-.52*sky;
+      totalEmissiveRadiance+=indirect*tint*(aperture*sky*nearby*pane*(1.-fresnel));
+    }
+    if(evening>0.){
+      float pool=1.-smoothstep(.12,.59,length(vec2(hit.x-.49,hit.y-.87)));
+      // Dark floor, occluded reveals and local illumination under the panel.
+      roomLight*=mix(.30,1.08,smoothstep(.025,.67,hit.y))*(1.-.14*side);
+      roomLight+=.33*pool+.16*ceiling;
+      roomLight*=1.-.84*objects*detail;
+      if(!curtain && panel>1.5){
+        float fabricEdge=smoothstep(.135,.186,abs(projected.x-.5));
+        float drape=mix(fabricEdge,1.,step(.46,fabricID));
+        float cloth=.63+.22*fold+.097*hit.y;
+        roomLight=mix(roomLight,cloth,drape*.77);
+      }
     }
   }
 `;

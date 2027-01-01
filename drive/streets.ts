@@ -1,6 +1,7 @@
 import {shelter} from "./open-sided.ts";
 import {openShell} from "./open-shell.ts";
 import { courtMesh, courtShader, entranceCourt, lobbyScreen, type LobbyScreen } from "./entrance-court";
+import { podiumMesh, podiumPlan } from "./podium.ts";
 import { regionalHeight } from "./settlements.ts";
 import { structure } from "./structure-use.ts"
 import { workMaterial } from "./work-material.ts"
@@ -20,7 +21,7 @@ import { receiveBlockLight } from "./block-light.ts";
 import { packed } from "../locality.ts";
 import { windowBays } from "./facade-shader";
 import { gallery, galleryShader } from "./gallery";
-import { bandAboveBase, bandThickness, entranceCut, facadeId, galleryType, hasBands } from "./gallery-plan";
+import { bandAboveBase, bandThickness, entranceCut, facadeId, galleryPier, galleryType, hasBands } from "./gallery-plan";
 import { buildingSeed, elevation, shellHeight } from "./elevations";
 import { roofFinish } from "./roof-finish";
 import { emitPitch, roofPlan } from "./roof-pitch";
@@ -357,7 +358,25 @@ function city(
         const { layout, span, stories, projection, slabStep, piers } = wall;
         const metres = shellHeight(buildingMetres) - (pitch?.rise ?? 0);
         const kind = galleryType(style, wall, variant, j, longestEdge, length, metres);
-        const panel = facadeId(wall, kind);
+        // Bit 22 is only for inferred office glazing. The surveyed shop
+        // mesh, homes, schools and industrial facades keep their old codes.
+        const office = style.entrance===4 && style.family<2 && !style.schoolArea &&
+          !style.industrial && wall.role<5 && (layout===0 || layout===2 || layout===3);
+        const panel = facadeId(wall, kind) + (office ? 4194304 : 0);
+        const baseA = groundAt[j],
+          baseD = groundAt[(j + 1) % shape.length];
+        // Split the ground floor only on a slope. Previously UVs
+        // sheared the upper windows across horizontal gallery floors.
+        const cut = entranceCut((baseA-ground)*69, (baseD-ground)*69, metres, stories);
+        const level = (x:number,z:number) => 69*(height(left+x,top+z)-ground);
+        const entry = !pitch && entranceCourt(
+          style, wall, variant, j, length, cut.first, shape, winding,
+          level,
+        );
+        const podium = !pitch && podiumPlan(
+          style, wall, variant, j, longestEdge, length, cut.first, shape, winding, level,
+        );
+        const opening = entry || podium;
         if (hasBands(buildingMetres, length)) {
           // Only these inferred projections are optional at a distance.
           trim.push(vertices.length/3);
@@ -374,19 +393,34 @@ function city(
             const columns = Math.min(6,span*(layout===6?2:1));
             const w = (layout===6?.135:balcony?.22:.285)/length;
             const cap = pitch ? high : high+.0038;
-            const depth = layout===3?.66:.95;
+            const wing = kind ? galleryPier(projection) : undefined;
+            const depth = wing?.factor ?? (layout===3?.66:.95);
+            const taper = wing && style.entrance===2 ? wing.taper / length : 0;
             for(let i=0;i<=columns;i++){
               if(i>0&&i<columns&&span>6)continue;
               const t = Math.min(1-w,Math.max(0,i/columns-w/2));
               const a0 = a.clone().lerp(d,t), a1 = a.clone().lerp(d,t+w);
               const a2 = a1.clone().addScaledVector(normal,depth);
               const a3 = a0.clone().addScaledVector(normal,depth);
+              // Splay the inside of each end return only. Keep outside
+              // corners, centre piers and the full bearing at the rail.
+              if(taper && i===0) a1.copy(a).lerp(d,t+w-taper);
+              if(taper && i===columns) a0.copy(a).lerp(d,t+taper);
               const base = bottom + .018;
               for(const [l,r,tint] of [[a0,a3,shade],[a3,a2,light],[a2,a1,shade]] as const){
                 const u = l.distanceTo(r);
                 for(const [v,y] of [[l,base],[l,cap],[r,cap],[l,base],[r,cap],[r,base]] as const) {
                   push(v.x,y,v.y,tint);
                   uv.push(v===l?0:u*13.,y*13.,-1);
+                }
+              }
+              // Close only the newly exposed back of each projecting fin.
+              // The cap and its fin drop out together at a distance.
+              if (podium && t*length > podium.left && (t+w)*length < podium.right) {
+                const lo = ground+podium.sill/69, hi = ground+podium.eave/69;
+                for (const [v,y] of [[a1,lo],[a1,hi],[a0,hi],[a1,lo],[a0,hi],[a0,lo]] as const) {
+                  push(v.x,y,v.y,shade);
+                  uv.push(v===a1?0:w*length,y*69,-52);
                 }
               }
             }
@@ -435,20 +469,11 @@ function city(
         }
 
         const floors = stories/2;
-        const baseA = groundAt[j],
-          baseD = groundAt[(j + 1) % shape.length];
-        // Split the ground floor only on a slope. Previously UVs
-        // sheared the upper windows across horizontal gallery floors.
-        const cut = entranceCut((baseA-ground)*69, (baseD-ground)*69, metres, stories);
-        const entry = !pitch && entranceCourt(
-          style, wall, variant, j, length, cut.first, shape, winding,
-          (x,z) => 69*(height(left+x,top+z)-ground),
-        );
-        const split = cut.split || entry ? ground + cut.first / 69 : high;
+        const split = cut.split || opening ? ground + cut.first / 69 : high;
         const start = cut.split ? .5 : floors;
         const lowA = ((bottom-ground)*69 - cut.a)*.5/(cut.first-cut.a);
         const lowD = ((bottom-ground)*69 - cut.b)*.5/(cut.first-cut.b);
-        if (entry) {
+        if (opening) {
           // Split only this storey's wall. Leave all other bays, upper
           // windows and the measured outline intact. The returns and
           // ceiling must survive the switch to distant eaves.
@@ -461,7 +486,8 @@ function city(
             else colors.push(col.r*tone,col.g*tone,col.b*tone);
             uv.push(s,t,part);
           };
-          for (const [l,r] of [[0,entry.from],[entry.to,length]]) {
+          for (const [l,r] of [[0,opening.from],[opening.to,length]]) {
+            if (r <= l) continue;
             for (const i of [0,1,2,0,2,3]) {
               const u=i===1 || i===2 ? r : l;
               const top=i>=2;
@@ -469,10 +495,12 @@ function city(
               at(u,0,top?cut.first:(bottom-ground)*69,span*u/length,t,panel,1);
             }
           }
-          courtMesh(entry,panel,at);
-          const screen = lobbyScreen(entry, a, d, winding, ground*69);
-          if (screen) screens.push(screen);
-          lobby = true;
+          if (entry) {
+            courtMesh(entry,panel,at);
+            const screen = lobbyScreen(entry, a, d, winding, ground*69);
+            if (screen) screens.push(screen);
+            lobby = true;
+          } else if (podium) podiumMesh(podium,panel,(bottom-ground)*69,at);
           bottom = split;
           uv.push(0,.5,panel, 0,floors,panel, span,floors,panel,
                   0,.5,panel, span,floors,panel, span,.5,panel);
@@ -480,7 +508,7 @@ function city(
           uv.push(0,lowA,panel, 0,start,panel, span,start,panel,
                   0,lowA,panel, span,start,panel, span,lowD,panel);
         }
-        if (cut.split && !entry) {
+        if (cut.split && !opening) {
           push(a.x, bottom, a.y, col);
           push(a.x, split, a.y, col);
           push(d.x, split, d.y, col);
@@ -558,7 +586,8 @@ function city(
             `#include <color_fragment>
         // Interpolating a large packed ID can switch panels for single
         // pixels, even when all three corners carry the exact same number.
-        vec3 facade=vec3(wallCoord.xy,elevationID);
+        bool officePane=elevationID>=4194304.;
+        vec3 facade=vec3(wallCoord.xy,officePane?elevationID-4194304.:elevationID);
         vec3 minerals=texture2D(mineral,vNormalMapUv).rgb;
         vec3 aging=texture2D(concrete,vNormalMapUv).rgb;
         float glassMask=0.;
@@ -694,6 +723,13 @@ function city(
           vec3 reflection=glassClouds(glazing,ray,1.).rgb;
           float reveal=fract(facade.y*2.);
           float blind=step(.64,lamp)*smoothstep(1.38-lamp,1.41-lamp,reveal);
+          // Coated shopfronts, clear domestic panes and ribbon windows
+          // return different fractions of the street. Attenuate the room as
+          // the reflection takes over at grazing angles, in linear light.
+          float coating=fract(seed*5.4+float(curtain)*.21);
+          float normalF=mix(mix(.116,.196,coating),mix(.18,.27,coating),float(frameWall||ribbon));
+          normalF=mix(normalF,.092+.048*coating,hasEntry);
+          float fresnel=mix(normalF,.81,pow(grazing,5.));
           // Recessed rooms in window space. Intersect a view ray with the
           // side, back and ceiling planes; the sill and glazing stay outside.
           // No added geometry, textures or view-dependent changes to occupancy.
@@ -755,13 +791,6 @@ function city(
             diffuseColor.rgb=mix(diffuseColor.rgb,room,pane*nearby*(curtain?.87:.62));
           }
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.302,.246),.62*blind*pane*(1.-nearby));
-          // Coated shopfronts, clear domestic panes and ribbon windows
-          // return different fractions of the street. Attenuate the room as
-          // the reflection takes over at grazing angles, in linear light.
-          float coating=fract(seed*5.4+float(curtain)*.21);
-          float normalF=mix(mix(.116,.196,coating),mix(.18,.27,coating),float(frameWall||ribbon));
-          normalF=mix(normalF,.092+.048*coating,hasEntry);
-          float fresnel=mix(normalF,.81,pow(grazing,5.));
           diffuseColor.rgb*=1.-pane*fresnel*(1.-night);
           if(pane>.035){
             ${reflectedStreet}

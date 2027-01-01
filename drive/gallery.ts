@@ -1,3 +1,4 @@
+import { galleryPanelDepth, galleryPostInset } from "./gallery-plan.ts";
 import type { elevation } from "./elevations.ts";
 
 type Vertex = (
@@ -26,7 +27,7 @@ export function gallery(
   const plaster = kind === 2 ? -47 : -46;
   const rail = kind === 3,
     y = rail ? 0.67 : kind === 2 ? 0.842 : 0.992;
-  const z = D - 0.027;
+  const z = galleryPanelDepth(D);
   const offset = (seed % 317) * 0.121;
   // Use metres for texture coordinates, independent of the world origin.
   function face(
@@ -88,9 +89,10 @@ export function gallery(
     wall.piers ? 11 : 9,
     Math.max(2, Math.ceil(w / (rail ? 1.98 : 2.61))),
   );
+  const post = z - galleryPostInset;
   for (let i = 0; i <= pieces; i++) {
     const u = x + 0.029 + ((end - x - 0.058) * i) / pieces;
-    face(u - 0.025, u + 0.025, z - 0.032, z - 0.032, y, h, -49, 0.59);
+    face(u - 0.025, u + 0.025, post, post, y, h, -49, 0.59);
   }
   face(x, end, z, z, h - 0.058, h, -49, 1);
   lid(x, end, z, z - 0.068, h - 0.058, 0.34);

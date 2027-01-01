@@ -961,3 +961,11 @@ node --test tests/walk-pose.test.mjs tests/footing.test.mjs tests/actor-posture.
 node scripts/actor-occlusion.mjs
 blender --background --factory-startup --disable-autoexec --offline-mode --threads 1 --python-exit-code 1 --python scripts/reflected-life.py -- public/street/reflection-views.webp
 ```
+
+### 一階の奥行きと昼間の窓
+
+地面まで同じ暗い窓割りが連続すると、向かいの街が写り込まない角度で一枚の黒い壁に見える。那覇市与儀の神原通り沿いの写真で、サッシの上下、窓越しのブラインド、住宅の廊下の袖壁と手すりの重なりを参照した。現地の用途や室内配置を示すデータには使っていない。
+
+- `podiumPlan` は対象になる長辺の一階だけを元の壁面より内側へ引き、開口部の側面、まぐさ、腰壁を付ける。実データの建物外形、扉の列と店舗、階高を守る。住宅の外廊下は端の袖壁の内面にだけ勾配を付け、柱と手すりが同じ面で明滅するのを防いだ。若狭の一街区で外廊下の同一面判定は499件から0件へ。一階の引き込みは同地区の検査範囲で24万1,113頂点に5,718頂点追加。
+- 事務所風の推定窓だけに、昼間も室内の天井・側壁、カウンターや棚、布の透過光を入れる。光の向き、距離、雨天、ガラスの反射角に追随し、夜間の点灯は保持する。校内、工業系、判明している店舗の面は対象外。階・窓の既存IDは22ビット目を復号してから使う。
+- 既存の `2w` 徒歩、5500・7720、`PAN=-10` で一階と向かいの建物を見比べる。7720の夜間は窓変更の前後で同一画像。`node scripts/check-daylight-room.mjs` と `ENGINE=chromium node scripts/check-daylight-room.mjs` で実際のシェーダーからID復号とマスクを抜き出し、WebGL2の補間後の値を検査できる。
