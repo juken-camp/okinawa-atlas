@@ -20,6 +20,7 @@ import {
 import type { Coord } from "./foot.ts";
 import { areaOf } from "./map-state.ts";
 import { pairedFacility } from "./paired-facility.ts";
+import { campusAddress } from "./campus-address.ts";
 import {
   findParks,
   parkingQuery,
@@ -109,6 +110,11 @@ function centre(
     return { at: origin, label: "kind" in origin ? "選択地点" : "地図の中心" };
   const pin = coordinateSearch(name);
   if (pin) return { at: pin.points[0], label: "指定した座標" };
+  const schoolSite = campusAddress(name);
+  if (schoolSite !== undefined)
+    return schoolSite
+      ? { at: schoolSite, title: schoolSite.name, label: "「" + schoolSite.name + "」の代表点" }
+      : { at: undefined, label: "" };
   if (parseAddress(name)?.tail.length)
     return { at: exactNumber(name, address), label: "指定した番地の参考位置" };
   const school = normal(name).replace(/^沖縄県立/, "県立");

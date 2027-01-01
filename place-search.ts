@@ -1,5 +1,6 @@
 import { branchCaption, branchQuery } from "./branch-search.ts";
 import { pairedFacility } from "./paired-facility.ts";
+import { campusAddress } from "./campus-address.ts";
 import {
   amenityQuery,
   findAmenities,
@@ -52,6 +53,7 @@ export function searchAt(
   let catalog: Amenities | undefined,
     requested = false;
   let pair: ReturnType<typeof pairedFacility>;
+  let campus: ReturnType<typeof campusAddress>;
   let parks: ParkIndex | undefined,
     loadingParks = false;
   const origin = ref ?? mapCentre();
@@ -184,6 +186,12 @@ export function searchAt(
     // while slow local address and district files finish loading.
     const pin = coordinateSearch(q);
     if (pin) return deliver(q, pin.points, pin.note);
+    if (campus !== undefined) {
+      if (!campus)
+        return deliver(q, [], "学校名と住所が一致しません。学校名か住所だけでお試しください。");
+      return deliver(q, [campus],
+        "学校名と掲載住所が一致しました。学校の代表点です。校門の位置は地図でご確認ください。");
+    }
     if (pair !== undefined) {
       if (!pair)
         return deliver(q, [],
@@ -344,8 +352,9 @@ export function searchAt(
     around = parking ? undefined : aroundQuery(text);
     const target = nearParking ?? around;
     fixed = target?.name ? explicitFocus(target.name, scope?.ends) : undefined;
-    pair = target ? undefined : pairedFacility(text);
-    return pair !== undefined || fixed ? "" : target?.name ?? text;
+    campus = campuses && !target ? campusAddress(text) : undefined;
+    pair = target || campus !== undefined ? undefined : pairedFacility(text);
+    return pair !== undefined || campus !== undefined || fixed ? "" : target?.name ?? text;
   });
   input.oninput = () => {
     // Keep the original centre for one deliberate city-wide retry and
