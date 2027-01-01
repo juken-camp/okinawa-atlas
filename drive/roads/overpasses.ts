@@ -15,6 +15,7 @@ type Constraint = {
   sign: number;
   span: number;
   joint?: boolean;
+  roof?: boolean;
 };
 type Restriction = Constraint & { e: Link; channel?: boolean };
 type Crossing = Restriction & { index: number; x: number; z: number };
@@ -25,7 +26,8 @@ const tie = 222;
 
 // Only separate an actual crossing of two source ways. No inferred
 // connection or turn, even at a matching screen position. Respect a
-// mapped deck profile and exclude tunnel ways drawn by their own system.
+// mapped deck profile. A tunnel can constrain a surface road only
+// when it is the fitted, travelled route and has real lining here.
 function upper(e: Link) {
   if (!(e.bits & BRIDGE) || e.kind > 10) return false;
   // Isolated bridge bits without a layer or any approach are ambiguous.
@@ -34,10 +36,16 @@ function upper(e: Link) {
   );
 }
 
-function crossings(graph: Graph, samples: Station[], geo: BufferGeometry) {
+function crossings(
+  graph: Graph,
+  samples: Station[],
+  geo: BufferGeometry,
+  height: Height,
+) {
   const route = new Map<Link, Station[]>();
   for (const s of samples) {
-    if (!s.link || s.link.kind > 10) continue;
+    if (!s.link) continue;
+    if (s.link.kind > 10 && !geo.userData.boreFit?.[s.index]) continue;
     const group = route.get(s.link);
     if (group) group.push(s);
     else route.set(s.link, [s]);
@@ -90,9 +98,36 @@ function crossings(graph: Graph, samples: Station[], geo: BufferGeometry) {
       9,
       62,
     );
-    anchors.push({ e, m: v, level, sign, span, index: near.index, x, z });
+    // A coarse ground cell can be lower than a reliable lining. Keep
+    // the usual bridge clearance above the actual floor, away from the
+    // entrance. Do not infer another crossing from near-parallel ways.
+    const roof = q.kind > 10;
+    if (roof) {
+      const cover = height(x, z) * 69 - level;
+      if (cover < -1 || span > 32) return;
+      const fit = geo.userData.boreFit?.[near.index];
+      for (let i = near.index - 7; i <= near.index + 7; i++)
+        if (geo.userData.boreFit?.[i] !== fit || !geo.userData.under?.[i])
+          return;
+      // If only the plan matched, do not infer an elevated road
+      // over a low datum. Allow the uphill surface to continue only
+      // when the centre can carry it and one flank clips the lining.
+      if (fit === 2) {
+        if (cover >= 6.65) return;
+      } else {
+        if (fit !== 1 || cover < 6.65) return;
+        const flank = (d: number) =>
+          height(x + (e.dx * d) / 69, z + (e.dz * d) / 69) * 69 - level;
+        const low = Math.min(
+          flank(-Math.min(v, span)),
+          flank(Math.min(e.metres - v, span)),
+        );
+        if (low < 0 || low >= 5.8) return;
+      }
+    }
+    anchors.push({ e, m: v, level, sign, span, index: near.index, x, z, roof });
   }
-  if (!Array.from(route.keys()).some(upper)) {
+  if (!Array.from(route.keys()).some((e) => upper(e) || e.kind > 10)) {
     let any = false;
     for (const e of graph.links.values())
       if (upper(e)) {
@@ -109,6 +144,11 @@ function crossings(graph: Graph, samples: Station[], geo: BufferGeometry) {
     for (const s of row) graph.nearby(s, candidates);
     for (const e of candidates) {
       if (route.has(e)) continue;
+      if (q.kind > 10) {
+        if (!e.fill && !e.detail?.layer && !(e.bits & BRIDGE))
+          assess(q, row, e, 1);
+        continue;
+      }
       const high = upper(e);
       if (!high && (!top || e.bits & BRIDGE)) continue;
       // Two tagged bridges can cross, but their order is unknown unless
@@ -142,6 +182,7 @@ function spread(
       sign: seed.sign,
       span: seed.span,
       joint: seed.joint,
+      roof: seed.roof,
     });
   };
   add(seed.e, seed.m);
@@ -158,10 +199,11 @@ function spread(
       d = visit.get(p)!;
     queue[k] = queue[queue.length - 1];
     queue.pop();
-    if (d >= seed.span + tie) break;
+    if (d >= seed.span + (seed.roof ? 65 : tie)) break;
     for (const e of p.links) {
       if (e === seed.e || route.has(e) || e.kind > 10 || e.structure) continue;
       if (seed.sign < 0 && upper(e)) continue;
+      if (seed.roof && (e.fill || e.detail?.layer || e.bits & BRIDGE)) continue;
       if (
         seed.channel &&
         (!upper(e) || e.fill || e.detail?.layer !== seed.e.detail?.layer)
@@ -268,7 +310,7 @@ export function overpasses(
   geo: BufferGeometry,
   height: Height,
 ) {
-  const { anchors, route } = crossings(graph, samples, geo);
+  const { anchors, route } = crossings(graph, samples, geo, height);
   geo.userData.gradeSeparation = anchors.length;
   if (samples.length > 1) {
     liftApproaches(geo, samples[1].m - samples[0].m, anchors, samples, height);
@@ -342,6 +384,9 @@ export function overpasses(
     }
     for (const hold of holds) spread(hold, route, limits);
   }
+  const roofs = anchors.some((a) => a.roof)
+    ? new Map<Link, Constraint[]>()
+    : undefined;
   function grade(x: number, z: number, e: Link, base: number) {
     const group = limits.get(e);
     if (!group) return;
@@ -366,15 +411,24 @@ export function overpasses(
       const d = Math.abs(q.m - u) - q.span;
       if (d >= tie) continue;
       const m = Math.max(0, d);
-      // Use a model clearance, not a surveyed height. Ease into a
-      // 10.6% envelope and let the existing ground take over naturally.
+      // Ease into the model clearance. Use a shorter 12% tie-in for
+      // the ground over a bore to avoid raising remote streets.
       const ramp = m < 12 ? (m * m) / 24 : m - 6;
       const offset = q.sign * (out - q.level);
-      const rise = 6.65 - ramp * (q.joint ? 0.078 : 0.106) - offset;
-      if (rise > 0) out += q.sign * rise * (1 - smoothstep(m, 154, tie));
+      const rise =
+        6.65 - ramp * (q.roof ? 0.12 : q.joint ? 0.078 : 0.106) - offset;
+      if (rise > 0) {
+        out += q.sign * rise * (1 - smoothstep(m, 154, tie));
+        if (q.roof && !roofs!.has(e)) roofs!.set(e, group);
+      }
     }
+    // A long road can run on natural ground again beyond the crest.
+    // Let its junctions use the normal grade solver there.
+    if (out === base * 69 && group.every((q) => q.roof)) return;
     return out / 69;
   }
+  // Only links actually raised during projection need the slab below.
+  grade.roofs = roofs;
   // A clearance can be bracketed by two crossings on one link only.
   // At a shared bridge node the other pieces still need that same end
   // height. Compute these knots before changing any envelope, so the

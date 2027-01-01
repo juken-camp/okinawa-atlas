@@ -44,7 +44,11 @@ export function underfill(
   cuts: number[][] = [],
   water?: Height,
 ) {
-  const spans = (mesh?.userData.fillRanges ?? []) as number[];
+  const fills = (mesh?.userData.fillRanges ?? []) as number[];
+  const roof = mesh?.userData.boreRoof as
+    | { spans: number[]; cap: Set<number> }
+    | undefined;
+  const spans = roof ? fills.concat(roof.spans) : fills;
   const faces = mesh?.userData.groundFaces as number[] | undefined;
   if ((!spans.length && !faces?.length) || !mesh?.index) return 0;
   const pos = mesh.attributes.position;
@@ -88,7 +92,16 @@ export function underfill(
         lo = Math.min(drop(a), drop(b), drop(c));
       // A driveway follows the bank at one end and can run through a
       // cut at the other. An original ground above it is not support.
-      if (hi < 0.095 && (lo > 0.04 || hi < -0.32)) continue;
+      // The viewed corridor is already cut through unmodified ground.
+      // Always close the underside while the chambers overlap.
+      if (
+        hi < 0.095 &&
+        (lo > 0.04 || hi < -0.32) &&
+        !roof?.cap.has(a) &&
+        !roof?.cap.has(b) &&
+        !roof?.cap.has(c)
+      )
+        continue;
       batch.faces.push(top(a), top(b), top(c));
       edge(a, b);
       edge(b, c);
@@ -104,13 +117,19 @@ export function underfill(
     const j = batch.position.length / 3;
     batch.vertex(x, y - 0.033, z, 0x65625a);
     batch.vertex(x, y - 0.16, z, 0x9a9480);
-    batch.vertex(x, y - Math.max(0.4, drop(i) + 0.38), z, 0x605e4c);
+    const depth = roof?.cap.has(i) ? 0.4 : Math.max(0.4, drop(i) + 0.38);
+    batch.vertex(x, y - depth, z, 0x605e4c);
     return j;
   }
   for (const [a, b] of ends.values()) {
     const first = wall(a);
     batch.strip(first, wall(b), 3);
-    if (Math.max(drop(a), drop(b)) > 1.2 && Math.min(drop(a), drop(b)) > 0.05)
+    if (
+      !roof?.cap.has(a) &&
+      !roof?.cap.has(b) &&
+      Math.max(drop(a), drop(b)) > 1.2 &&
+      Math.min(drop(a), drop(b)) > 0.05
+    )
       batch.fillWalls.push(first);
   }
   if (mesh.userData.approachBanks) dressBanks(batch, mesh);

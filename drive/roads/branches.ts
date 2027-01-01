@@ -274,6 +274,7 @@ export function buildBranches(
   const carry = new Set<Link>(),
     fillRanges: number[] = [],
     groundRanges: number[] = [];
+  let roof: { spans: number[]; cap: Set<number> } | undefined;
   const baseProject = surface(
     graph,
     carry,
@@ -649,7 +650,20 @@ export function buildBranches(
       leadIn.last = vertices.length / 3;
     }
     if (landings?.has(e)) landings.set(e, [first, idx.length]);
-    if (e.fill || carry.has(e)) fillRanges.push(first, idx.length);
+    const vault = levels?.grade.roofs?.get(e);
+    if (vault) {
+      roof ??= { spans: [], cap: new Set() };
+      roof.spans.push(first, idx.length);
+      // Guard a full pavement cell either side of the lining. A wall
+      // returning to earth cannot descend through the bore between rows.
+      for (let i = a0; i < vertices.length / 3; i++) {
+        const x = vertices[3 * i] - e.a.x;
+        const z = vertices[3 * i + 2] - e.a.z;
+        const m = (e.dx * x + e.dz * z) * 69;
+        if (vault.some((q) => q.roof && Math.abs(q.m - m) <= q.span + 7.2))
+          roof.cap.add(i);
+      }
+    } else if (e.fill || carry.has(e)) fillRanges.push(first, idx.length);
     else if (!(bits & BRIDGE) && !e.detail?.layer && !e.structure) {
       if (rim && metres <= 16) {
         dryLinks ??= new Set();
@@ -801,6 +815,7 @@ export function buildBranches(
     if (joints.length) openChannelJoints(geo.userData.deck, joints);
   }
   setApproaches(geo.userData.deck, terrain);
+  if (roof) g.userData.boreRoof = roof;
   if (groundFaces.length) g.userData.groundFaces = groundFaces;
   if (approachPins.size) g.userData.approachPins = approachPins;
   if (fillRanges.length) {
