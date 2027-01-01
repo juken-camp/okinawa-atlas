@@ -2,12 +2,13 @@ import * as T from "three";
 import type { Fleet } from "./cabin.ts";
 import type { Part } from "./model-parts.ts";
 import { wheelPanel, wheelWells } from "./wheel-well.ts";
+import { crown } from "./vehicle-surface.ts";
 
 // Keep the steering pivot, circumference and four contact planes from the
 // model. The two boxy bodies originally shared wide, nearly flat cylinders.
 // Build rounded shoulders in the existing tyre batches. The hatch already
 // has open arches and its own curved sidewalls.
-function tyres(part: Part, track: number, half: number) {
+function tyres(part: Part, track: number, half: number, rim: number) {
   const hub = part.hub!,
     radius = hub.y;
   const front = !!part.steering;
@@ -44,9 +45,12 @@ function tyres(part: Part, track: number, half: number) {
       [0.707, 1, 0.31, 0.95],
       [0.964, 0.911, 0.866, 0.5],
       [1, 0.76, 1, 0],
-      [0.706, 0.651, 0.92, -0.392],
+      [0.706, 0.651 * rim, 0.92, -0.392],
     ];
-    const brake = vertex(0.792, 0, 0, 0, 1, 0);
+    // A fan from one perimeter point covers the same flat brake disc
+    // in two fewer faces. Spend the saved triangles closing the seams
+    // between the arches and doors, without changing the tyre outline.
+    const start = points.length;
     const stride = profile.length + 1;
     for (let i = 0; i < steps; i++) {
       const angle = (2 * Math.PI * i) / steps,
@@ -57,12 +61,12 @@ function tyres(part: Part, track: number, half: number) {
         const [x, r, nx, nr] = profile[j];
         const b = vertex(x, r, c, s, nx, nr);
         if (!j) continue;
-        const a = brake + 1 + prev * stride + j;
+        const a = start + prev * stride + j;
         face(a - 1, b - 1, b);
         face(a - 1, b, a);
       }
-      const disk = vertex(0.792, 0.567, c, s, 1, 0);
-      face(brake, brake + (prev + 1) * stride, disk);
+      const disk = vertex(0.792, 0.567 * rim, c, s, 1, 0);
+      if (i > 1) face(start + profile.length, disk - stride, disk);
     }
   }
   finish(16);
@@ -71,10 +75,29 @@ function tyres(part: Part, track: number, half: number) {
 // Recess the spokes towards the hub. Leave the original axle axis and
 // spoke pattern in place. Apply to both index ranges so the rims do not
 // jump outwards between distances.
-function alloy(part: Part, track: number, half: number, studs: number) {
+function alloy(
+  part: Part,
+  track: number,
+  half: number,
+  studs: number,
+  rim: number,
+) {
   const radius = part.hub!.y;
-  const { points, visit, add, faces, finish } = wheelPanel(part, radius);
+  const panel = wheelPanel(part, radius);
+  const { points, visit, add, faces, finish } = panel;
   const z = part.hub!.z / radius;
+  crown(panel, z);
+  // A satin silver finish, separate from the original dark window trim.
+  // Reuse the standard shader so all highlights, including those
+  // on the bevels, follow the actual environment and the rotating axle.
+  const metal = part.mesh.material.clone();
+  part.mesh.material = metal;
+  metal.color.lerp(new T.Color(0.9, 0.92, 0.94), 0.52);
+  metal.metalness *= 0.845;
+  metal.roughness += 0.042;
+  // Keep the hatch’s own cap, fasteners and inset split spokes.
+  if (!studs) return panel.finishNormals();
+  metal.vertexColors = true;
   const colours: number[] = [];
   const shade = (factor: number) => {
     const l = Math.round(255 * factor);
@@ -91,6 +114,8 @@ function alloy(part: Part, track: number, half: number, studs: number) {
           (x - 0.36) * 1.58 +
           0.126 * T.MathUtils.smoothstep(r, 0.24, 0.58);
     p.x = Math.sign(p.x) * (track + half * depth);
+    p.y = 1 + (p.y - 1) * rim;
+    p.z = z + (p.z - z) * rim;
     if (r < 0.22) cap = Math.max(cap, Math.abs(p.x));
     shade(
       r > 0.615
@@ -104,8 +129,8 @@ function alloy(part: Part, track: number, half: number, studs: number) {
   for (const side of part.steering ? [1] : [-1, 1]) {
     for (let i = 0; i < studs; i++) {
       const angle = (i * 2 * Math.PI) / studs;
-      const y = 1 + 0.123 * Math.sin(angle);
-      const d = z + 0.123 * Math.cos(angle);
+      const y = 1 + 0.123 * rim * Math.sin(angle);
+      const d = z + 0.123 * rim * Math.cos(angle);
       const centre = add(
         new T.Vector3(side * (cap + 0.013), y, d),
         new T.Vector3(side, 0, 0),
@@ -128,8 +153,6 @@ function alloy(part: Part, track: number, half: number, studs: number) {
     "color",
     new T.Uint8BufferAttribute(colours, 3, true),
   );
-  part.mesh.material = part.mesh.material.clone();
-  part.mesh.material.vertexColors = true;
   finish(16);
 }
 
@@ -168,7 +191,13 @@ function staggerTread(part: Part, track: number) {
 // A loaded tyre pushes its shoulder outwards near the contact patch.
 // Project each axle-relative vector onto up after instance rotation; a
 // fixed stain or bulge in model space would rotate with the spokes.
-function sidewall(part: Part, track: number, half: number) {
+function sidewall(
+  part: Part,
+  track: number,
+  half: number,
+  rim: number,
+  wet: { value: number },
+) {
   const { geometry } = part.mesh;
   const hub = part.hub!;
   const matrix = new T.Matrix4()
@@ -198,17 +227,23 @@ function sidewall(part: Part, track: number, half: number) {
     );
   }
   geometry.setAttribute("tyreSection", profile);
+  // Interpolate the radial vector through the disc, not the radius.
+  // A fan without a centre vertex would otherwise shade the entire
+  // surface as if it were the outer edge.
   const tyre = part.mesh.material.clone();
   part.mesh.material = tyre;
   tyre.onBeforeCompile = (shader) => {
     shader.uniforms.shoulderSpread = { value: spread };
+    shader.uniforms.beadScale = { value: rim };
+    shader.uniforms.tyreWet = wet;
     shader.vertexShader =
-      "attribute vec4 tyreSection; uniform vec3 shoulderSpread; varying vec3 rubber;\n" +
+      "attribute vec4 tyreSection; uniform vec3 shoulderSpread; varying vec3 rubber, spindle;\n" +
       shader.vertexShader.replace(
         "#include <begin_vertex>",
         `
       #include <begin_vertex>
-      rubber=vec3(length(tyreSection.xyz),1.,tyreSection.w);
+      spindle=tyreSection.xyz;
+      rubber=vec3(length(spindle),1.,tyreSection.w);
       #ifdef USE_INSTANCING
         vec3 up=normalize(vec3(instanceMatrix[0].y,instanceMatrix[1].y,instanceMatrix[2].y));
         float height=dot(tyreSection.xyz,up);
@@ -219,25 +254,43 @@ function sidewall(part: Part, track: number, half: number) {
     `,
       );
     shader.fragmentShader =
-      "varying vec3 rubber;\n" +
-      shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        `
+      "uniform float beadScale,tyreWet; varying vec3 rubber, spindle;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
       #include <color_fragment>
-      float r=rubber.x, stepSize=fwidth(r);
+      float r=length(spindle), stepSize=fwidth(r);
+      float metal=r/beadScale;
       float ribs=1.-smoothstep(.002,.009+stepSize,min(abs(r-.721),abs(r-.868)));
       ribs*=1.-smoothstep(.018,.057,stepSize);
-      float wall=smoothstep(.62,.69,r)*(1.-smoothstep(.93,1.,r));
+      float wall=smoothstep(.62,.69,metal)*(1.-smoothstep(.93,1.,r));
       float tread=abs(rubber.z),footprint=fwidth(rubber.z);
       float groove=1.-smoothstep(.026,.057+footprint,min(tread,abs(tread-.37)));
       groove*=smoothstep(.969,.998,r)*(1.-smoothstep(.05,.21,footprint));
-      diffuseColor.rgb*=rubber.y*(.93+wall*(1.16+1.67*ribs)-.58*groove);
+      diffuseColor.rgb*=rubber.y*(2.16+wall*(1.93+2.13*ribs)-1.22*groove);
+      float chalk=wall*(.67+.33*smoothstep(.66,.92,r))*(1.-.86*tyreWet);
+      diffuseColor.rgb+=vec3(.046,.046,.036)*chalk*rubber.y;
+      float rotor=(1.-smoothstep(.566,.607,metal))*smoothstep(.43,.71,tread);
+      float track=smoothstep(.206,.238,metal)*(1.-smoothstep(.423,.45,metal));
+      vec3 steel=mix(vec3(.028,.023,.02),vec3(.183,.176,.17),track);
+      diffuseColor.rgb=mix(diffuseColor.rgb,steel*mix(.69,.4,smoothstep(.4,.63,metal)),rotor);
     `,
-      );
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+      roughnessFactor=mix(roughnessFactor-.19*tyreWet,.58-.22*track,rotor);`,
+        )
+        .replace(
+          "#include <metalnessmap_fragment>",
+          `#include <metalnessmap_fragment>
+      metalnessFactor=mix(metalnessFactor,.38+.21*track,rotor);`,
+        );
   };
 }
 
-export function fitWheels(parts: Part[], name: Fleet) {
+export function fitWheels(parts: Part[], name: Fleet, wet = { value: 0 }) {
   const front = parts.find(
     (p) => p.steering && p.mesh.material.name === "Tyre",
   )?.hub;
@@ -251,6 +304,9 @@ export function fitWheels(parts: Part[], name: Fleet) {
   // Half widths in radii. At the travelling scales these are about
   // 168 and 198 mm across, including the bulge of the sidewall.
   const half = name === "street/kei" ? 0.26 : 0.307;
+  // The little wagon shares the sedan casting. Seat a smaller wheel in
+  // a taller sidewall, preserving the original tyre radius and contact.
+  const rim = name === "street/kei" ? 0.89 : 1;
   if (
     name !== "street/hatch" &&
     !wheelWells(
@@ -267,9 +323,12 @@ export function fitWheels(parts: Part[], name: Fleet) {
     if (part.hub) {
       if (part.mesh.material.name === "Tyre") {
         if (name === "street/hatch") staggerTread(part, track);
-        else tyres(part, track, half);
-        sidewall(part, track, half);
-      } else if (name !== "street/hatch" && part.mesh.material.name === "Trim")
-        alloy(part, track, half, name === "street/kei" ? 4 : 5);
+        else tyres(part, track, half, rim);
+        sidewall(part, track, half, rim, wet);
+      } else if (part.mesh.material.name === "Trim") {
+        const studs =
+          name === "street/hatch" ? 0 : name === "street/kei" ? 4 : 5;
+        alloy(part, track, half, studs, rim);
+      }
     }
 }

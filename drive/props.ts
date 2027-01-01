@@ -19,6 +19,7 @@ import { registerLens, registerBlocker } from "./emitters";
 import { silhouettes, attachSilhouette } from "./silhouette.ts";
 import { localPosition, modelParts, type Part } from "./model-parts.ts";
 import { fitWheels } from "./wheels.ts";
+import { paintFrame } from "./vehicle-surface.ts";
 const models = new Map<string, Promise<Part[]>>();
 // A single tinted front surface. The cabin, its seats and driver are in
 // the opaque pass. The reflective layer shares the street's sky, building
@@ -84,37 +85,94 @@ function windscreen(mesh: Part["mesh"], refresh: () => void, name: Fleet) {
         );
   };
 }
-// Pearl lacquer on the moving/parked fleet. PMREM handles the wide
-// reflection, use the same local skyline as the windows for the narrow
-// grazing lobe. The sill retains pale dirt; rain darkens the residue.
-function lacquer(mesh: Part["mesh"], refresh: () => void) {
-  const mat = mesh.material;
-  const model = mesh.matrixWorld.clone();
+// Pearl lacquer on the moving/parked fleet. Work in tyre radii, relative
+// to the actual axles and bottom edge of the glass. Coordinates stay with
+// the car as the origin, steering or camera changes.
+function lacquer(part: Part, parts: Part[], refresh: () => void) {
+  const mat = part.mesh.material;
+  const { model, axles, grip } = paintFrame(part, parts);
   mat.envMapIntensity = 0.89;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
       coatModel: { value: model },
+      coatAxles: { value: axles },
+      coatGrip: { value: grip },
       coatTint: light,
       wet,
     });
     reflections(s, refresh);
+    const fields = "varying vec3 enamel; varying vec4 pressing;\n";
     s.vertexShader =
-      "uniform mat4 coatModel; varying vec3 enamel;\n" +
+      "uniform mat4 coatModel;\n" +
+      fields +
       s.vertexShader.replace(
         "#include <begin_vertex>",
-        "#include <begin_vertex>\nenamel=(coatModel*vec4(position,1.)).xyz;",
+        `
+    #include <begin_vertex>
+    enamel=(coatModel*vec4(position,1.)).xyz;
+    vec3 lift=vec3(coatModel[0].y,coatModel[1].y,coatModel[2].y);
+    #ifdef USE_INSTANCING
+      lift=mat3(instanceMatrix)*lift;
+    #endif
+    pressing=vec4(normalize(mat3(modelViewMatrix)*lift),abs(normalize(mat3(coatModel)*normal).x));
+   `,
       );
     s.fragmentShader =
-      "uniform vec3 coatTint; uniform float wet; varying vec3 enamel;\n" +
+      fields +
+      `
+    uniform vec3 coatTint,coatAxles,coatGrip;
+    uniform float wet;
+    float roadFilm(vec2 p){
+      vec2 q=floor(p);
+      vec2 f=fract(p);
+      f=f*f*(3.-2.*f);
+      vec4 h=fract(dot(q,vec2(.137,.097))+vec4(0.,.137,.097,.234));
+      h*=h+31.7;
+      h=fract(h*h);
+      return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
+    }
+   ` +
       s.fragmentShader
         .replace(
           "#include <roughnessmap_fragment>",
           `
     #include <roughnessmap_fragment>
-    float fleck=.5+.5*sin(dot(enamel.xz,vec2(19.,8.9))+.65*sin(enamel.z*31.));
-    float dust=(1.-smoothstep(.24,.61+fleck*.056,enamel.y))*(.061+.032*fleck);
-    roughnessFactor=clamp(roughnessFactor+.87*dust-.066*wet,.1,.58);
-    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.37,.32,.28),dust*(1.-.6*wet));
+    float y=enamel.y;
+    vec2 dz=enamel.z-coatAxles.xy;
+    float wheel=abs(dz.x)<abs(dz.y)?dz.x:dz.y;
+    float reach=length(vec2(wheel,y-1.));
+    float arch=1.-smoothstep(1.08,1.54,reach);
+    float wake=(1.-smoothstep(1.04,2.68,wheel))*smoothstep(.49,1.15,wheel);
+    wake*=1.-smoothstep(.72,1.71,y+.21*wheel);
+    float sill=1.-smoothstep(.65,1.52,y);
+    vec2 panel=vec2(enamel.z+.85*enamel.x,enamel.y);
+    vec2 footprint=fwidth(panel);
+    float scale=max(footprint.x*.56,footprint.y);
+    float grain=mix(roadFilm(panel*vec2(4.6,8.)),.5,smoothstep(.045,.17,scale));
+    float fleck=mix(roadFilm(panel*vec2(24.,48.)),.5,smoothstep(.008,.032,scale));
+    float dust=(.112*sill+.062*arch+.068*wake)*(.48+.6*grain+.41*fleck);
+    dust*=1.-.52*wet;
+    roughnessFactor=clamp(roughnessFactor+1.12*dust-.047*wet,.13,.54);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.31,.246,.192),dust);
+   `,
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `
+    #include <normal_fragment_maps>
+    // A pressed shoulder below the window and a returned sill. Bend
+    // the reflection of the actual sky and walls, letting it open out
+    // at glancing angles. Fade subpixel folds instead of drawing stripes.
+    float crease=y-coatAxles.z+.47-.023*enamel.z;
+    float ridge=smoothstep(-.085,.027,crease)-smoothstep(.027,.28,crease);
+    float tuck=smoothstep(-.37,-.085,crease)-smoothstep(-.085,.027,crease);
+    float fold=.074*ridge-.033*tuck-.132*(1.-smoothstep(.65,1.14,y));
+    float side=smoothstep(.69,.95,pressing.w)*(1.-smoothstep(.065,.23,scale));
+    vec2 offset=abs(enamel.z-coatGrip.xy);
+    vec2 cup=vec2(max(0.,min(offset.x,offset.y)-.074)*7.8,(y-coatGrip.z+.018)*8.3);
+    float recess=1.-smoothstep(.21,1.36,dot(cup,cup));
+    fold+=.008*(grain-.5)-.31*cup.y*recess;
+    normal=normalize(normal+pressing.xyz*fold*side);
    `,
         )
         .replace(
@@ -122,10 +180,22 @@ function lacquer(mesh: Part["mesh"], refresh: () => void) {
           `
     vec3 incident=normalize(vViewPosition);
     vec3 bounced=inverseTransformDirection(reflect(-incident,normal),viewMatrix);
-    float glancing=pow(1.-clamp(dot(normal,incident),0.,1.),4.);
-    vec3 horizon=mix(vec3(.088,.082,.073),vec3(.66,.82,.97),smoothstep(-.12,.12,bounced.y));
-    vec3 mirrored=cityReflection(vViewPosition,bounced,horizon);
-    outgoingLight+=mirrored*coatTint*coatTint*(.026+glancing*.28)*(1.-dust*4.)*(1.-.57*wet);
+    float glancing=pow(1.-clamp(dot(normal,incident),0.,1.),5.);
+    // A lacquer lobe covers more than a single ray. Its angular support
+    // grows on a folded panel and its footprint grows towards distant
+    // walls. Retain nearby reflections but avoid a sharp cut where the
+    // centre ray first misses a wall at the skyline.
+    float cone=2.*roughnessFactor*roughnessFactor+.5*min(.14,length(fwidth(bounced)));
+    float sky=smoothstep(-.085-.7*cone,.105+1.2*cone,bounced.y);
+    vec3 horizon=mix(vec3(.088,.082,.073),vec3(.66,.82,.97),sky);
+    float wallDistance;
+    vec3 reflected=traceBuildings(vViewPosition,bounced,horizon,wallDistance);
+    float footprintM=cone*min(65.,wallDistance);
+    float clarity=mix(.42,1.,smoothstep(.0,.21,bounced.y))/(1.+1.4*footprintM);
+    vec3 mirrored=mix(horizon,reflected,clarity);
+    float coatWeight=(.04+glancing*.49)*(1.-clamp(dust*5.,0.,.86))*(1.-.42*wet);
+    outgoingLight=mix(outgoingLight,mirrored*coatTint*coatTint,coatWeight);
+    outgoingLight*=1.-.39*recess*side;
     #include <opaque_fragment>
    `,
         );
@@ -151,11 +221,11 @@ function load(name: string, refresh: () => void) {
                 ? 56
                 : 30;
           part.lod = attachSilhouette(mesh.geometry, levels, threshold);
-          if (mesh.material.name === "Paint") lacquer(mesh, refresh);
+          if (mesh.material.name === "Paint") lacquer(part, parts, refresh);
           if (mesh.material.name === "Smoked glass" && hasCabin(name))
             windscreen(mesh, refresh, name);
         }
-        if (hasCabin(name)) fitWheels(parts, name);
+        if (hasCabin(name)) fitWheels(parts, name, wet);
         for (const { mesh } of parts)
           if (!mesh.material.name.endsWith("leaves")) shadeModel(mesh.material);
         return parts;

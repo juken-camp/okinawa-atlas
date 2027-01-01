@@ -31,17 +31,21 @@ export function wheelPanel(part: Part, radius: number) {
     for (let k = 0; k < full; k += 3)
       fn(index.getX(k), index.getX(k + 1), index.getX(k + 2));
   }
-  function finish(limit: number) {
-    const n = points.length;
-    const xyz = new Float32Array(n * 3);
+  function finishNormals() {
+    const n = normals.length;
     const directions = new T.Int8BufferAttribute(n * 3, 3, true);
     for (let i = 0; i < n; i++) {
-      points[i].applyMatrix4(back).toArray(xyz, 3 * i);
       const v = normals[i].transformDirection(back);
       directions.setXYZ(i, v.x, v.y, v.z);
     }
-    geometry.setAttribute("position", new T.BufferAttribute(xyz, 3));
     geometry.setAttribute("normal", directions);
+  }
+  function finish(limit: number) {
+    const xyz = new Float32Array(points.length * 3);
+    for (let i = 0; i < points.length; i++)
+      points[i].applyMatrix4(back).toArray(xyz, 3 * i);
+    geometry.setAttribute("position", new T.BufferAttribute(xyz, 3));
+    finishNormals();
     const size = faces.length;
     const proxy = index.count - full;
     for (let i = full; i < index.count; i++) faces.push(index.getX(i));
@@ -51,7 +55,53 @@ export function wheelPanel(part: Part, radius: number) {
     geometry.computeBoundingBox();
     geometry.computeBoundingSphere();
   }
-  return { add, visit, finish, points, normals, faces };
+  return { add, visit, finish, finishNormals, points, normals, faces };
+}
+
+// Clipping the lower skin inserts points along the long horizontal seam
+// between the arches. On the upper skin the same edge used to span the
+// whole car. Rasterising the two edges independently left small gaps in
+// oblique views. Use the exact same vertices on both sides of the seam.
+function stitch(
+  { faces, points }: ReturnType<typeof wheelPanel>,
+  firstCut: number,
+  axles: number[],
+) {
+  const ends = [...new Set(faces)].filter((i) => i >= firstCut);
+  const count = faces.length,
+    epsilon = 1e-5;
+  for (let t = 0; t < count; t += 3)
+    for (let k = 0; k < 3; k++) {
+      const a = points[faces[t + k]];
+      const b = points[faces[t + ((k + 1) % 3)]];
+      const low = Math.min(a.z, b.z),
+        high = Math.max(a.z, b.z);
+      if (
+        low >= axles[0] ||
+        high <= axles[1] ||
+        a.y < 2 ||
+        Math.abs(a.y - b.y) > epsilon ||
+        Math.abs(a.x - b.x) > epsilon
+      )
+        continue;
+      const row = ends.filter((i) => {
+        const p = points[i];
+        return (
+          p.z > low + epsilon &&
+          p.z < high - epsilon &&
+          Math.abs(p.x - a.x) < epsilon &&
+          Math.abs(p.y - a.y) < epsilon
+        );
+      });
+      row.sort((u, v) => (points[u].z - points[v].z) * (b.z - a.z));
+      const other = faces[t + ((k + 2) % 3)];
+      for (const j of row) {
+        const i = faces[t + k];
+        if (Math.abs(points[i].z - points[j].z) < epsilon) continue;
+        faces.push(i, j, other);
+        faces[t + k] = j;
+      }
+    }
 }
 
 // Subtract the convex wheel housing from the body and floor. A rolled
@@ -118,10 +168,12 @@ function cut(
       poly = inside;
     }
   }
+  const firstCut = points.length;
   visit((a, b, c) => {
     if (lid?.has(a) && lid.has(b) && lid.has(c)) return;
     clip([a, b, c], 0);
   });
+  stitch(panel, firstCut, axles);
   finish(56);
 }
 
