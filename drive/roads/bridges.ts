@@ -196,6 +196,58 @@ function underArch(b: Details, span: Span, at: Alignment, r: number) {
   return depth;
 }
 
+// Outside the registered slab, finish only the verified walking
+// connection between the route and the sidewalk. The ordinary path
+// has no railings or lane markings. Its sides return into the bank.
+function walkApron(
+  b: Details,
+  s: Station,
+  f: Frame,
+  span: Span,
+  along: boolean,
+  d: number,
+  height: (x: number, z: number) => number,
+) {
+  const [width, l, r, L, R] = span.section;
+  const side = L ? 1 : -1;
+  const inner = width * 0.5 + (L ? l : r);
+  const outer = inner + (L || R);
+  const first = side > 0 ? inner : -outer;
+  const last = side > 0 ? outer : -inner;
+  const sign = along ? 1 : -1;
+  const land = { x: s.x, z: s.z, nx: s.nx * sign, nz: s.nz * sign };
+  const outward = f.m ? 1 : -1;
+  if (land.nx * f.nx + land.nz * f.nz < 0.9) return;
+  const slope = f.top - levelAt(span, f.m - outward);
+  const half = Math.min(s.width * 0.5, 1);
+  const row = (p: SectionPoint, m: number, low: number, high: number) => {
+    const y = f.top + 0.017 + slope * m;
+    const edge = (u: number) =>
+      Math.min(
+        -1.32,
+        69 * height(p.x + (p.nx * u) / 69, p.z + (p.nz * u) / 69) - y - 0.44,
+      );
+    const k = b.row(p, y, [
+      [low, edge(low), 0x615649],
+      [low, -0.14, 0x949183],
+      [low, 0, 0x969794],
+      [high, 0, 0x969794],
+      [high, -0.14, 0x949183],
+      [high, edge(high), 0x615649],
+    ]);
+    b.walkEnds.push(k + 2, m, 0, k + 3, m, high - low);
+    b.cap(k, 6);
+    return k;
+  };
+  // Return beneath the last ribbon triangles; the float world
+  // coordinates can leave an exposed hairline at a skew cap.
+  land.x -= (land.nz * outward * 0.075) / 69;
+  land.z += (land.nx * outward * 0.075) / 69;
+  const a = row(land, d + 0.075, -half, half),
+    z = row(f, 0, first, last);
+  b.strip(a, z, 6);
+}
+
 // A trip ending on land and a mapped bridge seldom have identical
 // sample positions or tangent. Fit a short expansion joint in metres
 // between the two cross sections. Only run on a confirmed shared node,
@@ -205,6 +257,7 @@ function joint(
   g: BufferGeometry,
   s: Station,
   off: Map<number, unknown>,
+  height?: (x: number, z: number) => number,
 ) {
   const point = bearing(g, s.index);
   if (!point || !off.has(point.span.way)) return;
@@ -213,6 +266,12 @@ function joint(
   const dir = m === 0 ? 1 : -1;
   const f = at(m),
     bridge = at(m + dir * 0.22);
+  if (point.path) {
+    const d = point.walkDistance;
+    if (height && d !== undefined && d > 0)
+      walkApron(b, s, f, span, along, d, height);
+    return;
+  }
   // A trip may end before the joint. Keep the short expansion
   // joint at the bearing, never stretch it over the approach asphalt.
   const land = {
@@ -697,6 +756,7 @@ export function bridges(
   near: Iterable<Segment> = [],
   geo?: BufferGeometry,
   walls?: number[],
+  height?: (x: number, z: number) => number,
 ) {
   const rail: RailWalls | undefined =
     walls && geo?.userData.walk && geo.userData.bridgeCount
@@ -730,7 +790,8 @@ export function bridges(
   }
   if (geo?.userData.landings && off.size)
     for (const s of samples)
-      if (s.m >= station - 470 && s.m <= station + 620) joint(b, geo, s, off);
+      if (s.m >= station - 470 && s.m <= station + 620)
+        joint(b, geo, s, off, height);
   let count = 0;
   const all = new Map([...off, ...ranges]);
   for (const { span, from, to } of all.values()) {

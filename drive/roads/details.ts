@@ -508,6 +508,7 @@ export function roadDetails(
         near,
         geo,
         walls,
+        height,
       );
       lake.update(geo, extradosed(steel, batch, slats, samples, geo));
       throughArches(steel, slats, branches, samples);

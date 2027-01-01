@@ -33,6 +33,8 @@ function incident(p: Node, span: Span, m: number, x: number, z: number) {
 }
 export type Landing = Located & {
   setback?: number;
+  path?: Pick<Span, "line">;
+  walkDistance?: number;
   axis?: { nx: number; nz: number };
 };
 

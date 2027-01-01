@@ -56,6 +56,45 @@ function align(bridge, p) {
 }
 let net, notes, last;
 const walks = [];
+// Terminal trips also need the verified, dry approach of this walking
+// edge. Stop at the first junction. These knots identify a route and
+// never extend the deck, the legal footway or the road graph.
+function approach(pair, origin, m) {
+  let a = -1;
+  for (let i = 0; i < net.n; i++) {
+    if (net.xy[2 * i] !== pair[0] || net.xy[2 * i + 1] !== pair[1]) continue;
+    assert.equal(a, -1);
+    a = i;
+  }
+  assert.ok(a >= 0);
+  const chain = [];
+  if (m > 0) chain.push([origin[0], origin[1], 0]);
+  const p = project(net.coord(a));
+  chain.push([fixed(p.x * 128), fixed(p.z * 128), fixed(m)]);
+  let prev = -1;
+  for (let j = 0; j < 5 && m < 15; j++) {
+    if (net.offsets[a + 1] - net.offsets[a] !== 2) break;
+    let k = net.offsets[a];
+    const behind = (i) =>
+      prev === -1
+        ? net.attributes[i] === (footpath | structure)
+        : net.edges[i] === prev;
+    if (behind(k) === behind(k + 1)) break;
+    if (behind(k)) k++;
+    if (net.attributes[k] !== footpath) break;
+    const b = net.edges[k],
+      q = project(net.coord(b));
+    const from = project(net.coord(a)),
+      length = q.distanceTo(from) * 69;
+    if (length < 0.1) break;
+    const d = Math.min(length, 15 - m);
+    const r = from.lerp(q, d / length);
+    chain.push([fixed(r.x * 128), fixed(r.z * 128), fixed((m += d))]);
+    prev = a;
+    a = b;
+  }
+  return chain;
+}
 for (const [road, way, area, count, first, lastPoint] of sources) {
   if (last !== area) {
     last = area;
@@ -122,6 +161,8 @@ for (const [road, way, area, count, first, lastPoint] of sources) {
     fixed(gap),
   );
   assert.ok(gap > 0.2, JSON.stringify({ road, gap }));
+  const low = -line[0][2],
+    high = line.at(-1)[2] - total;
   // Clip to the registered roadway. The land-side extension is an
   // ordinary approach, not part of the measured span.
   for (const [i, k, t] of [
@@ -135,7 +176,11 @@ for (const [road, way, area, count, first, lastPoint] of sources) {
     assert.ok(f < 1);
     line[i] = [fixed(x + f * (u - x)), fixed(z + f * (v - z)), t];
   }
-  walks.push({ road, way, axis: span.line, section: span.section, line });
+  const ends = [
+    approach(first, line[0], low),
+    approach(lastPoint, line.at(-1), high),
+  ];
+  walks.push({ road, way, axis: span.line, section: span.section, line, ends });
 }
 assert.equal(walks.length, sources.length);
 console.log(JSON.stringify(walks));

@@ -1,5 +1,5 @@
 import * as T from "three";
-import { footway, shortApproach } from "./span-footways.ts";
+import { footway, shortApproach, walkLanding } from "./span-footways.ts";
 import { boreGrades } from "./bore-grades.ts";
 import type { Bore } from "./bores.ts";
 import type { Station } from "./openings.ts";
@@ -243,6 +243,29 @@ export function fitGrades(
             first = Math.min(first, a);
             last = Math.max(last, k);
           }
+          for (const end of [0, n]) {
+            if (marks.has(end) || length < 3 || g.userData.under?.[end])
+              continue;
+            const anchor = walkLanding(p, s, path, end, step);
+            if (!anchor) continue;
+            // The OSM walk and the actual abutment can differ by
+            // centimetres. A clamped point outside the mapped path
+            // is a grade anchor only, never an active bridge sample.
+            const edge = path.line[anchor.m ? path.line.length - 1 : 0][2];
+            if (
+              (anchor.walkDistance ?? 0) <
+              -Math.abs(edge - anchor.m) - 0.02
+            ) {
+              const onDeck = hits.get(end);
+              if (!onDeck) continue;
+              marks.set(end, onDeck);
+            } else {
+              field.ends.set(end, anchor);
+              marks.set(end, anchor);
+            }
+            first = Math.min(first, end);
+            last = Math.max(last, end);
+          }
         }
       }
       // The adjoining causeway is supported on land. Match its grade
@@ -305,6 +328,11 @@ export function fitGrades(
     last = Math.max(last, i);
   };
   const riseAt = (joint: Landing, y?: number) => {
+    if (joint.path)
+      return (
+        levelAt(joint.span, joint.m) -
+        levelAt(joint.span, joint.m + (joint.m ? -1 : 1))
+      );
     const top =
       joint.setback || y === undefined ? levelAt(joint.span, joint.m) : y;
     return (top - levelAt(joint.span, joint.m + (joint.m === 0 ? 3 : -3))) / 3;
@@ -329,8 +357,10 @@ export function fitGrades(
     // The shared sidewalk is 17 mm above the span datum, including
     // its raised curb relative to the recessed background asphalt.
     const landing = field.ends.get(i);
-    const delta = landing?.setback ? landing.setback * riseAt(landing) : 0;
-    write(i, levelAt(s.span, s.m) + (span?.path ? 0.029 : delta));
+    const delta = landing
+      ? (landing.walkDistance ?? landing.setback ?? 0) * riseAt(landing)
+      : 0;
+    write(i, levelAt(s.span, s.m) + (span?.path ? 0.029 : 0) + delta);
     if (!held(i - 1) || !held(i + 1)) active.push(i);
   }
   // A real route may cross the median on a separate link, then go
@@ -350,6 +380,17 @@ export function fitGrades(
       : 0;
     return Math.abs(deck.m - end) < step * 1.6;
   };
+  // A partial trip may stop at the only measured bridge sample.
+  // Tie it to its own matched bank using the physical tangent, or
+  // the two independent terrain tapers can overwrite each other.
+  const walkRise = (tip: PointOn<Span>) => {
+    const last = tip.span.line[tip.span.line.length - 1][2],
+      edge = tip.m < last / 2 ? 0 : last;
+    return (
+      step *
+      (levelAt(tip.span, edge) - levelAt(tip.span, edge + (edge ? -1 : 1)))
+    );
+  };
   const joined = new Set<number>();
   for (let k = 1; k < active.length; k++) {
     const a = active[k - 1],
@@ -359,8 +400,8 @@ export function fitGrades(
       span < 2 ||
       span * step > 38 ||
       held(a + 1) ||
-      !held(a - 1) ||
-      !held(b + 1)
+      (!held(a - 1) && !(a === 0 && meetsWalk(a, b))) ||
+      (!held(b + 1) && !(b === n && meetsWalk(b, a)))
     )
       continue;
     const left = fills.get(a),
@@ -375,8 +416,8 @@ export function fitGrades(
     const low = y(a),
       gap = y(b) - low;
     if (Math.abs(gap) > span * step * 0.04) continue;
-    const start = low - y(a - 1),
-      end = y(b + 1) - y(b);
+    const start = a === 0 ? walkRise(marks.get(a)!) : low - y(a - 1),
+      end = b === n ? -walkRise(marks.get(b)!) : y(b + 1) - y(b);
     for (let j = a + 1; j < b; j++) {
       const t = (j - a) / span,
         u = 1 - t;
@@ -420,7 +461,7 @@ export function fitGrades(
     const joint = field.ends.get(end);
     if (!joint || active.length < 2) continue;
     const dir = end ? -1 : 1;
-    if (held(end + dir)) continue;
+    if (held(end + dir) || joined.has(end + dir)) continue;
     const far = active[end ? active.length - 2 : 1];
     if (far === end || !fills.has(far) || !held(far + dir)) continue;
     const y = p.getY(2 * end) * 69;
@@ -442,17 +483,9 @@ export function fitGrades(
       // A trip ending in the first 1.5 m has no next station
       // on the measured span. Use the abutment tangent instead.
       const tip = marks.get(end);
-      const limit =
-        tip?.path && !held(end - sign)
-          ? tip.span.line[tip.span.line.length - 1][2]
-          : undefined;
-      const edge =
-        tip && limit !== undefined && tip.m < limit * 0.5 ? 0 : limit;
       const rise =
-        tip && edge !== undefined
-          ? step *
-            (levelAt(tip.span, edge) -
-              levelAt(tip.span, edge + (edge ? -1 : 1)))
+        tip?.path && !held(end - sign)
+          ? walkRise(tip)
           : joint
             ? step * riseAt(joint, y)
             : y - p.getY(2 * (end - sign)) * 69;

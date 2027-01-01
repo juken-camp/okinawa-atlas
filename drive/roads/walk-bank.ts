@@ -1,6 +1,7 @@
 import type { BufferGeometry } from "three";
 import { BRIDGE, UNPAVED } from "../street-profile.ts";
 import type { Details } from "./details.ts";
+import { bearing } from "./grades.ts";
 import { wallAt } from "./bank-gaps.ts";
 import { distanceSquared, type Graph, type Link } from "./network.ts";
 import type { Station } from "./openings.ts";
@@ -47,7 +48,11 @@ export function walkBanks(
     return wallAt({ x, z }, 1.6, walls);
   };
   for (let i = 0; i < samples.length; i++) {
-    const mark = samples[i].onWalkway;
+    const tip =
+      i === 0 || i + 1 === samples.length
+        ? bearing(geo, samples[i].index)
+        : undefined;
+    const mark = samples[i].onWalkway ?? (tip?.path ? tip : undefined);
     if (!mark || mark.span.pair) continue;
     for (const sign of [-1, 1]) {
       if (samples[i + sign]?.onWalkway) continue;

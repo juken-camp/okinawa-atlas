@@ -293,6 +293,11 @@ export function buildBranches(
   if (geo.userData.walk && geo.userData.bridgeCount)
     for (const s of samples)
       if (s.onWalkway) (ways ??= new Set()).add(s.onWalkway.span.way);
+  if (geo.userData.walk && geo.userData.landings && samples.length)
+    for (const s of [samples[0], samples[samples.length - 1]]) {
+      const tip = bearing(geo, s.index);
+      if (tip?.path) (ways ??= new Set()).add(tip.span.way);
+    }
   const joinedWalks = ways ? new Map<Link, number>() : undefined;
   const walkEntry = ways ? entries(graph, false, ways, joinedWalks) : undefined;
   const walkCuts: number[] = [];

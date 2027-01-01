@@ -1,6 +1,7 @@
 import type { BufferAttribute } from "three";
 import links from "./span-footways.json" with { type: "json" };
 import type { Station } from "./openings.ts";
+import type { Landing } from "./landings.ts";
 import type { Span } from "./spans.ts";
 
 // The walk graph and the vehicle deck have independent centre lines. Do
@@ -18,6 +19,73 @@ export function footway(span: Span): Pick<Span, "line"> | undefined {
   )
     return;
   return { line: walk.line as Span["line"] };
+}
+
+// Recognise the unique mapped approach to the verified sidewalk.
+// A trip ending before it needs the profile, not fictitious deck
+// stations or a bridge section across the landward street.
+export function walkLanding(
+  p: BufferAttribute,
+  span: Span,
+  path: Pick<Span, "line">,
+  index: number,
+  step: number,
+): Landing | undefined {
+  const ends = links.find((w) => w.road === span.way)?.ends;
+  if (!ends || p.count < 6) return;
+  const x = (i: number) => (p.getX(i * 2) + p.getX(i * 2 + 1)) * 64;
+  const z = (i: number) => (p.getZ(i * 2) + p.getZ(i * 2 + 1)) * 64;
+  for (const [side, line] of ends.entries()) {
+    if (line.length < 2) continue;
+    const station = (i: number, fraction = 1) => {
+      const a0 = x(index),
+        b0 = z(index);
+      let low = Infinity,
+        distance = 0;
+      const u = a0 + fraction * (x(i) - a0),
+        v = b0 + fraction * (z(i) - b0);
+      for (let j = 1; j < line.length; j++) {
+        const [a, b, m] = line[j - 1],
+          [X, Z, M] = line[j],
+          dx = X - a,
+          dz = Z - b;
+        // A verified deck hit can straddle the first bend. Retain
+        // its measured station only when the dry samples also match.
+        const limit = i === index && j === 1 && m === 0 ? -step / (M - m) : 0;
+        const t = Math.max(
+          limit,
+          Math.min(1, ((u - a) * dx + (v - b) * dz) / (dx * dx + dz * dz)),
+        );
+        const gap = (Math.hypot(u - a - t * dx, v - b - t * dz) * 69) / 128;
+        if (gap < low) {
+          low = gap;
+          distance = m + t * (M - m);
+        }
+      }
+      if (low <= (i === index || fraction < 1 ? 0.05 : 0.18)) return distance;
+    };
+    const d = station(index);
+    if (d === undefined || d > 10) continue;
+    const run = line[line.length - 1][2] - d;
+    if (run < 0.8) continue;
+    const count = Math.min(run >= step * 2 ? 2 : 1, p.count / 2 - 1);
+    let j = 1;
+    for (; j <= count; j++) {
+      // Do not use an observation beyond the first mapped fork.
+      const fraction = Math.min(1, run / step);
+      const m = station(index ? index - j : j, fraction);
+      if (m === undefined || Math.abs(m - d - step * j * fraction) > 0.18)
+        break;
+    }
+    if (j > count)
+      return {
+        span,
+        path,
+        m: side ? span.line[span.line.length - 1][2] : 0,
+        along: !!side === (index === 0),
+        walkDistance: d,
+      };
+  }
 }
 
 // A route ending just over a bearing may have only one station
