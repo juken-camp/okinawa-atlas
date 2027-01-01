@@ -53,6 +53,32 @@ type Hit = { index: number; m: number; d2: number };
 const dist = (a: Point, b: Point) =>
   ((a.x - b.x) ** 2 + (a.z - b.z) ** 2) * 69 ** 2;
 
+const projectionReach = 0.06;
+const runSize = 16;
+
+// Controls are collected across the whole surrounding street graph.
+// project first tests the start of a leg against a square. Skip runs
+// only if all those starts would fail. Keep the original tie order.
+function controlBounds(samples: Station[]) {
+  const runs = [];
+  for (let i = 0; i + 1 < samples.length; i += runSize) {
+    const end = Math.min(i + runSize, samples.length - 1);
+    let x = Infinity,
+      z = Infinity,
+      X = -Infinity,
+      Z = -Infinity;
+    for (let j = i; j < end; j++) {
+      const p = samples[j];
+      x = Math.min(x, p.x);
+      z = Math.min(z, p.z);
+      X = Math.max(X, p.x);
+      Z = Math.max(Z, p.z);
+    }
+    runs.push({ x, z, X, Z });
+  }
+  return runs;
+}
+
 // Project to the local polyline, not just the nearest sample or the first
 // station that entered a search circle.
 function project(
@@ -61,7 +87,11 @@ function project(
   x: number,
   z: number,
 ): Hit | undefined {
-  if (Math.abs(a.x - x) > 0.06 || Math.abs(a.z - z) > 0.06) return;
+  if (
+    Math.abs(a.x - x) > projectionReach ||
+    Math.abs(a.z - z) > projectionReach
+  )
+    return;
   const u = x - a.x,
     v = z - a.z,
     dx = b.x - a.x,
@@ -222,11 +252,24 @@ export function openings(
 
   const points: { m: number; kind: number }[] = [];
   const crossings: Crossing[] = [];
+  const runs = graph.controls.length >= 16 ? controlBounds(samples) : undefined;
   for (const control of graph.controls) {
     const [kind, x, z, , , , detail] = control;
     if (kind === -2 && detail?.marking === 1) continue;
     let best: Hit | undefined;
     for (let i = 0; i < samples.length - 1; i++) {
+      if (runs && i % runSize === 0) {
+        const r = runs[i / runSize];
+        if (
+          r.x - x > projectionReach ||
+          x - r.X > projectionReach ||
+          r.z - z > projectionReach ||
+          z - r.Z > projectionReach
+        ) {
+          i += runSize - 1;
+          continue;
+        }
+      }
       const q = project(samples[i], samples[i + 1], x, z);
       if (q && q.d2 < (best?.d2 ?? Infinity)) best = q;
     }

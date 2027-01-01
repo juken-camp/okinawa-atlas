@@ -8,6 +8,7 @@ import {
   centre,
 } from "../../scripts/roads/model.mjs";
 import { BRIDGE } from "../../drive/street-profile.ts";
+import { wallLimits } from "../../drive/roads/facades.ts";
 import { facadeTest } from "../../scripts/roads/facade-test.mjs";
 
 function wall(distance = 2.6, a = -3, b = 6) {
@@ -178,5 +179,19 @@ test("建物の角が断面の途中に来ても、薄い袖壁の裏に歩道�
           ((v.getX(a < 0 ? 58 : 62) - v.getX(60)) * Math.abs(a)) / 1.5);
       assert.ok(edge > 0.01, a + " m, gap " + edge);
     });
+  }
+});
+
+test("建物の検索は負座標・符号ビット・同じビットに重なる別の街区を区別する", () => {
+  for (const [x, z] of [[-1750, -0.1], [181, 7.99], [-405, -80.01]]) {
+    const s = { x, z, nx: 1, nz: 0, m: 0, width: 4, link: { kind: 5 } };
+    const samples = [s, { ...s, x: x + 16 }, { ...s, z: z + 8 }];
+    const side = (m) => [x + m / 69, z - 0.02, x + m / 69, z + 0.02];
+    const walls = [[...side(3), ...side(-4)]];
+    for (const radius of [8.5, 10.3]) {
+      const { left, right } = wallLimits(samples, walls, 1.5, radius);
+      assert.deepEqual([...left], [3, Infinity, Infinity]);
+      assert.deepEqual([...right], [4, Infinity, Infinity]);
+    }
   }
 });

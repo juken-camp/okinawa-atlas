@@ -44,12 +44,16 @@ export function wallLimits(
   if (!walls.length) return;
   const right = new Float32Array(samples.length).fill(Infinity),
     left = right.slice(),
-    cells = new Map<number, number[]>();
+    cells = new Map<number, number[]>(),
+    occupied = new Uint32Array(64);
   const cell = (n: number) => Math.floor(n * 4);
   for (let i = 0; i < samples.length; i++) {
     const s = samples[i];
     if (!eligible(s)) continue;
     const key = cell(s.x) * 65536 + cell(s.z);
+    // Most facade cells are empty. Hash the same key into 64 rows of
+    // 32 bits. Collisions only trigger an extra exact map lookup.
+    occupied[(key >> 16) & 63] |= 1 << (key & 31);
     let set = cells.get(key);
     if (!set) cells.set(key, (set = []));
     set.push(i);
@@ -76,7 +80,9 @@ export function wallLimits(
         jmax = cell(Math.max(z, Z) + reach);
       for (let i = cell(Math.min(x, X) - reach); i <= imax; i++)
         for (let j = cell(Math.min(z, Z) - reach); j <= jmax; j++) {
-          const list = cells.get(i * 65536 + j);
+          const key = i * 65536 + j;
+          if (!(occupied[(key >> 16) & 63] & (1 << (key & 31)))) continue;
+          const list = cells.get(key);
           if (!list) continue;
           for (const id of list) {
             const s = samples[id],
