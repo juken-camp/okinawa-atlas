@@ -19,6 +19,7 @@ import osmium as osm
 from shapely import Point, Polygon, prepare, union_all
 
 SOURCES = Path(__file__).with_name("toilet-sources.json")
+REVIEW = Path(__file__).with_name("toilet-review.json")
 OTHER_ISLANDS = {"与那国町", "北大東村", "南大東村", "多良間村"}
 BLOCKED = re.compile(r"閉鎖|使用不可|休止|工事|廃止|改修|使えない|利用不可|撤去|休業|立入|故障|関係者|利用できない")
 SPOTS = {
@@ -54,6 +55,9 @@ def districts():
 
 def toilets(folder, borders, download):
     """Okinawa DPF, CC BY 4.0. Records describe a facility, not a cubicle."""
+    # See docs/toilet-review.md. Source IDs may be blank and row order
+    # can change. Match the complete reviewed record, never just a name.
+    held = {tuple(row) for row in json.loads(REVIEW.read_text())}
     for source in json.loads(SOURCES.read_text()):
         city = source["city"]
         path = folder / (city + ".csv")
@@ -100,12 +104,20 @@ def toilets(folder, borders, download):
             if BLOCKED.search(str(row)):
                 reasons["restricted"] += 1
                 continue
+            key = (city, text(row["名称"]), text(row.get("所在地_連結表記")), lon, lat)
+            if key in held:
+                held.remove(key)
+                reasons["unconfirmed"] += 1
+                continue
             flag = (int(row.get("車椅子使用者用トイレ有無") == "有")
                     + 2 * int(row.get("乳幼児用設備設置トイレ有無") == "有"))
             count += 1
             yield [text(row["名称"]), lon, lat, city, text(row["設置位置"]),
                    flag, text(row.get("名称_カナ"))]
         print(city, "accept", count, "of", len(records), dict(reasons))
+    # Do not let an edited row slip back into search on a source update.
+    if held:
+        raise ValueError(f"Review changed municipal records before importing: {sorted(held)}")
 
 
 def reference(lon, lat, grid):
@@ -203,18 +215,24 @@ def amenities(file, borders):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("pbf", type=Path)
+    parser.add_argument("pbf", type=Path, nargs="?")
+    parser.add_argument("--municipal-only", action="store_true",
+                        help="Omit the PBF and rebuild only municipal-restrooms.bin")
     parser.add_argument("csv_folder", type=Path)
     parser.add_argument("--download", action="store_true")
     parser.add_argument("--dest", type=Path, default=Path("public"))
     args = parser.parse_args()
+    if args.municipal_only != (args.pbf is None):
+        parser.error("Pass PBF and CSV_FOLDER, or --municipal-only CSV_FOLDER")
     areas = districts()
     municipal = list(toilets(args.csv_folder, areas, args.download))
-    rows = list(amenities(args.pbf, areas))
-    nodes = json.loads(subprocess.check_output(
-        ["node", "scripts/fixture-aspect.mjs"],
-        input=json.dumps(rows).encode("utf-8")))
-    print(Counter(p[0] for p in nodes))
+    if not args.municipal_only:
+        rows = list(amenities(args.pbf, areas))
+        nodes = json.loads(subprocess.check_output(
+            ["node", "scripts/fixture-aspect.mjs"],
+            input=json.dumps(rows).encode("utf-8")))
+        print(Counter(p[0] for p in nodes))
     args.dest.mkdir(parents=True, exist_ok=True)
     write(args.dest, "municipal-restrooms", municipal)
-    write(args.dest, "amenities", nodes)
+    if not args.municipal_only:
+        write(args.dest, "amenities", nodes)
