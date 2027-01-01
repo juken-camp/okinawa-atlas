@@ -44,7 +44,10 @@ export const windowBays = `
           float shadeID=fract(.31*bayIndex.x+.25*seed+.367*storey);
           float sideStrip=abs(fract(facade.x+.5)-.5);
           float fadeRC=1.-smoothstep(.048,.16,length(pixel));
-          if(curtain){
+          // On an unmarked return, keep the ground-floor pane, podium
+          // and AC fixings. The upper column uses an existing stair screen.
+          bool landing=role==0. && storey>.5 && bayIndex.x+1.==floor(style/8.);
+          if(curtain||landing){
             // Brushed aluminium, a deep lintel, split panes, insect screens,
             // and an exposed band of slab below each opening.
             float gap=sliding?.113:ribbon?.026:screen?.075:.006;
@@ -92,7 +95,7 @@ export const windowBays = `
             }
             // Occasionally blank a whole bay for a vertical stair core;
             // the index is independent of floor, viewpoint and time.
-            float core=step(.83,fract(bayIndex.x*.381+seed*.57))*step(.32,seed)*(1.-showDoor);
+            float core=landing?1.:step(.83,fract(bayIndex.x*.381+seed*.57))*step(.32,seed)*(1.-showDoor);
             // The RC wall of the staircase is opaque. Keep the
             // ventilation screen recessed within the edge of the slab.
             vec3 stair=plaster*(.93-.077*groove-.19*shoulder);
@@ -126,6 +129,7 @@ export const windowBays = `
               stair=mix(stair,vent,slit);
             }
             wall=mix(wall,stair,core);
+            if(landing)baySample.a=1.;
             glazingArea=opening*(1.-frame)*(1.-slat)*(1.-core);
             inset=opening*(1.-smoothstep(.0,.074,subEdge))*(1.-core);
           }else if(panel>1.5){

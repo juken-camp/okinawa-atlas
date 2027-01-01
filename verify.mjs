@@ -1251,3 +1251,6 @@ import "./tests/selected-place.test.mjs";
 import "./tests/walk-course.test.mjs";
 import "./tests/venue-search.test.mjs";
 import "./tests/parking-proximity.test.mjs";
+import "./tests/stair-return.test.mjs";
+import "./tests/opaque-shop.test.mjs";
+import "./tests/stair-screen.test.mjs";

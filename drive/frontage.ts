@@ -138,6 +138,38 @@ export async function district(
   };
 }
 
+// Select one transverse wall using only this ring and its likely frontage.
+// The stair is illustrative. Nothing about access or actual facilities is
+// inferred for a recorded entrance, school, shop, home or industrial site.
+function stairSide(b: number[], front: number) {
+  const n = (b.length - 1) / 2;
+  if (n < 4 || front < 0 || front >= n || n % 1) return 0;
+  const a = 1 + front * 2, d = 1 + ((front + 1) % n) * 2;
+  const fx = b[d] - b[a], fz = b[d + 1] - b[a + 1];
+  const scale = (69 / 128) ** 2, depth = fx * fx + fz * fz;
+  if (depth * scale < 25) return 0;
+  let best = 0, side = 0;
+  for (let i = 0; i < n; i++) {
+    if (i === front) continue;
+    const j = 1 + i * 2, k = 1 + ((i + 1) % n) * 2;
+    const dx = b[k] - b[j], dz = b[k + 1] - b[j + 1];
+    const width = dx * dx + dz * dz;
+    if (width * scale < 7.65 ** 2 || width * scale > 21 ** 2 ||
+        width > 2.25 * depth) continue;
+    const cross = fx * dz - fz * dx;
+    if (cross * cross < .58 * width * depth) continue;
+    // Prefer an orthogonal return. Keep the sign of the end furthest
+    // from the frontage even if the polygon's winding is reversed.
+    const score = Math.abs(cross);
+    if (score > best) {
+      const start = fx * (b[j + 1] - b[a + 1]) - fz * (b[j] - b[a]);
+      side = Math.abs(start) > Math.abs(start + cross) ? i + 1 : -i - 1;
+      best = score;
+    }
+  }
+  return side;
+}
+
 export function appearance(b: number[], variant: number) {
   const code = facings.get(b) ?? 0;
   const use = code & 7;
@@ -177,6 +209,8 @@ export function appearance(b: number[], variant: number) {
     parapet: !!retail?.parapet && !plateau.has(b) && !localGsi.has(b),
     family,
     entrance,
+    stair: entrance === 4 && use !== 3 && !schoolArea.has(b) && regionalHeight(b) >= 5.8
+      ? stairSide(b, edge) : 0,
     industrial,
     plateau: plateau.has(b),
     surveyed: localGsi.has(b),

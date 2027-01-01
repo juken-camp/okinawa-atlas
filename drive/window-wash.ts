@@ -74,7 +74,12 @@ export function lowWindows({ x: ox, z: oz, buildings }: WindowDistrict) {
         width,
         height,
       );
-      if (role === 5) continue;
+      // An opaque parapet has no rooms. displayLamps supplies its shopfront.
+      if (role >= 5) continue;
+      // Match the opaque stair screen of each generated glass elevation.
+      // As in the visible pass, its door strip stays open above the lobby.
+      const stamp = fract(Math.floor((id % 512) * 0.25) * 0.618034);
+      const screened = layout > 1 && stamp >= 0.32;
       const windowsPerBay = layout < 2 || layout === 4 ? 3 : 2;
       const columns = span * windowsPerBay,
         door = (id >> 12) & 63;
@@ -82,7 +87,12 @@ export function lowWindows({ x: ox, z: oz, buildings }: WindowDistrict) {
       for (let k = 0; k < Math.min(stories, 2); k++) {
         const y = floor + ((k + 0.55) * (height - rise)) / stories;
         for (let j = 0; j < columns; j++) {
-          if (!k && role && Math.floor(j / windowsPerBay) === door) continue;
+          const entry = role !== 0 && Math.floor(j / windowsPerBay) === door;
+          if (!k && entry) continue;
+          if (screened && !entry && fract(j * 0.381 + stamp * 0.57) >= 0.83)
+            continue;
+          // Role 0 uses this field for a one-based stair column upstairs.
+          if (k && !role && door === j + 1) continue;
           const t = (j + 0.5) / columns,
             u = a.x + dx * t,
             v = a.y + dz * t;

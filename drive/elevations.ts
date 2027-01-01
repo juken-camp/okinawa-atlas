@@ -19,6 +19,42 @@ export function buildingSeed(b: number[]) {
   return (s ^ (s >>> 16)) >>> 0;
 }
 
+// Reserve one column above the ground floor at the rear of a return.
+// The door field is otherwise unused on role 0. All three passes read the
+// same one-based column and keep the original room addresses elsewhere.
+function landing(
+  side: number,
+  width: number,
+  height: number,
+  stories: number,
+  span: number,
+  layout: number,
+  family: number,
+  seed: number,
+) {
+  const count = span * (layout === 0 || layout === 4 ? 3 : 2);
+  const bay = width / count;
+  if (
+    stories < 2 || count < 3 || bay < 2.1 || bay > 4.05 ||
+    bay * height * (stories - 1) > 80 * stories
+  ) return 0;
+  const fromLeft = side > 0;
+  const code = (seed >>> 6) % 127;
+  const key = (code * .618034) % 1;
+  if (layout === 0 && family === 0) {
+    // The white atlas has a compressor and a shared pipe on the first
+    // two cells. Use only the other cell, respecting the atlas reversal.
+    const strip = fromLeft ? 0 : span - 1;
+    const flip = (strip * 113 + Math.floor(key * 256) * 47) % 256 >= 128;
+    return strip * 3 + (flip ? 1 : 3);
+  }
+  // Do not double up a pre-existing stair in the glazed elevations.
+  if (layout !== 0 && key >= .32)
+    for (let i = 0; i < count; i++)
+      if ((i * .381 + key * .57) % 1 >= .83) return 0;
+  return fromLeft ? 1 : count;
+}
+
 export function elevation(
   style: Style,
   seed: number,
@@ -77,7 +113,11 @@ export function elevation(
   const pitch = layout === 3 ? 7.9 : industrial ? 13 : layout === 4 ? 7.2 : 9;
   const span = Math.max(1, Math.round(width / pitch));
   const door = role > 0 && role < 5;
-  const bay = door ? Math.min(62, Math.floor(span / 2)) : 0;
+  const bay = door
+    ? Math.min(62, Math.floor(span / 2))
+    : role === 0 && Math.abs(style.stair) === face + 1
+      ? landing(style.stair, width, height, stories, span, layout, family, seed)
+      : 0;
   // Integers remain exact even on Float32. No extra vertex buffers or
   // materials. The roof and the physical reveals use negative IDs.
   const id =

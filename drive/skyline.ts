@@ -134,12 +134,22 @@ export function reflections(
     float panes=smoothstep(gap-blur,gap+blur,metal)*smoothstep(low-blur,low+blur,st.y)
              *(1.-smoothstep(high-blur,high+blur,st.y));
     float openArea=curtain?panes:smoothstep(.12,.43,1.-wall.a);
-    if(curtain){
+    bool landing=role==0. && indexRC.y>.5 && bay+1.==floor(style/8.);
+    if(curtain||landing){
       vec3 tint=vec3(.059,.125,.164)*(.55+.8*fract(bay*.17+indexRC.y*.71+seed));
       vec3 plaster=mix(vec3(.51,.49,.425),vec3(.84,.82,.764),fract(seed*6.112));
       plaster=mix(plaster,vec3(.53,.56,.57),.66*smoothstep(.7,1.,seed));
       if(frame)plaster*=mix(vec3(.39,.43,.47),vec3(.82,.83,.715),seed);
-      paint=mix(plaster*(.85+.23*wall.r),tint,openArea);
+      // The same vertical stair opening as the main facade. Door
+      // strips can still have rooms above the lobby.
+      bool core=landing||(seed>=.32 && fract(bay*.381+seed*.57)>=.83
+                        && (role==0.||indexRC.x!=floor(style/8.)));
+      if(core){
+        float centre=abs(windowX-.5)*(sliding?2.24:3.15);
+        float vent=(1.-smoothstep(.38,.62,centre))*smoothstep(.06,.19,min(st.y,1.-st.y));
+        paint=plaster*(.91-.38*vent);
+        openArea=0.;
+      }else paint=mix(plaster*(.85+.23*wall.r),tint,openArea);
     }
     float balcony=gallery?(.89-.18*step(.5,indexRC.y)):1.;
     float base=.41+.59*smoothstep(0.,.67,uv.y);
