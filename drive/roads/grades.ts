@@ -1,5 +1,5 @@
 import * as T from "three";
-import { footway } from "./span-footways.ts";
+import { footway, shortApproach } from "./span-footways.ts";
 import { boreGrades } from "./bore-grades.ts";
 import type { Bore } from "./bores.ts";
 import type { Station } from "./openings.ts";
@@ -38,6 +38,7 @@ function project<T extends Pick<Span, "line">>(
   step: number,
   trace: Pick<Span, "line"> = span,
   distance = 1.15,
+  terminals = false,
 ) {
   const p = g.attributes.position;
   let x0 = Infinity,
@@ -70,6 +71,32 @@ function project<T extends Pick<Span, "line">>(
       span,
       path: trace === span ? undefined : trace,
     };
+    // The mapped sidewalk can end a fraction before the actual deck.
+    // Recover the station of a clamped hit within its existing 18 cm
+    // tolerance. Never extend the measured road or accept a new hit.
+    if (s && terminals) {
+      const line = trace.line,
+        end = line.length - 1;
+      const tip = s.m === line[0][2] ? 0 : s.m === line[end][2] ? end : -1;
+      if (tip >= 0) {
+        const [a, b, m] = line[tip],
+          [x, z, M] = line[tip === 0 ? 1 : end - 1];
+        const f =
+          ((u * 128 - a) * (x - a) + (v * 128 - b) * (z - b)) /
+          ((x - a) ** 2 + (z - b) ** 2);
+        if (f < 0)
+          s.m = T.MathUtils.clamp(
+            m + f * (M - m),
+            0,
+            span.line[span.line.length - 1][2],
+          );
+      }
+    }
+    if (s && terminals && (i === 0 || i === count)) {
+      a = Math.min(a, i);
+      b = i;
+      stations.set(i, s);
+    }
     if (s && last && Math.abs(s.m - last.m) <= step * 1.25 + 0.05) {
       a = Math.min(a, i - 1);
       b = i;
@@ -187,18 +214,30 @@ export function fitGrades(
         const path = footway(s);
         if (path) {
           const hits = new Map<number, PointOn<Span>>();
-          const [i, j] = project(g, s, hits, n, step, path, 0.18);
+          const [i, j] = project(g, s, hits, n, step, path, 0.18, true);
           for (let k = i; k <= j; k++) {
             if (!hits.has(k)) continue;
             const a = k,
               start = hits.get(a)!;
             while (k < j && hits.get(k + 1)?.along === start.along) k++;
-            // A short trip may lie entirely on the footway.
-            if (
-              Math.abs(hits.get(k)!.m - start.m) < 9 &&
-              (a !== 0 || k !== n || length < 3)
-            )
-              continue;
+            // A short trip may lie entirely on the footway, or stop
+            // just beyond its measured abutment. A tangential contact
+            // elsewhere and intermediate crossings do not qualify.
+            const stop = hits.get(k)!;
+            const run = Math.abs(stop.m - start.m);
+            if (run < 9 && (a !== 0 || k !== n || length < 3)) {
+              if (length < 3 || (a !== 0 && k !== n)) continue;
+              const joint = a === 0 ? stop.m : start.m;
+              const far = start.along === (a === 0);
+              const end = path.line[far ? path.line.length - 1 : 0][2];
+              if (
+                Math.abs(joint - end) > step + 0.2 ||
+                run < 0.86 * step * (k - a) ||
+                (k - a < 2 &&
+                  !shortApproach(p, path, far, a === 0 ? 0 : n, step))
+              )
+                continue;
+            }
             for (let t = a; t <= k; t++)
               if (!marks.has(t)) marks.set(t, hits.get(t)!);
             first = Math.min(first, a);
@@ -395,11 +434,25 @@ export function fitGrades(
       let y = p.getY(2 * end) * 69;
       const startY = y;
       const joint = field.ends.get(end);
-      const rise = joint
-        ? ((y - levelAt(joint.span, joint.m + (joint.m === 0 ? 3 : -3))) *
-            step) /
-          3
-        : y - p.getY(2 * (end - sign)) * 69;
+      // A trip ending in the first 1.5 m has no next station
+      // on the measured span. Use the abutment tangent instead.
+      const tip = marks.get(end);
+      const limit =
+        tip?.path && !held(end - sign)
+          ? tip.span.line[tip.span.line.length - 1][2]
+          : undefined;
+      const edge =
+        tip && limit !== undefined && tip.m < limit * 0.5 ? 0 : limit;
+      const rise =
+        tip && edge !== undefined
+          ? step *
+            (levelAt(tip.span, edge) -
+              levelAt(tip.span, edge + (edge ? -1 : 1)))
+          : joint
+            ? ((y - levelAt(joint.span, joint.m + (joint.m === 0 ? 3 : -3))) *
+                step) /
+              3
+            : y - p.getY(2 * (end - sign)) * 69;
       if (joint) {
         if (sign !== (end ? -1 : 1)) continue;
         if (landingGrade(g, end, step, y, rise, initial, marks, write))

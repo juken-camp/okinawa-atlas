@@ -1,4 +1,4 @@
-// node scripts/roads/span-walk-audit.mjs [name]  (Node 24, offline)
+// node scripts/roads/span-walk-audit.mjs [--partial|--joints|--short] [name]  (Node 24, offline)
 // OpenStreetMap contributors. Public walking graph endpoints in the
 // development set. Include the bridge, the continuing footway and the
 // observed trip from the approach roads. No lane-end route shortcuts.
@@ -10,6 +10,7 @@ import { levelAt } from "../../drive/roads/spans.ts";
 import { BRIDGE } from "../../drive/street-profile.ts";
 import links from "../../drive/roads/span-footways.json" with { type: "json" };
 
+import { coord, plan, pathAt } from "./courses.mjs";
 import { bridgeWalks } from "./bridge-walks.mjs";
 
 const spans = new Map();
@@ -186,9 +187,83 @@ export async function checkSpanWalk(c, sharedHeight) {
   );
   return result;
 }
+// Move the public search endpoints and submit each direction independently.
+// The graph can route back onto the roadway for a partial crossing.
+function additionalWalks(set) {
+  const all = bridgeWalks();
+  const runs = [];
+  for (const path of all) {
+    if (!path.id.startsWith("path-") || path.id.endsWith("-rev")) continue;
+    if (set === "joints" && !path.id.startsWith("path-coast11963965")) continue;
+    const outer = all.find(
+      (q) =>
+        q.id.startsWith("outer-") &&
+        !q.id.endsWith("-rev") &&
+        q.way === path.way,
+    );
+    const { route } = plan(path);
+    const { at } = pathAt(route);
+    const name = path.id.slice(5);
+    const pin = (f) => ({ ...coord(at(f)), name });
+    const add = (key, from, to) => {
+      const id = key + "-" + name;
+      runs.push(
+        { ...path, id, from, to },
+        { ...path, id: id + "-rev", reverse: true, from: to, to: from },
+      );
+    };
+    switch (set) {
+      case "joints":
+        for (const f of [0.318, 0.447, 0.56, 0.68, 0.785, 0.926]) {
+          add("entry" + f, outer.from, pin(f));
+          add("exit" + f, pin(1 - f), outer.to);
+        }
+        break;
+      case "partial":
+        add("entry", outer.from, pin(0.62673));
+        add("exit", pin(0.21917), outer.to);
+        add("part", pin(0.2573), pin(0.83551));
+        add("near", pin(0.513), pin(0.513 + Math.min(0.1, 6.8 / route.length)));
+        break;
+      case "short":
+        for (const m of [3.25, 4.25, 5.5, 6.5, 8.75, 10.5, 11.9]) {
+          add("start" + m, outer.from, pin(m / route.length));
+          add("end" + m, pin(1 - m / route.length), outer.to);
+        }
+        break;
+      default:
+        throw Error("Unknown walking audit set: " + set);
+    }
+  }
+  return runs;
+}
+
+// A mapped footway can start before its physical span. A trip ending
+// on that approach is not a deck test. Establish separation independently
+// of the renderer: all path vertices and all deck stations must lie on
+// opposite sides of a bearing plane. This also separates every segment.
+function outsideSpan(c) {
+  const span = spans.get(links.find((w) => w.way === c.way).road);
+  const { points } = pathAt(plan(c).route);
+  const line = span.line;
+  for (const i of [0, line.length - 1]) {
+    const [x, z] = line[i],
+      [u, v] = line[i === 0 ? 1 : i - 1];
+    const d = Math.hypot(u - x, v - z);
+    const project = (a, b) => ((a - x) * (u - x) + (b - z) * (v - z)) / d;
+    if (!line.every(([a, b]) => project(a, b) >= 0)) continue;
+    let gap = Infinity;
+    for (const p of points)
+      gap = Math.min(gap, (-project(p.x * 128, p.z * 128) * 69) / 128);
+    if (gap > 0.05) return gap;
+  }
+}
+
 if (import.meta.main) {
-  const runs = bridgeWalks().filter((c) =>
-    c.id.includes(process.argv[2] ?? ""),
+  const args = process.argv.slice(2);
+  const option = args[0]?.startsWith("--") ? args.shift().slice(2) : "";
+  const runs = (option ? additionalWalks(option) : bridgeWalks()).filter((c) =>
+    c.id.includes(args[0] ?? ""),
   );
   if (!runs.length) throw Error("No matching development walk");
   const modes =
@@ -196,11 +271,24 @@ if (import.meta.main) {
       ? [false, true]
       : [process.env.SHARED_HEIGHT === "1"];
   let count = 0,
+    outside = 0,
     tagged = 0,
     free = Infinity,
     failed = 0;
   for (const shared of modes)
     for (const run of runs) {
+      const approach = option === "short" && outsideSpan(run);
+      if (approach) {
+        console.log(
+          JSON.stringify({
+            id: run.id,
+            sharedHeight: shared,
+            approachOnlyMetres: approach,
+          }),
+        );
+        outside++;
+        continue;
+      }
       const r = await checkSpanWalk(run, shared);
       console.log(JSON.stringify(r));
       count += r.count;
@@ -210,12 +298,13 @@ if (import.meta.main) {
     }
   console.error(
     JSON.stringify({
-      runs: runs.length * modes.length,
+      runs: runs.length * modes.length - outside,
+      ...(option === "short" ? { outside } : {}),
       count,
       tagged,
       free,
       failed,
     }),
   );
-  if (failed) process.exitCode = 1;
+  if (failed || !count) process.exitCode = 1;
 }
