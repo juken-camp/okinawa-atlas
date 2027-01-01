@@ -34,6 +34,10 @@ const browser = wk
 const noSurvey = env.NO_SURVEY === "1",
   noExtra = env.NO_EXTRA === "1";
 const frames = Number(env.FRAMES ?? 12);
+// Short, fixed steps let a moving pedestrian sample a narrow trunk.
+// Record the cadence, including the default used by earlier comparisons.
+const stepMs = Number(env.STEP_MS ?? 200);
+assert.ok(Number.isFinite(stepMs) && stepMs > 0 && stepMs <= 200);
 const stroll = env.STROLL ? "Key" + env.STROLL : "";
 assert.ok(!stroll || /^Key[WASD]$/.test(stroll));
 const save = (file, data) =>
@@ -60,6 +64,11 @@ async function capture(course) {
     );
     if (env.STATION) course = { ...course, metres: +env.STATION };
   }
+  if (env.TRIP_MODE) {
+    assert.equal(env.COURSES, course.id);
+    assert.ok(!course.holdout && ["car", "walk"].includes(env.TRIP_MODE));
+    course = { ...course, mode: env.TRIP_MODE };
+  }
   if (env.REVERSE_PIN) assert.ok(env.PIN_VIEW);
   let trip = plan(course);
   let point = station(course, trip.route);
@@ -72,6 +81,7 @@ async function capture(course) {
     assert.equal(pin.point.seek, point.seek);
     assert.equal(pin.length, trip.route.length);
     assert.ok(pin.rows.length >= frames);
+    if (frames) assert.equal(pin.stepMs ?? 200, stepMs);
     if (env.REVERSE_PIN) {
       // Separate static experiment. Route through the real graph in the
       // opposite direction and require the two stations to coincide.
@@ -612,11 +622,11 @@ async function capture(course) {
       );
       await settle();
       await f.evaluate(
-        ({ frames, record, stroll }) => {
+        ({ frames, record, stroll, stepMs }) => {
           const v = document.getElementById("speed");
           v.value = parent.ride.mode === "walk" ? "5" : "2";
           v.dispatchEvent(new Event("change"));
-          roadProbe.delta = 200;
+          roadProbe.delta = stepMs;
           roadProbe.record = record;
           roadProbe.steps = frames;
           if (stroll) {
@@ -627,7 +637,7 @@ async function capture(course) {
             );
           } else document.getElementById("play").click();
         },
-        { frames, record: env.PERF !== "1", stroll },
+        { frames, record: env.PERF !== "1", stroll, stepMs },
       );
       await f.waitForFunction(
         () => !roadProbe.steps || parent.signals.ended || parent.signals.error,
@@ -689,6 +699,7 @@ async function capture(course) {
     }
     const stats = {
       course,
+      stepMs,
       length: trip.route.length,
       gaps: trip.route.gaps,
       point,

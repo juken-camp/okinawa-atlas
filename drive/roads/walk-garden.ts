@@ -1,14 +1,51 @@
 import { MathUtils, type BufferGeometry, type Vector3 } from "three";
-import { BRIDGE, LIT, NO_WALK, SIDEWALK, UNPAVED } from "../street-profile.ts";
+import {
+  BRIDGE,
+  LIT,
+  NO_WALK,
+  SIDEWALK,
+  UNPAVED,
+  vergePlan,
+} from "../street-profile.ts";
 
 const cell = (x: number, z: number) =>
   Math.floor(x / 6) * 65536 + Math.floor(z / 6);
 type Step = { x: number; z: number; y: number };
 
+// Low forks of the illustrative tree and kokusai/tree rotations. Inward
+// reach at head height for a neutral scale, its variation in props.ts,
+// and the position of the fork along the road, in metres.
+const forks = [
+  [1.11, 0.13, -0.94],
+  [1.31, 0.13, -0.61],
+  [1.62, 0.11, -0.75],
+  [1.37, 0.09, -0.27],
+  [1.7, 0.06, -0.3],
+  [1.51, 0.06, 0.15],
+];
+
+function lowFork(i: number, seed: number, w: number, bits: number) {
+  if (bits & (BRIDGE | UNPAVED | NO_WALK) || (w < 4.5 && !(bits & SIDEWALK)))
+    return;
+  // scenery.ts omits side +1 when walking. A shared slot must never
+  // suppress a lamp or bed if the host classifies this verge differently.
+  const k = (i * 113 + 341 + seed - 2) % 17;
+  if (k % 3 !== 0) return;
+  const city = vergePlan("urban", bits, w, -1, i, seed);
+  const park = vergePlan("park", bits, w, -1, i, seed);
+  if (city.light || city.bed || park.light || park.bed) return;
+  if (city.tree || park.tree) return forks[k / 3];
+}
+
 // A decorative service pole has a base radius of at most 19 cm.
 // Match the mapped-support clearance (27 cm body, 13 cm spare),
 // accounting for the half-step between the existing samples.
-function blocksPost(body: Map<number, Step[]>, x: number, z: number, y: number) {
+function blocksPost(
+  body: Map<number, Step[]>,
+  x: number,
+  z: number,
+  y: number,
+) {
   const id = cell(x, z);
   for (let a = -1; a <= 1; a++)
     for (let b = -1; b <= 1; b++) {
@@ -75,7 +112,11 @@ export function reserveFootpath(
     dz: number,
     side: number,
     path: boolean,
+    fork?: number[],
   ) {
+    const reach = fork
+      ? fork[0] + fork[1] * Math.sin((x * 179 + z * 117) / 69) + 0.27
+      : 0;
     const id = cell(x, z);
     for (let u = -1; u <= 1; u++)
       for (let v = -1; v <= 1; v++) {
@@ -91,6 +132,16 @@ export function reserveFootpath(
             if (Math.abs(across) <= 1.13 && along <= 2.89) return true;
           } else {
             if (Math.abs(across) <= 1.05 && along <= 1.12) return true;
+            // Body length, a half-step and up to 40 cm of variation.
+            if (
+              fork &&
+              across < 0 &&
+              -across <= reach &&
+              Math.abs(a * dx + b * dz - fork[2]) <= 0.9 &&
+              s.y + 1.81 >= y + 1.17 &&
+              s.y + 0.14 <= y + 1.81
+            )
+              return true;
             if (
               Math.abs(across - 1.104) <= 0.96 &&
               along <= 1.44 &&
@@ -103,6 +154,10 @@ export function reserveFootpath(
     return false;
   }
   const posts: [number, number][] = [];
+  const start = at(0);
+  const seed = Math.abs(
+    (Math.round(start.x * 69) * 17) ^ Math.round(start.z * 69),
+  );
   const first = Math.ceil(Math.max(0, focus - 260) / 2);
   const last = Math.floor(Math.min(length, focus + 360) / 2);
   for (let i = first; i <= last; i++) {
@@ -122,7 +177,9 @@ export function reserveFootpath(
     // Match the 32 m lattice and tangent in service-lines.ts exactly.
     // Keep only conflicting coordinates, never the whole body grid.
     if (i % 16 === 0 && w >= 4.5 && w <= 7 && !(bits & BRIDGE)) {
-      const f = at(t + 1 / length).sub(at(t - 1 / length)).normalize();
+      const f = at(t + 1 / length)
+        .sub(at(t - 1 / length))
+        .normalize();
       const off = w * 0.5 + 1.21;
       const x = p.x * 69 - f.z * off,
         z = p.z * 69 + f.x * off;
@@ -149,6 +206,7 @@ export function reserveFootpath(
           d.z,
           side,
           path,
+          path ? undefined : lowFork(i, seed, w, bits),
         )
       )
         excluded.add(slot);
