@@ -18,6 +18,7 @@ export function entries(
   graph: Graph,
   banks = true,
   walks?: Set<number>,
+  arms?: Map<Link, number>,
 ): Grade | undefined {
   const rise = new Map<Node, Leg[]>();
   function add(node: Node, leg: Leg) {
@@ -52,7 +53,7 @@ export function entries(
       let p = root,
         d = 0,
         edge = deck;
-      while (d < (walks ? 16 : 67) && p.links.length === 2 && !path.has(p)) {
+      while (d < 67 && p.links.length === 2 && !path.has(p)) {
         const next = p.links[0] === edge ? p.links[1] : p.links[0];
         if (!side(next) || next.kind !== deck.kind) break;
         if (
@@ -72,8 +73,11 @@ export function entries(
         grade: levelAt(span, m) - levelAt(span, m + (m === 0 ? 1 : -1)),
       };
       if (d > 12)
-        for (const [node, leg] of path)
-          add(node, { d: leg.d, level, ramp: { ...ramp, edge: leg.edge } });
+        for (const [node, leg] of path) {
+          if (!span.pair) arms?.set(leg.edge, span.way);
+          if (leg.d < ramp.end)
+            add(node, { d: leg.d, level, ramp: { ...ramp, edge: leg.edge } });
+        }
       continue;
     }
     if (!banks) continue;

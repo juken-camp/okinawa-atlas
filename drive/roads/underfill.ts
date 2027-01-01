@@ -1,3 +1,4 @@
+import { dressWalkBanks } from "./walk-bank.ts";
 import { dressBanks } from "./approach-banks.ts";
 import type { BufferGeometry } from "three";
 import type { Details } from "./details.ts";
@@ -113,6 +114,7 @@ export function underfill(
       batch.fillWalls.push(first);
   }
   if (mesh.userData.approachBanks) dressBanks(batch, mesh);
+  if (mesh.userData.walkBeds) dressWalkBanks(batch, mesh.userData.walkBeds);
   if (!faces?.length) return count;
   ends.clear();
   // At a cutting the unmodified hill is ABOVE the street, but the cut
@@ -120,6 +122,7 @@ export function underfill(
   // Only the near part of the detail batch needs the extra triangles.
   const cx = batch.ox + 0.5,
     cz = batch.oz + 0.5;
+  const dryLinks = mesh.userData.dryLinks as Set<number> | undefined;
   const pins = mesh.userData.approachPins as Set<number> | undefined;
   let nearCut: ReturnType<typeof footprint> | undefined;
   for (const face of faces) {
@@ -136,7 +139,16 @@ export function underfill(
     // actually reaches that end. A high free vertex on land must not
     // disqualify a seated pin. Never close a separate elevated level.
     if (
-      hi > 4.5 ||
+      // On a confirmed dry continuation between the same two pavements
+      // a coarsened coastal cell can miss the whole approach. The faces
+      // still have to lie completely above dry land, never over water.
+      (hi > 4.5 &&
+        !(
+          hi < 11 &&
+          lo > 0.45 &&
+          dryLinks?.has(k) &&
+          [a, b, c].every((i) => pos.getY(i) * 69 - drop(i) > 0.65)
+        )) ||
       (approach &&
         (lo < -2.5 ||
           (hi > 0.32 &&

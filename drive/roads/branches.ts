@@ -17,6 +17,7 @@ import { approachBanks } from "./approach-banks.ts";
 import { landward } from "./landward.ts";
 import { continuation } from "./continuation.ts";
 import { pavedMedians } from "./infill.ts";
+import { walkBanks } from "./walk-bank.ts";
 import { entries } from "./bank-sides.ts";
 import { levelAt } from "./spans.ts";
 import { backgroundDeck } from "./grades.ts";
@@ -289,7 +290,8 @@ export function buildBranches(
   if (geo.userData.walk && geo.userData.bridgeCount)
     for (const s of samples)
       if (s.onWalkway) (ways ??= new Set()).add(s.onWalkway.span.way);
-  const walkEntry = ways ? entries(graph, false, ways) : undefined;
+  const joinedWalks = ways ? new Map<Link, number>() : undefined;
+  const walkEntry = ways ? entries(graph, false, ways, joinedWalks) : undefined;
   const walkCuts: number[] = [];
   const project: typeof baseProject = walkEntry
     ? (x, z, e, supported = carry) => {
@@ -420,6 +422,21 @@ export function buildBranches(
   }
   const driven = new Set(samples.map((s) => s.link));
   const shore = shoreDistance(geo.userData.deck);
+  const walkSupports =
+    joinedWalks?.size && shore
+      ? walkBanks(
+          samples,
+          geo,
+          graph,
+          paths,
+          joinedWalks,
+          height,
+          shore,
+          walls,
+          levels,
+        )
+      : undefined;
+  let dryLinks: Set<number> | undefined;
   let arches: ArchRows[] | undefined;
   const channels = new Map<Link, ChannelReach>();
   const drawn = new Set<Link>();
@@ -435,6 +452,7 @@ export function buildBranches(
     // pairs. Keep only the actual edge stations on a recorded span.
     const design = bits & BRIDGE ? archDesign(e) : undefined;
     const seats = design ? ([] as number[]) : undefined;
+    const rim = walkSupports?.rims.get(e);
     // Paired roads have separate bank profiles and a shallower recess.
     const foot =
       ways &&
@@ -498,6 +516,7 @@ export function buildBranches(
       const oz = (T.MathUtils.lerp(start.z, end.z, f) * scale) / 69;
       const k = vertices.length / 3;
       if (seats) seats.push(k);
+      if (rim) rim.push(k);
       if (arm && !arm.cut && i > 0 && i < count) turns.push(k);
       // Like the ribbon, both triangles use the flat attribute at the
       // end of the interval. Select the paint nearest its midpoint.
@@ -632,6 +651,10 @@ export function buildBranches(
     if (landings?.has(e)) landings.set(e, [first, idx.length]);
     if (e.fill || carry.has(e)) fillRanges.push(first, idx.length);
     else if (!(bits & BRIDGE) && !e.detail?.layer && !e.structure) {
+      if (rim && metres <= 16) {
+        dryLinks ??= new Set();
+        for (let i = first; i < idx.length; i += 3) dryLinks.add(i);
+      }
       // The ground end of a simple bridge approach shares a pair of
       // constrained vertices with the bridge. The span is never included.
       const endOfSpan = (node: Node) =>
@@ -728,6 +751,9 @@ export function buildBranches(
   if (walkCuts.length) terrain.push(walkCuts);
   const g = new T.BufferGeometry();
   if (arches) g.userData.throughArches = arches;
+  if (dryLinks) g.userData.dryLinks = dryLinks;
+  if (walkSupports?.rims.size)
+    g.userData.walkBeds = walkSupports.finish(vertices);
   if (arms) {
     g.userData.arms = arms;
     g.userData.gradingInput = input;
