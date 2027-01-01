@@ -1,7 +1,7 @@
 import type { StoreKind } from "./store-survey.ts";
 
 // Stock selection is illustrative. Do not invent a shop for an unknown
-// building. Offices, banks etc. keep the original lobby treatment.
+// building. Only the registered usage selects a set of interior cues.
 const stock: Partial<Record<StoreKind, number>> = {
   local: 1,
   market: 2,
@@ -21,6 +21,19 @@ const stock: Partial<Record<StoreKind, number>> = {
 };
 
 export const roomFor = (kind: StoreKind) => stock[kind] ?? 0;
+
+// Registered uses without a photographed stock cell. A negative value is
+// disjoint from the existing positive cells and zero (no known interior).
+const service: Partial<Record<StoreKind, number>> = {
+  shops: 1, barber: 2, bank: 3, post: 4,
+  dive: 5, gift: 6, flower: 7, dry: 8,
+};
+export function serviceRoom(kind: StoreKind, seed: number) {
+  const room = service[kind];
+  // Same value on all six vertices of all four panes. The fractional
+  // decoration key stays well away from an integer, even under perspective.
+  return room ? -(room + 0.125 + ((seed >>> 19) & 63) / 128) : 0;
+}
 
 // One shared metre frame across the four panes, including the 69 mm door
 // setback. Same a,b,c / a,c,d winding as Batch.quad().
@@ -110,6 +123,164 @@ vec4 shopDecal(float footprint) {
 float ceilingStrip(vec2 p, float soft){
   vec2 d=abs(fract((p+.2)/vec2(1.92,1.6))-.5);
   return 1.-smoothstep(0.,soft,max(d.x-.311,d.y-.061));
+}
+// A second family of rooms for services and smaller shops. All dimensions
+// are illustrative. Keep daylight in front of the counter distinct from
+// the reflection on the glass. Sample only unlettered regions of the door
+// atlas, including in an area where stockDisplay has never been requested.
+vec3 serviceInterior(sampler2D doors, vec3 ray, vec3 outward, float footprint) {
+  float kind=floor(-storePos.w);
+  float seed=floor(fract(-storePos.w)*128.+.5)/128.;
+  bool retail=kind==1.||kind==6.;
+  bool salon=kind==2., bank=kind==3., desk=bank||kind==4.;
+  bool diving=kind==5., gift=kind==6., plants=kind==7., laundry=kind==8.;
+  float width=abs(storePos.z)+.19;
+  float high=2.59+.35*seed, depth=3.37+1.43*seed;
+  vec2 slope=vec2(dot(cross(vec3(0.,1.,0.),outward),ray),ray.y)/max(.041,-dot(ray,outward));
+  vec2 origin=storePos.xy-slope*(storePos.z<0.?.069:0.);
+  vec2 dir=step(vec2(0.),slope)*2.-1.;
+  vec2 inv=dir/max(abs(slope),vec2(1.e-5));
+  vec2 spans=(vec2(dir.x*width,dir.y>0.?high:0.)-origin)*inv;
+  float z=min(min(spans.x,spans.y),depth);
+  // Intersect a solid counter with visible top and end grain. The
+  // opening always clears the two actual door leaves.
+  float aisle=min(.968,.478*abs(storePos.z))+.26;
+  float front=(desk||salon?1.83:.71)+seed*.75;
+  float height=(plants?.58:desk?1.01:.78)+.24*seed;
+  float cap=(height-origin.y)*inv.y;
+  float a=slope.y<0.?max(front,cap):front;
+  float b=slope.y<0.?front+.55:min(front+.55,cap);
+  float end=(dir.x*aisle-origin.x)*inv.x;
+  if(abs(origin.x+a*slope.x)<aisle)a=max(a,end);
+  bool unit=width>aisle+.38&&a<min(b,z);
+  if(unit)z=a;
+  vec3 p=vec3(origin+slope*z,z);
+  float blur=clamp(footprint*(.62+.13*z)/max(.34,-dot(ray,outward)),.004,.29);
+  float detail=1.-smoothstep(.06,.195,blur);
+  vec3 warm=vec3(1.,.84,.66);
+  vec3 led=mix(vec3(.87,.96,1.),warm,salon||gift?.82:.14+.35*seed);
+  float roomEdge=min(depth-z,width-abs(p.x));
+  if(!unit&&z==spans.y){
+    float ao=.52+.48*smoothstep(.0,.43,roomEdge);
+    vec2 q=p.xz+vec2(seed,seed*.53);
+    if(slope.y>0.)return led*(ao*.23+1.38*ceilingStrip(q,blur)*detail);
+    vec2 joint=abs(fract(q*1.54)-.5);
+    float tile=1.-smoothstep(.474-blur,.50+blur,max(joint.x,joint.y));
+    vec2 reflected=q+vec2(slope.x,1.)*high/max(.075,-slope.y);
+    float shine=ceilingStrip(reflected,.23)*(1.-smoothstep(depth-1.,depth,reflected.y));
+    vec2 toe=vec2(aisle-abs(p.x),abs(p.z-front-.275)-.275);
+    float contact=smoothstep(.015,.317,length(max(toe,vec2(0.))));
+    return led*(.18+.063*tile+.14*shine)*ao*(.41+.59*contact);
+  }
+  bool side=z==spans.x;
+  float u=(unit&&z==end||side)?p.z:p.x+width;
+  u+=seed*.83;
+  float occlusion=.55+.45*smoothstep(.025,.32,p.y);
+  float reveal=unit?1.:side?.67:.87;
+  if(unit&&z==cap)return (retail?vec3(.282,.222,.162):led*(desk?.48:.32))*(.77+.36*seed);
+  // A section is fixed in the room, independent of camera angle and LOD.
+  bool goods=!(desk||laundry||salon||diving);
+  float pitch=(salon?1.68:goods?1.39:2.22)*(.87+.44*seed);
+  float bay=u/pitch, id=fract(floor(bay)*.381966+seed);
+  float x=abs(fract(bay)-.5);
+  // The two sides of a bay meet on the same narrow stile. Its colour
+  // must not depend on the selected crop or bay id, even at grazing angles.
+  float seam=1.-smoothstep(0.,clamp(.71*blur/pitch,.012,.061),.5-x);
+  vec3 stile=vec3(.088,.096,.099)*occlusion*reveal;
+  float shade=(.73+.45*id)*occlusion*reveal;
+  vec3 oak=mix(vec3(.32,.154,.061),vec3(.166,.093,.064),seed);
+  vec3 finish=desk?bank?vec3(.058,.18,.165):vec3(.44,.128,.061):
+              diving?vec3(.03,.175,.212):salon||gift?oak:vec3(.162,.204,.23);
+  // A single texture fetch. Rectangles in entrances.webp are shelves,
+  // shrubs, timber, tiles or interiors. No posters, lettering or branding.
+  bool foliage=plants||gift&&id>.55;
+  vec4 rect;
+  if(foliage)rect=unit?vec4(1069.,664.,1214.,759.):
+                     id>.53?vec4(692.,733.,810.,929.):vec4(51.,736.,170.,931.);
+  else if(goods&&unit)rect=id>.57?vec4(448.,169.,520.,225.):vec4(722.,199.,801.,269.);
+  else if(goods)rect=id<.20?vec4(448.,172.,519.,279.):
+              id<.47?vec4(724.,116.,799.,269.):id<.71?vec4(446.,119.,521.,281.):
+              id<.865?vec4(844.,169.,896.,283.):vec4(446.,142.,517.,258.);
+  else if(unit)rect=salon?vec4(126.,713.,171.,793.):vec4(274.,378.,438.,452.);
+  else rect=salon&&id>.44?vec4(292.,733.,395.,854.):
+            id<.27?vec4(555.,428.,600.,584.):id>.75?vec4(459.,1058.,513.,1210.):
+            vec4(546.,1054.,608.,1217.);
+  vec2 uv=vec2(fract(bay),clamp(p.y/(unit?height:2.37),0.,1.));
+  if(id>.5)uv.x=1.-uv.x;
+  vec2 px=mix(rect.xy,rect.zw,vec2(uv.x,1.-uv.y));
+  // A pane of blue privacy film is baked into the photograph below
+  // the left-hand lamp. Finish the bay with the unobstructed low shelf.
+  float join=0., lamp=0.;
+  if(retail&&!unit&&!foliage&&rect.x<600.){
+    float down=px.y-218.;
+    join=1.-smoothstep(.6,1.34+blur*63.,abs(down));
+    if(down>0.){
+      px=vec2(mix(728.,797.,uv.x),mix(195.,267.,down/(rect.w-218.)));
+      lamp=1.;
+    }
+  }
+  float mip=clamp(log2(max(1.,blur*(unit?89.:61.)))-.22,0.,3.);
+  vec3 surface=textureLod(doors,vec2(px.x,1254.-px.y)/1254.,mip).rgb;
+  surface*=vec3(1.)+lamp*vec3(1.53,1.27,.89);
+  if(unit){
+    float trim=smoothstep(height-.083-blur,height-.035+blur,p.y);
+    vec3 panel=goods?surface*(foliage?1.05:3.34):finish*(.48+surface.r*1.92);
+    float skirting=smoothstep(.06-blur,.10+blur,p.y);
+    panel*=skirting*(1.-.57*(1.-smoothstep(.015,.054+blur,abs(p.y-height+.132))));
+    if(z==end)panel=finish*.63;
+    vec3 edge=retail?vec3(.236,.183,.127):led*.46;
+    return mix(mix(panel*shade,stile,seam),edge*occlusion*reveal,trim);
+  }
+  vec3 wall=surface*(salon?1.54:1.92);
+  if(goods)wall=mix(surface*(foliage?1.11:2.87),vec3(.132,.091,.063),join);
+  else if(salon){
+    float frame=max(x-.243-id*.078,abs(p.y-1.535)*.58-.355);
+    float mirror=1.-smoothstep(-blur,blur,frame);
+    wall=mix(oak*(.47+.53*p.y),wall+vec3(.031,.046,.058),mirror);
+    wall+=warm*(.45+id*.63)*(1.-smoothstep(.014,.034+blur,abs(frame+.014)))*detail;
+  }else if(diving){
+    // A short group of rental cylinders rests on a low rack. Keep the
+    // width in metres, with a gap before the next display.
+    float count=3.+floor(id*2.9), run=count*.238;
+    float rail=fract(bay)*pitch-(pitch-run)*(.17+.66*id);
+    float bounds=max(-rail,rail-run);
+    float aa=clamp(.46*blur,.005,.055);
+    float deck=.362+.103*id;
+    float stand=1.-smoothstep(-aa,aa,max(bounds-.072,p.y-deck-.008));
+    vec3 base=mix(finish*.64,vec3(.232,.243,.226),smoothstep(deck-.059,deck-.028,p.y));
+    wall=mix(wall,base,stand);
+    float cell=rail/.238;
+    float col=fract(floor(cell)*.618+seed+id*.73);
+    float dx=(fract(cell)-.5)*.238, y=p.y-deck;
+    float h=.602+.124*col;
+    float radius=.094-.055*smoothstep(h-.076,h,y);
+    float shell=max(abs(dx)-radius,max(-y,y-h));
+    float valve=max(abs(dx)-.026,abs(y-h-.035)-.046);
+    float silhouette=max(bounds,min(shell,valve));
+    float bands=smoothstep(.014,.036+aa,min(abs(y-.175),abs(y-h+.152)));
+    float light=.46+.53*max(0.,1.-10.4*abs(dx+.021));
+    vec3 alloy=mix(vec3(.123,.253,.295),vec3(.746,.747,.71),col);
+    vec3 paint=alloy*light*(.36+.64*bands)*smoothstep(.02,.058,y);
+    if(y>h)paint=vec3(.328,.239,.129);
+    wall=mix(wall,paint,(1.-smoothstep(-aa,aa,silhouette))*detail);
+  }else if(laundry){
+    float period=.176;
+    float f=fract(u/period)-.5;
+    float col=fract(floor(u/period)*.618+seed);
+    float grip=abs(p.y-1.26-col*.059);
+    float rounded=smoothstep(.505,.635,grip);
+    float item=(1.-smoothstep(.31,.449,abs(f)+rounded*.71))*detail;
+    vec3 dye=mix(finish,vec3(.658,.701,.709),col);
+    float belt=.5+.5*smoothstep(.073,.115,abs(grip-.31));
+    wall=mix(wall,dye*belt*(1.-1.65*abs(f+.025)),item);
+  }else{
+    wall=mix(wall,led*.266,.22);
+    float band=abs(p.y-(1.77+seed*.31));
+    wall=mix(wall,finish,1.-smoothstep(.13-blur,.142+blur,band));
+    float rail=1.-smoothstep(.02,.05+blur,abs(band-.185));
+    wall+=rail*led*(.36+.55*id)*detail;
+  }
+  return mix(mix(wall*shade,stile,seam),led*.31*reveal,smoothstep(2.23,2.43,p.y));
 }
 vec3 storeInteriorRay(vec3 ray, vec3 outward, float footprint){
   float kind=floor(storePos.w);

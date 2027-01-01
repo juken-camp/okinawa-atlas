@@ -239,14 +239,19 @@ export function shopGlass(doors: T.Texture, display: T.Texture) {
         .replace(
           "#include <map_fragment>",
           `
-        vec4 sampleGlass=texture2D(map,vMapUv);
+        // Keep the existing swatch until the door atlas is ready.
+        bool servicePane=storePos.w<-.5 && textureSize(map,0).x>32;
+        // The room uses the same atlas and a ray-dependent LOD instead of
+        // the flat door photograph. Keep derivatives outside the branch.
+        vec2 doorDx=dFdx(vMapUv), doorDy=dFdy(vMapUv);
+        vec4 sampleGlass=servicePane?vec4(1.):textureGrad(map,vMapUv,doorDx,doorDy);
         diffuseColor.rgb*=sampleGlass.rgb;
         float shopWindow=clamp((1.-sampleGlass.a)*2.,0.,1.)*smoothstep(.245,.448,sampleGlass.a);
         float shopHeight=fract(vMapUv.y*4.);
         float shopAO=.58+.42*smoothstep(.04,.25,min(shopHeight,1.-shopHeight));
         float footprint=max(length(dFdx(storePos.xy)),length(dFdy(storePos.xy)));
         bool showroom=storePos.w>.5 && textureSize(stockDisplay,0).x>32;
-        if(showroom) shopWindow=1.;
+        if(showroom||servicePane) shopWindow=1.;
         diffuseColor.rgb*=shopAO;
       `,
         )
@@ -260,7 +265,32 @@ export function shopGlass(doors: T.Texture, display: T.Texture) {
         .replace(
           "#include <emissivemap_fragment>",
           `
-        if(showroom) {
+        if(servicePane){
+          vec3 travel=inverseTransformDirection(-vViewPosition,viewMatrix);
+          vec3 outside=inverseTransformDirection(normal,viewMatrix);
+          vec3 interior=serviceInterior(map,travel,outside,footprint)*shopAO;
+          // Keep the small luminaires and sunlit foliage below display white.
+          vec3 peak=max(interior-.62,vec3(0.));
+          interior-=peak*peak/(peak+.48);
+          float kind=floor(-storePos.w);
+          float key=floor(fract(-storePos.w)*128.+.5)/128.;
+          // Etched glass stays fixed as the eye passes the furnishings.
+          bool privateDesk=kind==3.||kind==4.||kind==8.;
+          float blur=clamp(footprint*.52,.004,.25);
+          float space=abs(storePos.y-(.855+.29*key));
+          float span=storePos.z<0.?.047:privateDesk?.20+.17*key:kind==2.?.15:.046;
+          float haze=1.-smoothstep(span-blur,span+blur,space);
+          float line=1.-smoothstep(.004,.009+blur,abs(space-span-.046));
+          float ink=.42*haze+.31*line;
+          if(kind==1.||kind==6.)ink*=storePos.z<0.?.74:.27;
+          vec3 light=mix(daylight,vec3(1.,.918,.773),afterDark);
+          vec3 film=mix(vec3(.58,.66,.67),vec3(.82,.77,.67),key);
+          shopWindow*=1.-.73*ink;
+          diffuseColor.rgb=mix(interior*.123,film,ink);
+          float incidence=clamp(-dot(travel,outside),0.,1.);
+          float transmission=(1.-.79*pow(1.-incidence,5.))*(1.-ink);
+          totalEmissiveRadiance+=light*(interior*transmission*(.47+.36*afterDark)+film*ink*.116);
+        }else if(showroom) {
           vec4 decal=shopDecal(footprint);
           vec3 travel=inverseTransformDirection(-vViewPosition,viewMatrix);
           vec3 outside=inverseTransformDirection(normal,viewMatrix);
@@ -269,9 +299,11 @@ export function shopGlass(doors: T.Texture, display: T.Texture) {
           totalEmissiveRadiance+=interior*(.37+.56*afterDark)*(1.-decal.a);
           shopWindow*=1.-.79*decal.a;
         }
-        float shopY=dot(diffuseColor.rgb,vec3(.21,.72,.07));
-        totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.84,.64)*
-            (.11+afterDark*(.62+1.65*shopY));
+        if(!servicePane){
+          float shopY=dot(diffuseColor.rgb,vec3(.21,.72,.07));
+          totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.84,.64)*
+              (.11+afterDark*(.62+1.65*shopY));
+        }
         if(shopWindow>.05){
           vec3 eyePos=-vViewPosition;
           vec3 ray=inverseTransformDirection(reflect(normalize(eyePos),normal),viewMatrix);

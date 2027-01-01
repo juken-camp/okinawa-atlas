@@ -1,6 +1,6 @@
 import * as T from "three";
 import { streetImage } from "./drive-assets";
-import { displayPane, roomFor } from "./shop-interior";
+import { displayPane, roomFor, serviceRoom } from "./shop-interior";
 import { Batch } from "./palm";
 import { night } from "./light";
 import { lanterns, lanternPaper } from "./lanterns";
@@ -125,6 +125,7 @@ export function shopfronts(
     const toU = (x: number) => u0 + ((x - l) * (1 - 2 * u0)) / inset;
     const room = roomFor(kind);
     if (room) hasRooms = true;
+    const interior = room ? room + (f.paint + 1) * 0.249 : serviceRoom(kind, f.seed);
     const show = (a: number, b: number, k: number) => {
       displayPane(
         rooms,
@@ -133,7 +134,7 @@ export function shopfronts(
         doorTop - sill,
         inset / 2,
         k < 0.2,
-        room ? room + (f.paint + 1) * 0.249 : 0,
+        interior,
       );
       glass.quad(
         pos(a, sill + 0.035, k),

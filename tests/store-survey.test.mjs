@@ -10,7 +10,7 @@ import {
   entranceOn,
   doorwayStrip,
 } from "../drive/store-survey.ts";
-import { roomFor, displayPane } from "../drive/shop-interior.ts";
+import { roomFor, displayPane, serviceRoom } from "../drive/shop-interior.ts";
 import {
   upperSign,
   projectingSign,
@@ -220,6 +220,30 @@ test("店先は間口・庇・高さの範囲内。傾斜や狭い余地では�
           assert.ok(plan.shade <= clear && plan.glass !== 1);
         }
     }
+});
+
+test("登録業種だけを補い、入口の引込みで室内の種類や柄が切り替わらない", () => {
+  const kinds = ["shops", "barber", "bank", "post", "dive", "gift", "flower", "dry"];
+  assert.deepEqual(storeKinds.filter(k => !roomFor(k)).sort(), [...kinds].sort());
+  for (const kind of storeKinds) {
+    const unique = new Set();
+    for (let i = 0; i < 64; i++) {
+      const key = Math.fround(serviceRoom(kind, i << 19));
+      unique.add(key);
+      if (roomFor(kind)) {
+        assert.equal(key, 0);
+        continue;
+      }
+      assert.equal(Math.floor(-key), kinds.indexOf(kind) + 1);
+      assert.ok(-key % 1 >= .125 && -key % 1 < .625);
+      const coords = [];
+      for (const [l, r, door] of [[-3, -.9, false], [-.9, 0, true], [0, .9, true], [.9, 3, false]])
+        displayPane(coords, l, r, 2.24, 3, door, key);
+      assert.equal(coords.length, 96);
+      assert.ok(coords.every((v, j) => j % 4 !== 3 || v === key));
+    }
+    assert.equal(unique.size, roomFor(kind) ? 1 : 64);
+  }
 });
 
 test("売り場の棚と掲示は一枚の画像。窓・扉の継ぎ目を同じメートル座標で結ぶ", () => {
