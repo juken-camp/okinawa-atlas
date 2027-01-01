@@ -13,6 +13,8 @@ import { retainLots } from "./retaining.ts";
 import { guardFaces } from "./guards.ts";
 import { bridges } from "./bridges.ts";
 import { throughArches } from "./through-arch.ts";
+import { reservoir } from "./reservoir.ts";
+import { recut } from "../verge.ts";
 import { extradosed } from "./extradosed.ts";
 import { channelSoffits } from "./viaduct.ts";
 import { pavements } from "./pavement.ts";
@@ -284,6 +286,10 @@ export function roadDetails(
   redraw: () => void,
 ) {
   const slats = pickets(scene);
+  const lake = reservoir((deck) => {
+    recut(deck);
+    redraw();
+  });
   const walks = pavements(scene, height);
   const material = new T.MeshStandardMaterial({
     vertexColors: true,
@@ -503,7 +509,7 @@ export function roadDetails(
         geo,
         walls,
       );
-      extradosed(steel, batch, slats, samples, geo);
+      lake.update(geo, extradosed(steel, batch, slats, samples, geo));
       throughArches(steel, slats, branches, samples);
       raised.geometry.dispose();
       raised.geometry = steel.bake();
@@ -566,6 +572,7 @@ export function roadDetails(
       mesh.visible = batch.faces.length > 0;
     },
     dispose() {
+      lake.dispose();
       slats.dispose();
       walks.dispose();
       raised.removeFromParent();

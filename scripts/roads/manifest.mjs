@@ -1,9 +1,10 @@
 // Build-time allow list. Static hosting can return index HTML for an
 // absent tile. Do not request tiles with no optional records.
 import { readdirSync, writeFileSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 const files = Object.fromEntries(
-  ["v2", "w1", "s1", "b2", "t1", "a1", "h1"].map((key) => [
+  ["v2", "w1", "s1", "b2", "t1", "a1", "h1", "l1"].map((key) => [
     key,
     readdirSync("public/roads/" + key)
       .filter((f) => /^\d{4,5}-\d{4}\.bin$/.test(f))
@@ -40,6 +41,9 @@ const limits = (key) =>
       ];
     }),
   );
+files.reservoir = createHash("sha256")
+  .update(gunzipSync(readFileSync("public/roads/l1/3504-1733.bin")))
+  .digest("hex");
 files.spanLimits = limits("b2");
 files.formations = formations;
 files.boreLimits = limits("t1");
@@ -72,5 +76,7 @@ console.log(
     files.a1.length +
     " walking preference pages, " +
     files.h1.length +
-    " ground pages",
+    " ground pages, " +
+    files.l1.length +
+    " reservoir pages",
 );

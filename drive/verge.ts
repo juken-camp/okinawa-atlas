@@ -1,4 +1,5 @@
 import * as T from "three";
+import { lakeAt, lakePatch } from "./roads/reservoir.ts";
 import { earthworkFor } from "./roads/earthwork-field.ts";
 import { refineCoast } from "./roads/shore-patch.ts";
 import { registerRelief } from "./roads/land-depth.ts";
@@ -155,7 +156,7 @@ function retain(
 ) {
   const v = g.getAttribute("position");
   const refresh = () => {
-    if (rebuild && shoreTide(deck) && rebuild()) return;
+    if (rebuild?.()) return;
     // Reuse the distance scratch after construction. Comparing the
     // final cut also catches side streets or coastal claims that went
     // away, without dirtying every tile on every neighbourhood change.
@@ -229,7 +230,11 @@ export function streetGrid(
   const patch =
     raised || (coast ? waterline(xs, zs, left, top, cx, cz, coast) : undefined);
   const base = field?.base ?? height;
-  const g = streetPatch(xs.length, zs.length, patch?.vertices, patch?.extra);
+  const lake = !field && lakeAt(route.deck, left, top);
+  const basin =
+    lake && !patch ? lakePatch(xs, zs, lake, cx - left, cz - top) : undefined;
+  const data = patch ?? basin;
+  const g = streetPatch(xs.length, zs.length, data?.vertices, data?.extra);
   const v = g.getAttribute("position"),
     uv = g.getAttribute("uv");
   for (let j = 0; j < zs.length; j++)
@@ -291,17 +296,36 @@ export function streetGrid(
     );
   }
   const points = Float32Array.from(samples);
-  const trim = outside(g, deck, xs, zs, left, top, points, raised?.deltas);
+  const outer = outside(g, deck, xs, zs, left, top, points, raised?.deltas);
+  const trim = basin
+    ? (reset: boolean) => {
+        if (reset) basin.shape(g, true);
+        outer(reset);
+        if (!reset) basin.shape(g, false);
+      }
+    : outer;
   trim(false);
   patch?.update(g, true);
-  terrainOrder(g, xs, zs, left, top, cx, cz, deck, at(t), patch?.blocks);
+  terrainOrder(g, xs, zs, left, top, cx, cz, deck, at(t), data?.blocks);
   terrainNormals(g);
   const replace = registerRelief(deck, g, left, top);
   const onArrival =
-    replace && !field && !coast
-      ? () => replace(() => streetGrid(left, top, cx, cz, height, route))
+    replace && !field && (!coast || (!lake && left === 0 && top === -384))
+      ? () => {
+          if ((!coast && shoreTide(deck)) || (!lake && lakeAt(deck, left, top)))
+            return replace(() => streetGrid(left, top, cx, cz, height, route));
+          return false;
+        }
       : undefined;
-  retain(g, deck, points, trim, distance, patch, onArrival);
+  retain(
+    g,
+    deck,
+    points,
+    trim,
+    basin ? new Float32Array(v.count) : distance,
+    patch,
+    onArrival,
+  );
   return g;
 }
 

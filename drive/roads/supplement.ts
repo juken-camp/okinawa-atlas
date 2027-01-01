@@ -54,7 +54,7 @@ export function delivered(
 }
 
 export async function optionalPage(
-  type: "v2" | "w1" | "s1" | "b2" | "t1" | "a1" | "h1",
+  type: "v2" | "w1" | "s1" | "b2" | "t1" | "a1" | "h1" | "l1",
   id: string,
   life: AbortSignal,
   received?: () => void,

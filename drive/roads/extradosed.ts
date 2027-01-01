@@ -320,4 +320,5 @@ export function extradosed(
     underdeck(slab, b, geo, s, e, row[design.anchors], design);
     fans(b, slab, slats, row, design);
   }
+  return built?.values().next().value?.way;
 }

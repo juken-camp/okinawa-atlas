@@ -323,3 +323,13 @@ done
 - [変換](../../scripts/roads/span-footways.mjs)の先頭に車道と歩道の way、始終点、節点数を明記。基点の walk・walk-info を実際に探索し、構造・歩道フラグを確認、既存 b2 の橋測点へ写す。1m以下の間隔で横断上の余裕を検査し、最も狭い来間でも25.6cm。実際の歩行者位置はさらに調整する。軸と断面を含む [対応表](../../drive/roads/span-footways.json) は2,396バイト、旧版の違う断面・軸や欠測時には使用しない。
 - `node scripts/roads/span-footways.mjs | cmp - drive/roads/span-footways.json` で再生成確認。元の歩行経路に変更があれば抽出条件から再確認する。b2の縦断は推定を含み、地図の歩道中心に標高観測値があるわけではない。
 - 瀬底は沖縄県『沖縄の橋梁2016』7〜10頁、国土地理院「全国最新写真（シームレス）」z18 [東](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/224191/110925.jpg)・[中央](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/224189/110926.jpg)・[西](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/224186/110926.jpg)で高欄・橋脚・アーチ・車道と歩道の並びを確認。画像や図面の転用なし。撮影年・現況や通行許可の保証なし。
+
+### またきな大橋下の湖面（2026-12-30）
+
+[前掲の設計図](#またきな大橋2026-12-30)の常時満水位65mを橋脚との位置関係の参考にする。国土地理院「全国最新写真」[z17](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/17/112148/55483.jpg)、[z18](https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/18/224297/110966.jpg) とその南隣を目視。色は濃い青灰から反射で明るくなる部分まであり、桁の影はその付近だけに落ちている。潮間帯のような浅瀬の帯は見えない。写真の撮影時点・貯水量・反射率は不明。参照写真を再配布しない。
+
+再生成は固定基点の公開データから、NumPy・Shapely 2 で `python3 scripts/roads/reservoir.py`、`node scripts/roads/manifest.mjs`。配布する l1 の2つの距離は実行時にだけ併用する。[権利表記](../../public/roads/NOTICE.txt)参照。
+
+- © OpenStreetMap contributors、ODbL 1.0。地図・街路は基点の `map`、`lanes` の3504-1733。橋の1辺、同じ区画の水域14、建物・道路・樹林。橋の登録と方位の照合は既存のまま。別の道路は中心から14m以上、建物から12m、樹林から4m控えた水域の外縁までの距離を下に丸める。地図線そのものに誤差、欠測、時点差がある。
+- © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium。[10m 2021 v200](https://doi.org/10.5281/zenodo.7254221)（[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）。基点の `land` を同じ格子で読み、80（水域）・50（橋面も含む人工地物）以外のセルへの距離を別に格納。50だけで水域とはしない。衛星の混合画素や位置差を含む。2021年の分類で現在の岸を確定できない。
+- 格子の間隔はアプリの換算で8.625m、176×176点、距離を0.5m刻みで切り捨て。位置の精度は入力に依存する。湿った岸の幅、斜面と岩の色、光の減衰量は描画上の仮定。設計水位も上記地図も独立した評価用の標高データには数えない。

@@ -36,3 +36,13 @@ https://www.pref.okinawa.lg.jp/machizukuri/dorokotsu/1012976/1013000/1035613/102
 通行可否の確認、運転案内には使用できません。
 
 橋の独立歩道 drive/roads/span-footways.json は上記 ODbL 1.0 の対象です。© OpenStreetMap contributors。既存の徒歩網・橋の横断と軸から変換（scripts/roads/span-footways.mjs）。
+
+羽地ダムの橋下地形 public/roads/l1/3504-1733.bin には別々の2つの距離格子を収めています。
+1つ目は上記の © OpenStreetMap contributors（ODbL 1.0）の道路・建物・水域・樹林から作成しました。
+2つ目は次の土地被覆分類から作った陸側保護用の距離です。
+© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium
+Zanaga et al. (2022), ESA WorldCover 10 m 2021 v200. https://doi.org/10.5281/zenodo.7254221
+https://esa-worldcover.org/en/data-access
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+既存の再標本化データを距離に変換し、0.5m刻みに丸めました。変換は scripts/roads/reservoir.py で再現できます。
+水面の高さは設計上の常時満水位に基づく表現で、観測した水位ではありません。
