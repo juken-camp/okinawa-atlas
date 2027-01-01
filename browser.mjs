@@ -919,6 +919,32 @@ async function driveNamedDestinations(p,mobile,urls){
  await rideComputed(p)
  assert.match(await read(p,".ride-points"),/泉崎[\s\S]*代表点[\s\S]*ライカム/)
  await snap(p,"shopping-access")
+ await ride(p,"point").first().click()
+ await p.fill("#rideSearch","那覇空港国際線3階11番")
+ await first.filter({hasText:"国際線側 3階 11番出入口"}).click()
+ await rideComputed(p)
+ assert.match(await read(p,"#rideSummary"),/選んだ出入口は歩行者用/)
+ await snap(p,"airport-door")
+ // Check actual break positions with the page font. Accommodate a single
+ // full line or multiple lines but never split a short entrance identifier.
+ const breaks=await p.locator(".ride-points b").evaluateAll(async items=>{
+   await document.fonts.ready
+   return items.map(item=>{
+     const rows=[],text=item.firstChild,r=document.createRange()
+     for(let i=0;i<text.length;i++){
+       r.setStart(text,i);r.setEnd(text,i+1)
+       const {top}=r.getBoundingClientRect()
+       if(!rows.length||Math.abs(rows.at(-1).top-top)>4)rows.push({top,word:""})
+       rows.at(-1).word+=text.data[i]
+     }
+     const button=item.closest("button")
+     return {lines:rows.map(row=>row.word.trim()),overflow:button.scrollWidth>button.clientWidth+1}
+   })
+ })
+ assert.equal(breaks.length,2)
+ assert.ok(breaks[0].lines.join("/").includes("11番出入口"))
+ assert.ok(breaks.every(({lines,overflow})=>!overflow&&lines.every(s=>s.length>=2)),JSON.stringify(breaks))
+ assert.ok(!urls.some(u=>/11番出入口|国際線/.test(decodeURI(u))))
  assert.ok(!urls.some(u=>/ライカム|Rycom|Izumizaki|琉大病院|とまりこう|コンベンション/i.test(decodeURI(u))))
  assert.ok(!await p.evaluate(()=>Object.values(localStorage).some(s=>/Rycom|ライカム|Izumizaki|琉大病院|とまりこう|コンベンション/i.test(s))))
  assert.ok(!urls.some(u=>u.endsWith("/drive.html")))

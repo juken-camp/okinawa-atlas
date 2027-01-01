@@ -190,6 +190,18 @@
   padding: 10px;
   word-break: normal;
 }
+.ride-points > div > button b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  line-break: strict;
+}
+.ride-points b.ride-phrases {
+  word-break: keep-all;
+}
+.ride-points > div > button svg {
+  flex: none;
+}
 .ride-points > div > button + button {
   border-top: 1px solid var(--line);
 }
