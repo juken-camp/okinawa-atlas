@@ -1,7 +1,7 @@
 import { areaOf } from "./map-state.ts";
 import type { Point } from "./explore.ts";
 import type { Coord } from "./foot.ts";
-import { packed } from "./locality.ts";
+import { district, packed } from "./locality.ts";
 import { serviceRegion } from "./search-region.ts";
 import { separation } from "./commute.ts";
 
@@ -248,11 +248,12 @@ export function parkAnchor(q: ParkQuery, matches: Point[]) {
   return anchor;
 }
 
+type ParkAnchor = Coord & { name: string };
 export function findParks(
   index: ParkIndex,
   q: ParkQuery,
   centre: Coord,
-  anchor?: Point,
+  anchor?: ParkAnchor,
 ) {
   const candidates = index.sites.filter((s) => {
     if (
@@ -293,12 +294,45 @@ export function findParks(
   const note =
     (index.partial ? "一部の駐車場資料を取得できませんでした。" : "") +
     (anchor
-      ? anchor.name + "の半径2 km内を表示。専用・提携は未確認です。"
+      ? anchor.name + "の半径2 km内（直線の目安）。専用・提携は未確認です。"
       : "") +
     (places.length
       ? "料金・開放条件は資料の記載です。空き状況は現地でご確認ください。"
       : "条件に合う駐車場の記録がありません。");
   return { places, note };
+}
+
+export type ParkSuggestion = { query: string; title: string; hint: string };
+// Never expand a radius, drop a filter, or relocate to a city by default.
+// Only offer a next search when that query actually has usable records.
+export function parkingSuggestion(
+  index: ParkIndex,
+  anchor: ParkAnchor,
+  name: string,
+  category: string,
+): ParkSuggestion | undefined {
+  if (index.partial) return;
+  const unfiltered = parkingQuery("駐車場")!;
+  if (findParks(index, unfiltered, anchor, anchor).places.length) {
+    const query = (name ? name + "の" : "") + "近くの駐車場";
+    if (query.length <= 200)
+      return {
+        query,
+        title: "条件を外して同じ範囲で探す",
+        hint: "条件を外すと、同じ範囲内に記録があります。",
+      };
+  }
+  const city = district(anchor);
+  if (!city) return;
+  const eligible = { ...index, sites: index.sites.filter((s) => !s.restricted) };
+  for (const kind of new Set([category, "駐車場"])) {
+    const query = city + " " + kind;
+    const filter = parkingQuery(query);
+    if (!filter || filter.city !== city) continue;
+    if (!findParks(eligible, filter, anchor).places.length) continue;
+    const title = city + "全域で探す" + (kind === category ? "" : "（条件なし）");
+    return { query, title, hint: "範囲を広げるには「" + query + "」でお試しください。" };
+  }
 }
 
 // Count only locations with documented general access. A radius limits

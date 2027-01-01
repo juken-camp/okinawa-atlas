@@ -13,10 +13,16 @@ import {
   findParks,
   loadParks,
   type ParkIndex,
+  type ParkSuggestion,
 } from "./parking-search.ts";
 import { coordinateSearch } from "./coordinates.ts";
 import { afterPress } from "./place-activation.ts";
-import { aroundQuery, findAround } from "./around-search.ts";
+import {
+  aroundQuery,
+  findAround,
+  findParkingAround,
+  parkingAroundQuery,
+} from "./around-search.ts";
 import { aroundFocus, type TripScope } from "./near-control.ts";
 import { placeHints } from "./place-hints.ts";
 import type { Coord } from "./foot.ts";
@@ -52,7 +58,8 @@ export function searchAt(
   const showAfterPress = afterPress(input);
   let revision = 0,
     shown = "";
-  function deliver(q: string, places: Point[], note: string, at?: Coord) {
+  let followUp: HTMLButtonElement | undefined;
+  function deliver(q: string, places: Point[], note: string, at?: Coord, next?: ParkSuggestion) {
     const current = ++revision;
     showAfterPress(() => {
       if (
@@ -71,10 +78,28 @@ export function searchAt(
         at ? "" : ref ? "選択地点" : "地図の中心",
         q,
       );
-      const state = JSON.stringify([q, note, places, districts, hints]);
+      const state = JSON.stringify([q, note, places, districts, hints, next]);
       if (state === shown) return;
       shown = state;
-      display(places, note, hints);
+      followUp?.remove();
+      followUp = undefined;
+      display(places, next && !scope ? note + next.hint : note, hints);
+      // A wider search is a deliberate action, never a distant result
+      // mixed into an empty neighbourhood. Keep it outside role=status.
+      if (next && scope) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "light";
+        button.textContent = next.title;
+        button.onclick = (event) => {
+          if (!button.isConnected || !input.isConnected || input.value.trim() !== q) return;
+          input.value = next.query;
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          if (!event.detail) input.focus({ preventScroll: true });
+        };
+        scope.status.after(button);
+        followUp = button;
+      }
     });
   }
   function getAmenities() {
@@ -94,12 +119,41 @@ export function searchAt(
         });
     }
   }
+  function getParks() {
+    if (!loadingParks) {
+      loadingParks = true;
+      void loadParks()
+        .then(
+          (data) => {
+            parks = data;
+          },
+          () => {
+            parks = { sites: [], partial: true };
+          },
+        )
+        .then(() => {
+          if (input.isConnected) redraw();
+        });
+    }
+  }
+  let parking: ReturnType<typeof parkingQuery>;
+  let nearParking: ReturnType<typeof parkingAroundQuery>;
   let around: ReturnType<typeof aroundQuery>;
   const focus = scope && aroundFocus(scope, () => redraw());
   const redraw = addressInput(input, (result) => {
     const { points, message, fallback, exclusive } = result;
     const q = input.value.trim();
-    const choice = focus?.(!!around && !around.name);
+    const area = nearParking ?? around;
+    const choice = focus?.(!!area && !area.name);
+    if (nearParking) {
+      getParks();
+      if (loading || !parks || message?.endsWith("確認中…"))
+        return deliver(q, [], "周辺を確認中…");
+      const nearby = findParkingAround(
+        nearParking, choice?.point ?? origin, result, parks, missing, choice?.label,
+      );
+      return deliver(q, nearby.places, nearby.note, nearby.at, nearby.next);
+    }
     if (around) {
       if (around.service) getAmenities();
       if (loading || message?.endsWith("確認中…") || (around.service && !catalog))
@@ -157,23 +211,8 @@ export function searchAt(
         campuses && exact ? includeCampuses(points[0].name, points) : points;
       return deliver(q, places.slice(0, 24), message ?? "");
     }
-    const parking = parkingQuery(q);
     if (parking && !points.length && !message) {
-      if (!loadingParks) {
-        loadingParks = true;
-        void loadParks()
-          .then(
-            (data) => {
-              parks = data;
-            },
-            () => {
-              parks = { sites: [], partial: true };
-            },
-          )
-          .then(() => {
-            if (input.isConnected) redraw();
-          });
-      }
+      getParks();
       if (!parks) return deliver(q, [], "駐車場を確認中…");
       const exact = findParks(parks, parking, origin);
       const nameNote =
@@ -280,9 +319,12 @@ export function searchAt(
             : "");
     deliver(q, places, note);
   }, (text) => {
-    around = aroundQuery(text);
-    pair = around ? undefined : pairedFacility(text);
-    return pair !== undefined ? "" : around?.name ?? text;
+    parking = parkingQuery(text);
+    nearParking = parking ? parkingAroundQuery(text) : undefined;
+    around = parking ? undefined : aroundQuery(text);
+    const target = nearParking ?? around;
+    pair = target ? undefined : pairedFacility(text);
+    return pair !== undefined ? "" : target?.name ?? text;
   });
   input.oninput = () => {
     // Retry only after another intentional input, never as part of the

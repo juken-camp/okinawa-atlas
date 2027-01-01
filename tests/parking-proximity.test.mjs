@@ -1,0 +1,179 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import { findParkingAround, parkingAroundQuery } from "../around-search.ts";
+import { findPlaces, mapCentre, prepareSearch, setCenter } from "../explore.ts";
+import { loadDistricts } from "../locality.ts";
+import { areaOf } from "../map-state.ts";
+import { loadParks } from "../parking-search.ts";
+import { separation } from "../commute.ts";
+import { searchAt } from "../place-search.ts";
+
+test("駐車場の周辺指定は完全な分類だけ。市町村・駐車場名・出入口の検索を優先", () => {
+  for (const [q, name] of [
+    ["近くの駐車場", ""],
+    ["この周辺にあるパーキング", ""],
+    ["駐車場 付近", ""],
+    ["nearby parking", ""],
+    ["駐車場 near me", ""],
+    ["石垣港の近くの無料駐車場", "石垣港"],
+    ["車いす用駐車場 around OKA", "OKA"],
+    ["car parks near Naha Airport", "Naha Airport"],
+    ["那覇市泉崎１丁目１番１号 周辺の駐車場", "那覇市泉崎1丁目1番1号"],
+  ]) assert.equal(parkingAroundQuery(q)?.name, name, q);
+  assert.equal(parkingAroundQuery("沖縄県庁付近の２４時間 駐車場").parking.allDay, true);
+  assert.equal(parkingAroundQuery("近くの無料 駐車場").parking.free, true);
+  for (const q of [
+    "駐車場", "那覇市周辺 駐車場", "宮古島市 駐車場", "丸隆そば駐車場の近く",
+    "Takedive駐車場", "那覇空港 駐車場 P1", "那覇空港周辺 駐車場 入口",
+    "沖縄県庁近くのコンビニの駐車場", "沖縄県庁近くのコンビニ",
+  ]) assert.equal(parkingAroundQuery(q), undefined, q);
+});
+
+test("駐車場の中心を選択。照合した地点・番地・地図、条件解除と市内検索は別操作", async t => {
+  const old = { window: globalThis.window, document: globalThis.document };
+  const map = mapCentre();
+  const files = [];
+  globalThis.window = { setTimeout, clearTimeout };
+  globalThis.document = {
+    createElement: () => ({
+      children: [],
+      append(...items) { this.children.push(...items); },
+      setAttribute(k, v) { this[k] = v; },
+      remove() { this.isConnected = false; },
+    }),
+  };
+  t.after(() => {
+    for (const [k, v] of Object.entries(old)) {
+      if (v === undefined) delete globalThis[k];
+      else globalThis[k] = v;
+    }
+    setCenter(map.lon, map.lat);
+  });
+  t.mock.method(globalThis, "fetch", async file => {
+    assert.match(file, /^\.\/(?:addresses\/)?[a-z0-9-]+\.bin$/);
+    files.push(file);
+    return new Response(readFileSync("public/" + file));
+  });
+  await loadDistricts();
+  assert.equal(await prepareSearch(() => {}), false);
+
+  function picker(ref, ends, changing = 1) {
+    const input = {
+      value: "", isConnected: true, closest() {}, addEventListener() {}, focus() {},
+      dispatchEvent(e) { assert.equal(e.type, "input"); this.oninput(); },
+    };
+    let group, button, last;
+    const status = {
+      before(el) { group = el; },
+      after(el) { button = el; el.isConnected = true; },
+    };
+    t.after(() => { input.isConnected = false; });
+    searchAt(input, ref, true, (places, note) => {
+      last = { q: input.value, places, note };
+    }, ends && { ends, changing, status });
+    const wait = async () => {
+      const until = Date.now() + 30000;
+      while (last?.q !== input.value || /確認中|読み込み中/.test(last.note)) {
+        assert.ok(Date.now() < until, input.value);
+        await delay(5);
+      }
+      return { ...last, group, action: button?.isConnected ? button : undefined };
+    };
+    return {
+      async type(q) { input.value = q; input.oninput(); return wait(); },
+      async switchTo(i) { group.children[i].onclick(); return wait(); },
+      async accept() { button.onclick({ detail: 1 }); return wait(); },
+      wait,
+    };
+  }
+
+  const [airport] = findPlaces("那覇空港");
+  const [miyako] = findPlaces("宮古空港");
+  const ends = Object.freeze([airport, miyako]);
+  const pick = picker(airport, ends);
+  assert.ok(!files.some(f => f.includes("parking")));
+  const partial = findParkingAround(
+    parkingAroundQuery("宮古空港周辺の駐車場"), airport, { points: [] },
+    { sites: [], partial: true }, false,
+  );
+  assert.equal(partial.places.length, 0);
+  assert.match(partial.note, /取得できません/);
+  assert.equal(partial.next, undefined);
+
+  const first = await pick.type("近くの駐車場");
+  assert.equal(first.group.hidden, false);
+  assert.match(first.note, /出発地「那覇空港」の半径2 km.*直線/);
+  const index = await loadParks();
+  const around = (places, at) => {
+    const eligible = index.sites.filter(s => !s.restricted &&
+      areaOf(s.point) === areaOf(at) && separation(s.point, at) <= 2000);
+    assert.equal(places.length, Math.min(24, eligible.length));
+    for (const [i, p] of places.entries()) {
+      assert.ok(eligible.some(s => s.point.lat === p.lat && s.point.lon === p.lon &&
+        s.point.name === p.name && p.amenity.startsWith(s.point.amenity)), p.name + " / " + at.name);
+      if (i) assert.ok(separation(places[i - 1], at) <= separation(p, at));
+    }
+  };
+  around(first.places, airport);
+  assert.ok(first.places.some(p => p.carExit));
+  const second = await pick.switchTo(1);
+  around(second.places, miyako);
+  assert.equal(second.places.length, 0);
+  assert.match(second.note, /目的地「宮古空港」.*記録がありません/);
+  assert.match(second.action.textContent, /宮古島市全域/);
+  const named = await pick.type("parking near OKA");
+  assert.ok(named.group.hidden);
+  around(named.places, airport);
+  assert.match(named.note, /^那覇空港の半径/);
+  assert.equal(second.action.isConnected, false);
+  second.action.onclick({ detail: 1 });
+  assert.equal((await pick.wait()).q, "parking near OKA");
+
+  assert.match((await pick.type("駐車場 周辺")).note, /目的地「宮古空港」/);
+  const wider = await pick.accept();
+  assert.equal(wider.q, "宮古島市 駐車場");
+  assert.ok(wider.group.hidden && wider.places.length);
+  assert.ok(wider.places.every(p => p.vicinity.startsWith("宮古島市 ")));
+  assert.doesNotMatch(wider.note, /半径|周辺/);
+  const free = await pick.type("那覇空港近くの無料駐車場");
+  assert.equal(free.places.length, 0);
+  assert.match(free.action.textContent, /条件を外し/);
+  const cleared = await pick.accept();
+  assert.ok(cleared.group.hidden);
+  around(cleared.places, airport);
+  assert.match((await pick.type("近くのコンビニ")).note, /目的地「宮古空港」/);
+  assert.deepEqual(ends, [airport, miyako]);
+  assert.match((await picker(miyako, ends, 0).type("近くの駐車場")).note, /目的地「宮古空港」/);
+
+  const all = await pick.type("駐車場");
+  assert.equal(all.places.length, 24);
+  assert.ok(all.group.hidden);
+  assert.doesNotMatch(all.note, /半径/);
+  assert.match((await pick.type("那覇空港 駐車場 P1")).places[0].name, /那覇空港P1/);
+  const unscoped = picker(miyako);
+  assert.match((await unscoped.type("近くの駐車場")).note, /宮古島市 駐車場/);
+  setCenter(airport.lon, airport.lat);
+  const mapResult = await picker(undefined, [undefined, undefined]).type("周辺の駐車場");
+  assert.match(mapResult.note, /^地図の中心/);
+  around(mapResult.places, airport);
+  for (const name of ["那覇市泉崎1丁目1番1号", "〒900-0021 那覇市泉崎1-1-1",
+    "石垣市字真栄里672", "26.20629,127.65117", "ダブルツリーbyヒルトン那覇",
+    "美浜アメリカンビレッジ", "石垣港", "那覇バスターミナル", "Shuri Castle",
+    "マックスバリュ牧志店 那覇市牧志2-10-1"]) {
+    const [origin] = (await pick.type(name)).places;
+    assert.ok(origin, name);
+    const nearby = await pick.type(name + "の周辺 駐車場");
+    assert.match(nearby.note, /半径2 km/, name);
+    assert.ok(nearby.group.hidden && nearby.places.length, name);
+    around(nearby.places, origin);
+  }
+  for (const name of ["那覇県庁", "ローソン", "那覇市泉崎1丁目", "那覇市泉崎1-1-99999",
+    "トヨタレンタカー那覇空港店", "マックスバリュ牧志店 那覇市牧志2-10-2", "35.6812,139.7671"]) {
+    const invalid = await pick.type(name + "周辺の駐車場");
+    assert.deepEqual(invalid.places, [], name);
+    assert.equal(invalid.action, undefined, name);
+    assert.doesNotMatch(invalid.note, /半径|全域/, name);
+  }
+});

@@ -1,4 +1,4 @@
-import { branchCaption } from "./branch-search.ts";
+import { branchCaption, branchQuery } from "./branch-search.ts";
 import { parseAddress, type AddressMatches } from "./address-search.ts";
 import {
   amenityQuery,
@@ -19,12 +19,19 @@ import {
 } from "./explore.ts";
 import type { Coord } from "./foot.ts";
 import { areaOf } from "./map-state.ts";
-import { parkingQuery } from "./parking-search.ts";
+import { pairedFacility } from "./paired-facility.ts";
+import {
+  findParks,
+  parkingQuery,
+  parkingSuggestion,
+  type ParkIndex,
+  type ParkSuggestion,
+} from "./parking-search.ts";
 import { municipality } from "./search-region.ts";
 
 // Require an explicit relation and a complete category. A plain landmark,
 // e.g. a market, or a shop named after another place keeps its own identity.
-export function aroundQuery(input: string) {
+function relation(input: string) {
   if (!input || input.length > 200) return;
   const q = input.normalize("NFKC").replace(/\s+/g, " ").trim();
   const jp = /近く|周辺|付近|附近|近辺|ちかく|しゅうへん|ふきん/u.exec(q);
@@ -49,10 +56,24 @@ export function aroundQuery(input: string) {
     name = en[3] ?? "";
     if (/^me$/i.test(name)) name = "";
   }
-  // Municipalities and parking have their own scopes, access rules and
-  // ranking. For example “X駐車場” can name a specific parking entrance.
-  if (!category || municipality(name) || parkingQuery(q) || exactDestination(q))
-    return;
+  if (!category || municipality(name) || exactDestination(q)) return;
+  return { q, name, category };
+}
+
+// “X駐車場” can be a named lot. Only a complete category with an
+// explicit spatial relation inherits the endpoint / map-centre switch.
+export function parkingAroundQuery(input: string) {
+  const parts = relation(input);
+  if (!parts) return;
+  const parking = parkingQuery(parts.category);
+  if (!parking || parking.city || parking.around || parking.terms.length) return;
+  return { name: parts.name, category: parts.category, parking };
+}
+
+export function aroundQuery(input: string) {
+  const parts = relation(input);
+  if (!parts || parkingQuery(parts.q)) return;
+  const { q, name, category } = parts;
   const service = amenityQuery(category.replace(/^atms$/i, "ATM"));
   const kind = service?.kind ?? placeCategory(category);
   if (!kind || service?.terms.length || uniquePlace(q)) return;
@@ -102,7 +123,57 @@ function centre(
   const city = placeDistrict(at).split(" ")[0];
   const prefix = city && name.includes(city) && !at.name.includes(city) ? city + " " : "";
   const label = [at.name, branchCaption(at)].filter(Boolean).join(" ");
-  return { at, label: "「" + prefix + label + "」の代表点" };
+  return { at, label: "「" + prefix + label + "」の代表点", title: prefix + label };
+}
+
+export function findParkingAround(
+  query: NonNullable<ReturnType<typeof parkingAroundQuery>>,
+  origin: Point | Coord,
+  address: AddressMatches,
+  index: ParkIndex,
+  missing: boolean,
+  reference?: string,
+): { places: Point[]; note: string; at?: Coord; next?: ParkSuggestion } {
+  const { name, parking } = query;
+  const pair = pairedFacility(name);
+  if (pair === null)
+    return {
+      places: [],
+      note: "施設名と住所の組み合わせを確認できません。施設名か住所だけでお試しください。",
+    };
+  const site = centre(pair?.name ?? name, origin, address, missing);
+  const { at } = site;
+  if (
+    !at ||
+    // Only unique terminals, never ordinary platforms, may act as
+    // named bus landmarks. A manually selected stop is already a point.
+    (name && "kind" in at &&
+      (["地名", "住所", "駐車場"].includes(at.kind) ||
+        (at.kind === "バス停" && !at.name.endsWith("バスターミナル")))) ||
+    (pair &&
+      (!("kind" in at) || at.kind !== pair.kind || at.name !== pair.name ||
+        at.lon !== pair.lon || at.lat !== pair.lat))
+  )
+    return {
+      places: [],
+      note: missing
+        ? "施設の一部を読み込めず、基準点を確認できません。"
+        : branchQuery(name)
+          ? "店舗を特定できません。店名と支店名を入力するか、別の目印を指定してください。"
+          : "地点を特定できません。市町村名・支店名を添えるか、番地まで入力してください。",
+    };
+  if (areaOf(at) < 0)
+    return { places: [], note: "対応地域の地点を指定してください。" };
+  const title = (!name && reference) || site.title || site.label;
+  const anchor = { ...at, name: title };
+  const result = findParks(index, parking, at, anchor);
+  if (result.places.length) return { ...result, at };
+  if (index.partial)
+    return { places: [], note: "駐車場資料の一部を取得できません。もう一度検索してください。" };
+  const next = parkingSuggestion(index, anchor, name, query.category);
+  const note = title + "の半径2 km内（直線の目安）に、条件に合う駐車場の記録がありません。" +
+    (next ? "" : "市町村名と「駐車場」で範囲を指定できます。");
+  return { ...result, note, at, next };
 }
 
 const radius = 800;
