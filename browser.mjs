@@ -3463,15 +3463,50 @@ const playback=kind=>async(p,mobile,urls)=>{
    await f.waitForSelector("#tripMap",{state:"hidden"})
    await f.locator("#seek").evaluate(el=>{el.value="0";el.dispatchEvent(new Event("input"))})
    await f.waitForFunction(()=>Number(document.querySelector("#seek").value)===0)
-   await f.locator("#look").evaluate(el=>{
-     for(let i=0;i<9;i++)el.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft"}))
+   // Check the actual composited cabin. A tap-sized glance must not make
+   // the whole foreground blink out, including the windscreen shade.
+   const cockpit=()=>f.evaluate(()=>{
+     const wheel=document.querySelector(".wheel")
+     if(!wheel.getClientRects().length)return 0
+     return Number(getComputedStyle(wheel).opacity)*Number(getComputedStyle(document.querySelector("#vehicle")).opacity)
    })
+   const look=f.locator("#look")
+   const steer=async steps=>{
+     await look.evaluate((el,steps)=>{
+       for(let i=0;i<steps;i++)el.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowLeft"}))
+     },steps)
+     await frames(p)
+   }
+   const centre=async()=>{
+     await f.click("#front")
+     await f.waitForSelector("#front",{state:"hidden"})
+     assert.equal(await cockpit(),1)
+     assert.equal(await f.inputValue("#seek"),"0")
+   }
+   const drag=await look.boundingBox()
+   const dx=drag.x+drag.width*.45,dy=drag.y+drag.height*.47
+   assert.ok(await f.evaluate(([x,y])=>document.elementFromPoint(x,y)?.id==="look",[dx,dy]))
+   await p.mouse.move(dx,dy)
+   await p.mouse.down()
+   await p.mouse.move(dx+4,dy)
+   await p.mouse.up()
    await f.waitForSelector("#front:visible")
+   await frames(p)
+   assert.ok(await cockpit()>.995)
+   await snap(p,"drive-itoman-glance")
+   await centre()
+   await steer(1)
+   await f.waitForSelector("#front:visible")
+   assert.ok(await cockpit()>.70 && await cockpit()<.95)
+   await steer(1)
+   assert.ok(await cockpit()>.20 && await cockpit()<.50)
+   await snap(p,"drive-itoman-turn")
+   await steer(7)
+   await f.waitForFunction(()=>Number(getComputedStyle(document.querySelector("#vehicle")).opacity)<.001)
+   assert.equal(await cockpit(),0)
    await snap(p,"drive-itoman-side")
-   await f.click("#front")
-   await f.waitForSelector("#front",{state:"hidden"})
+   await centre()
    await snap(p,"drive-itoman-front")
-   assert.equal(await f.inputValue("#seek"),"0")
  }else if(kind==="car"){
    const audio=await f.isVisible("#tripSound")
    if(audio){

@@ -435,6 +435,48 @@ export function steadyCamera() {
   };
 }
 
+// The lane clamp can hold the gaze before a turn, then release it all
+// at once. Condition only the view, after accepting the playback step.
+export function driverHeading(
+  path: Path, t: number, heading: number, gaze: number, speed: number,
+  near: number, lift: number, liftTurn: number,
+) {
+  const { meanYaw, length } = path;
+  if (!meanYaw || !(length > 20 && speed > 23 && speed < 75) || lift === 1)
+    return heading;
+  // Match follow's intermediate preview range. Let the stall and lift
+  // controls take over, and keep the requested orientation at both ends.
+  const smooth = MathUtils.smoothstep;
+  const power = smooth(speed, 23, 40) * (1 - smooth(speed, 45, 75))
+    * (1 - smooth(near, 0, 0.15)) * (1 - lift)
+    * smooth(length * Math.min(t, 1 - t), 0, 8);
+  if (!power) return heading;
+  const direction = meanYaw(t + 12 / length, 8 / length) -
+    meanYaw(t - 12 / length, 8 / length);
+  const bend = Math.abs(direction);
+  const arc = smooth(bend, 0.45, 1) * (1 - smooth(bend, 2.1, 2.6));
+  if (!arc) return heading;
+  // Avoid leading into the wrong street on a hairpin or a pair of
+  // opposing corners. The longer baseline must turn in the same direction.
+  const sign = Math.sign(direction);
+  const span = sign * (meanYaw(t + 18 / length, 5 / length) -
+    meanYaw(t - 18 / length, 5 / length));
+  const steer = arc * smooth(span, 0.3, 0.72) * (1 - smooth(span, 2.1, 2.5));
+  if (!steer) return heading;
+  // Overlap three azimuth windows to soften the entry and exit. Retain
+  // part of the camera lag and limit the preview correction to 7 degrees.
+  const r = 1.55 * Math.sqrt(speed) / length;
+  const center = t + r * (0.56 - 0.055 * smooth(bend, 1.5, 1.86));
+  const w = 0.84 * r, d = 0.32 * r;
+  const target = (meanYaw(center - d, w) + 2 * meanYaw(center, w) +
+    meanYaw(center + d, w)) / 4;
+  const turn = wrap(target - heading + liftTurn) - 0.025 * wrap(gaze - heading);
+  // Never turn away from the bend. A contrary correction could add
+  // its entire angle to the next display step after a long frame.
+  return heading + power * steer * (1 - smooth(Math.abs(turn), 0.3, 0.66))
+    * sign * Math.min(0.12, 0.4 * (turn * sign + Math.hypot(turn, 0.045)));
+}
+
 export function advanceLift(
   current: number, high: boolean, dt: number, reduced: boolean,
 ) {

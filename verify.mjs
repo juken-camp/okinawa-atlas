@@ -1277,3 +1277,6 @@ import "./tests/stopover-map.test.mjs";
 import "./tests/parking-station.test.mjs";
 import "./tests/sunset-air.test.mjs";
 import "./tests/day-direction.test.mjs";
+import "./tests/driver-heading.test.mjs";
+import "./tests/driver-track.test.mjs";
+import "./tests/cockpit-exposure.test.mjs";

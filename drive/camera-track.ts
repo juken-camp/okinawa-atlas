@@ -1,7 +1,12 @@
 import type { BufferAttribute, InterleavedBufferAttribute } from "three";
 import { laneReach } from "./journey-camera.ts";
 
-type Path = { at: (t: number) => { x: number; z: number }; length: number };
+type Plan = { x: number; z: number };
+type Path = {
+  at: (t: number) => Plan;
+  length: number;
+  meanYaw?: (center: number, radius: number) => number;
+};
 type Offset = BufferAttribute | InterleavedBufferAttribute;
 type Link = { a: number; b: number; score: number };
 const metres = 69;
@@ -9,8 +14,9 @@ const metres = 69;
 // full reach of competing links so a patch boundary cannot move a corner.
 const span = 24, loop = 46, pad = span + 2 * loop + 3, block = 96;
 
-function build(path: Path, offsets: Offset, n: number, k: number) {
-  const start = Math.max(0, k - pad), end = Math.min(n, k + block + pad);
+function build(path: Path, offsets: Offset, n: number, k: number, drive: boolean) {
+  const padding = drive ? pad + 4 : pad;
+  const start = Math.max(0, k - padding), end = Math.min(n, k + block + padding);
   const count = end - start + 1, sections = offsets.count / 2 - 1;
   const x = new Float64Array(count), z = new Float64Array(count);
   const cx = new Float64Array(count), cz = new Float64Array(count);
@@ -46,12 +52,12 @@ function build(path: Path, offsets: Offset, n: number, k: number) {
     strength[j] = Math.min(1, (amount - 0.78) / 0.21);
     active = true;
   }
-  if (!active) return;
+  if (!active && !drive) return;
 
   // Some inner loops stop just short of crossing when the sidewalk
   // changes width. Prefer short, forward links where the eye stalls
   // or reverses but the centre line itself makes substantial progress.
-  const rawX = x.slice(), rawZ = z.slice();
+  const rawX = active ? x.slice() : x, rawZ = active ? z.slice() : z;
   if (reverse[count - 1] > 0.008) {
     const pairs = new Array<Link>(count);
     for (let a = 0; a + 2 < count; a++) {
@@ -109,12 +115,13 @@ function build(path: Path, offsets: Offset, n: number, k: number) {
 
   // Average travelled distance instead of coordinates to stay on the
   // same line around outer turns. Mirror distances about each terminal.
-  const s = new Float64Array(count);
-  for (let j = 1; j < count; j++)
+  const s = active ? new Float64Array(count) : travel;
+  for (let j = 1; active && j < count; j++)
     s[j] = s[j - 1] + Math.hypot(x[j] - x[j - 1], z[j] - z[j - 1]);
   const at = (j: number) => j < 0 ? -s[-j] :
     j >= count ? 2 * s[count - 1] - s[2 * count - 2 - j] : s[j];
-  return (where: number) => {
+  const point = (where: number) => {
+    if (!active) return;
     const m = where - start, i = Math.floor(m), t = m - i;
     let target = 0, weight = 0, lead = 0;
     for (let j = i - span; j <= i + span; j++) {
@@ -143,14 +150,44 @@ function build(path: Path, offsets: Offset, n: number, k: number) {
         (p[j] + f * (p[j + 1] - p[j])) * w) / metres;
     return { x: coord(x, rawX), z: coord(z, rawZ) };
   };
+  const { meanYaw } = path;
+  if (!drive || !meanYaw) return point;
+  // A camera can run forward along both streets but snap between them
+  // in one frame. Average the travelled lane, not the road centre. Stay
+  // inside a small envelope around the original eye even at a sharp turn.
+  // Sample the same path in either direction. Linear weights across the
+  // eight samples (a metre each way) sum to 16 at every station.
+  return (where: number, base?: Plan) => {
+    const view = point(where), edge = Math.min(where, n - where);
+    if (!base || edge <= 3) return view;
+    const origin = view ?? base;
+    const s = where - start, i = Math.floor(s);
+    let dx = 0, dz = 0;
+    for (let j = i - 3; j <= i + 4; j++) {
+      const weight = 4 - Math.abs(s - j);
+      const next = j > 0 && j + 1 < count ? point(j + start) : undefined;
+      dx += weight * ((next ? next.x * metres : rawX[j]) - origin.x * metres);
+      dz += weight * ((next ? next.z * metres : rawZ[j]) - origin.z * metres);
+    }
+    const shift = Math.hypot(dx, dz) / 16;
+    if (!(shift > 1e-7)) return view;
+    // A short hairpin can bring the opposite carriageway into the
+    // averaging window. Keep the original track through a reversal.
+    const bend = Math.abs(meanYaw((where + 20) / n, 8 / n) -
+      meanYaw((where - 20) / n, 8 / n));
+    const f = Math.max(0, Math.min(1, (edge - 3) / 3, (2.32 - bend) / 0.3));
+    const gain = Math.min(1, 0.26 / shift) * f * f * (3 - 2 * f) / (16 * metres);
+    return { x: origin.x + gain * dx, z: origin.z + gain * dz };
+  };
 }
 
-type Cache = { offsets: Offset; version: number; k: number; pathAt: ReturnType<typeof build> };
+type Cache = { drive: boolean; offsets: Offset; version: number; k: number; pathAt: ReturnType<typeof build> };
 const tracks = new WeakMap<Path, Cache>();
 
 // A single bounded patch per route. Late lane data and a seek in either
 // direction have the same result as opening that station directly.
-export function viewerPoint(path: Path, offsets: Offset, fraction: number) {
+export function viewerPoint(path: Path, offsets: Offset, fraction: number, base?: Plan) {
+  const drive = !!base;
   if (!(fraction > 0 && fraction < 1 && path.length >= 9 &&
       Number.isFinite(path.length)) || offsets.itemSize !== 1 ||
       offsets.count < 4 || offsets.count % 2) return;
@@ -159,9 +196,9 @@ export function viewerPoint(path: Path, offsets: Offset, fraction: number) {
   const k = Math.floor(where / block) * block;
   const version = "data" in offsets ? offsets.data.version : offsets.version;
   let cached = tracks.get(path);
-  if (!cached || cached.k !== k || cached.offsets !== offsets || cached.version !== version) {
-    cached = { k, offsets, version, pathAt: build(path, offsets, n, k) };
+  if (!cached || cached.drive !== drive || cached.k !== k || cached.offsets !== offsets || cached.version !== version) {
+    cached = { drive, k, offsets, version, pathAt: build(path, offsets, n, k, drive) };
     tracks.set(path, cached);
   }
-  return cached.pathAt?.(where);
+  return cached.pathAt?.(where, base);
 }

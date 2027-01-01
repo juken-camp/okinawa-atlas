@@ -288,12 +288,6 @@ body.touring header,
   inset: 0;
   overflow: hidden;
 }
-#tour:not(.looking)[data-mode="car"] #vehicle {
-  background: url("/dash.webp") center bottom / max(100%, 90vh) 34% no-repeat;
-  box-shadow:
-    inset 0 9px 0 #152433,
-    inset 0 15px 52px #08273b55;
-}
 @media (min-width: 960px) {
   #tour[data-mode="car"] .cockpit {
     left: 14px;
@@ -644,16 +638,16 @@ body.touring header,
 #planner .sample {
   text-align: left;
 }
-#tour #vehicle {
-  background-image: none;
-}
-#tour:not(.looking)[data-mode="car"] #vehicle {
-  background: none;
+#tour[data-mode="car"]:not(.birdEye) #vehicle {
+  opacity: var(--cab-opacity, 1);
+  box-shadow:
+    inset 0 9px 0 #152433,
+    inset 0 15px 52px #08273b55;
 }
 #vehicle .wheel {
   display: none;
 }
-#tour:not(.looking)[data-mode="car"] .wheel {
+#tour[data-mode="car"] .wheel {
   display: block;
   position: absolute;
   bottom: 0;
@@ -739,12 +733,12 @@ body.touring header,
     left: 5px;
     transform: none;
   }
-  #tour:not(.looking)[data-mode="car"] .wheel {
+  #tour[data-mode="car"] .wheel {
     bottom: 0;
     height: 36%;
     left: 72%;
   }
-  #tour:not(.looking)[data-mode="car"] #vehicle:before {
+  #tour[data-mode="car"] #vehicle:before {
     display: none;
   }
   #tour #tripTools {
@@ -825,10 +819,10 @@ body.touring header,
 #tour .compact #tripTools {margin:0}
 #tour .compact small {margin:0;width:100%}
 #tour .compact #routeStatus:not(:empty) {order:1}
-#tour .wheel {opacity:var(--cab-opacity,1)}
+#tour.birdEye[data-mode="car"] .wheel {display:none}
 #tour .wheel {transition:bottom .22s ease-out}
 @media(max-width:959px) and (min-height:521px) {
-  #tour:not(.looking)[data-mode="car"] .wheel {
+  #tour[data-mode="car"] .wheel {
     width:max(100%,70dvh);
     height:min(24%,40vw);
     bottom:max(0px,calc(var(--dock,0px) - 3dvh));
@@ -1143,7 +1137,7 @@ body.touring header,
   #tour .cockpit:not(.compact) #seek {height:21px}
   #tour .cockpit:not(.compact) .tourInfo {margin-top:2px}
   #tour .cockpit:not(.compact) small {line-height:1.17;margin-top:2px}
-  #tour:not(.looking)[data-mode=car] .wheel {height:min(20%,36vw);width:max(100%,60dvh);bottom:max(0px,calc(var(--dock,0px) - 4.2dvh))}
+  #tour[data-mode=car] .wheel {height:min(20%,36vw);width:max(100%,60dvh);bottom:max(0px,calc(var(--dock,0px) - 4.2dvh))}
 }
 
 #tour.roaming #pCredit {

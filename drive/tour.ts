@@ -4,8 +4,8 @@ import { enclosureAt } from "./enclosure";
 import { streetWalls } from "./skyline";
 import { ambience } from "./ambience";
 import { streetClock } from "./street-clock.ts";
-import { advanceLift, bearings, cameraPath, steadyCamera, smoothReturn } from "./journey-camera";
-import { canLook, eyeFov, lookDrag, lookTilt } from "./camera-look";
+import { advanceLift, bearings, cameraPath, driverHeading, steadyCamera, smoothReturn } from "./journey-camera";
+import { canLook, cockpitExposure, eyeFov, lookDrag, lookTilt } from "./camera-look";
 import { viewerPoint } from "./camera-track.ts";
 import { walkFocus } from "./walk-focus.ts";
 import { roadGeometry } from "./roads/ribbon.ts";
@@ -388,7 +388,9 @@ export function tour(
     const sway =
       !car && !reduced.matches ? (1 - blend) * Math.min(1, 1.8 / factor) : 0;
     const side = sideMeters / 69 + 0.00048 * Math.sin(stride) * sway;
-    const eye = !city && viewerPoint(l, offsets, fraction);
+    const eye = !city && viewerPoint(l, offsets, fraction, car
+      ? { x: p.x + dir.z * side, z: p.z - dir.x * side }
+      : undefined);
     if (eye) {
       p.x = eye.x + dir.z * (side - sideMeters / 69);
       p.z = eye.z - dir.x * (side - sideMeters / 69);
@@ -845,6 +847,7 @@ export function tour(
       swayRate,
       lane: dir,
       yaw: gaze,
+      speed: viewSpeed, near,
       liftTurn,
       turn,
     } = stabilize.follow(l, progress, {
@@ -958,9 +961,11 @@ export function tour(
       dt,
       reduced.matches,
     );
-    const heading = l.focus?.heading(
-      l.ribbon.geometry.getAttribute("offsetM"), fraction, nominal, blend, liftTurn,
-    ) ?? nominal;
+    const heading = car && !city
+      ? driverHeading(l, fraction, nominal, gaze, viewSpeed, near, blend, liftTurn)
+      : l.focus?.heading(
+          l.ribbon.geometry.getAttribute("offsetM"), fraction, nominal, blend, liftTurn,
+        ) ?? nominal;
     const bank =
       reduced.matches || roam.active
         ? 0
@@ -1039,7 +1044,7 @@ export function tour(
     dome.position.copy(cam.position);
     panel.style.setProperty(
       "--cab-opacity",
-      String(Math.max(0, 1 - blend * 6)),
+      String(cockpitExposure(yaw, tilt, blend)),
     );
     panel.classList.toggle("birdEye", lift === 1);
     panel.dataset.lift = lift.toFixed(3);

@@ -12,6 +12,14 @@ function arc(x: number, rise: number, fine: number, fast: number) {
   return x * (fine + (fast - fine) * t * t * (1 - 0.5 * t));
 }
 
+// The dashboard belongs to the forward view. A small drag or the last
+// part of a recenter must not remove the entire foreground in one frame.
+export function cockpitExposure(yaw: number, tilt: number, blend: number) {
+  const forward = Math.atan2(Math.sin(yaw), Math.cos(yaw));
+  const away = Math.hypot(forward, tilt * 1.4);
+  return Math.max(0, 1 - blend * 6) * (1 - MathUtils.smoothstep(away, 0.04, 0.46));
+}
+
 export function canLook(
   pointer: Pick<PointerEvent, "isPrimary" | "pointerType">,
   roaming: boolean,
