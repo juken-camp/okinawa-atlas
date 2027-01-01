@@ -1176,7 +1176,8 @@ async function driveScope(p,mobile,urls) {
  }
  await edit("to")
  await check(false)
- await p.keyboard.press("Escape")
+ // Chromium lets a populated search field consume the first Escape.
+ await p.locator('#modal .dialog-top [data-act="close"]').click()
  await p.waitForSelector("#placeQuery",{state:"hidden"})
  await ready(p)
  await act(p,"drive","#travelResult")
