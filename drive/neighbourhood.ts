@@ -10,7 +10,6 @@ import { understory } from "./understory.ts";
 import { crownBase } from "./enclosure.ts";
 import { mappedStops, stopSites } from "./stop-placements.ts";
 import { stopSigns } from "./stop-signs.ts";
-import { walkingLine } from "./walk-flow.ts";
 import { walkingRoom } from "./walk-yield.ts";
 import { routeStyle } from "./flow";
 import { supportSurface } from "./footing.ts";
@@ -20,7 +19,7 @@ import { parkedPose } from "./parked-pose";
 import type { LandLevel } from "./land-contact";
 import { walkLift } from "./walk-height.ts";
 import { bridgeRails } from "./bridge";
-import { footTraffic, footfall, passOffset } from "./street-life";
+import { footTraffic, footfall } from "./street-life";
 import { BRIDGE, NO_WALK } from "./street-profile";
 import { plotWalls } from "./plot-wall";
 import { nearPlots } from "./plot-layer";
@@ -1344,19 +1343,9 @@ export function neighbourhood(
             )
           )
             return;
-          const walk = p.w < 2.6;
-          const line = walkingLine(p.w, dir, m, id);
-          const eyeX = cx - ox - p.x,
-            eyeZ = cz - oz - p.z;
-          const observer = side * (eyeX * p.dz - eyeZ * p.dx);
-          const gap = Math.hypot(
-            eyeX - side * line * p.dz,
-            eyeZ + side * line * p.dx,
+          const { x, z, yaw } = passage.follow(
+            p, side, dir, id, cx - ox, cz - oz, g, length, ox, oz, unit,
           );
-          const preferred = passOffset(p.w, gap, observer, line);
-          const offset = side * passage.nudge(p, side, preferred);
-          const x = p.x + offset * p.dz,
-            z = p.z - offset * p.dx;
           // Props are static in scene metres, while the viewer may roam.
           // Keep the final geometric checks for thin walls and tight bends.
           if (Math.hypot(cx - ox - x, cz - oz - z) < 0.55) return;
@@ -1377,7 +1366,7 @@ export function neighbourhood(
             x,
             z,
             ...base,
-            yaw: Math.atan2(p.dx * dir, p.dz * dir),
+            yaw,
           };
         },
         style,

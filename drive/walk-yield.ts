@@ -1,7 +1,13 @@
 // Lateral room for decorative actors on the visible walkway only. All
 // coordinates are local metres. No changes to a route or road surface.
-import type { Footing } from "./street-life.ts";
+import type { BufferGeometry } from "three";
+import { walkingLine } from "./walk-flow.ts";
+import { passOffset, type Footing } from "./street-life.ts";
+import { walkingCourse } from "./walk-course.ts";
 
+const inner = (w: number) => (w < 2.6 ? 0.26 : w / 2 + 0.35);
+const outer = (w: number) =>
+  w < 2.6 ? Math.max(0.52, w / 2 - 0.21) : w / 2 + 1.5;
 const radius = 0.525;
 const reach = 2.8;
 const bin = (m: number) => Math.floor(m / 6);
@@ -36,9 +42,7 @@ export function walkingRoom() {
       bins(obstacles[i], obstacles[i + 1], obstacles[i], obstacles[i + 1], ~i);
   }
   function nudge(p: Footing, side: number, requested: number) {
-    const footpath = p.w < 2.6;
-    const start = footpath ? 0.26 : p.w * 0.5 + 0.35;
-    const end = footpath ? Math.max(0.52, p.w * 0.5 - 0.21) : p.w * 0.5 + 1.5;
+    const start = inner(p.w), end = outer(p.w);
     const centre = 0.5 * (start + end);
     const x = p.x + p.dz * side * centre,
       z = p.z - p.dx * side * centre;
@@ -83,5 +87,44 @@ export function walkingRoom() {
     }
     return Math.max(lo, Math.min(hi, requested));
   }
-  return { reset, nudge };
+  const course = walkingCourse();
+  function follow(
+    p: Footing & { m: number }, side: number, dir: number, id: number,
+    eyeX: number, eyeZ: number, g: BufferGeometry, length: number,
+    ox: number, oz: number, metres: number,
+  ) {
+    const lane = course(p, side, dir, g, length, ox, oz, metres);
+    const q = lane ?? p;
+    const ex = eyeX - q.x, ez = eyeZ - q.z;
+    const observer = side * (ex * q.dz - ez * q.dx);
+    const line = walkingLine(q.w, dir, p.m, id);
+    const gap = Math.hypot(ex - side * line * q.dz, ez + side * line * q.dx);
+    const preferred = lane
+      ? passAlong(q.w, gap, observer, line)
+      : passOffset(q.w, gap, observer, line);
+    const u = side * nudge(q, side, preferred);
+    return {
+      x: q.x + q.dz * u,
+      z: q.z - q.dx * u,
+      yaw: Math.atan2(q.dx * dir, q.dz * dir),
+    };
+  }
+  return { reset, nudge, follow };
+}
+
+function smooth(v: number) {
+  const t = Math.max(0, Math.min(1, v));
+  return t * t * (3 - 2 * t);
+}
+function passAlong(w: number, gap: number, eye: number, line: number) {
+  const near = Math.abs(eye - line);
+  if (gap >= 6.5 || near >= 0.94) return line;
+  const min = inner(w), max = outer(w);
+  // Keep the preferred side stable around the walking camera's usual
+  // path, slightly inside the middle of the available corridor.
+  const range = Math.max(0.16, (max - min) * 0.28) + 0.35 * smooth((gap - 1.5) / 2.5);
+  const u = smooth(0.5 + (eye - (0.3 * min + 0.7 * max)) / (2 * range));
+  const front = Math.min(max, eye + 0.96);
+  const other = front + (Math.max(min, eye - 0.96) - front) * u;
+  return line + (other - line) * smooth((6.5 - gap) / 4.8) * smooth((0.94 - near) / 0.46);
 }
