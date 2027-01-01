@@ -83,11 +83,11 @@ export function wildPlants(
   feet: number[],
   refresh: () => void,
   herbs: Awaited<ReturnType<typeof loadMeadow>>,
+  contact: (x: number, z: number, height: number, seed: number) => void,
   land?: LandLevel,
   planting: LotPlant[] = [],
   peaks: Peak[] = [],
-  nearBuilding: ((x: number, z: number) => boolean) | undefined,
-  contact: (x: number, z: number, height: number, seed: number) => void,
+  nearBuilding?: (x: number, z: number) => boolean,
 ) {
   const woods: Crown[] = [],
     grass = new Batch();

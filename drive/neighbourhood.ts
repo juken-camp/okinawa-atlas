@@ -947,6 +947,7 @@ export function neighbourhood(
         obstacles,
         redraw,
         herbs,
+        meetGround,
         land,
         parking
           ? lots.flatMap(ring => parking?.(ring)?.garden ?? []).filter(p =>
@@ -955,7 +956,6 @@ export function neighbourhood(
           : [],
         parcels.peaks,
         reserved.nearBuilding,
-        meetGround,
       );
       canvas.dataset.yardCrowns = String(wild.yardCrowns);
       canvas.dataset.yardMasks = String(parcels.masksReady);
