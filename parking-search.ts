@@ -304,7 +304,12 @@ export function findParks(
   return { places, note };
 }
 
-export type ParkSuggestion = { query: string; title: string; hint: string };
+export type ParkSuggestion = {
+  query: string;
+  title: string;
+  hint: string;
+  wider?: ParkAnchor;
+};
 // Never expand a radius, drop a filter, or relocate to a city by default.
 // Only offer a next search when that query actually has usable records.
 export function parkingSuggestion(
@@ -333,7 +338,11 @@ export function parkingSuggestion(
     if (!filter || filter.city !== city) continue;
     if (!findParks(eligible, filter, anchor).places.length) continue;
     const title = city + "全域で探す" + (kind === category ? "" : "（条件なし）");
-    return { query, title, hint: "範囲を広げるには「" + query + "」でお試しください。" };
+    return {
+      query, title,
+      hint: "範囲を広げるには「" + query + "」でお試しください。",
+      wider: { name: anchor.name, lon: anchor.lon, lat: anchor.lat },
+    };
   }
 }
 

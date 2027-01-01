@@ -59,6 +59,7 @@ export function searchAt(
   let revision = 0,
     shown = "";
   let followUp: HTMLButtonElement | undefined;
+  let pendingCentre: ParkSuggestion["wider"], cityCentre: ParkSuggestion["wider"];
   function deliver(q: string, places: Point[], note: string, at?: Coord, next?: ParkSuggestion) {
     const current = ++revision;
     showAfterPress(() => {
@@ -93,6 +94,7 @@ export function searchAt(
         button.textContent = next.title;
         button.onclick = (event) => {
           if (!button.isConnected || !input.isConnected || input.value.trim() !== q) return;
+          pendingCentre = next.wider;
           input.value = next.query;
           input.dispatchEvent(new Event("input", { bubbles: true }));
           if (!event.detail) input.focus({ preventScroll: true });
@@ -229,7 +231,8 @@ export function searchAt(
     if (parking && !points.length && !message) {
       getParks();
       if (!parks) return deliver(q, [], "駐車場を確認中…");
-      const exact = findParks(parks, parking, origin);
+      const centre = parking.city ? cityCentre : undefined;
+      const exact = findParks(parks, parking, centre ?? origin);
       const nameNote =
         "名称の検索結果です。利用制限や開放時間は施設にご確認ください。";
       const filtered =
@@ -272,6 +275,8 @@ export function searchAt(
           return deliver(q, [], "周辺を確認中…");
       }
       const { places, note } = exact;
+      if (centre)
+        return deliver(q, places, centre.name + "からの直線距離を参考に表示。" + note, centre);
       if (places.length || parking.city || !parking.terms.length || filtered)
         return deliver(q, places, note);
       // Keep exact named facilities searchable even if they have no access
@@ -343,6 +348,10 @@ export function searchAt(
     return pair !== undefined || fixed ? "" : target?.name ?? text;
   });
   input.oninput = () => {
+    // Keep the original centre for one deliberate city-wide retry and
+    // its late redraws. A typed query uses the usual trip reference.
+    cityCentre = pendingCentre;
+    pendingCentre = undefined;
     // Retry only after another intentional input, never as part of the
     // async address and district redraws.
     if (parks?.partial) {

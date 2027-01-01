@@ -194,6 +194,22 @@ test("駐車場の中心を選択。照合した地点・番地・地図、条�
   assert.ok(wider.group.hidden && wider.places.length);
   assert.ok(wider.places.every(p => p.vicinity.startsWith("宮古島市 ")));
   assert.doesNotMatch(wider.note, /半径|周辺/);
+  assert.match(wider.note, /目的地「宮古空港」からの直線距離/);
+  assert.equal(wider.places[0].name, "平良字荷川取の駐車場");
+  // Manually typing the same words is an ordinary city search.
+  const manual = await pick.type(wider.q);
+  assert.doesNotMatch(manual.note, /目的地|宮古空港/);
+  assert.equal(manual.places[0].name, "城辺字保良の駐車場");
+  const none = await pick.type("新石垣空港周辺の駐車場");
+  assert.equal(none.places.length, 0);
+  assert.match(none.action.textContent, /石垣市全域/);
+  const island = await pick.accept();
+  assert.equal(island.q, "石垣市 駐車場");
+  assert.match(island.note, /新石垣空港からの直線距離.*石垣市全域.*距離の上限はありません/);
+  assert.equal(island.places[0].name, "字大浜の駐車場");
+  assert.equal(island.places.length, 9);
+  assert.ok(island.places.every(p => p.vicinity.startsWith("石垣市 ")));
+  assert.equal((await pick.type(island.q)).places[0].name, "字桴海の駐車場");
   const free = await pick.type("那覇空港近くの無料駐車場");
   assert.equal(free.places.length, 0);
   assert.match(free.action.textContent, /条件を外し/);
