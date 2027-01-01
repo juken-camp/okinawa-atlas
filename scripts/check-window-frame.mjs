@@ -21,7 +21,7 @@ const browser = await (chrome ? chromium : webkit).launch(
 try {
   const page = await browser.newPage({ offline: true });
   const report = await page.evaluate(
-    async ({ address, sample, photo }) => {
+    async ({ address, sample, baysSource, photo }) => {
       const check = (value, label) => {
         if (!value) throw Error(label);
       };
@@ -177,8 +177,50 @@ try {
             if (mask(i + 1) > mask(i) + 5) reversals++;
         }
       }
+      // A 2.4 m sliding bay, with the same front cut observed from both
+      // ends. The gate leaves a recorded finish and the doorway untouched.
+      const jamb = program(`
+      uniform vec3 test;
+      uniform highp sampler2D atlas;
+      out vec4 color;
+      void main(){
+        vec2 q=gl_FragCoord.xy/vec2(128.,48.);
+        vec3 eyePos=vec3((q-.5)*vec2(2.4,3.35)+vec2(test.x*8.,0.),-8.)/69.;
+        vec3 eyeDx=dFdx(eyePos),eyeDy=dFdy(eyePos);
+        vec3 wallArea=cross(eyeDx,eyeDy);
+        vec3 normalWall=normalize(wallArea),viewUp=vec3(0.,1.,0.);
+        vec3 facade=vec3((test.y<0.?1.-q.x:q.x)/3.,.5*q.y,
+                         1048578.+(test.z>1.5?1024.:0.));
+        vec3 wallCoord=vec3(facade.xy,min(test.z,1.));
+        ${baysSource}
+        color=vec4(.5+sash.x-modUV.x,glazingArea,1.-renderMask,1.);
+      }`);
+      let projected = 0;
+      for (const sign of [1, -1]) for (const slope of [-1.4, 1.4]) {
+        for (const kind of [0, 1, 2]) {
+          render(jamb, slope, sign, kind);
+          let centres = 0, area = 0;
+          for (let x = 0; x < w; x++) {
+            const i = 4 * (x + 23 * w);
+            const u = (x + .5) / w;
+            if (pixels[i+2] === 255) {
+              const move = kind === 1 ? .156 * sign * (slope / 2.4 + (u - .5) / 8) : 0;
+              check(Math.abs(pixels[i] - 255 * (.5 + move)) < 1.1, "sash projection");
+              projected++;
+            }
+            check(pixels[i+1] <= pixels[i+2]+1, "glazing beyond wall cut");
+            centres += u * pixels[i+1];
+            area += pixels[i+1];
+          }
+          const shift = centres / area - .5;
+          check(kind === 1 ? shift * Math.sign(slope) < -.025 : Math.abs(shift) < .003,
+            "visible return or protected front");
+        }
+      }
+      check(projected > 1050, "expected bay coverage");
       return {
         bays,
+        projected,
         arrangements: arrangements.size,
         anisotropy: !!aniso,
         transitions,
@@ -188,6 +230,7 @@ try {
     {
       address: bayAddress,
       sample: windowBays.slice(0, last),
+      baysSource: windowBays,
       photo: image.toString("base64"),
     },
   );

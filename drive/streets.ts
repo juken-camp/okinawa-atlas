@@ -664,7 +664,9 @@ function city(
             diffuseColor.rgb*=mix(vec3(1.),vec3(.51,.48,.435),trail);
           }
         }else{
-          vec3 normalWall=normalize(cross(dFdx(eyePos),dFdy(eyePos)));
+          vec3 eyeDx=dFdx(eyePos), eyeDy=dFdy(eyePos);
+          vec3 wallArea=cross(eyeDx,eyeDy);
+          vec3 normalWall=normalize(wallArea);
           float grazing=1.-min(1.,abs(dot(normalWall,normalize(eyePos))));
           vec3 viewUp=viewMatrix[1].xyz;
           ${windowBays}
@@ -785,14 +787,24 @@ function city(
           // window, holding them fixed as the camera turns or time changes.
           // Independently glazed panes: a very small tilt and a shallow
           // bow, rather than one continuous mirror across the whole floor.
-          vec2 cell=vec2(modUV.x*(sliding?2.:3.),modUV.y);
+          vec2 cell=vec2(sash.x*(sliding?2.:3.),sash.y);
           vec2 bend=fract(cell)-.5;
           float section=fract(dot(bayIndex,vec2(.7071,.315))+floor(cell.x)*.738+seed);
           vec2 tilt=vec2(section-.5,fract(section*8.34)-.5)*.018 + bend*.017;
           vec3 glazingNormal=normalize(normalWall+(cross(normalWall,viewUp)*tilt.x+viewUp*tilt.y)*fadeRC);
           vec3 ray=inverseTransformDirection(reflect(normalize(eyePos),glazingNormal),viewMatrix);
           vec3 reflection=glassClouds(glazing,ray,1.).rgb;
-          float reveal=fract(facade.y*2.);
+          // The dusk sky already carries direction-dependent colour.
+          // Keep its previous reflected luminance without adding a second
+          // orange cast. Correct only sky rays on inferred upper windows,
+          // before replacing them with nearby walls, traffic and foliage.
+          if(skyOffset.y<.25 && storey>.5 && (officePane || wallCoord.z>.5)){
+            const vec3 luma=vec3(.2126,.7152,.0722);
+            vec3 film=tint*tint;
+            float energy=dot(reflection*film,luma)/max(.0001,dot(reflection,luma));
+            reflection*=energy/film;
+          }
+          float reveal=sash.y;
           float blind=step(.64,lamp)*smoothstep(1.38-lamp,1.41-lamp,reveal);
           // Coated shopfronts, clear domestic panes and ribbon windows
           // return different fractions of the street. Attenuate the room as
@@ -804,7 +816,7 @@ function city(
           // Recessed rooms in window space. Intersect a view ray with the
           // side, back and ceiling planes; the sill and glazing stay outside.
           // No added geometry, textures or view-dependent changes to occupancy.
-          vec2 roomUV=fract(facade.xy*bayCount);
+          vec2 roomUV=sash;
           float footprint=length(fwidth(facade.xy*bayCount));
           float nearby=(1.-smoothstep(.63,1.12,length(eyePos)))*(1.-hasEntry);
           float roomLight=1.;
@@ -812,7 +824,8 @@ function city(
             vec3 inward=normalize(eyePos);
             vec3 up=viewMatrix[1].xyz;
             vec2 drift=vec2(dot(inward,cross(up,normalWall)),dot(inward,up))/max(.09,1.-grazing);
-            drift*=vec2(curtain?.72:1.03,.96);
+            // On reversed rings the room is also behind the moved sash.
+            drift*=vec2(facing*(curtain?.72:1.03),.96);
             vec2 travel=(step(vec2(0.),drift)-roomUV)/(drift+sign(drift)*.0001+vec2(.00001));
             travel=mix(vec2(8.),travel,step(vec2(.0001),abs(drift)));
             float depth=clamp(min(travel.x,travel.y),0.,1.);

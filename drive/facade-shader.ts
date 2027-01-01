@@ -19,7 +19,8 @@ export const windowBays = `
           bool gallery=galleryRC;
           ${bayAddress}
           vec2 slope=vec2(slopeX,.484);
-          vec2 du=dFdx(facade.xy)*slope, dv=dFdy(facade.xy)*slope;
+          vec2 wallDx=dFdx(facade.xy), wallDy=dFdy(facade.xy);
+          vec2 du=wallDx*slope, dv=wallDy*slope;
           // Anisotropic lookups across an atlas jump can return the
           // neighbouring storey's average alpha in 2x2 blocks. Derive the
           // mip from the continuous wall at this sliver of frame only.
@@ -47,6 +48,8 @@ export const windowBays = `
           vec2 phase=facade.xy*bayCount;
           vec2 bayIndex=floor(phase);
           vec2 modUV=fract(phase);
+          vec2 sash=modUV;
+          float facing=1.;
           vec2 pixel=clamp(fwidth(phase),vec2(.0015),vec2(.13));
           vec2 edgeRC=min(modUV,1.-modUV);
           float lamp=fract(sin(dot(bayIndex,vec2(23.33,8.11))+mod(packedFace,512.))*213.);
@@ -71,17 +74,48 @@ export const windowBays = `
             float edgeY=smoothstep(low-pixel.y*.45,low+pixel.y*.6,modUV.y)*
                        (1.-smoothstep(high-pixel.y*.6,high+pixel.y*.45,modUV.y));
             float opening=edgeX*edgeY;
+            // Occasionally blank a whole bay for a vertical stair core;
+            // the index is independent of floor, viewpoint and time.
+            float core=landing?1.:step(.83,fract(bayIndex.x*.381+seed*.57))*step(.32,seed)*(1.-showDoor);
+            // Inferred RC reveals. Keep the exterior cut fixed and intersect
+            // a recessed sash plane, using the wall's own metre-to-UV scale.
+            // The door, front louvres and exposed concrete stay in place.
+            float clearArea=opening;
+            vec3 lining=vec3(0.);
+            if(wallCoord.z>.5 && core<.5 && storey>=0. && (showDoor<.5 || storey>.5)){
+              facing=sign(wallDx.x*wallDy.y-wallDx.y*wallDy.x);
+              if(opening>0. && fadeRC>0.){
+                float setback=(frameWall&&!upperReturn?.047:sliding?.156:.111)+.058*seed;
+                vec3 across=cross(normalWall,eyePos);
+                vec2 reach=wallDx*dot(across,eyeDy)-wallDy*dot(across,eyeDx);
+                float scale=setback/69./max(1.e-15,abs(dot(eyePos,wallArea)));
+                vec2 shift=clamp(reach*bayCount*scale,vec2(-.31),vec2(.31))*fadeRC;
+                sash+=shift;
+                vec2 inside=min(sash-vec2(gap,low),vec2(1.-gap,high)-sash);
+                vec2 visible=min(vec2(edgeX,edgeY),
+                    smoothstep(-.45*pixel,vec2(.65,.60)*pixel,inside));
+                clearArea=visible.x*visible.y;
+                // The first side reached by a ray is the visible return.
+                // The underside of a lintel receives less sky than the sill.
+                vec2 rim=clamp(-inside/max(abs(shift),pixel),0.,1.);
+                // Select head vs sill only where that plane is visible.
+                // A level ray crossing the horizon must not recolour a jamb.
+                float vertical=smoothstep(.0,.05,rim.y-rim.x);
+                float sky=mix(.74,2.*sash.y>low+high?.48:1.,vertical);
+                lining=plaster*vec3(.94,.97,1.)*(.59+.41*max(rim.x,rim.y))*sky;
+              }
+            }
             spout=vec2(edgeRC.x-gap,low-.036-modUV.y);
             renderMask=1.-opening;
             float groove=1.-smoothstep(.004,.012+pixel.y,edgeRC.y);
             float shoulder=1.-smoothstep(.014,.026+pixel.x,sideStrip);
             // Thin, antialiased reveals. Suppress subpixel slats in the distance.
             float axis=(sliding||upperReturn)?2.:3.;
-            float post=abs(fract(modUV.x*axis+.5)-.5);
+            float post=abs(fract(sash.x*axis+.5)-.5);
             float frame=1.-smoothstep(.009,.023+pixel.x*axis,post);
-            float bar=abs(modUV.y-(sliding?.657:upperReturn?.694:.724));
+            float bar=abs(sash.y-(sliding?.657:upperReturn?.694:.724));
             frame=max(frame,(1.-smoothstep(.002,.013+pixel.y*.8,bar))*(frameWall?.3:1.));
-            float subEdge=min((edgeRC.x-gap)*1.45,min(modUV.y-low,high-modUV.y));
+            float subEdge=min((min(sash.x,1.-sash.x)-gap)*1.45,min(sash.y-low,high-sash.y));
             frame=max(frame,1.-smoothstep(.009,.021+pixel.y,subEdge));
             frame*=fadeRC;
             vec3 metal=mix(vec3(.049,.065,.075),vec3(.39,.365,.32),step(.53,seed));
@@ -99,6 +133,7 @@ export const windowBays = `
             glass+=vec3(.005,.013,.026)*modUV.y;
             vec3 openingColor=mix(glass,metal,frame);
             wall=mix(surround,openingColor,opening);
+            wall+=(lining-openingColor)*(opening-clearArea);
             float slat=0.;
             if(screen) {
               float screenPart=step(.47,fract(.71*bayIndex.x+seed));
@@ -109,9 +144,6 @@ export const windowBays = `
               float cut=1.-smoothstep(.064,.18,abs(modUV.y-.535));
               wall=mix(wall,plaster*(.665+.21*cut),.97*slat);
             }
-            // Occasionally blank a whole bay for a vertical stair core;
-            // the index is independent of floor, viewpoint and time.
-            float core=landing?1.:step(.83,fract(bayIndex.x*.381+seed*.57))*step(.32,seed)*(1.-showDoor);
             // The RC wall of the staircase is opaque. Keep the
             // ventilation screen recessed within the edge of the slab.
             vec3 stair=plaster*(.93-.077*groove-.19*shoulder);
@@ -148,8 +180,8 @@ export const windowBays = `
             }
             wall=mix(wall,stair,core);
             if(landing)baySample.a=1.;
-            glazingArea=opening*(1.-frame)*(1.-slat)*(1.-core);
-            inset=opening*(1.-smoothstep(.0,.074,subEdge))*(1.-core);
+            glazingArea=clearArea*(1.-frame)*(1.-slat)*(1.-core);
+            inset=clearArea*(1.-smoothstep(.0,.074,subEdge))*(1.-core);
           }else if(panel>1.5){
             // Most of the gallery photograph is shaded or fitted out.
             if(role<4.5) renderMask=.21*smoothstep(.88,.97,storeyY);

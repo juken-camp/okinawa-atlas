@@ -1056,3 +1056,9 @@ WIDTH=393 HEIGHT=852 HUD=1 STROLL=2.7 MOVE=KeyA node scripts/scene-gallery.mjs 4
 
 - `node --test tests/day-direction.test.mjs tests/sunset-air.test.mjs` で本島と離島の太陽位置の計算と照合。
 - 同じ視点の固定昼は `WIDTH=960 HEIGHT=540 WEATHER=sun SETTLED=required node scripts/scene-gallery.mjs 2w:5350 5w:3400 7c:1700`。保存先に対し `node scripts/check-day-sky.mjs <フォルダ>` で空の一部の色、明るさと階調を確認。太陽に向かう夕方は `6c:0`、反対側の雲は `4w:6200` と `7c:7500` を同じ方位で比べる。
+
+### 奥まった窓と、壁の厚み
+
+近くで見る推定の窓は、壁の正面にある開口と少し室内側のサッシを分けて描く。視線と外壁面の向きからサッシの見え方を計算し、開口から見える範囲にガラス、障子枠、室内の明かりを収める。斜めから見ると横の見込みや窓台が見え、外からの日差しも方位によって届く範囲が変わる。遠くの窓と極端に斜めの窓では補正を弱める。開口の実測や室内の再現はしていない。建物の輪郭や高さ、写真の窓を加工する機能はない。
+
+那覇市の[久米二丁目](https://commons.wikimedia.org/wiki/File:2_Chome_Kume,_Naha-shi,_Okinawa-ken_900-0033,_Japan_-_panoramio.jpg)の写真などを参考に奥行きを検討。名護の `5w:330,350,370,1850` と宮古の `3w:2163` を同じ方向の昼・夜で比較した。窓の横を通り過ぎるときに枠と光が壁を越えないこと、正面の窓に横向きのずれが出ないことを `node scripts/check-window-frame.mjs` と `node scripts/check-daylight-room.mjs` で確認する。

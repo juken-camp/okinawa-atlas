@@ -84,6 +84,7 @@ try {
       in vec2 vNormalMapUv, originalNormal;
       in float grade;
       out vec4 outColor;
+      struct ReflectedLight { vec3 indirectDiffuse; };
       void main() {
         ${gate}
         bool id=facade.z==reference && officePane==(marker>.5);
@@ -102,11 +103,13 @@ try {
         vec2 roomUV=vec2(.5,.62), drift=vec2(.05,.17);
         vec2 projected=roomUV+drift*.032, hit=roomUV+drift*depth;
         vec3 room=vec3(.15), totalEmissiveRadiance=vec3(0.);
+        ReflectedLight reflectedLight=ReflectedLight(vec3(0.));
         vec3 fabric=vec3(.24), tint=vec3(1.);
         bool curtain=true;
         ${roomShading}
         bool day=marker>.5 && sampleId==3.;
-        bool lit=day ? totalEmissiveRadiance.g>.002 : totalEmissiveRadiance.g==0.;
+        float sky=reflectedLight.indirectDiffuse.g;
+        bool lit=(day ? sky>.002 : sky==0.) && totalEmissiveRadiance.g==0.;
         outColor=vec4(float(id),float(normal),float(subcode),float(lit));
       }`);
     gl.linkProgram(prog);

@@ -177,7 +177,9 @@ export const roomShading = `
       // Remove part of the light previously inherited from the outer wall.
       // Keep the original transmission mask and Fresnel split.
       room*=1.-.52*sky;
-      totalEmissiveRadiance+=indirect*tint*(aperture*sky*nearby*pane*(1.-fresnel));
+      // Receive the same directional sky occlusion as the plaster.
+      // Keep actual bulbs, spill and the reflected street on their own paths.
+      reflectedLight.indirectDiffuse+=indirect*tint*(aperture*sky*nearby*pane*(1.-fresnel));
     }
     if(evening>0.){
       float pool=1.-smoothstep(.12,.59,length(vec2(hit.x-.49,hit.y-.87)));
