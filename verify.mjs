@@ -1266,3 +1266,4 @@ import "./tests/hotel-address.test.mjs";
 import "./tests/venue-area.test.mjs";
 import "./tests/building-address.test.mjs";
 import "./tests/paired-nearby.test.mjs";
+import "./tests/roam-eye.test.mjs";

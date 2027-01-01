@@ -991,7 +991,8 @@ export function tour(
     if (roam.active) {
       walked = roam.step(dt, cam.rotation.y, Number(walkSpeed), (point) => {
         if (city) return city.groundAt(point);
-        return localFloor(
+        let shift = 0;
+        const floor = localFloor(
           l.ribbon.geometry,
           l.length,
           fraction,
@@ -999,10 +1000,12 @@ export function tour(
           point.z,
           ground,
           height(point.x, point.z),
-          (station, distance) => {
+          (station, distance, eyeOffset) => {
             shelter = enclosureAt(l.ribbon.geometry, station, distance);
+            shift = eyeOffset;
           },
         );
+        return shift ? { floor, eye: floor + shift } : floor;
       }, now);
     }
     // Only actual travel advances the street. The observer can walk away

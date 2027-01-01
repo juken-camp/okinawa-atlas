@@ -1,5 +1,6 @@
 import type { BufferGeometry } from "three";
 import { supportSurface } from "./footing.ts";
+import { BRIDGE } from "./street-profile.ts";
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 const eased = (v: number) => clamp(v) ** 2 * (3 - 2 * clamp(v));
@@ -111,6 +112,29 @@ export function eyeCorrection(
   );
 }
 
+// At an inside corner two different parts of the same street can be
+// equally close. Never average between storeys or near a portal.
+function openGround(
+  g: BufferGeometry, start: number, from: number, to: number, length: number,
+) {
+  const { tags, under } = g.userData;
+  if (!tags || !under || typeof g.userData.footLift === "function") return false;
+  const cover = g.getAttribute("cover");
+  const p = g.getAttribute("position");
+  const last = p.count / 2 - 1;
+  const rise = 0.10 * length / (last * metres);
+  const low = Math.max(0, Math.floor(Math.min(start, from, to)) - 2);
+  const high = Math.min(last, Math.ceil(Math.max(start, from, to)) + 2);
+  for (let i = low; i <= high; i++) {
+    if (!Number.isFinite(tags[i]) || (tags[i] & BRIDGE) || under[i] !== 0)
+      return false;
+    if (cover && cover.getX(i * 2) !== 0) return false;
+    if (i > low && !(Math.abs(p.getY(i * 2) - p.getY(i * 2 - 2)) <= rise))
+      return false;
+  }
+  return true;
+}
+
 // The excursion can move across or leave the route. Project the actual XZ
 // onto successive nearby centre segments. Nearest-sample snapping produced
 // staircase motion on slopes. Do not project onto an unrelated street below.
@@ -122,7 +146,7 @@ export function localFloor(
   z: number,
   fallback: number,
   terrain: number,
-  onStation?: (index: number, offsetM: number) => void,
+  onStation?: (index: number, offsetM: number, eyeOffset: number) => void,
 ) {
   const p = g.getAttribute("position");
   if (!p || p.count < 4 || length <= 0) return fallback;
@@ -142,6 +166,8 @@ export function localFloor(
     ratio = 0,
     left = 0,
     deck = fallback;
+  const nearby: { t: number; left: number; y: number; sq: number }[] = [];
+  let approach = false;
   for (let k = start; k < end; k++) {
     const j = k * 2,
       bx = units(j + 2),
@@ -154,6 +180,19 @@ export function localFloor(
       const a = x - ax - t * dx,
         b = z - az - t * dz,
         sq = (a * a + b * b) * metres * metres;
+      // Save the local minima only. Two adjacent projections can
+      // straddle the same vertex by a few cm. Count that branch once.
+      if (onStation && t < 1 && (t > 0 || approach) && sq < 27.6 ** 2) {
+        const row = {
+          t: (k + t) / count, sq,
+          y: p.getY(j) + (p.getY(j + 2) - p.getY(j)) * t,
+          left: ((a * dz - b * dx) * metres) / Math.sqrt(step),
+        };
+        const prior = nearby[nearby.length - 1];
+        if (!prior || (row.t - prior.t) * length >= 1.5) nearby.push(row);
+        else if (sq < prior.sq) nearby[nearby.length - 1] = row;
+      }
+      approach = t === 1;
       // At a crossing prefer the section closer to the departure station
       // if both centre lines are at the same radial distance.
       if (
@@ -177,9 +216,44 @@ export function localFloor(
   if (!Number.isFinite(best)) return terrain;
   const distance = Math.sqrt(best);
   if (distance >= 27.6) return terrain;
-  onStation?.(ratio * count, distance);
-  const surface =
-    deck + eyeCorrection(g, length, ratio, left, x, z, deck) / metres;
-  const mix = eased((distance - 5.865) / (27.6 - 5.865));
-  return surface + (terrain - surface) * mix;
+  const level = (t: number, side: number, y: number, d: number) => {
+    const surface = y + eyeCorrection(g, length, t, side, x, z, y) / metres;
+    const mix = eased((d - 5.865) / (27.6 - 5.865));
+    return surface + (terrain - surface) * mix;
+  };
+  const floor = level(ratio, left, deck, distance);
+  const verge = eased((distance - 3.5) / 7.5);
+  const width = 1.25 + 1.3 * eased((distance - 1.5) / 3) + 0.4 * verge;
+  const limit = distance + width;
+  let sum = 0, weight = 1;
+  for (const other of nearby) {
+    const span = Math.abs(other.t - ratio) * length;
+    if (span < 1.5 || span > 38 || other.sq >= limit * limit) continue;
+    if (Math.abs(other.y - fallback) * metres > 1.05 + horizontal * 0.23) continue;
+    if (!openGround(g, at, ratio * count, other.t * count, length)) continue;
+    const d = Math.sqrt(other.sq);
+    const rise = level(other.t, other.left, other.y, d) - floor;
+    const change = Math.abs(rise) * metres;
+    const step = Math.abs(deck - other.y) * metres;
+    // Further from both centrelines a gentle slope can put the two
+    // projections farther apart vertically. Keep a much lower limit
+    // beside a lane, across a short link or on a steeper grade.
+    const range = 1 + verge * eased((span - 6) / 6)
+      * eased((0.055 - step / span) / 0.012);
+    // Give two estimates equal weight where they exchange priority.
+    // Keep all local candidates through a three-way tie so swapping
+    // second place cannot switch the camera to the opposite slope.
+    const margin = eased(span - 1.5) * eased((38 - span) / 3)
+      * eased((0.38 * range - change) / 0.06) * eased((0.5 * range - step) / 0.08);
+    const mix = margin * eased(0.5 - 0.5 * Math.max(0, d - distance) / width);
+    const w = mix / (1 - mix);
+    sum += rise * w;
+    weight += w;
+  }
+  // Purely spatial, with no inertia after a stop. Even when several
+  // branches overlap, retain the same eye clearance as for one pair.
+  const bound = (0.19 + 0.19 * verge) / metres;
+  const shift = Math.max(-bound, Math.min(bound, sum / weight));
+  onStation?.(ratio * count, distance, shift);
+  return floor;
 }

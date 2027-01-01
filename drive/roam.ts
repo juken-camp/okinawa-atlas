@@ -10,6 +10,9 @@ import {
 // Coordinates are in map units (69 m). A 35 m radius keeps the loaded street
 // blocks, street furniture and the return point in the same neighbourhood.
 const metres = 69;
+type Level = number | { floor: number; eye: number };
+const eyeLevel = (level: Level) => typeof level === "number" ? level : level.eye;
+const ground = (level: Level) => typeof level === "number" ? level : level.floor;
 export function stroll(
   panel: HTMLElement,
   scene: T.Scene,
@@ -176,7 +179,7 @@ export function stroll(
       dt: number,
       heading: number,
       pace: number,
-      yAt: (p: T.Vector3) => number,
+      yAt: (p: T.Vector3) => Level,
       frameTime?: number,
     ) {
       let label = "";
@@ -211,16 +214,19 @@ export function stroll(
       p.x = origin.x + offset.x / metres;
       p.z = origin.z + offset.y / metres;
       const startFloor = !entryEye && dist ? yAt(origin) : undefined;
-      floor = yAt(p);
+      const level = yAt(p);
+      floor = ground(level);
       // At rest retain the exact seat/eye height and roll. Hand over
       // to the walker's gait before the first audible footfall (0.59 m).
       if (!entryEye) {
-        const eye = (origin.y - (startFloor ?? floor)) * metres;
-        entryEye = eye > 0.85 && eye < 2.4 ? eye : 1.61;
+        const initial = startFloor ?? level;
+        const eye = (origin.y - ground(initial)) * metres;
+        entryEye = (eye > 0.85 && eye < 2.4 ? eye : 1.61)
+          + (ground(initial) - eyeLevel(initial)) * metres;
       }
       const walk = T.MathUtils.smootherstep(dist, 0, 0.55);
       const bob = reduced.matches ? 0 : 0.027 * Math.sin(dist * 8);
-      p.y = floor + (T.MathUtils.lerp(entryEye, 1.61, walk) + bob) / metres;
+      p.y = eyeLevel(level) + (T.MathUtils.lerp(entryEye, 1.61, walk) + bob) / metres;
       cam.rotation.z = reduced.matches ? 0 : entryBank * (1 - walk);
       message.textContent =
         label ||
