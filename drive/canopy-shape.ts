@@ -166,20 +166,24 @@ export function woodland(sites: Crown[], compact: boolean, map: T.Texture) {
       lastY = cy;
       lastZ = cz;
       lastRadius = radius;
+      // Fold the hexagonal foot into three staggered buttresses. Its
+      // centre and the three shared tips stay fixed on the smaller mesh.
+      const fluting = !row && n === 6 && cy < y ? .31 + .11 * wood : 0;
       for (let j = 0; j < n; j++) {
         const a = yaw + j * Math.PI * 2 / n;
         const dx = Math.cos(a), dz = Math.sin(a);
         const face = Math.cos(a + grain);
-        const shade = tone * (1.06 + .08 * face + .054 * wood);
+        const recess = (j & 1) * fluting;
+        const shade = tone * (1.06 + .08 * face + .054 * wood) * (1 - .54 * recess);
         // Shortest rotation from local up to the stem. The foot at
         // ground level stays horizontal to keep the whole flare buried.
         const up = -(dx * tx + dz * tz);
         const rx = dx + tx * up / (1 + ty);
         const rz = dz + tz * up / (1 + ty);
-        const width = row && n > 3 ? 1 + .077 * Math.sin((n === 4 ? 2 : 3) * a + grain) : 1;
+        const width = row && n > 3 ? 1 + .077 * Math.sin((n === 4 ? 2 : 3) * a + grain) : 1 - recess;
         vertex(
           cx + width * radius * rx, cy + width * radius * up, cz + width * radius * rz,
-          rx + tx*taper, up + ty*taper, rz + tz*taper,
+          rx + tx*taper, up + ty*(taper + .55 * fluting - .64 * recess), rz + tz*taper,
           .95 * shade, shade * (.987 + .07 * wood), shade * (.98 + .1 * wood),
           .833 + .082 * face + .084 * (wood - .5),
           .048 + .404 * Math.max(0, Math.min(1, (cy - y) / h)), 0,

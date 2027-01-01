@@ -261,3 +261,33 @@ test("中景で樹皮が幹の根元から枝先まで続き、隣の透過部�
     dispose(m);
   }
 });
+
+test("近い幹は三方向に根を張り、中距離でも接地の中心と三つの先端が動かない", () => {
+  const widths = new Set();
+  for (const seed of [19, 901, 4578, 11399, 28917, 67513]) {
+    function rim(x) {
+      const tree = site(seed, x);
+      const m = woodland([tree], true, atlas);
+      const p = m.geometry.getAttribute("position");
+      const fan = [];
+      for (let i = 0; i < p.count; i++) {
+        if (p.getY(i) < tree.y - .13)
+          fan.push([p.getX(i) - x, p.getZ(i) - tree.z]);
+      }
+      dispose(m);
+      return fan;
+    }
+    const near = rim(2), middle = rim(40);
+    assert.equal(near.length, 6);
+    assert.equal(middle.length, 3);
+    for (let j = 0; j < 3; j++) {
+      const [x, z] = near[2 * j];
+      const [mx, mz] = middle[j];
+      assert.ok(Math.hypot(x - mx, z - mz) < .00001);
+      const f = Math.hypot(...near[2 * j + 1]) / Math.hypot(x, z);
+      assert.ok(f >= .58 && f < .70);
+      widths.add(f.toFixed(2));
+    }
+  }
+  assert.ok(widths.size >= 3);
+});

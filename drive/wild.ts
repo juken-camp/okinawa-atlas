@@ -86,7 +86,8 @@ export function wildPlants(
   land?: LandLevel,
   planting: LotPlant[] = [],
   peaks: Peak[] = [],
-  nearBuilding?: (x: number, z: number) => boolean,
+  nearBuilding: ((x: number, z: number) => boolean) | undefined,
+  contact: (x: number, z: number, height: number, seed: number) => void,
 ) {
   const woods: Crown[] = [],
     grass = new Batch();
@@ -111,6 +112,7 @@ export function wildPlants(
     seed: number,
   ) => {
     woods.push({ x, z, y, height, seed });
+    contact(x, z, height, seed);
   };
   function clump(
     x: number,

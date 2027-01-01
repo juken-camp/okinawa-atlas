@@ -40,7 +40,7 @@ import { mountUnit } from "./split-system";
 import { roofFinish } from "./roof-finish";
 import { roofPlan } from "./roof-pitch";
 import { roofSite } from "./rooftop";
-import { rootSite, type Root } from "./root-contact";
+import { nearRoot, rootSite, type Root } from "./root-contact";
 import { bakeContact } from "./daylight";
 import { parkingPlans, wheelStop, type ParkFrame, type ParkingLookup } from "./parking-layout";
 import { entryLight, type EntryLight } from "./entry-light";
@@ -903,6 +903,16 @@ export function neighbourhood(
         return reserved.contains(x, z, mapped && !!near?.(u, v, 7.5), cabinet);
       }
       const rootPatches: Root[] = [];
+      // Apply the same contact to both the close scanned model and the
+      // batched trees. Only the drawing path that accepted the tree calls it.
+      function meetGround(x: number, z: number, h: number, seed: number) {
+        if (!nearRoot(x, z, h)) return;
+        const q = nearest(x, z);
+        const site = rootSite(x, z, h, seed, q.d - q.w * .5);
+        if (site && !parcels.water(x, z) &&
+            !g.userData.nearLane?.((x + ox) / unit, (z + oz) / unit, site.radius))
+          rootPatches.push(site);
+      }
       const wild = wildPlants(
         ox,
         oz,
@@ -930,9 +940,7 @@ export function neighbourhood(
           const ok = (full && broad && place(broad)) || place(trees);
           if (ok) {
             obstacles.push(x, z);
-            const q = nearest(x, z);
-            const site = rootSite(x, z, h, seed, q.d - q.w * .5);
-            if (site && !parcels.water(x, z)) rootPatches.push(site);
+            meetGround(x, z, h, seed);
           }
           return ok;
         },
@@ -947,6 +955,7 @@ export function neighbourhood(
           : [],
         parcels.peaks,
         reserved.nearBuilding,
+        meetGround,
       );
       canvas.dataset.yardCrowns = String(wild.yardCrowns);
       canvas.dataset.yardMasks = String(parcels.masksReady);
