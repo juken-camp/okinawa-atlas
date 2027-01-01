@@ -102,7 +102,7 @@ export function traffic(scene: T.Scene, redraw: () => void) {
     seconds: number,
     walk: boolean,
     pathOffset: (m: number) => number,
-    pace: number,
+    pace?: number,
     surface?: T.BufferGeometry,
   ) {
     kei.clear();

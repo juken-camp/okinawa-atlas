@@ -322,3 +322,32 @@ test("非表示のまま通行区間を過ぎた車を後から減速させて�
     }
   }
 });
+
+test("観察速度がない記録も徒歩・車ごとの初期速度で再現し、道路の範囲内だけを調べる", () => {
+  const shoulder = {
+    ...road,
+    widthAt(d) {
+      assert.ok(Number.isFinite(d));
+      return d >= 162 && d < 176 ? 2.8 : 6;
+    },
+  };
+  for (const walk of [false, true]) {
+    const assumed = trafficWindows(), explicit = trafficWindows();
+    const rate = walk ? 80 / 60 : 30 / 3.6;
+    let samples = 0;
+    for (const seconds of [0, 1.4, 4, 11, 11.2, 9, 15, 21, 25]) {
+      const cursor = 126 + rate * seconds;
+      const predict = (check) =>
+        trafficFlow(cursor, seconds, walk, 0).map(car => {
+          const item = check.approach(car);
+          samples++;
+          return [check(item), item.station, item.speed];
+        });
+      assert.deepEqual(
+        predict(assumed(shoulder, cursor, seconds, walk, undefined, 0)),
+        predict(explicit(shoulder, cursor, seconds, walk, rate, 0)),
+      );
+    }
+    assert.ok(samples > 20);
+  }
+});

@@ -34,7 +34,10 @@ export function trafficWindows() {
     cursor: number,
     seconds: number,
     walk: boolean,
-    pace: number,
+    // Standalone snapshots can have a clock but no viewer velocity.
+    // Use the same speeds as the player (metres/second). Zero is a
+    // legitimate stationary observer and must stay zero.
+    pace = walk ? 80 / 60 : 30 / 3.6,
     style = routeStyle(route.at(0)),
   ) => {
     const { at, length, widthAt, tagsAt } = route;
