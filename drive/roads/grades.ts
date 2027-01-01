@@ -341,6 +341,33 @@ export function fitGrades(
       joined.add(j);
     }
   }
+  // A mapped approach path can finish short of the bridge. locate()
+  // then clamps its last sample to the end of the path. Even with one
+  // interpolated station, the ribbon can dip under the raised sidewalk.
+  // Carry the tangent out by one step, fading onto the same path.
+  if (g.userData.walk && marks.size) {
+    for (const [j, land] of fills) {
+      if (!land.path || marks.has(j)) continue;
+      for (const d of [-1, 1]) {
+        const tip = joined.has(j - d) ? j - d : j;
+        if (!meetsWalk(tip - d, j)) continue;
+        const deck = marks.get(tip - d)!;
+        const end = land.span.end
+          ? deck.span.line[deck.span.line.length - 1][2]
+          : 0;
+        const y = levelAt(deck.span, end);
+        const tangent = levelAt(deck.span, end + (end ? -1 : 1)) - y;
+        const offset = Math.min(0, Math.abs(deck.m - end) - step);
+        const lift = y + 0.029 + offset * tangent - 69 * p.getY(2 * tip);
+        if (lift < 0.001 || lift > 0.085) continue;
+        for (let k = 0; k < 3; k++) {
+          const i = tip + d * k;
+          if (k && (fills.get(i)?.path !== land.path || marks.has(i))) break;
+          write(i, 69 * p.getY(2 * i) + lift * (1 - k / 3));
+        }
+      }
+    }
+  }
   // A separate terminal bridge may reach back past a neighbouring
   // surveyed bank. Constrain the gap once, regardless of travel direction.
   for (const end of [0, n]) {

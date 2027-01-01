@@ -178,6 +178,17 @@ export function selected() {
         ...reverseApproaches(),
         checkPassRoute(),
         ...landingRoutes(),
+        // A last partial span changes the spacing of stations at the joint.
+        {
+          id: "entry-coast1196396507",
+          region: "海中道路",
+          area: 0,
+          way: 1196396507,
+          mode: "walk",
+          metres: 61,
+          from: pin("海中道路", 127.94070218213074, 26.336482829125757),
+          to: pin("世開橋の途中", 127.93971693600491, 26.33574673550484),
+        },
         ...accessRoutes(),
         ...exitRoutes(),
         ...surfaceRoutes(),
