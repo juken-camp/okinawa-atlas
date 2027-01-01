@@ -1,3 +1,4 @@
+import { returnMask } from "./office-return.ts";
 import { bayAddress } from "./window-address.ts";
 import * as T from "three";
 import { streetImage } from "./drive-assets";
@@ -130,6 +131,7 @@ export function reflections(
     float gap=sliding?.113:ribbon?.026:layoutId>5.5?.075:.006;
     float low=sliding?.22+seed*.068:ribbon?.295:layoutId>5.5?.13:.105;
     float high=frame?.929:sliding?.799:.839;
+    ${returnMask}
     float blur=.017+.035*smoothstep(11.,35.,distanceM);
     float panes=smoothstep(gap-blur,gap+blur,metal)*smoothstep(low-blur,low+blur,st.y)
              *(1.-smoothstep(high-blur,high+blur,st.y));
@@ -139,7 +141,7 @@ export function reflections(
       vec3 tint=vec3(.059,.125,.164)*(.55+.8*fract(bay*.17+indexRC.y*.71+seed));
       vec3 plaster=mix(vec3(.51,.49,.425),vec3(.84,.82,.764),fract(seed*6.112));
       plaster=mix(plaster,vec3(.53,.56,.57),.66*smoothstep(.7,1.,seed));
-      if(frame)plaster*=mix(vec3(.39,.43,.47),vec3(.82,.83,.715),seed);
+      if(frame&&!upperReturn) plaster*=mix(vec3(.39,.43,.47),vec3(.82,.83,.715),seed);
       // The same vertical stair opening as the main facade. Door
       // strips can still have rooms above the lobby.
       bool core=landing||(seed>=.32 && fract(bay*.381+seed*.57)>=.83

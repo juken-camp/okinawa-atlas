@@ -1267,3 +1267,5 @@ import "./tests/venue-area.test.mjs";
 import "./tests/building-address.test.mjs";
 import "./tests/paired-nearby.test.mjs";
 import "./tests/roam-eye.test.mjs";
+import "./tests/office-return.test.mjs";
+import "./tests/exterior-paint.test.mjs";

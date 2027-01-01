@@ -1,8 +1,9 @@
-import {attachShelters,extraShelters} from "./open-sided.ts";
+import { officeReturn } from "./office-return.ts";
+import {attachShelters,extraShelters,shelter} from "./open-sided.ts";
 import { packed } from "../locality.ts";
 import { attachStores, storeAt } from "./store-survey.ts";
-import { attachStructures } from "./structure-use.ts";
-import { districtFinishes } from "./roof-finish.ts";
+import { attachStructures, structure } from "./structure-use.ts";
+import { districtFinishes, roofFinish } from "./roof-finish.ts";
 import {
   attachFirmHeights,
   readSettlement,
@@ -204,12 +205,23 @@ export function appearance(b: number[], variant: number) {
         : industrial
           ? 0
           : 4;
+  const kind = (variant >>> 16) % 10;
+  const office = entrance === 4 && use !== 3 && !schoolArea.has(b);
+  // A registered wall colour, facility, shelter or pitched roof takes
+  // precedence over the illustrative glazing of a plain office.
+  let rear = -1;
+  if (office && edge >= 0 && kind >= 3 && kind < 8 && regionalHeight(b) >= 8.5) {
+    const known = roofFinish(b);
+    if ((!known || (known.wall < 0 && known.form < 2)) && !structure(b) && !shelter(b))
+      rear = officeReturn(b, edge);
+  }
   return {
+    rear,
     edge: retail && retail.door >= 0 ? retail.door : edge,
     parapet: !!retail?.parapet && !plateau.has(b) && !localGsi.has(b),
     family,
     entrance,
-    stair: entrance === 4 && use !== 3 && !schoolArea.has(b) && regionalHeight(b) >= 5.8
+    stair: office && regionalHeight(b) >= 5.8
       ? stairSide(b, edge) : 0,
     industrial,
     plateau: plateau.has(b),
@@ -217,4 +229,10 @@ export function appearance(b: number[], variant: number) {
     schoolArea: schoolArea.has(b),
     regional: regional.get(b) ?? 0,
   };
+}
+
+// No mapped building use or POI. Exclude industrial land as well.
+export function inferredUse(b: number[]) {
+  const use = (facings.get(b) ?? 0) & 7;
+  return use === 0 || use === 5 || use === 6;
 }

@@ -1,3 +1,4 @@
+import { returnBay } from "./office-return.ts";
 import type { appearance } from "./frontage.ts";
 
 // Only the footprint, height and the optional use/front metadata come
@@ -113,11 +114,14 @@ export function elevation(
   const pitch = layout === 3 ? 7.9 : industrial ? 13 : layout === 4 ? 7.2 : 9;
   const span = Math.max(1, Math.round(width / pitch));
   const door = role > 0 && role < 5;
+  const rear = role === 0 && style.rear === face && (layout === 2 || layout === 3) &&
+    stories >= 3 && height / stories >= 2.8 && width / span >= 5.8 &&
+    width / span <= 10.5 && span <= 6;
   const bay = door
     ? Math.min(62, Math.floor(span / 2))
     : role === 0 && Math.abs(style.stair) === face + 1
       ? landing(style.stair, width, height, stories, span, layout, family, seed)
-      : 0;
+      : rear ? returnBay : 0;
   // Integers remain exact even on Float32. No extra vertex buffers or
   // materials. The roof and the physical reveals use negative IDs.
   const id =

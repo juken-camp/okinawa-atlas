@@ -20,6 +20,7 @@ import { plotUniforms, plotUV } from "./plot-layer";
 import { receiveBlockLight } from "./block-light.ts";
 import { packed } from "../locality.ts";
 import { windowBays } from "./facade-shader";
+import { exteriorPaint, paintedPlaster, paintBit, paintExposure } from "./exterior-paint.ts";
 import { gallery, galleryShader } from "./gallery";
 import { bandAboveBase, bandThickness, entranceCut, facadeId, galleryPier, galleryType, hasBands } from "./gallery-plan";
 import { buildingSeed, elevation, shellHeight } from "./elevations";
@@ -213,7 +214,9 @@ function city(
   const screens: LobbyScreen[] = [];
   const roof = new T.Color("#fffdf7"),
     shade = new T.Color("#92aabe"),
-    light = new T.Color("#ccdce5");
+    light = new T.Color("#ccdce5"),
+    plaster = new T.Color(),
+    reveal = new T.Color();
   function push(x: number, y: number, z: number, col: T.Color) {
     vertices.push(x, y, z);
     colors.push(col.r, col.g, col.b);
@@ -341,6 +344,16 @@ function city(
     // The upper coping, general trim and school/industrial finishes stay
     // in their own material ranges. No extra attribute or texture.
     const key = (((variant >>> 6) % 127) * 0.618034) % 1;
+    const finishTint = tour ? exteriorPaint(b, style, variant, observed?.wall) : undefined;
+    // The reveal is already brighter than the photographed wall. Blend
+    // the pigment lightly here and keep the coping and metal neutral.
+    plaster.copy(light);
+    if (finishTint) {
+      plaster.r = Math.min(1.08, light.r * (.54 + .46 * finishTint[0]));
+      plaster.g = Math.min(1.08, light.g * (.54 + .46 * finishTint[1]));
+      plaster.b = Math.min(1.08, light.b * (.54 + .46 * finishTint[2]));
+    }
+    reveal.copy(plaster).multiplyScalar(.73);
     const lipID = style.schoolArea || style.industrial || !style.entrance
       ? -1 : -1.125 - ((key * 9.303) % 1) * 0.25;
     for (let j = 0; j < shape.length; j++) {
@@ -368,7 +381,7 @@ function city(
         // mesh, homes, schools and industrial facades keep their old codes.
         const office = style.entrance===4 && style.family<2 && !style.schoolArea &&
           !style.industrial && wall.role<5 && (layout===0 || layout===2 || layout===3);
-        const panel = facadeId(wall, kind) + (office ? 4194304 : 0);
+        const panel = facadeId(wall, kind) + (office ? 4194304 : 0) + (finishTint ? paintBit : 0);
         const baseA = groundAt[j],
           baseD = groundAt[(j + 1) % shape.length];
         // Split the ground floor only on a slope. Previously UVs
@@ -413,7 +426,7 @@ function city(
               if(taper && i===0) a1.copy(a).lerp(d,t+w-taper);
               if(taper && i===columns) a0.copy(a).lerp(d,t+taper);
               const base = bottom + .018;
-              for(const [l,r,tint] of [[a0,a3,shade],[a3,a2,light],[a2,a1,shade]] as const){
+              for(const [l,r,tint] of [[a0,a3,reveal],[a3,a2,plaster],[a2,a1,reveal]] as const){
                 const u = l.distanceTo(r);
                 for(const [v,y] of [[l,base],[l,cap],[r,cap],[l,base],[r,cap],[r,base]] as const) {
                   push(v.x,y,v.y,tint);
@@ -425,7 +438,7 @@ function city(
               if (podium && t*length > podium.left && (t+w)*length < podium.right) {
                 const lo = ground+podium.sill/69, hi = ground+podium.eave/69;
                 for (const [v,y] of [[a1,lo],[a1,hi],[a0,hi],[a1,lo],[a0,hi],[a0,lo]] as const) {
-                  push(v.x,y,v.y,shade);
+                  push(v.x,y,v.y,reveal);
                   uv.push(v===a1?0:w*length,y*69,-52);
                 }
               }
@@ -478,7 +491,8 @@ function city(
                   a.x + (d.x-a.x)*k + normal.x*t, lip + h / 69,
                   a.y + (d.y-a.y)*k + normal.y*t,
                 );
-                colors.push(light.r * tone, light.g * tone, light.b * tone);
+                const pigment = part === -46 ? plaster : light;
+                colors.push(pigment.r * tone, pigment.g * tone, pigment.b * tone);
                 uv.push(tx,ty,part);
               });
             }
@@ -593,7 +607,7 @@ function city(
           )
           .replace(
             "#include <begin_vertex>",
-            "#include <begin_vertex>\nroofUV=((modelMatrix*vec4(position,1.)).xz-photoOrigin)/12.;elevationID=elevationUV.z==-0.9921875?-1.:elevationUV.z< -60.5?floor(elevationUV.z+.5):elevationUV.z;wallCoord=vec3(elevationUV.xy,(elevationUV.z-elevationID)*128.);eyePos=(modelViewMatrix*vec4(position,1.)).xyz;",
+            "#include <begin_vertex>\nroofUV=((modelMatrix*vec4(position,1.)).xz-photoOrigin)/12.;elevationID=elevationUV.z< -60.5?floor(elevationUV.z+.5):elevationUV.z==-0.9921875?-1.:elevationUV.z;wallCoord=vec3(elevationUV.xy,(elevationUV.z-elevationID)*128.);if(elevationID>=8388608.){elevationID-=8388608.;wallCoord.z=1.;}eyePos=(modelViewMatrix*vec4(position,1.)).xyz;",
           );
       shader.fragmentShader =
         "uniform sampler2D detailPhoto,glazing;varying vec2 roofUV;uniform vec3 tint;uniform float rainGloss,night,evening;uniform sampler2D concrete,mineral;uniform sampler2D entries; uniform sampler2D atlas; flat in float elevationID; varying vec3 wallCoord; varying vec3 eyePos;\n" +
@@ -608,7 +622,7 @@ function city(
         vec3 facade=vec3(wallCoord.xy,officePane?elevationID-4194304.:elevationID);
         vec3 minerals=texture2D(mineral,vNormalMapUv).rgb;
         vec3 aging=texture2D(concrete,vNormalMapUv).rgb;
-        float glassMask=0., porousFilm=0.;
+        float glassMask=0., porousFilm=0., sealedFace=0., paintSky=1.;
         vec2 ridgeSlope=vec2(0.);
         float roofGloss=0.;
         float roughSheet=-1., metalSheet=0.;
@@ -699,6 +713,14 @@ function city(
             ao*=.94-.21*(1.-smoothstep(.12,.62,storeyY))*step(.5,storey);
             ao*=.96-.16*smoothstep(.52,.986,storeyY);
           }
+          // Transmission is packed separately from colour. Ochre curtains,
+          // dark glass and clear sky all occupy the same physical openings.
+          // A separate range of the door channel is reserved for small lamps.
+          float panes=curtain ? glazingArea : (1.-baySample.a)*2.;
+          float pane=clamp(mix(panes,shopGlass,hasEntry),0.,1.)
+                     *smoothstep(-.002,.018,facade.y);
+          if(role>4.5)pane=0.;
+          ${paintExposure}
           wall=mix(aging,wall,smoothstep(-.012,.012,facade.y));
           // Runoff beneath horizontal joints; splash and moss at the plinth.
           vec2 spot=vec2(vNormalMapUv.x*2.32,vNormalMapUv.y*.36);
@@ -709,12 +731,12 @@ function city(
           float splash=1.-smoothstep(-.04,.035+.094*wash,facade.y);
           vec3 cement=mix(wall,vec3(dot(wall,vec3(.26,.62,.12))),.12+.42*seed);
           cement*=mix(vec3(.74,.76,.64),vec3(1.),1.-splash);
-          cement*=1.-(.12+.35*wash)*drip;
+          cement*=1.-(.12+.35*wash)*drip*lipWash;
           // Bleached painted bays with darker reveals and grime below the lip.
           float column=fract((floor(facade.x)+1.)*.391+seed);
           float coping=1.-smoothstep(.014,.046,abs(fract(facade.y*2.+.5)-.5));
           cement*=mix(vec3(.81,.83,.86),vec3(1.06,1.01,.93),column);
-          cement*=1.-(.10+.24*seed)*coping;
+          cement*=1.-(.10+.24*seed)*coping*lipWash;
           if(role>5.5){
             // Pale folded and painted panels rather than bare concrete.
             cement=mix(cement,wall,.68);
@@ -722,13 +744,6 @@ function city(
             diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.),.72);
           }
           diffuseColor.rgb*=cement*grime*ao*(.83+.17*minerals.r);
-          // Transmission is packed separately from colour. Ochre curtains,
-          // dark glass and clear sky all occupy the same physical openings.
-          // A separate range of the door channel is reserved for small lamps.
-          float panes=curtain ? glazingArea : (1.-baySample.a)*2.;
-          float pane=clamp(mix(panes,shopGlass,hasEntry),0.,1.)
-                     *smoothstep(-.002,.018,facade.y);
-          if(role>4.5)pane=0.;
           // The concrete sample was calibrated on pale plaster. Keep it
           // off glass and vary ageing per building rather than per storey.
           float salt=fract(seed*9.303);
@@ -765,6 +780,7 @@ function city(
             float chalk=worn*sunward*(1.-.71*rainGloss)*(1.-damp)*(1.-under);
             diffuseColor.rgb*=vec3(1.)+chalk*vec3(.124,.109,.089);
           }
+          ${paintedPlaster}
           // Reproject the same sky as the cabin glass. Vary blind heights by
           // window, holding them fixed as the camera turns or time changes.
           // Independently glazed panes: a very small tilt and a shallow
@@ -865,7 +881,7 @@ function city(
             float saltAir=(1.-pane)*(1.-hasEntry)*(.31+.26*seed);
             float peel=clamp(lime.oxide*(.37+.63*wash)+.28*splash,0.,.84);
             diffuseColor.rgb*=mix(vec3(1.),lime.albedo*mix(vec3(1.01),vec3(.68,.63,.53),peel),saltAir);
-            ridgeSlope+=lime.slope*saltAir*(1.+.64*porousFilm);
+            ridgeSlope+=lime.slope*saltAir*(1.+.64*porousFilm-.29*sealedFace);
           }
           diffuseColor.rgb*=1.-.39*lamp*pane;
           ${interiorLighting}
@@ -876,6 +892,8 @@ function city(
             `#include <aomap_fragment>
         // Occlude only diffuse and specular sky. The sun has its PCF
         // receiver, and the local evening spill is added after this.
+        reflectedLight.indirectDiffuse*=paintSky;
+        reflectedLight.indirectSpecular*=mix(1.,paintSky,.45);
         if(elevationID==-1.){
           float root=clamp(wallCoord.z,0.,1.);
           float foot=root*(.19+.81*root)*(1.-smoothstep(.28,.96,fwidth(wallCoord.z)));
@@ -886,7 +904,7 @@ function city(
           .replace(
             "#include <roughnessmap_fragment>",
             `#include <roughnessmap_fragment>
-        roughnessFactor=mix(clamp(minerals.g,.62,.98)-.19*rainGloss,.15,glassMask);
+        roughnessFactor=mix(clamp(minerals.g,.62,.98)-.19*rainGloss-.052*sealedFace,.15,glassMask);
         roughnessFactor+=min(1.-roughnessFactor,porousFilm*(.049-.16*rainGloss));
         if(facade.z< -1.5)roughnessFactor=mix(max(.18,roughnessFactor-roofGloss),.31,rainGloss);
         if(roughSheet>=0.)roughnessFactor=mix(clamp(roughSheet,.21,.94),.24,.88*rainGloss);
@@ -902,7 +920,7 @@ function city(
             "#include <normal_fragment_maps>",
             `
         vec3 grain=texture2D(normalMap,vNormalMapUv).xyz*2.-1.;
-        grain.xy=grain.xy*normalScale*(1.-glassMask)+ridgeSlope;
+        grain.xy=grain.xy*normalScale*(1.-glassMask)*(1.-.28*sealedFace)+ridgeSlope;
         normal=normalize(tbn*grain);`,
           );
     };

@@ -1,3 +1,4 @@
+import { returnBay, returnOpening } from "./office-return.ts";
 import { elevation } from "./elevations.ts";
 import type { appearance } from "./frontage.ts";
 import type { Porch } from "./porch-light.ts";
@@ -83,9 +84,15 @@ export function lowWindows({ x: ox, z: oz, buildings }: WindowDistrict) {
       const windowsPerBay = layout < 2 || layout === 4 ? 3 : 2;
       const columns = span * windowsPerBay,
         door = (id >> 12) & 63;
-      const w = Math.min(2, (width / columns) * 0.5);
+      const outer = !role && door === returnBay ? returnOpening(layout === 2, stamp) : undefined;
       for (let k = 0; k < Math.min(stories, 2); k++) {
-        const y = floor + ((k + 0.55) * (height - rise)) / stories;
+        const rear = k > 0 ? outer : undefined;
+        const centre = rear ? .5 * (rear.low + rear.high) : .55;
+        const clear = rear ? 1 - 2 * rear.gap : 1;
+        const powerScale = rear ? clear * (rear.high - rear.low) /
+          (layout === 2 ? .948 * .544 : .988 * .824) : 1;
+        const w = Math.min(2, (width / columns) * .5 * clear);
+        const y = floor + ((k + centre) * (height - rise)) / stories;
         for (let j = 0; j < columns; j++) {
           const entry = role !== 0 && Math.floor(j / windowsPerBay) === door;
           if (!k && entry) continue;
@@ -102,7 +109,7 @@ export function lowWindows({ x: ox, z: oz, buildings }: WindowDistrict) {
           const power =
             light.power *
             (layout === 6 ? 0.105 : layout === 1 ? 0.156 : 0.227) *
-            Math.min(1, w);
+            Math.min(1, w) * powerScale;
           if (power < 0.018) continue;
           windows.push({
             x: u + ox,

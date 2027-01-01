@@ -1,3 +1,4 @@
+import { returnMask } from "./office-return.ts";
 import { bayAddress } from "./window-address.ts";
 
 // Draw the same footprint all the way up. Every bay is keyed in facade
@@ -65,6 +66,7 @@ export const windowBays = `
             float gap=sliding?.113:ribbon?.026:screen?.075:.006;
             float low=sliding?.22+seed*.068:ribbon?.295:screen?.13:.105;
             float high=frameWall?.929:sliding?.799:.839;
+            ${returnMask}
             float edgeX=smoothstep(gap-pixel.x*.45,gap+pixel.x*.65,edgeRC.x);
             float edgeY=smoothstep(low-pixel.y*.45,low+pixel.y*.6,modUV.y)*
                        (1.-smoothstep(high-pixel.y*.6,high+pixel.y*.45,modUV.y));
@@ -74,17 +76,17 @@ export const windowBays = `
             float groove=1.-smoothstep(.004,.012+pixel.y,edgeRC.y);
             float shoulder=1.-smoothstep(.014,.026+pixel.x,sideStrip);
             // Thin, antialiased reveals. Suppress subpixel slats in the distance.
-            float axis=sliding?2.:3.;
+            float axis=(sliding||upperReturn)?2.:3.;
             float post=abs(fract(modUV.x*axis+.5)-.5);
             float frame=1.-smoothstep(.009,.023+pixel.x*axis,post);
-            float bar=abs(modUV.y-(sliding?.657:.724));
+            float bar=abs(modUV.y-(sliding?.657:upperReturn?.694:.724));
             frame=max(frame,(1.-smoothstep(.002,.013+pixel.y*.8,bar))*(frameWall?.3:1.));
             float subEdge=min((edgeRC.x-gap)*1.45,min(modUV.y-low,high-modUV.y));
             frame=max(frame,1.-smoothstep(.009,.021+pixel.y,subEdge));
             frame*=fadeRC;
             vec3 metal=mix(vec3(.049,.065,.075),vec3(.39,.365,.32),step(.53,seed));
             vec3 surround=plaster*(1.-.20*groove-.09*shoulder*fadeRC);
-            if(frameWall) surround*=mix(vec3(.39,.43,.47),vec3(.82,.83,.715),seed);
+            if(frameWall&&!upperReturn) surround*=mix(vec3(.39,.43,.47),vec3(.82,.83,.715),seed);
             // Coping/cill returns give the sill a lit upper edge and the
             // soffit and inside of the reveal a cool occluded falloff.
             float sill=(1.-smoothstep(.003,.024+pixel.y,abs(modUV.y-low+.019)))*edgeX;
