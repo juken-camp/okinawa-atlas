@@ -54,7 +54,7 @@ export function delivered(
 }
 
 export async function optionalPage(
-  type: "v2" | "w1" | "s1" | "b2" | "t1" | "a1" | "h1" | "l1",
+  type: "v2" | "w1" | "s1" | "b2" | "t1" | "a1" | "h1" | "l1" | "p1",
   id: string,
   life: AbortSignal,
   received?: () => void,
@@ -122,6 +122,35 @@ export async function optionalPage(
     clearTimeout(timer);
     life.removeEventListener("abort", stop);
   }
+}
+
+export function readLights(id: string, packet: unknown) {
+  const points: number[][] = [];
+  if (
+    !Array.isArray(packet) ||
+    packet.length !== 3 ||
+    packet[0] !== 1 ||
+    packet[1] !== id ||
+    !files.p1.includes(id)
+  )
+    return points;
+  const rows = packet[2];
+  if (!Array.isArray(rows) || rows.length > 2048) return points;
+  const [a, b] = id.split("-").map(Number);
+  let prev = -1;
+  for (const row of rows) {
+    if (!Array.isArray(row) || row.length !== 3) return [];
+    const [i, u, v] = row;
+    if (
+      !valid(i, prev + 1, 999999) ||
+      !valid(u, 0, 88319) ||
+      !valid(v, 0, 88319)
+    )
+      return [];
+    points.push([((a - 3504) * 88320 + u) / 10, ((b - 1736) * 88320 + v) / 10]);
+    prev = i;
+  }
+  return points;
 }
 
 export async function matchingPage(bytes: ArrayBuffer, hash: unknown) {

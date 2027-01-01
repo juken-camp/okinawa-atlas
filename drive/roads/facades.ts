@@ -9,9 +9,10 @@ import type { Station } from "./openings.ts";
 // batches for free roam. Other wall providers (rails, poles, planters)
 // have no footprints. Don't load a second copy of any building tile.
 export function buildingWalls(object: Object3D): number[] | undefined {
-  const { footprints, walkWalls } = object.userData;
-  if (Array.isArray(footprints) && Array.isArray(walkWalls) && walkWalls.length)
-    return walkWalls;
+  const { footprints } = object.userData;
+  if (!Array.isArray(footprints)) return;
+  const { walkWalls } = object.userData;
+  if (Array.isArray(walkWalls) && walkWalls.length) return walkWalls;
 }
 
 type Limits = {

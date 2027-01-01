@@ -21,6 +21,7 @@ import { openings, type Station } from "./openings.ts";
 import { distanceSquared, type Graph } from "./network.ts";
 import { fitWalk } from "./span-footways.ts";
 import { landingSections, pathAxis, spanSection } from "./grades.ts";
+import { controlSupports } from "./control-supports.ts";
 import { supports, avoidSupports, pinch, turnMargins } from "./supports.ts";
 import { earthworkCut } from "../verge.ts";
 import { reserveFootpath } from "./walk-garden.ts";
@@ -264,7 +265,7 @@ export function describe(
   // After smoothing, restore the tunnel panel clearance before easing.
   // Applying the cap after the speed limiter put a step at each end.
   if (data.walk) passageWalk(samples, step);
-  limitPosition(
+  const clearAgain = limitPosition(
     samples,
     data as Placement,
     step,
@@ -287,6 +288,17 @@ export function describe(
     ? roundTurns(samples, data.source, step, graph, limits)
     : 0;
   fitFacades(samples, geo, step, limits);
+  controlSupports(
+    samples,
+    geo,
+    at,
+    length,
+    t * length,
+    controls,
+    mouths,
+    height,
+    clearAgain,
+  );
   if (!data.walk) {
     fillets(samples, step, data.source);
     for (let i = 1; i + 1 < samples.length; i++)

@@ -63,6 +63,8 @@ export function installSpace(target = window) {
       }
     }
     const look = g.userData.look ?? 0.095 / (count * longest || 1);
+    const lane = target.roadSpaceLane === true;
+    let reversals = 0;
     const points = [],
       index = new Map();
     const lo = range?.[0] ?? Math.ceil(2 * Math.max(0, focus - 52)),
@@ -94,10 +96,24 @@ export function installSpace(target = window) {
       const m = j * 0.5,
         f = m / length,
         i = f * count,
-        p = at(f),
-        d = at(f + look)
+        p = at(f);
+      // SOURCE: journey-camera.ts / bearings versus the base tour.ts.
+      // Keep the player and the camera untouched. If the newer tangent
+      // vanishes at a reversal, flag the sample for separate review.
+      const d = lane
+        ? at(Math.min(1, f + 1.56 / length))
+            .sub(at(Math.max(0, f - 1.56 / length)))
+            .setY(0)
+            .normalize()
+        : at(f + look)
+            .sub(at(f - look * 0.55))
+            .normalize();
+      if (lane && d.lengthSq() < 0.1) {
+        reversals++;
+        d.copy(at(f + look))
           .sub(at(f - look * 0.55))
           .normalize();
+      }
       const a = offsetM.getX(2 * Math.floor(i)),
         b = offsetM.getX(2 * Math.ceil(i)),
         offset = a + (b - a) * (i % 1);
@@ -291,8 +307,29 @@ export function installSpace(target = window) {
       }
     }
     scene.traverseVisible(visit);
+    const lampSites = g.userData.lampSites;
+    const activeLights = [];
+    if (trace && lampSites?.length) {
+      scene.traverseVisible((obj) => {
+        if (!Object.getOwnPropertyDescriptor(obj.userData, "walkWalls")?.get)
+          return;
+        const walls = obj.userData.walkWalls ?? [];
+        for (let i = 0; i < walls.length; i += 4) {
+          for (let j = 0; j < lampSites.length; j += 2) {
+            const x = lampSites[j],
+              z = lampSites[j + 1];
+            if (x === walls[i] && z === walls[i + 1])
+              activeLights.push([x * 69, z * 69]);
+          }
+        }
+      });
+    }
     return {
       focus,
+      ...(trace && lampSites?.length
+        ? { mappedLights: lampSites.length / 2, activeLights }
+        : {}),
+      ...(lane ? { laneReach: 1.56, reversals } : {}),
       triangles,
       meshes,
       body: hi - lo + 1,

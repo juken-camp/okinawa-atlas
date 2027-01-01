@@ -46,3 +46,7 @@ https://esa-worldcover.org/en/data-access
 CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 既存の再標本化データを距離に変換し、0.5m刻みに丸めました。変換は scripts/roads/reservoir.py で再現できます。
 水面の高さは設計上の常時満水位に基づく表現で、観測した水位ではありません。
+
+p1 は基点の public/wayside から街灯の行番号と地図座標を抽出した索引です。
+© OpenStreetMap contributors, ODbL 1.0. https://www.openstreetmap.org/copyright
+Rebuild with scripts/roads/lights.mjs. No change to source coordinates.

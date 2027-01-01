@@ -4,7 +4,7 @@ import { readdirSync, writeFileSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 const files = Object.fromEntries(
-  ["v2", "w1", "s1", "b2", "t1", "a1", "h1", "l1"].map((key) => [
+  ["v2", "w1", "s1", "b2", "t1", "a1", "h1", "l1", "p1"].map((key) => [
     key,
     readdirSync("public/roads/" + key)
       .filter((f) => /^\d{4,5}-\d{4}\.bin$/.test(f))
@@ -41,6 +41,24 @@ const limits = (key) =>
       ];
     }),
   );
+files.lightBounds = Object.fromEntries(
+  files.p1.map((id) => {
+    const rows = JSON.parse(
+      gunzipSync(readFileSync("public/roads/p1/" + id + ".bin")),
+    )[2];
+    const x = rows.map(([, a]) => a / 690),
+      z = rows.map(([, , b]) => b / 690);
+    return [
+      id,
+      [
+        Math.floor(Math.min(...x)),
+        Math.floor(Math.min(...z)),
+        Math.ceil(Math.max(...x)),
+        Math.ceil(Math.max(...z)),
+      ],
+    ];
+  }),
+);
 files.reservoir = createHash("sha256")
   .update(gunzipSync(readFileSync("public/roads/l1/3504-1733.bin")))
   .digest("hex");
@@ -78,5 +96,7 @@ console.log(
     files.h1.length +
     " ground pages, " +
     files.l1.length +
-    " reservoir pages",
+    " reservoir pages, " +
+    files.p1.length +
+    " lamp pages",
 );

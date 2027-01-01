@@ -149,6 +149,10 @@ async function capture(course) {
   if (env.COSTS) await p.addInitScript(installCosts);
   if (env.ATLAS === "1") await p.addInitScript(installAtlasAudit);
   if (env.WALKERS === "1") await p.addInitScript(installMovingShapes);
+  if (env.SPACE === "lane")
+    await p.addInitScript(() => {
+      window.roadSpaceLane = true;
+    });
   if (env.SPACE) await p.addInitScript(installSpace);
   if (env.ROOTS) await p.addInitScript(installRoots);
   if (env.RAYS) await p.addInitScript(installRays);

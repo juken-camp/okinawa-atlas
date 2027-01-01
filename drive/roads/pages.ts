@@ -11,6 +11,7 @@ import type { Segment } from "./network.ts";
 import {
   optionalPage,
   readDetails,
+  readLights,
   readPaths,
   readSides,
 } from "./supplement.ts";
@@ -19,6 +20,7 @@ import { sideSegments, type SideSegment } from "./sidewalks.ts";
 type Cells = Map<number, Segment[]>;
 type Tile = {
   roads: Cells;
+  lights?: number[][];
   spans?: Span[];
   bores?: Bore[];
   borePacket?: ReturnType<typeof optionalPage>;
@@ -78,6 +80,7 @@ export function roadPages(
   const known = new Set(index);
   const limits: Record<string, number[][]> = paths.spanLimits;
   const tunnels: Record<string, number[][]> = paths.boreLimits;
+  const lampLimits: Record<string, number[]> = paths.lightBounds;
   const cache = new Map<string, Tile>();
   // A full-screen software draw can delay JavaScript long enough for a
   // distant seek's grade request to time out even on localhost. Warm
@@ -359,12 +362,20 @@ export function roadPages(
     }
     refresh();
   }
+  async function lamps(id: string, page: Tile) {
+    const rows = readLights(id, await optionalPage("p1", id, page.life.signal));
+    if (!rows.length || page.life.signal.aborted || cache.get(id) !== page)
+      return;
+    page.lights = rows;
+    refresh();
+  }
   function around(x: number, z: number, walking: boolean) {
     const near = new Set<Segment>(),
       withinReach = new Set<Segment>(),
       foot = new Set<Segment>(),
       spans: Span[] = [],
       bores: Bore[] = [],
+      lights: number[][] = [],
       rails: Segment[] = [];
     const centre = cell(x, z);
     for (
@@ -412,6 +423,29 @@ export function roadPages(
           page.borePacket = profile("t1", id, page.life.signal);
           applyBores(id, u, v, page);
         }
+        if (walking) {
+          const box = lampLimits[id],
+            a = x - u * 128,
+            b = z - v * 128;
+          if (
+            box &&
+            a >= box[0] - 5 &&
+            a <= box[2] + 5 &&
+            b >= box[1] - 5 &&
+            b <= box[3] + 5
+          ) {
+            if (!page.lights) {
+              page.lights = [];
+              void preparing(preview(lamps(id, page), 150));
+            }
+            for (const p of page.lights)
+              if (
+                Math.abs(x * 69 - p[0]) <= 250 &&
+                Math.abs(z * 69 - p[1]) <= 250
+              )
+                lights.push(p);
+          }
+        }
         if (walking && !page.paths && paths.w1.includes(id)) {
           page.paths = new Map();
           void preparing(preview(walk(id, u, v, page), 300));
@@ -444,6 +478,7 @@ export function roadPages(
       near,
       withinReach,
       foot,
+      lights,
       rails,
       spans,
       bores,

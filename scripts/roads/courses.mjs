@@ -18,6 +18,7 @@ import {
 import { surfaceRoutes } from "./surface-routes.mjs";
 import { gradeRoutes } from "./grade-routes.mjs";
 import { throughRoutes, tunnelRoutes } from "./tunnel-routes.mjs";
+import { lightRoutes } from "./light-routes.mjs";
 import { supportRoutes } from "./support-routes.mjs";
 import { barrierRoutes } from "./barrier-routes.mjs";
 import { archRoutes, bridgeRoutes, causewayRoutes } from "./bridge-routes.mjs";
@@ -156,6 +157,71 @@ export function plan(c) {
     throw Error(`${c.id}: invalid station or route (length ${route?.length})`);
   return { mode, area, name: to.name, to, route, walkPace: 80 };
 }
+// Check both directions with a new pedestrian search, including routes
+// that normally use the driving graph in the comparison panel.
+export function controlRoutes() {
+  const trips = [];
+  for (const id of [
+    "shuri",
+    "nago",
+    "kume-school",
+    "yaeyama",
+    "chatan",
+    "itoman",
+    "naha",
+    "ishigaki",
+    "miyako",
+    "route58",
+    "kouri",
+    "kurima",
+  ]) {
+    const src = courses.find((c) => c.id === id && !c.holdout);
+    for (const reverse of [false, true]) {
+      const key = src.mode === "walk" ? id : id + "-foot";
+      trips.push({
+        ...src,
+        mode: "walk",
+        metres: 2,
+        id: key + (reverse ? "-rev" : ""),
+        from: reverse ? src.to : src.from,
+        to: reverse ? src.from : src.to,
+        reverse,
+      });
+    }
+  }
+  return trips;
+}
+// Secondary panel for assessing a change on fresh public school walks.
+// None is one of the six held-out routes used by the overall comparison.
+export function extraControls() {
+  const tests = [
+    ["oru", "小禄", "那覇西"],
+    ["han", "南風原", "沖縄尚学"],
+    ["tomi", "豊見城", "豊見城南"],
+    ["marin", "糸満", "沖縄水産"],
+    ["yoyo", "陽明", "浦添"],
+    ["tech", "浦添工業", "浦添商業"],
+    ["uruma", "中部農林", "具志川"],
+    ["kdn", "嘉手納", "読谷"],
+    ["com", "中部商業", "沖縄カトリック"],
+    ["gino", "普天間", "中部商業"],
+    ["kita", "北中城", "球陽"],
+    ["forest", "南部農林", "南部商業"],
+  ];
+  return tests.flatMap(([key, a, b]) =>
+    [false, true].map((reverse) => ({
+      id: "light-" + key + (reverse ? "-rev" : ""),
+      from: school(reverse ? b : a),
+      to: school(reverse ? a : b),
+      area: 0,
+      mode: "walk",
+      metres: 2,
+      region: "沖縄本島",
+      reverse,
+      holdout: false,
+    })),
+  );
+}
 export function selected() {
   const list = process.env.COURSES?.split(",");
   const panel = list
@@ -166,6 +232,11 @@ export function selected() {
         ...archRoutes(),
         ...barrierRoutes(),
         ...supportRoutes(),
+        ...extraControls(),
+        ...(list.some((id) => id.startsWith("waylight-"))
+          ? lightRoutes(plan, coord)
+          : []),
+        ...controlRoutes().filter((c) => c.reverse || c.id.endsWith("-foot")),
         ...tunnelRoutes(),
         ...throughRoutes(),
         ...gradeRoutes(),

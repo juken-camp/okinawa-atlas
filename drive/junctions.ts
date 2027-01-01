@@ -12,6 +12,7 @@ import { overpasses } from "./roads/overpasses.ts";
 import { roadRelief } from "./roads/land-depth.ts";
 import { groundWindow } from "./roads/ground-window.ts";
 import { focusTerrain } from "./roads/visibility.ts";
+import { lampWalls } from "./roads/lamp-walls.ts";
 import { buildingWalls } from "./roads/facades.ts";
 import { earthworkFor } from "./roads/earthwork-field.ts";
 import { fitGrades } from "./roads/grades.ts";
@@ -194,6 +195,11 @@ export function junctions(
   };
   const surface = new T.Mesh(new T.BufferGeometry(), sideRoad);
   surface.receiveShadow = true;
+  // Stroll collects barriers when the user leaves the route. Check
+  // the instances available then, without scanning props every frame.
+  Object.defineProperty(surface.userData, "walkWalls", {
+    get: () => lampWalls(scene, geometry),
+  });
   surface.renderOrder = 2;
   surface.frustumCulled = false;
   // The branch mesh covers a full neighbourhood. Keep its triangle
@@ -248,8 +254,9 @@ export function junctions(
     path = at;
     mouths.clear();
     controls.clear();
-    const { near, withinReach, foot, rails, spans, bores, sides } =
+    const { near, withinReach, foot, rails, spans, bores, sides, lights } =
       pages.around(p.x, p.z, !!geo.userData.walk);
+    geo.userData.streetLights = lights;
     pages.prime(geo, length);
     const waiting = geo.userData.reliefStatus === "loading";
     const graph = network(withinReach);
@@ -273,7 +280,6 @@ export function junctions(
       sides,
       walls,
     );
-    surface.userData.walkWalls = geo.userData.poleWalls;
     geo.userData.guardRails = rails;
     const levels = waiting
       ? undefined

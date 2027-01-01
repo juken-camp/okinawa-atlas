@@ -230,7 +230,7 @@ function fitView(
 
 // Relax local changes in lateral speed without ever exceeding either
 // the fitted pavement envelope or the inside-of-turn progression bound.
-function ease(samples: Station[], step: number, walk: boolean) {
+export function ease(samples: Station[], step: number, walk: boolean) {
   const limit = step * (walk ? 0.224 : 0.18);
   const turn = step * step * (walk ? 0.058 : 0.041);
   const q = Float64Array.from(samples, (s) =>
@@ -311,6 +311,7 @@ export function limitPosition(
   ease(samples, step, data.walk);
   if (trim)
     for (let n = 0; n < 3 && trim(); n++) ease(samples, step, data.walk);
+  return trim;
 }
 
 // A sidewalk can widen outside a tunnel. Ease toward the inner edge
