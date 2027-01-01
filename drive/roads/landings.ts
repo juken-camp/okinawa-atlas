@@ -263,25 +263,35 @@ export function landingAt(
 // The active ribbon stops at the joint. Carry its terrain clearance
 // beneath the first few spans even when the coarse island DEM extends
 // the headland out to sea. Never fill a valley or modify a parallel link.
-export function bridgeCut(cuts: number[], { span, m }: Located) {
+export function bridgeCut(
+  cuts: number[],
+  { span, m }: Located,
+  onward?: number,
+) {
   const [w, l, r, p, q] = span.section;
   const width = w + 2 * Math.max(l + p, r + q);
   const { line } = span,
-    direction = m === 0 ? 1 : -1;
-  let i = m === 0 ? 0 : line.length - 1;
+    direction = onward ?? (m === 0 ? 1 : -1);
+  let i = direction > 0 ? 0 : line.length - 1;
   function add(x: number, z: number, chain: number, size: number) {
     // A narrow seat at the bearing, then clearance under the girder.
-    const drop = 0.09 + 2.2 * MathUtils.smoothstep(Math.abs(chain - m), 1, 10);
+    const near = Math.min(chain, line[line.length - 1][2] - chain);
+    const drop = onward
+      ? 0.2 + 2.09 * MathUtils.smoothstep(near, 1, 10)
+      : 0.09 + 2.2 * MathUtils.smoothstep(Math.abs(chain - m), 1, 10);
     cuts.push(x / 128, z / 128, (levelAt(span, chain) - drop) / 69, size);
   }
-  add(...line[i], 0);
+  if (!onward) add(...line[i], 0);
   for (i += direction; i >= 0 && i < line.length; i += direction) {
     const [x, z, s] = line[i - direction],
       [u, v, t] = line[i];
+    if ((t - m) * direction <= 0) continue;
+    const inside = onward && (s - m) * direction <= 0;
+    const begin = inside ? m : s;
     const stop = m + direction * Math.min(190, Math.abs(t - m));
-    const count = Math.max(1, Math.ceil(Math.abs(stop - s) / 4));
-    for (let k = 1; k <= count; k++) {
-      const chain = MathUtils.lerp(s, stop, k / count);
+    const count = Math.max(1, Math.ceil(Math.abs(stop - begin) / 4));
+    for (let k = inside ? 0 : 1; k <= count; k++) {
+      const chain = MathUtils.lerp(begin, stop, k / count);
       const a = (chain - s) / (t - s);
       add(MathUtils.lerp(x, u, a), MathUtils.lerp(z, v, a), chain, width);
     }

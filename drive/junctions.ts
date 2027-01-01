@@ -150,13 +150,17 @@ export function junctions(
         float lateral=strip.x;
         vec2 pixel=clamp(fwidth(strip.xy),vec2(.002),vec2(6.));
         float lanes=paintBits.x, stripeM=strip.y;
-        bool castRoad=paintBits.w>=4.&&mod(paintBits.z,2.)<.5;
+        bool onDeck=paintBits.w>=8.;
+        bool castRoad=mod(paintBits.w,8.)>=4.&&mod(paintBits.z,2.)<.5;
         ${concrete}
         ${wheelWear}
         float grit=scuff;
         vec3 base=road;
         float halfRoad=edge;
         float paint=lines(strip.x,strip.y,halfRoad,paintBits.x,paintBits.y,mod(paintBits.w,4.),.34,pixel);
+        // Match the active ribbon, including narrower bridge decks.
+        if(onDeck&&lanes==2.&&mod(paintBits.w,4.)!=1.)
+          paint=max(ink(margin,.075,pixel.x),ink(strip.x,.065,pixel.x)*dash(strip.y,pixel.y));
         vec3 enamel=vec3(.78,.76,.69);
         float code=floor(paintBits.z*.5);
         vec3 zebraUV=crossingUV(stripes,worldPt);
@@ -164,10 +168,11 @@ export function junctions(
         if(code>=2.)paint*=smoothstep(1.7,2.46,abs(zebraUV.y));
         if(mod(paintBits.z,2.)>.5)base=mix(base,vec3(.37,.295,.215)*grit,.61);
         else base=mix(base,enamel,grit*paint*gap);
+        if(onDeck)base*=1.-.32*smoothstep(.08,.56,-margin);
         float joints=abs(fract(strip.y*.94)-.5);
         float occlusion=.46+.54*smoothstep(.0,.22,margin);
         vec3 drain=vec3(.27,.27,.26)*occlusion*grit*(.66+.34*smoothstep(0.,.02+aa,joints));
-        base=mix(base,drain,gap*(1.-smoothstep(.162,.18+aa,margin)));
+        if(!onDeck)base=mix(base,drain,gap*(1.-smoothstep(.162,.18+aa,margin)));
         if(code>=2.)base=mix(base,enamel,grit*crossBars(zebraUV,zebraPixel));
         diffuseColor.rgb=base;`,
         )

@@ -368,3 +368,27 @@ export function locate<T extends { line: Knot[] }>(
   }
   return result;
 }
+
+// The exact same horizontal and vertical datum in both directions,
+// including when the route covers only the middle of the structure.
+export function alignment(span: Span) {
+  const { line } = span;
+  return (m: number) => {
+    let i = 1;
+    while (i + 1 < line.length && m > line[i][2]) i++;
+    const [x, z, start] = line[i - 1],
+      [u, v, end] = line[i];
+    const a = u - x,
+      b = v - z,
+      t = (m - start) / (end - start);
+    const len = Math.hypot(a, b);
+    return {
+      m,
+      x: (x + t * a) / 128,
+      z: (z + t * b) / 128,
+      nx: b / len,
+      nz: -a / len,
+      top: levelAt(span, m),
+    };
+  };
+}

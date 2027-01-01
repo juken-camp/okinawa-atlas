@@ -1,7 +1,8 @@
 import type { Details, SectionPoint } from "./details.ts";
+import { deckTail, tailAxis } from "./deck-tail.ts";
 import type { Pickets } from "./pickets.ts";
 import type { Station } from "./openings.ts";
-import { levelAt, type Span } from "./spans.ts";
+import { alignment, levelAt, type Span } from "./spans.ts";
 import { raisedArch } from "./steel.ts";
 import { fan } from "./stays.ts";
 import { approachTurns } from "./span-footways.ts";
@@ -14,30 +15,6 @@ type Frame = SectionPoint & { m: number; top: number };
 export type Alignment = (m: number) => Frame;
 type Profile = [number, number, number][];
 type RailWalls = (span: Span) => number[] | undefined;
-
-// The exact same horizontal and vertical datum in both directions,
-// including when the route covers only the middle of the structure.
-function alignment(span: Span): Alignment {
-  const { line } = span;
-  return (m) => {
-    let i = 1;
-    while (i + 1 < line.length && m > line[i][2]) i++;
-    const [x, z, start] = line[i - 1],
-      [u, v, end] = line[i];
-    const a = u - x,
-      b = v - z,
-      t = (m - start) / (end - start);
-    const len = Math.hypot(a, b);
-    return {
-      m,
-      x: (x + t * a) / 128,
-      z: (z + t * b) / 128,
-      nx: b / len,
-      nz: -a / len,
-      top: levelAt(span, m),
-    };
-  };
-}
 
 // Join sections on the same deck. With the whole structure in frame,
 // cap the outer ends only, not the joints between successive sections.
@@ -491,6 +468,7 @@ function pairedDeck(
   span: Span,
   mate: Span,
   off: Map<number, unknown>,
+  active: Map<number, Interval>,
   rail?: RailWalls,
 ) {
   const pair = span.pair!;
@@ -550,6 +528,13 @@ function pairedDeck(
       false,
       rail?.(mate),
     );
+  // Use the stationing of each line separately. Only the crossbeam
+  // and centre divider are shared by the two carriageways.
+  const atA = active.get(span.way),
+    atB = active.get(mate.way);
+  if (atA && (atA.before || atA.after)) completeDeck(atA, b, slats, a, knots);
+  if (atB && (atB.before || atB.after))
+    completeDeck(atB, b, slats, z, knots.map((m) => total - m).reverse());
   loft(b, mid, knots, (s) => {
     const w = room(s) * 0.5;
     return [
@@ -631,16 +616,57 @@ function pairedDeck(
   return seats.length - 1;
 }
 
+type Interval = {
+  span: Span;
+  from: number;
+  to: number;
+  walls?: number[];
+  before?: { limit: number; tip: Station };
+  after?: { limit: number; tip: Station };
+};
+function completeDeck(
+  interval: Interval,
+  b: Details,
+  slats: Pickets,
+  at: Alignment,
+  boundaries: number[],
+) {
+  const { span, before, after } = interval;
+  function add(tip: Station, edge: number, sign: number) {
+    const deck = boundaries.filter((m) => (m - edge) * sign > 0.01);
+    if (!deck.length) return;
+    // Sample the transition between the routed centreline and the
+    // surveyed chord, even when the next structural station is far.
+    const tail = [edge];
+    if (sign < 0) deck.reverse();
+    for (const m of deck) {
+      const prev = tail[tail.length - 1];
+      const n =
+        Math.abs(prev - edge) < 22 ? Math.ceil(Math.abs(m - prev) / 2.5) : 1;
+      for (let k = 1; k < n; k++) tail.push(prev + ((m - prev) * k) / n);
+      tail.push(m);
+    }
+    if (sign < 0) tail.reverse();
+    const axis = tailAxis(tip, at);
+    externalDeck(span, b, slats, axis, tail, true);
+    deckTail(b, slats, span, axis, tail, tip, interval.walls);
+  }
+  if (before && before.limit < interval.from)
+    add(before.tip, interval.from, -1);
+  if (after && after.limit > interval.to) add(after.tip, interval.to, 1);
+}
 function render(
   span: Span,
   b: Details,
   steel: Details,
   slats: Pickets,
-  from: number,
-  to: number,
+  interval: Interval,
   offRoute = false,
   rail?: RailWalls,
 ) {
+  const { before, after } = interval;
+  const from = before?.limit ?? interval.from,
+    to = after?.limit ?? interval.to;
   const at = alignment(span);
   const [road, l, h, p, q] = span.section;
   const r = (l + p - h - q) / 2,
@@ -717,6 +743,7 @@ function render(
     });
   if (offRoute && boundaries.length > 1)
     externalDeck(span, b, slats, at, boundaries, false, rail?.(span));
+  if (before || after) completeDeck(interval, b, slats, at, boundaries);
   // Even a trip starting exactly on the first expansion joint must have
   // something beneath the end of the deck. Bury the foot below terrain.
   for (const dir of [1, -1]) {
@@ -824,7 +851,7 @@ export function bridges(
             ? walls
             : undefined
       : undefined;
-  const ranges = new Map<number, { span: Span; from: number; to: number }>();
+  const ranges = new Map<number, Interval>();
   for (const s of samples) {
     if (!s.span || s.m < station - 470 || s.m > station + 620) continue;
     const { span, m } = s.span,
@@ -834,10 +861,37 @@ export function bridges(
       range.to = Math.max(range.to, m);
     } else ranges.set(span.way, { span, from: m, to: m });
   }
+  // If the trip begins or ends on a span, the street mesh beyond
+  // that endpoint remains visible. Carry the girder, pavement support
+  // and both parapets up to the same draw window, in span stationing.
+  if (geo && samples.length && ranges.size) {
+    for (const s of [samples[0], samples[samples.length - 1]]) {
+      const point = s.span;
+      if (!point) continue;
+      const first = s.index === 0;
+      if (!first && s.index !== geo.attributes.position.count / 2 - 1) continue;
+      const r = ranges.get(point.span.way);
+      if (!r) continue;
+      const reach = first ? 470 + s.m - station : 620 + station - s.m;
+      if (reach <= 0) continue;
+      if (geo.userData.walk) r.walls = walls;
+      if (first === point.along && point.m === r.from && r.from > 0)
+        r.before = { limit: Math.max(r.from - reach, 0), tip: s };
+      if (
+        first !== point.along &&
+        point.m === r.to &&
+        r.to < point.span.line.at(-1)![2]
+      )
+        r.after = {
+          limit: Math.min(r.to + reach, point.span.line.at(-1)![2]),
+          tip: s,
+        };
+    }
+  }
   // The public side-road batch also draws mapped bridges beyond the
   // trip. Use only its visible rows, coalesced by source way, and never
   // duplicate the railings or deck of the player's own bridge.
-  const off = new Map<number, { span: Span; from: number; to: number }>();
+  const off = new Map<number, Interval>();
   for (const row of near) {
     const edge = row[7];
     if (!edge || ranges.has(edge.span.way) || row[0] > 10) continue;
@@ -860,13 +914,14 @@ export function bridges(
     walkBank(b, geo, samples, near, initialWalks, height);
   let count = 0;
   const all = new Map([...off, ...ranges]);
-  for (const { span, from, to } of all.values()) {
+  for (const range of all.values()) {
+    const { span } = range;
     const other = span.pair && all.get(span.pair.mate)?.span;
     if (other) {
       if (span.way < other.way)
-        count += pairedDeck(b, steel, slats, span, other, off, rail);
+        count += pairedDeck(b, steel, slats, span, other, off, ranges, rail);
     } else
-      count += render(span, b, steel, slats, from, to, off.has(span.way), rail);
+      count += render(span, b, steel, slats, range, off.has(span.way), rail);
   }
   return count;
 }

@@ -222,6 +222,24 @@ function runs(
   return out;
 }
 
+// Identical kerb and joint dimensions on a raised path continuing
+// past the end of the live travel ribbon.
+export function kerbProfile(
+  side: number,
+  inner: number,
+  top: number,
+  lift: number,
+): [number, number, number][] {
+  return [
+    [side * inner, -0.14, 0x52514d],
+    [side * inner, 0.001, 0x494741],
+    [side * (inner + 0.012), top * 0.74, 0x8e8c82],
+    [side * (inner + 0.035), top, 0xacaa9f],
+    [side * (inner + 0.144), top, 0x9f9c90],
+    [side * (inner + 0.166), lift - 0.012, 0x77786e],
+  ];
+}
+
 // Only the front chamfer and the outside edge need a separate material.
 // The walk itself inherits the entire road shader, including the live
 // guide, wetness, contact map, crossing frame, weather and shadow pass.
@@ -246,12 +264,7 @@ function faces(b: Details, g: T.BufferGeometry, run: Section[], side: number) {
     const { s, inner, outer, lift, kerb: top } = run[j];
     const y = base(run[j]);
     const k = b.row(s, y, [
-      [side * inner, -0.14, 0x52514d],
-      [side * inner, 0.001, 0x494741],
-      [side * (inner + 0.012), top * 0.74, 0x8e8c82],
-      [side * (inner + 0.035), top, 0xacaa9f],
-      [side * (inner + 0.144), top, 0x9f9c90],
-      [side * (inner + 0.166), lift - 0.012, 0x77786e],
+      ...kerbProfile(side, inner, top, lift),
       [side * (outer - 0.16), lift - 0.022, 0x898676],
       [side * (outer - 0.03), lift - 0.009, 0x949184],
       [side * outer, lift - 0.036, 0x898574],

@@ -667,11 +667,29 @@ export function bearing(g: T.BufferGeometry, index: number) {
   return fields.get(g)?.ends.get(index);
 }
 
+// The normal recess would leave a visible step at a trip end.
+// Leave enough depth separation for the last coarse cross-section.
+export const tailRecess = (d: number) =>
+  T.MathUtils.lerp(0.018, 0.105, T.MathUtils.smoothstep(d, 5, 16));
+
 // Elsewhere a side street is recessed beneath the active road to avoid
 // two coincident markings. There is no active ribbon beyond a bearing.
-export function backgroundDeck(g: T.BufferGeometry, span: Span, m: number) {
+export function backgroundDeck(
+  g: T.BufferGeometry,
+  span: Span,
+  m: number,
+  first?: number,
+  last?: number,
+) {
   const limit = span.pair ? 0.018 : 0.105;
   let recess = limit;
+  if (!span.pair && (first !== undefined || last !== undefined))
+    recess = tailRecess(
+      Math.min(
+        Math.abs(m - (first ?? Infinity)),
+        Math.abs(m - (last ?? Infinity)),
+      ),
+    );
   const ends = fields.get(g)?.ends;
   if (ends)
     for (const tip of ends.values()) {

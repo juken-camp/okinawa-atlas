@@ -399,6 +399,10 @@ export function continuation(
       if (joint) {
         bridgeCut(terrain[end], joint);
         if (!joint.setback) continue;
+      } else if (s.span?.span && !s.span.span.pair) {
+        // The far side of a trip ending on the span has a visible
+        // background deck too. Cut only under that same structure.
+        bridgeCut(terrain[end], s.span, s.span.along === !!end ? 1 : -1);
       }
       if (!s.link) continue;
       const prior = end ? samples[samples.length - 2] : samples[1];

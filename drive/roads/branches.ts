@@ -1,3 +1,4 @@
+import { tailShift } from "./deck-tail.ts";
 import { archDesign, type ArchRows } from "./through-arch.ts";
 import { shortTurn, easeTurns } from "./short-turn.ts";
 import { stationSearch } from "./station-search.ts";
@@ -430,6 +431,19 @@ export function buildBranches(
     else mouths.set(p, [k]);
   }
   const driven = new Set(samples.map((s) => s.link));
+  // At a terminal bridge the route stops before the visible deck.
+  // Its paint remains visible even though the normal proximity mask
+  // would fade it like the entrance to an unrelated side road.
+  const terminal = (s: Station | undefined, index: number) => {
+    const p = s?.index === index ? s.span : undefined;
+    if (p && p.m > 0 && p.m < p.span.line[p.span.line.length - 1][2])
+      return tailShift(s!);
+  };
+  const head = terminal(samples[0], 0),
+    footEnd = terminal(
+      samples[samples.length - 1],
+      geo.attributes.position.count / 2 - 1,
+    );
   const shore = shoreDistance(geo.userData.deck);
   const walkSupports =
     joinedWalks?.size && shore
@@ -475,6 +489,10 @@ export function buildBranches(
     const rim = walkSupports?.rims.get(e);
     const mark = dryEnds?.get(e);
     const seat = mark?.seat;
+    const way = e.structure?.span.way;
+    const from = head?.span.way === way ? head : undefined;
+    const to = footEnd?.span.way === way ? footEnd : undefined;
+    const uninterrupted = from || to;
     let priorM = 0;
     // Paired roads have separate bank profiles and a shallower recess.
     const foot =
@@ -496,6 +514,9 @@ export function buildBranches(
     const one = Number(!!(bits & ONE_WAY)),
       soil = Number(!!(bits & UNPAVED));
     const lanes = laneCount(bits);
+    // Continue the actual shoulders in span order. Stripe width and
+    // traffic width remain independent of the added pavement.
+    const slab = uninterrupted ? e.structure : undefined;
     const flow = one ? (e.detail?.reverse ? -8 : 8) : (e.detail?.forward ?? 0);
     const detail = refine(e);
     const fit =
@@ -509,7 +530,7 @@ export function buildBranches(
         : undefined;
     const parts = arm
       ? arm.marks.length - 1
-      : Math.ceil(metres / (fit ? 2.35 : 7.2));
+      : Math.ceil(metres / (slab ? 3.5 : fit ? 2.35 : 7.2));
     // Sample the actual trip end on its ground link. A coarse cell
     // straddling this point can cut across the change of grade even
     // when both underlying profiles meet to within millimetres.
@@ -546,10 +567,26 @@ export function buildBranches(
       const m = f * (metres + start.extend + end.extend) - start.extend;
       const change = fit?.at(m) ?? 0;
       const off = fit?.trim ? 0 : change;
-      const px = a.x + (dx * m + dz * off) / 69,
-        pz = a.z + (dz * m - dx * off) / 69;
+      const span = e.structure;
+      const chain = span
+        ? span.start +
+          (span.end - span.start) * Math.max(0, Math.min(1, m / metres))
+        : 0;
+      const shift =
+        from && to
+          ? Math.abs(from.m - chain) < Math.abs(to.m - chain)
+            ? from
+            : to
+          : uninterrupted;
+      const weight = shift?.weight(chain) ?? 0;
+      const px = a.x + (dx * m + dz * off) / 69 + (shift?.dx ?? 0) * weight,
+        pz = a.z + (dz * m - dx * off) / 69 + (shift?.dz ?? 0) * weight;
       const raw = T.MathUtils.lerp(start.w, end.w, f);
-      const w = fit?.trim ? Math.max(Math.min(raw, 1.5), raw - change) : raw;
+      const w = slab
+        ? slab.span.section[0] * 0.5
+        : fit?.trim
+          ? Math.max(Math.min(raw, 1.5), raw - change)
+          : raw;
       const scale = w === raw ? 1 : w / raw;
       const ox = (T.MathUtils.lerp(start.x, end.x, f) * scale) / 69;
       const oz = (T.MathUtils.lerp(start.z, end.z, f) * scale) / 69;
@@ -565,8 +602,12 @@ export function buildBranches(
       );
       let onSeat = !!((headCut && m <= 16) || (tailCut && metres - m <= 16));
       for (const side of [-1, 1]) {
-        const x = px + side * ox,
-          z = pz + side * oz;
+        const lip = slab
+          ? slab.span.section[side > 0 === slab.end > slab.start ? 1 : 2]
+          : 0;
+        const outer = lip ? side * (1 + lip / w) : side;
+        const x = px + outer * ox,
+          z = pz + outer * oz;
         const plane = project(x, z, e);
         if (walkEntry && "seat" in plane) onSeat = true;
         const { y, gap, pin } = plane;
@@ -574,27 +615,23 @@ export function buildBranches(
         // A registered bridge can run well beyond the route's draw
         // window. Continue its own profile rather than dropping the
         // complete long background strip onto the surface of the sea.
-        const span = e.structure;
         const deck = span
-          ? backgroundDeck(
-              geo,
-              span.span,
-              span.start +
-                (span.end - span.start) * Math.max(0, Math.min(1, m / metres)),
-            )
+          ? backgroundDeck(geo, span.span, chain, from?.m, to?.m)
           : y;
         vertices.push(x, deck, z);
         strips.push(
-          w * side,
+          (w + lip) * side,
           phase + m,
           w,
-          Math.min(m - lead, metres - m - tail, gap, 2),
+          Math.min(m - lead, metres - m - tail, uninterrupted ? 2 : gap, 2),
         );
         paint.push(
           lanes,
           flow,
           soil + 2 * (cross?.code ?? 0),
-          (e.detail?.paint ?? 0) + 4 * (e.detail?.concrete ?? 0),
+          (e.detail?.paint ?? 0) +
+            4 * (e.detail?.concrete ?? 0) +
+            (slab ? 8 : 0),
         );
         if (cross) crosses.push(cross.x, cross.z, cross.u, cross.v);
         else crosses.push(0, 0, 0, 0);

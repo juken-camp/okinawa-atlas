@@ -1,5 +1,5 @@
 import { BRIDGE } from "../street-profile.ts";
-import type { Details } from "./details.ts";
+import type { Details, SectionPoint } from "./details.ts";
 import type { Pickets } from "./pickets.ts";
 import type { Station } from "./openings.ts";
 import { simplifyRails } from "./chords.ts";
@@ -55,6 +55,63 @@ function rail(outer: number, side: number, walk: boolean, cap: number) {
   return section;
 }
 
+export function upright(
+  b: Details,
+  s: SectionPoint,
+  r: number,
+  m: number,
+  h: number,
+  walk: boolean,
+  i: number,
+) {
+  b.post(
+    s,
+    h + 0.235,
+    r,
+    m,
+    0.105,
+    walk ? 0.087 : 0.128,
+    walk ? 0.92 : 0.826,
+    0x67777e,
+    0xb3bec1,
+  );
+  b.post(s, h + 0.243, r, m, 0.189, 0.215, 0.048, 0x525e64, 0x8a9497);
+  if (!walk && i % 4 === 0) {
+    b.post(s, h + 1.098, r, m, 0.065, 0.078, 0.085, 0x7d8586, 0xa5a6a1);
+    b.post(s, h + 1.137, r, m, 0.118, 0.05, 0.09, 0xcb812a, 0xf4c35c);
+  }
+}
+export function railSection(
+  b: Details,
+  pickets: Pickets,
+  s: SectionPoint & Pick<Station, "m" | "span">,
+  height: number,
+  side: number,
+  r: number,
+  walk: boolean,
+  previous: number,
+  start: boolean,
+  end: boolean,
+) {
+  const cap = walk ? 0.12 : 0;
+  const section = rail(r, side, walk, cap);
+  const at = b.row(s, height, section);
+  const shape = walk ? [8, 6, 6] : [8, 6, 6, 6];
+  for (let part = 0, k = 0; part < shape.length; k += shape[part++]) {
+    const n = shape[part];
+    if (!start) b.strip(previous + k, at + k, n);
+    if (!start && part) {
+      const p = previous + k,
+        q = at + k;
+      b.faces.push(p, q, p + n - 1, p + n - 1, q, q + n - 1);
+    }
+    if (start || end) b.cap(at + k, n);
+  }
+  if (walk)
+    pickets.edge(s, b.ox, b.oz, height + cap, side * (r + 0.085), start);
+
+  return at;
+}
 function posts(
   b: Details,
   s: Station,
@@ -75,22 +132,7 @@ function posts(
     const r = (radius(s, side) * (1 - t) + radius(q, side) * t + 0.085) * side;
     const m = (q.m - s.m) * t;
     const h = y(s) * (1 - t) + y(q) * t + (walk ? 0.12 : 0);
-    b.post(
-      s,
-      h + 0.235,
-      r,
-      m,
-      0.105,
-      walk ? 0.087 : 0.128,
-      walk ? 0.92 : 0.826,
-      0x67777e,
-      0xb3bec1,
-    );
-    b.post(s, h + 0.243, r, m, 0.189, 0.215, 0.048, 0x525e64, 0x8a9497);
-    if (!walk && i % 4 === 0) {
-      b.post(s, h + 1.098, r, m, 0.065, 0.078, 0.085, 0x7d8586, 0xa5a6a1);
-      b.post(s, h + 1.137, r, m, 0.118, 0.05, 0.09, 0xcb812a, 0xf4c35c);
-    }
+    upright(b, s, r, m, h, walk, i);
   }
 }
 
@@ -109,7 +151,6 @@ function railing(
     const walk = path(samples[l], side);
     let h = l + 1;
     while (h < end && path(samples[h], side) === walk) h++;
-    const cap = walk ? 0.12 : 0;
     const knots = simplifyRails(samples, l, h, (s) => [
       radius(s, side) * side,
       0,
@@ -119,20 +160,18 @@ function railing(
     for (let j = 0; j < knots.length; j++) {
       const s = samples[knots[j]],
         r = radius(s, side);
-      const section = rail(r, side, walk, cap);
-      const at = b.row(s, y(s), section);
-      const shape = walk ? [8, 6, 6] : [8, 6, 6, 6];
-      for (let part = 0, k = 0; part < shape.length; k += shape[part++]) {
-        const n = shape[part];
-        if (j) b.strip(previous + k, at + k, n);
-        if (j && part) {
-          const p = previous + k,
-            q = at + k;
-          b.faces.push(p, q, p + n - 1, p + n - 1, q, q + n - 1);
-        }
-        if (!j || j === knots.length - 1) b.cap(at + k, n);
-      }
-      if (walk) pickets.edge(s, b.ox, b.oz, y(s) + cap, side * (r + 0.085), !j);
+      const at = railSection(
+        b,
+        pickets,
+        s,
+        y(s),
+        side,
+        r,
+        walk,
+        previous,
+        j === 0,
+        j === knots.length - 1,
+      );
       if (j) {
         const p = samples[knots[j - 1]];
         const d = side * (radius(p, side) - 0.065),
