@@ -17,7 +17,11 @@ function endpoints(ends: TripScope["ends"]) {
     if (!point) return [];
     const name = point.name;
     const side = index ? "目的地" : "出発地";
-    const extra = ends[0]?.name === ends[1]?.name ? selectedCaption(point) : "";
+    const sameName = ends[0]?.name === ends[1]?.name;
+    const differentKinds = ends[0]?.kind !== ends[1]?.kind;
+    const extra = sameName
+      ? selectedCaption(point) || (differentKinds ? point.kind : "")
+      : "";
     const title = extra ? name + "　" + extra : name;
     return [{ index, side, title, point, label: side + "「" + title + "」" }];
   });

@@ -1488,6 +1488,24 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
  .search-guide>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
  .search-guide button{font-size:12px;flex:auto;padding-inline:4px}
 }
+.search-guide .parking-example{
+  display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;
+  align-items:center;gap:7px;flex:0 0 100%;min-width:0;min-height:44px;
+  padding:6px 10px;background:#edf8f7;box-shadow:inset 0 0 0 1px #c8e6e3;
+  font-weight:700;
+}
+.search-guide .parking-example:hover{background:#e0f4f3}
+.parking-example .parking-anchor{
+  min-width:0;text-align:right;color:#35576a;white-space:normal;
+  font-size:12px;font-weight:500;line-height:1.35;overflow-wrap:anywhere;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.parking-example .parking-radius{
+  padding:3px 6px;border-radius:8px;color:#075e67;background:white;font-size:12px;
+}
+@media (pointer:coarse),(max-width:530px){
+ .search-guide button{min-height:44px}
+}
 #nearTools:not([hidden]){margin-top:5px}
 .near-order .near-sort[aria-pressed=true]{background:white;color:#075e67;box-shadow:inset 0 0 0 1px #c5e2e1}
 .near-order .near-sort[aria-pressed=true]:hover{background:#e1f4f3}

@@ -23,7 +23,7 @@ import {
   findParkingAround,
   parkingAroundQuery,
 } from "./around-search.ts";
-import { aroundFocus, explicitFocus, type TripScope } from "./near-control.ts";
+import { aroundFocus, explicitFocus, focusOptions, type TripScope } from "./near-control.ts";
 import { placeHints } from "./place-hints.ts";
 import type { Coord } from "./foot.ts";
 import { addressInput, parseAddress } from "./address-search.ts";
@@ -141,11 +141,20 @@ export function searchAt(
   let around: ReturnType<typeof aroundQuery>;
   let fixed: ReturnType<typeof explicitFocus>;
   const focus = scope && aroundFocus(scope, () => redraw());
+  const shortcut = input.closest(".dialog-body")?.querySelector<HTMLElement>(
+    ".search-guide .parking-anchor",
+  );
+  let caption = scope && focusOptions(scope.ends, scope.changing).selected?.label;
   const redraw = addressInput(input, (result) => {
     const { points, message, fallback, exclusive } = result;
     const q = input.value.trim();
     const area = nearParking ?? around;
     const active = focus?.(!!area && !area.name);
+    // The next generic query uses the last manual switch. A fixed
+    // landmark or a one-off explicit endpoint never replaces that choice.
+    if (active) caption = active.label;
+    if (!q && shortcut)
+      shortcut.textContent = caption ?? (ref ? "選択地点「" + ref.name + "」" : "地図の中心");
     if (fixed && !fixed.point)
       return deliver(q, [], fixed.label + "が未設定です。先に地点を選ぶか、施設名や番地を入力してください。");
     const choice = fixed ?? active;
