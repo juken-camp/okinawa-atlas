@@ -514,6 +514,25 @@ export function categoryPlaces(kind: string, inside: (p: Point) => boolean) {
   return matches;
 }
 
+// A hotel and a nearby transit stop, bike rack or car park can share
+// the exact wording. Treat only the one lodging as the named destination.
+// All names must match, with the same municipality and the existing 300 m
+// parking ambiguity limit. Do not imply an affiliation or public access.
+export function lodgingCentre(matches: readonly Point[]) {
+  if (matches.length < 2) return;
+  const stay = matches.find(p => p.kind === "宿泊");
+  if (!stay) return;
+  const city = district(stay);
+  const name = simple(stay.name).replaceAll(" ", "");
+  if (!city || !name || areaOf(stay) < 0) return;
+  if (matches.every(p =>
+    p === stay ||
+    ((p.kind === "バス停" || p.kind === "レンタサイクル" || p.kind === "駐車場") &&
+      simple(p.name).replaceAll(" ", "") === name &&
+      areaOf(p) === areaOf(stay) && district(p) === city && distance(stay, p) <= 300)
+  )) return stay;
+}
+
 // Never use just the first fuzzy match as a centre. A repeated name can
 // refer to a different branch, municipality or island, even after row 24.
 export function uniquePlace(query: string) {
@@ -549,7 +568,7 @@ export function uniquePlace(query: string) {
     else if (scoped && city === scoped[1] && label === scoped[2]) local.push(p);
   }
   const matches = full.length ? full : local;
-  if (matches.length !== 1) return;
+  if (matches.length !== 1) return lodgingCentre(matches);
   const [p] = matches;
   if (p.kind !== "地名" && p.kind !== "道路") return p;
 }
@@ -571,6 +590,7 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
  const preferred=namedDestination(q)
  const branch=preferred ? undefined : branchQuery(query)
  const outlets: Point[] = []
+ const literal: Point[] = []
  let found=false
  // An explicit filter can still retrieve a stop signed with the full
  // facility name, e.g. イオンライカム バス停, without giving it that alias.
@@ -670,7 +690,10 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
      // shopping centre or station. Rank the mapped landmark first. Keep
      // category searches ordered by distance and leave the alternatives.
      else if(related===name && simple(p.kind)===tail) rank=0
-     else if(name===q || name.replaceAll(" ","")===compact)rank=primary?-.1:sourceLandmark(p)&&p.kind!=="道路"?-.05:0
+     else if(name===q || name.replaceAll(" ","")===compact){
+       literal.push(p)
+       rank=primary?-.1:sourceLandmark(p)&&p.kind!=="道路"?-.05:0
+     }
      else if(nearKind) rank=p.kind===nearKind || item.shoreKind===nearKind ? .05 : 1
      else if(name===term) rank=.15
      // A fragment such as 石垣島 in 石垣島空港 is not a complete name.
@@ -699,6 +722,14 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
      continue
    }
    result.push({p,rank:branch?.complete?-.12:.05,d:distance(origin,p)})
+ }
+ // A traveller typing the full hotel name should see the hotel
+ // before its same-name bus stop, even if the map is closer to the stop.
+ // Keep all alternatives. Mode-specific queries retain their own order.
+ if(!preferred && !branch && literal.length>1){
+   const stay=lodgingCentre(literal)
+   const row=stay && result.find(r=>r.p===stay)
+   if(row && row.rank===0)row.rank=-.01
  }
  result.sort((a,b)=>a.rank-b.rank||a.d-b.d)
  // An exact place (e.g. おもろまち station) is a better first result

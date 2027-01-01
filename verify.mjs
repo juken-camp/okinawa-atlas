@@ -1254,3 +1254,4 @@ import "./tests/parking-proximity.test.mjs";
 import "./tests/stair-return.test.mjs";
 import "./tests/opaque-shop.test.mjs";
 import "./tests/stair-screen.test.mjs";
+import "./tests/lodging-centre.test.mjs";
