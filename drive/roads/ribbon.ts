@@ -12,60 +12,110 @@ function coverEnd(
   i: number,
   p: T.Vector3,
   other: T.Vector3,
+  local: T.Vector3,
   half: number,
 ) {
   const sign = i ? 1 : -1;
   const dx = p.x - other.x,
     dz = p.z - other.z;
+  const sx = p.x - local.x,
+    sz = p.z - local.z;
   const length = Math.hypot(dx, dz);
   if (!length || !half) return;
   // Narrow paths allow a 32 cm offset, 27 cm half-width and head sway.
   const radius = Math.min(half, 0.65) / (69 * length);
+  // Newer players use a 1.56 m lane tangent. Preserve the existing
+  // playback direction too. The path is shared between both hosts.
+  const reach = Math.min(half, 0.65) / (69 * (Math.hypot(sx, sz) || 1));
   const covers = (a: number, b: number, u: number, v: number) => {
     const nx = sign * (b - v),
       nz = sign * (u - a);
-    // The two body edges must both be on the inside of the end plane.
-    return (
-      (a + u - 2 * p.x) * nx + (b + v - 2 * p.z) * nz >=
-      2 * radius * Math.abs(nx * dz - nz * dx)
-    );
+    const room = ((a + u - 2 * p.x) * nx + (b + v - 2 * p.z) * nz) / 2;
+    if (room < radius * Math.abs(nx * dz - nz * dx)) return 0;
+    return room >= reach * Math.abs(nx * sz - nz * sx) ? 2 : 1;
   };
   const j = 2 * i;
   const x = position.getX(j),
     z = position.getZ(j),
     l = position.getX(j + 1),
     r = position.getZ(j + 1);
-  if (covers(x, z, l, r)) return;
-  // Each edge coordinate has two bracketing floats. Search their
-  // sixteen combinations in total. Never stretch through a tight turn.
-  const options = (value: number, nearest: number) => {
+  const original = covers(x, z, l, r);
+  if (original === 2) return;
+  // Keep the old rounding if dual coverage is not possible locally.
+  // A third float, one unit on the other side of nearest, may recover
+  // a millimetre at a bend. Never alter the section to follow a turn.
+  const options = (value: number, nearest: number, both: boolean) => {
     if (value === nearest) return [nearest];
     const step = 2 ** (Math.floor(Math.log2(Math.abs(value))) - 23);
-    return [nearest, nearest + Math.sign(value - nearest) * step];
+    const delta = Math.sign(value - nearest) * step;
+    const pair = [nearest, Math.fround(nearest + delta)];
+    if (both) pair.push(Math.fround(nearest - delta));
+    return pair;
   };
   const k = 3 * j;
-  const A = options(raw[k], x),
-    B = options(raw[k + 2], z);
-  const U = options(raw[k + 3], l),
-    V = options(raw[k + 5], r);
-  let best = Infinity;
-  for (const a of A)
-    for (const b of B)
-      for (const u of U)
-        for (const v of V) {
-          if (!covers(a, b, u, v)) continue;
-          // Prefer the original centre, then the least change to the pair.
-          const cost =
-            (a + u - 2 * p.x) ** 2 +
-            (b + v - 2 * p.z) ** 2 +
-            0.25 * ((a - x) ** 2 + (u - l) ** 2 + (b - z) ** 2 + (v - r) ** 2);
-          if (cost >= best) continue;
-          best = cost;
-          position.setX(j, a);
-          position.setZ(j, b);
-          position.setX(j + 1, u);
-          position.setZ(j + 1, v);
-        }
+  const adjacent = j - sign * 2;
+  const ax = position.getX(adjacent),
+    az = position.getZ(adjacent),
+    bx = position.getX(adjacent + 1),
+    bz = position.getZ(adjacent + 1);
+  const safe = (a: number, b: number, u: number, v: number) => {
+    const w = u - a,
+      h = v - b;
+    if (
+      Math.hypot(a + u - 2 * p.x, b + v - 2 * p.z) * 34.5 > 0.019 ||
+      Math.hypot(a - raw[k], b - raw[k + 2]) * 69 > 0.02 ||
+      Math.hypot(u - raw[k + 3], v - raw[k + 5]) * 69 > 0.02 ||
+      Math.abs(Math.hypot(w, h) * 69 - 2 * half) > 0.02 ||
+      Math.abs(w * (raw[k + 5] - raw[k + 2]) - h * (raw[k + 3] - raw[k])) >
+        0.002 * (w * w + h * h)
+    )
+      return false;
+    // Both triangles must keep their original winding.
+    const near = i ? w * (b - bz) - h * (a - bx) : w * (az - b) - h * (ax - a);
+    const far = i
+      ? (bx - ax) * (b - az) - (bz - az) * (a - ax)
+      : (u - ax) * (bz - az) - (v - az) * (bx - ax);
+    return near > 1e-7 && far > 1e-7;
+  };
+  // First retain the former best pair unchanged whenever possible.
+  // Only retry where the short and long tangents genuinely differ.
+  for (const both of [false, true]) {
+    if (!both && original) continue;
+    if (
+      both &&
+      (Math.abs(dx * sz - dz * sx) <= length * Math.hypot(sx, sz) * 1e-6 ||
+        covers(
+          position.getX(j),
+          position.getZ(j),
+          position.getX(j + 1),
+          position.getZ(j + 1),
+        ) === 2)
+    )
+      return;
+    const A = options(raw[k], x, both),
+      B = options(raw[k + 2], z, both),
+      U = options(raw[k + 3], l, both),
+      V = options(raw[k + 5], r, both);
+    let best = Infinity;
+    for (const a of A)
+      for (const b of B)
+        for (const u of U)
+          for (const v of V) {
+            const fit = covers(a, b, u, v);
+            if (!fit || (both && (fit !== 2 || !safe(a, b, u, v)))) continue;
+            const cost =
+              (a + u - 2 * p.x) ** 2 +
+              (b + v - 2 * p.z) ** 2 +
+              0.25 *
+                ((a - x) ** 2 + (u - l) ** 2 + (b - z) ** 2 + (v - r) ** 2);
+            if (cost >= best) continue;
+            best = cost;
+            position.setX(j, a);
+            position.setZ(j, b);
+            position.setX(j + 1, u);
+            position.setZ(j + 1, v);
+          }
+  }
 }
 
 // The road renderer owns this geometry. The player supplies the existing
@@ -167,13 +217,23 @@ export function roadGeometry(
   const position = new T.Float32BufferAttribute(vertices, 3);
   if (walking) {
     const look = g.userData.look;
-    coverEnd(position, vertices, 0, at(0), at(Math.min(1, look)), half[0]);
+    const local = Math.min(1, 1.56 / length);
+    coverEnd(
+      position,
+      vertices,
+      0,
+      at(0),
+      at(Math.min(1, look)),
+      at(local),
+      half[0],
+    );
     coverEnd(
       position,
       vertices,
       count,
       at(1),
       at(Math.max(0, 1 - 0.55 * look)),
+      at(1 - local),
       half[count],
     );
   }
