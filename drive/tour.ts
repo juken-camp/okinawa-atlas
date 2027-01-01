@@ -6,6 +6,7 @@ import { ambience } from "./ambience";
 import { streetClock } from "./street-clock.ts";
 import { advanceLift, bearings, cameraPath, steadyCamera, smoothReturn } from "./journey-camera";
 import { canLook, eyeFov, lookDrag, lookTilt } from "./camera-look";
+import { viewerPoint } from "./camera-track.ts";
 import { roadGeometry } from "./roads/ribbon.ts";
 import { tripMap } from "./trip-map";
 import { openingRate, rateLabel, routeDistance, tripArrival, approachingEnd, seekGesture } from "./route-playback";
@@ -385,8 +386,14 @@ export function tour(
     const sway =
       !car && !reduced.matches ? (1 - blend) * Math.min(1, 1.8 / factor) : 0;
     const side = sideMeters / 69 + 0.00048 * Math.sin(stride) * sway;
-    p.x += dir.z * side;
-    p.z -= dir.x * side;
+    const eye = !city && viewerPoint(l, offsets, fraction);
+    if (eye) {
+      p.x = eye.x + dir.z * (side - sideMeters / 69);
+      p.z = eye.z - dir.x * (side - sideMeters / 69);
+    } else {
+      p.x += dir.z * side;
+      p.z -= dir.x * side;
+    }
     return { p, atIndex, sideMeters, side, stride, sway, widths };
   }
   function crossingAt(l: ReturnType<typeof prepare>, atIndex: number) {
@@ -490,7 +497,7 @@ export function tour(
     if (roam.active && e.key === " ") return;
     if (e.key === " ") {
       e.preventDefault();
-      el("play").click();
+      if (!e.repeat) el("play").click();
       return;
     }
     if (!e.key.startsWith("Arrow")) return;
