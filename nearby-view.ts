@@ -45,7 +45,7 @@ export function placeTimes(
     requested = false,
     failed = false,
     rows: HTMLElement[] = [],
-    targets: ReturnType<typeof routeLocation>[] = [];
+    targets: (ReturnType<typeof routeLocation> | undefined)[] = [];
   let sorted: ReturnType<typeof byRoad> | undefined;
   const valid = () =>
     panel.isConnected &&
@@ -101,10 +101,11 @@ export function placeTimes(
           content.append(gap);
         }
       } else {
+        const target = targets[r.i];
         badge.textContent =
-          areaOf(ref) !== areaOf(targets[r.i])
+          target && areaOf(ref) !== areaOf(target)
             ? "地域外"
-            : !eligible(ref, targets[r.i])
+            : !target || !eligible(ref, target)
               ? "同じ地点"
               : "経路なし";
         badge.classList.add("near-missing");
@@ -133,11 +134,12 @@ export function placeTimes(
       return;
     }
     status("", true);
+    const choices = targets.filter(p => p !== undefined);
     const r = await request({
       mode: "nearby",
       from: ref,
       area: areaOf(ref),
-      targets,
+      targets: choices,
       noSteps: planner.noSteps,
       pace: planner.pace,
       motor,
@@ -145,13 +147,15 @@ export function placeTimes(
     });
     after(() => {
       if (token !== current || !valid()) return;
-      if (!r.nearby || r.nearby.length !== rows.length) {
+      const values = r.nearby;
+      if (!values || values.length !== choices.length || rows.length !== targets.length) {
         requested = false;
         failed = true;
         status(unavailable);
         return;
       }
-      sorted = byRoad(r.nearby, motor, speed);
+      let i = 0;
+      sorted = byRoad(targets.map(point => point ? values[i++] : null), motor, speed);
       show();
     });
   }
@@ -179,11 +183,15 @@ export function placeTimes(
     lastQuery = field.value.trim();
     // Check availability at the same gates the trip will use. A station
     // and its reviewed walking entrance can denote the same road point.
-    targets = ps.map((p) => endpoint(p, reverse));
+    // As in stopRoutes, reject the same adjacent stop before resolving a
+    // separate car exit or pedestrian gate. Keep the row for manual selection.
+    targets = ps.map((p) =>
+      section === "立ち寄り先" && areaOf(anchor) === areaOf(p) && !eligible(anchor, p)
+        ? undefined : endpoint(p, reverse));
     rows = Array.from(list.querySelectorAll(".place-row"));
     sorted = undefined;
     list.classList.remove("near-ranked");
-    panel.hidden = !targets.some((p) => eligible(ref, p));
+    panel.hidden = !targets.some((p) => p && eligible(ref, p));
     if (panel.hidden) requested = false;
     if (requested) void compare();
     else status(failed ? unavailable : "");

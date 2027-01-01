@@ -10,7 +10,7 @@ import { disposeWorker } from "../session.ts";
 
 // Keep the actual search / route coordinate conversion and worker protocol.
 // Reply by hand to verify a delayed response cannot reorder a newer query.
-function picker(t, anchor, reverse, mode) {
+function picker(t, anchor, reverse, mode, section) {
   const saved = { document: globalThis.document, Worker: globalThis.Worker };
   const jobs = [];
   globalThis.Worker = class {
@@ -47,7 +47,7 @@ function picker(t, anchor, reverse, mode) {
     querySelector: q => q === "button" ? button : notice,
   };
   const show = placeTimes(field, list, panel, anchor, reverse,
-    { mode, pace: 70, kph: 40, noSteps: true });
+    { mode, pace: 70, kph: 40, noSteps: true }, section);
   function fill(points) {
     rows.length = 0;
     points.forEach((_, i) => rows.push({
@@ -122,3 +122,29 @@ test("反対側の未設定、バス、同じ駅出入口に比較を出さな�
   fill([station]);
   assert.equal(panel.hidden, true);
 });
+
+for (const mode of ["car", "walk"]) {
+  for (const reverse of [false, true]) {
+    test(`立ち寄り先と同じ地点に入出庫や通路の移動時間を付けない ${mode} ${reverse ? "まで" : "から"}`, async t => {
+      const stop = mode === "walk"
+        ? landmarkPoints.find(p => p.name === "旭橋駅" && p.kind === "駅")
+        : { name: "駐車場", kind: "駐車場", lon: 127.651852, lat: 26.206846,
+            carExit: { lon: 127.651599, lat: 26.206837 } };
+      const same = mode === "car" ? stop : { ...stop, name: "保存ピン", kind: "ピン" };
+      const other = schoolPoint(1);
+      const { panel, fill, button, jobs, rows } = picker(t, stop, reverse, mode, "立ち寄り先");
+      fill([same, other]);
+      button.onclick();
+      assert.equal(jobs.length, 1);
+      assert.deepEqual(jobs[0].msg.targets, [routeLocation(other)]);
+      jobs[0].reply([{ length: 600, gaps: [0, 0] }]);
+      await Promise.resolve();
+      assert.deepEqual(rows.map(r => r.i), [1, 0]);
+      assert.match(rows[0].badge.innerHTML, /600 m/);
+      assert.equal(rows[1].badge.textContent, "同じ地点");
+      fill([same]);
+      assert.equal(panel.hidden, true);
+      assert.equal(jobs.length, 1);
+    });
+  }
+}
