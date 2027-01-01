@@ -1,3 +1,5 @@
+import { paintAprons, type Apron } from "./plinth.ts";
+import { paintRoots, type Root } from "./root-contact";
 import { drawSurvey, type Area } from "./road-areas";
 import { tyreContacts, type ParkBody } from "./parked-pose";
 import { paintEntries, type EntryLight } from "./entry-light";
@@ -36,6 +38,9 @@ function closeParking(
   oz: number,
   plans: number[][],
   bays: Bay[],
+  roots: Root[],
+  strips: Apron[],
+  lots: number[][],
 ) {
   const side = ctx.canvas.width;
   const scale = side / closeExtent;
@@ -46,8 +51,9 @@ function closeParking(
   ctx.clip();
   ctx.fillStyle = plans.length ? "#00f" : "#000";
   ctx.fillRect(0, side, side, side);
+  ctx.setTransform(scale, 0, 0, scale, side * 0.5, side * 1.5);
+  paintAprons(ctx, strips, lots, ox, oz, !!plans.length);
   if (plans.length) {
-    ctx.setTransform(scale, 0, 0, scale, side * 0.5, side * 1.5);
     // Signs of use, not the current occupancy. A deterministic minority
     // of stalls gets short, offset tyre marks or dark oil drips.
     for (const { x, z, yaw, seed } of bays) {
@@ -87,13 +93,21 @@ function closeParking(
     ctx.lineWidth = 0.148;
     for (const marks of plans) dividers(ctx, marks, ox, oz);
   }
+  if (roots.length) {
+    ctx.setTransform(scale, 0, 0, scale, side * .5, side * 1.5);
+    paintRoots(ctx, roots);
+  }
   ctx.restore();
 }
 export const parkingDetail = `
   vec2 rel=(contactUV-.5)*${extent / closeExtent};
   float focus=1.-smoothstep(.33,.495,max(abs(rel.x),abs(rel.y)));
-  if(focus*asphalt>.001){
-  vec3 closeLot=textureLod(streetContact,vec2(.5+rel.x,.75+.5*rel.y),0.).rgb;
+  float rootFoot=0.;
+  vec2 slab=vec2(0.);
+  if(focus>.001){
+  vec4 closeLot=textureLod(streetContact,vec2(.5+rel.x,.75+.5*rel.y),0.);
+  rootFoot=focus*(1.-closeLot.a);
+  slab=focus*max(closeLot.rg-closeLot.bb,vec2(0.));
   focus*=closeLot.b;
   float wear=focus*asphalt*closeLot.g*(1.-smoothstep(.17,.55,street.r));
   white=mix(white,smoothstep(.1,.86,closeLot.r)*(.76+.17*smoothstep(.2,.45,street.r)),focus*asphalt);
@@ -124,6 +138,8 @@ export function bakeContact(
   capacity = 0,
   previous?: ParkFrame,
   beds: readonly T.Vector2[][] = [],
+  roots: Root[] = [],
+  aprons: Apron[] = [],
 ) {
   if (!contact.value) {
     const c = document.createElement("canvas");
@@ -163,6 +179,7 @@ export function bakeContact(
   const surveyed = drawSurvey(ctx, areas, ox, oz);
   const candidates: Bay[] = [];
   const detail: number[][] = [];
+  const guard: number[][] = [];
   const buffers: typeof candidates = [];
   let visible = 0,
     mapped = 0,
@@ -185,6 +202,11 @@ export function bakeContact(
       zmin = row.zmin - oz,
       zmax = row.zmax - oz;
     visible++;
+    // Reuse the lot bounds. The close material is only 40 m across and
+    // never needs outlines from the rest of the parking survey.
+    const edge = closeExtent * .5 + .6;
+    if (aprons.length && xmin <= edge && xmax >= -edge && zmin <= edge && zmax >= -edge)
+      guard.push(ring);
     if (plan?.unpainted) {
       plain++;
       continue;
@@ -339,7 +361,7 @@ export function bakeContact(
     }
   }
   paintEntries(ctx, entries);
-  closeParking(ctx, ox, oz, detail, candidates);
+  closeParking(ctx, ox, oz, detail, candidates, roots, aprons, guard);
   contact.value.needsUpdate = true;
   return {
     frame,

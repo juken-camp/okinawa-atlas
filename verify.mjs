@@ -1239,3 +1239,5 @@ import "./tests/open-roofs.test.mjs";
 import "./tests/retail-branches.test.mjs";
 import "./tests/named-parking.test.mjs";
 import "./tests/terrain-rehearsal.test.mjs";
+import "./tests/plinth.test.mjs";
+import "./tests/root-contact.test.mjs";

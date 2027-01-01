@@ -1,3 +1,4 @@
+import {skirt,type Apron} from "./plinth.ts";
 import {shelter} from "./open-sided.ts";
 import type { LobbyScreen } from "./entrance-court.ts";
 import { regionalHeight } from "./settlements.ts";
@@ -37,6 +38,7 @@ import { mountUnit } from "./split-system";
 import { roofFinish } from "./roof-finish";
 import { roofPlan } from "./roof-pitch";
 import { roofSite } from "./rooftop";
+import { rootSite, type Root } from "./root-contact";
 import { bakeContact } from "./daylight";
 import { parkingPlans, wheelStop, type ParkFrame, type ParkingLookup } from "./parking-layout";
 import { entryLight, type EntryLight } from "./entry-light";
@@ -447,6 +449,7 @@ export function neighbourhood(
       const porches: EntryLight[] = [];
       const entrances: Porch[] = [], roomShells: RoomShell[] = [];
       const beds: T.Vector2[][] = [];
+      const aprons: Apron[] = [];
       const shelves: Parameters<typeof yard.shelf>[0][] = [];
       let retail: ReturnType<typeof shopfronts> | undefined;
       const limit = innerWidth < 800 ? 78 : 103;
@@ -542,6 +545,11 @@ export function neighbourhood(
           }
           walls.push(a.x, a.y, c.x, c.y);
           if(use)continue;
+          if (!face.industrial && !face.schoolArea && !store && height >= 2.45) {
+            const strip = skirt(a, c, sign, seed + i * 131, i === face.edge,
+                               face.entrance === 2, porch || undefined);
+            if (strip) aprons.push(strip);
+          }
           if (store && !entranceOn(store, i, face.edge)) continue;
           const anchored = store?.anchor !== undefined;
           const strip = store && anchored ? doorwayStrip(store,ring,sign) : undefined;
@@ -865,6 +873,7 @@ export function neighbourhood(
         }
         return reserved.contains(x, z, mapped && !!near?.(u, v, 7.5), cabinet);
       }
+      const rootPatches: Root[] = [];
       const wild = wildPlants(
         ox,
         oz,
@@ -890,7 +899,12 @@ export function neighbourhood(
               x + ox,
             );
           const ok = (full && broad && place(broad)) || place(trees);
-          if (ok) obstacles.push(x, z);
+          if (ok) {
+            obstacles.push(x, z);
+            const q = nearest(x, z);
+            const site = rootSite(x, z, h, seed, q.d - q.w * .5);
+            if (site && !parcels.water(x, z)) rootPatches.push(site);
+          }
           return ok;
         },
         obstacles,
@@ -1132,8 +1146,12 @@ export function neighbourhood(
         fleet?.capacity,
         parkingFrame,
         beds,
+        rootPatches,
+        aprons,
       );
       parkingFrame = frame;
+      canvas.dataset.rootSites = String(rootPatches.length);
+      canvas.dataset.footStrips = String(aprons.length);
       canvas.dataset.parkInlay = String(inlay);
       canvas.dataset.parkBackground = String(distant);
       canvas.dataset.lotPlans = parking ? "ready" : "base";

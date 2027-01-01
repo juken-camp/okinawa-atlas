@@ -27,6 +27,8 @@ import { emitPitch, roofPlan } from "./roof-pitch";
 import { roofFinishShader } from "./roof-shader";
 import { appearance, district, primaryFacades } from "./frontage";
 import { coverKey } from "./cover.ts";
+import { apronMaterial } from "./plinth";
+import { rootMaterial } from "./root-contact";
 import { groundContact, parkingDetail } from "./daylight";
 import { streetGrid } from "./verge";
 import { bounds, overlaps, supplement } from "./infill";
@@ -979,6 +981,8 @@ function block(
       // GSI's macro colours in the overhead view, not the blurred capture.
       colour=mix(colour,worn*vec3(.39,.89,.295)*(.64+macro.g),
         clamp(meadow*vegetation*nearGround*.83,0.,1.));
+      ${apronMaterial}
+      ${rootMaterial}
       ${shoreFinish}
       ${lagoonResponse}
       float porch=(1.-surfaceMark.a)*fade*(1.-boundary)*(1.-clamp(water,0.,1.));
