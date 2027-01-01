@@ -76,8 +76,9 @@ for (const mode of ["walk", "car"]) {
       fill(points);
       assert.equal(panel.hidden, false);
       assert.equal(jobs.length, 0);
-      assert.equal(button["aria-label"], fixed.name + (reverse ? "まで" : "から") +
-        (mode === "car" ? "車" : "徒歩") + "時間で比較");
+      assert.equal(button["aria-label"],
+        (mode === "car" ? "車の時間で比較" : "徒歩時間で比較") +
+        "（" + fixed.name + (reverse ? "まで" : "から") + "）");
       button.onclick();
       button.onclick();
       assert.equal(jobs.length, 1);

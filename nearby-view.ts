@@ -29,7 +29,7 @@ export function placeTimes(
   const ref = endpoint(anchor, !reverse);
   const speed = motor ? (planner.kph ?? 30) : planner.pace;
   const mode = motor ? "車" : "徒歩";
-  const label = mode + "時間で比較";
+  const label = motor ? "車の時間で比較" : "徒歩時間で比較";
   const point = reverse ? "目的地" : "出発地";
   panel.innerHTML = `<div class="near-order">
     <div><small>${point}</small><b>${safe(anchor.name)}</b></div>
@@ -62,7 +62,7 @@ export function placeTimes(
     if (text.textContent !== caption) text.textContent = caption;
     button.setAttribute(
       "aria-label",
-      requested ? text.textContent : accessible + label,
+      requested ? text.textContent : label + "（" + accessible + "）",
     );
   }
   function show() {

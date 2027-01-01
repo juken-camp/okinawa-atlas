@@ -1100,7 +1100,7 @@ async function driveRank(p,mobile,urls) {
    const action=times.locator("button")
    const rows=list.locator(".place-row")
    await rows.nth(2).waitFor()
-   await action.filter({hasText:label+"時間で比較"}).waitFor()
+   await action.filter({hasText:car?"車の時間で比較":"徒歩時間で比較"}).waitFor()
    assert.match(await times.innerText(),reverse?/目的地/:/出発地/)
    const ids=()=>rows.evaluateAll(es=>es.map(e=>e.dataset.i))
    const before=await ids()
