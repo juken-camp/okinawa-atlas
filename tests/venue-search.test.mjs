@@ -103,9 +103,13 @@ test("共通検索の店舗・同名レンタサイクル・住所の扱いを�
     return new Response(readFileSync("public/" + path));
   });
   const terminal = "ローソン那覇空港国内線2F店";
-  assert.deepEqual(findPlaces(terminal), []);
+  // verify.mjs runs the checks in one process. Exercise an uncached
+  // search module even when another test has loaded the shared index.
+  const cold = await import("../explore.ts?beforeBranches");
+  assert.deepEqual(cold.findPlaces(terminal), []);
   await loadDistricts();
   assert.equal(await prepareSearch(() => {}), false);
+  assert.equal(findPlaces(terminal)[0]?.name, "ローソン");
   const count = requests.length;
   const box = { isConnected: true, value: "", closest() {}, addEventListener() {}, focus() {} };
   t.after(() => { box.isConnected = false; });
