@@ -1,3 +1,4 @@
+import { onSill } from "./skew-seat.ts";
 import { BRIDGE } from "../street-profile.ts";
 import type { Details, SectionPoint } from "./details.ts";
 import type { Pickets } from "./pickets.ts";
@@ -328,7 +329,7 @@ export function structures(
   const soil = new Float32Array(samples.length);
   const lift = new Float32Array(samples.length);
   const levels = samples.map((s, i) => {
-    if (live(s) || s.onWalkway) return 0;
+    if (live(s) || s.onWalkway || onSill(s)) return 0;
     const level = y(s);
     const rise = initial ? Math.max(0, level - 69 * initial(s.m / length)) : 0;
     if (rise > 0.04) lift[i] = rise;
@@ -353,7 +354,8 @@ export function structures(
     if (gaps.length) slopes = gradeSlopes(land, samples, soil, gaps, height, y);
   }
   const canFill = (i: number) =>
-    !!samples[i] && (live(samples[i]) || levels[i] > 0.04);
+    !!samples[i] &&
+    (live(samples[i]) || onSill(samples[i]) || levels[i] > 0.04);
   // Include a tie-in sample on both sides. Preserve every approach
   // station; the cross-section of the earthwork can change quickly.
   const adjacent = (i: number, q: number) =>

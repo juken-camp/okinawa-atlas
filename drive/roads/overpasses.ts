@@ -1,3 +1,4 @@
+import { activeSeat, keepOpening, skewSeats, underDeck } from "./skew-seat.ts";
 import { MathUtils, type BufferGeometry } from "three";
 import { liftApproaches } from "./flyover-grades.ts";
 import { openWaterForks, waterIntervals } from "./water-crossing.ts";
@@ -23,6 +24,7 @@ const { clamp, smoothstep, lerp } = MathUtils;
 // Steep coastal slopes can sit 15–18 m below the clearance datum. Leave
 // the grade enough run to reach them before tapering to the source DEM.
 const tie = 222;
+const tangent = (m: number) => (m < 12 ? (m * m) / 24 : m - 6);
 
 // Only separate an actual crossing of two source ways. No inferred
 // connection or turn, even at a matching screen position. Respect a
@@ -172,6 +174,7 @@ function spread(
   seed: Restriction,
   route: Map<Link, Station[]>,
   limits: Map<Link, Constraint[]>,
+  seatHeight?: Height,
 ) {
   const add = (e: Link, m: number) => {
     let group = limits.get(e);
@@ -200,6 +203,16 @@ function spread(
     queue[k] = queue[queue.length - 1];
     queue.pop();
     if (d >= seed.span + (seed.roof ? 65 : tie)) break;
+    // End the local clearance as soon as the incoming ramp has
+    // merged into the uncut terrain, with an allowance for crossfall.
+    // Do not grade a distant road winding back to the same abutment.
+    if (
+      seatHeight &&
+      d > seed.span &&
+      seed.sign * (69 * seatHeight(p.x, p.z) - seed.level) >
+        7.65 - 0.106 * tangent(d - seed.span)
+    )
+      continue;
     for (const e of p.links) {
       if (e === seed.e || route.has(e) || e.kind > 10 || e.structure) continue;
       if (seed.sign < 0 && upper(e)) continue;
@@ -317,9 +330,53 @@ export function overpasses(
     for (const anchor of anchors)
       anchor.level = geo.attributes.position.getY(anchor.index * 2) * 69;
   }
-  if (!anchors.length) return;
+  const seats = skewSeats(graph, geo);
+  if (!anchors.length && !seats.length) return;
   const limits = new Map<Link, Constraint[]>();
   for (const seed of anchors) spread(seed, route, limits);
+  // Unlike a free flyover, a surveyed deck has a fixed vertical
+  // datum. Keep the same underpass when either road is the route,
+  // or when the player stops short of the bearing.
+  const below = new Set<Link>();
+  let raisedEnds: Map<Link, { run: number; fill: boolean }> | undefined;
+  for (const s of seats) {
+    const mask = new Map<Link, Station[]>([[s.upper, []]]);
+    const local = new Map<Link, Constraint[]>();
+    spread(
+      { e: s.lower, m: s.m, sign: -1, level: s.datum, span: s.half },
+      mask,
+      local,
+      height,
+    );
+    for (const [e, qs] of local) {
+      below.add(e);
+      limits.set(e, [...(limits.get(e) ?? []), ...qs]);
+    }
+    keepOpening(route.get(s.upper), s);
+    const fill = !route.has(s.upper) && !activeSeat(geo, s);
+    (raisedEnds ??= new Map()).set(s.upper, {
+      run: s.first ? s.run : -s.run,
+      fill,
+    });
+    if (fill) {
+      const u = s.upper;
+      const first = s.first;
+      const level =
+        s.span.grade[s.end ? s.span.grade.length - 1 : 0][1] - 0.018;
+      spread(
+        {
+          e: u,
+          m: first ? 0 : u.metres,
+          sign: 1,
+          level: level - 6.65,
+          span: 1,
+        },
+        route,
+        limits,
+        height,
+      );
+    }
+  }
   // A divided viaduct can have separate decks for each direction and
   // ramps. Each adjacent bridge must cross the same lower source segment.
   // A coincident direction alone does not imply either a turn or a deck.
@@ -413,7 +470,7 @@ export function overpasses(
       const m = Math.max(0, d);
       // Ease into the model clearance. Use a shorter 12% tie-in for
       // the ground over a bore to avoid raising remote streets.
-      const ramp = m < 12 ? (m * m) / 24 : m - 6;
+      const ramp = tangent(m);
       const offset = q.sign * (out - q.level);
       const rise =
         6.65 - ramp * (q.roof ? 0.12 : q.joint ? 0.078 : 0.106) - offset;
@@ -427,6 +484,7 @@ export function overpasses(
     if (out === base * 69 && group.every((q) => q.roof)) return;
     return out / 69;
   }
+  if (below.size) underDeck(geo, samples, grade, below);
   // Only links actually raised during projection need the slab below.
   grade.roofs = roofs;
   // A clearance can be bracketed by two crossings on one link only.
@@ -519,6 +577,6 @@ export function overpasses(
         openings.get(e)!,
       );
   }
-  return { grade, cuts, structure, shade, independent };
+  return { grade, cuts, structure, shade, independent, raisedEnds };
 }
 export type Levels = ReturnType<typeof overpasses>;

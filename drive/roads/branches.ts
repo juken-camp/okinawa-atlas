@@ -497,6 +497,7 @@ export function buildBranches(
       : undefined;
   let dryLinks: Set<number> | undefined;
   let bearingFaces: Set<number> | undefined;
+  let shellFaces: Set<number> | undefined;
   // Two neighbouring T junctions can be only a lane-width apart.
   // Keep the lip of a minor branch on the through tangent instead of
   // relaxing the whole approach towards the next street's elevation.
@@ -611,6 +612,7 @@ export function buildBranches(
         : 1;
     const leadCount = arm ? 1 : cover(a),
       tailCount = arm ? 1 : cover(b);
+    const opening = levels?.raisedEnds?.get(e);
     if (detail) refined++;
     for (let i = 0; i <= count; i++) {
       const f =
@@ -728,9 +730,21 @@ export function buildBranches(
           });
           extraTriangles += (idx.length - old) / 3 - 2;
         } else idx.push(previous, previous + 1, k, k, previous + 1, k + 1);
-        if (seat && (seat > 0 ? priorM : metres - m) < Math.abs(seat) + 0.12) {
+        if (
+          opening?.fill ||
+          (seat && (seat > 0 ? priorM : metres - m) < Math.abs(seat) + 0.12)
+        ) {
           bearingFaces ??= new Set();
-          for (let j = face; j < idx.length; j += 3) bearingFaces.add(j);
+          // Keep the top skin over the final bay. Only return the
+          // sides to ground beyond the relocated 2.8 m stem.
+          const span =
+            opening &&
+            (opening.run > 0 ? m : metres - priorM) <=
+              Math.abs(opening.run) + 0.76;
+          for (let j = face; j < idx.length; j += 3) {
+            bearingFaces.add(j);
+            if (span) (shellFaces ??= new Set()).add(j);
+          }
         }
       }
       priorM = m;
@@ -915,6 +929,7 @@ export function buildBranches(
   if (arches) g.userData.throughArches = arches;
   if (dryLinks) g.userData.dryLinks = dryLinks;
   if (bearingFaces) g.userData.bearingFaces = bearingFaces;
+  if (shellFaces) g.userData.shellFaces = shellFaces;
   if (walkSupports?.rims.size)
     g.userData.walkBeds = walkSupports.finish(vertices);
   if (arms) {

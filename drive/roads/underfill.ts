@@ -141,6 +141,7 @@ export function underfill(
   // Only the near part of the detail batch needs the extra triangles.
   const cx = batch.ox + 0.5,
     cz = batch.oz + 0.5;
+  const shell = mesh.userData.shellFaces as Set<number> | undefined;
   const dryLinks = mesh.userData.dryLinks as Set<number> | undefined;
   const pins = mesh.userData.approachPins as Set<number> | undefined;
   let nearCut: ReturnType<typeof footprint> | undefined;
@@ -197,6 +198,10 @@ export function underfill(
     )
       continue;
     batch.faces.push(top(a), top(b), top(c));
+    if (shell?.has(k)) {
+      count++;
+      continue;
+    }
     edge(a, b);
     edge(b, c);
     edge(c, a);

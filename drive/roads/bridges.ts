@@ -1,3 +1,4 @@
+import { terminalSeat } from "./skew-seat.ts";
 import type { Details, SectionPoint } from "./details.ts";
 import { deckTail, tailAxis, tailShift } from "./deck-tail.ts";
 import type { Pickets } from "./pickets.ts";
@@ -703,6 +704,7 @@ function render(
   interval: Interval,
   offRoute = false,
   rail?: RailWalls,
+  geo?: BufferGeometry,
 ) {
   const { before, after } = interval;
   const from = before?.limit ?? interval.from,
@@ -788,8 +790,28 @@ function render(
   // something beneath the end of the deck. Bury the foot below terrain.
   for (const dir of [1, -1]) {
     if (dir > 0 ? from > first + 5 : to < start - 5) continue;
-    const s = at(dir > 0 ? first : start),
+    let s = at(dir > 0 ? first : start),
       h = s.top;
+    const seat = terminalSeat(geo, span, s.m);
+    const shift = seat ? 0 : r;
+    const depth = seat?.width ?? width;
+    if (seat) {
+      // Span the opening under the mapped dry approach only. Leave
+      // the road surface, joint, guard and registered girder in place.
+      const section = (radius: number, mid: number) =>
+        [
+          [mid - radius, -1.4, 0x656c6f],
+          [mid - radius, -0.18, 0x9c9a91],
+          [mid + radius, -0.18, 0x9c9a91],
+          [mid + radius, -1.4, 0x656c6f],
+        ] as Profile;
+      const first = b.row(s, h, section(width / 2 - 0.1, r));
+      const last = b.row(seat, seat.top, section(depth / 2 - 0.09, 0));
+      b.strip(first, last, 4);
+      b.faces.push(first, last, first + 3, first + 3, last, last + 3);
+      s = { ...seat, m: s.m };
+      h = s.top;
+    }
     // A tag extending past a confirmed dry bearing represents approach
     // fill, not another cantilever. Fit the return to the slab footprint,
     // between the wing walls, down below the terrain.
@@ -808,9 +830,9 @@ function render(
     b.post(
       s,
       -2.7,
-      r,
+      shift,
       dir * 0.64,
-      width + 0.46,
+      depth + 0.46,
       2.8,
       h + 1.45,
       0x84877f,
@@ -819,9 +841,9 @@ function render(
     b.post(
       s,
       h - 1.45,
-      r,
+      shift,
       dir * 0.64,
-      width + 0.74,
+      depth + 0.74,
       3.24,
       1.19,
       0x858781,
@@ -831,7 +853,7 @@ function render(
       b.post(
         s,
         -2.69,
-        r + hand * (width * 0.5 + 0.01),
+        shift + hand * (depth * 0.5 + 0.01),
         -dir * 2.91,
         0.5,
         4.38,
@@ -962,7 +984,16 @@ export function bridges(
       if (span.way < other.way)
         count += pairedDeck(b, steel, slats, span, other, off, ranges, rail);
     } else
-      count += render(span, b, steel, slats, range, off.has(span.way), rail);
+      count += render(
+        span,
+        b,
+        steel,
+        slats,
+        range,
+        off.has(span.way),
+        rail,
+        geo,
+      );
   }
   return count;
 }

@@ -48,6 +48,7 @@ function project<T extends Pick<Span, "line">>(
   terminals = false,
 ) {
   const p = g.attributes.position;
+  const endM = trace.line[trace.line.length - 1][2];
   let x0 = Infinity,
     z0 = Infinity,
     x1 = -Infinity,
@@ -105,6 +106,23 @@ function project<T extends Pick<Span, "line">>(
       stations.set(i, s);
     }
     if (s && last && Math.abs(s.m - last.m) <= step * 1.25 + 0.05) {
+      // A skew crossing can stay within the centreline tolerance
+      // for three samples. A route actually on the registered deck
+      // must make sustained progress along its axis. Retain clamped
+      // samples at the bearing and separately mapped footways.
+      if (
+        trace === span &&
+        "supports" in span &&
+        (Math.max(s.m, last.m) < 18 || Math.min(s.m, last.m) > endM - 18) &&
+        s.m > 0 &&
+        last.m > 0 &&
+        s.m < endM &&
+        last.m < endM &&
+        Math.abs(s.m - last.m) < step * 0.88
+      ) {
+        last = s;
+        continue;
+      }
       a = Math.min(a, i - 1);
       b = i;
       stations.set(i - 1, last);
