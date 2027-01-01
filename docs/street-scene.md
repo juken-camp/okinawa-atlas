@@ -925,3 +925,9 @@ ENGINE=chromium node scripts/check-window-address.mjs
 - ガラス判定用のアルファと色を同じ座標で取得し、直接見る壁と反射像で同じ `bayAddress` を使う。窓を切り替えた隣の座標との差で縮小段数が決まると境目がにじむので、元の壁の微分と各窓の縮尺で補う。追加のテクスチャは使わない。
 - `ENGINE=webkit node scripts/check-window-address.mjs` と `ENGINE=chromium node scripts/check-window-address.mjs` で同じGLSLを実行。127種類×6列×12階の窓について、1列の3枚が異なること、幅とガラスの透過域、室外機・外壁の位置を調べる。隣り合う階が同じ並びなのは全8,382組のうちコンクリート677組、石張り178組。窓単位で見るとどちらも6種類の素材を使う。
 - 街中の確認は `WIDTH=960 HEIGHT=540 PROBE=1 WEATHER=sun,rain,night node scripts/scene-gallery.mjs 2w:1500,7720` と `PAN=-10 WEATHER=sun` の `2w:1500,5500,7720`。久茂地の向かいの石張りの窓、若狭の白い壁の窓下・金属枠のつながり、室内灯と反射の位置を確認した。撮影地点と時刻をそろえても、建物や路面の見た目は実写と区別できる。
+
+### 久茂地の向かい合う店舗を基準にした汎用の入口
+
+商業用途と推定した壁のうち、実際の看板に結び付かない入口だけに適用する。実物の店内や営業状態は未確認。`drive/room-light.ts` の `groundEntry` は、ファサードの固定キーから8通りの建具の割り付けを選び、既存素材の扉、額縁、ガラス、点灯位置を同じ座標で読む。店内側の低い陳列台には視線に応じた小さな視差を付け、ガラスの反射面、敷居と外側の接地は固定する。新規テクスチャ、サンプラー、モデル、描画パスは不要。入口が近すぎたり斜めのときも実在店名の位置や交通案内のデータを変えない。
+
+`node scripts/check-shop-entry.mjs` と `ENGINE=chromium node scripts/check-shop-entry.mjs` で本番のシェーダーと `entrances.webp` を WebGL 2 で検査する。127個のキー、264,160サンプルでガラスの位置が静止し、8種に各14〜18個のキーを割り当て、左右に動くと陳列台を通る光が変化することを確認。別に `WIDTH=960 HEIGHT=540 WEATHER=sun,rain,night PAN=0 SETTLED=required node scripts/scene-gallery.mjs 2w:1500` を使用。久茂地一丁目・御成橋通り沿いの左右の店舗で、同じ看板の繰り返しに見えるか、夜に反射や室内灯が入口からずれないかを同一視点で判定する。

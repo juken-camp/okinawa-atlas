@@ -1,3 +1,92 @@
+// Only estimated, street-facing shops use this fitting. Registered storefronts
+// have their own mesh. Keep all four entrances on one filtered RGBA read.
+export const groundEntry = `
+  float entranceId=clamp(role-1.,0.,3.);
+  float doorY=clamp(facade.y*2.,0.,1.);
+  vec2 doorUV=vec2(.005+.99*st.x,.755-.25*entranceId+.24*doorY);
+  vec2 grad=facade.xy*vec2(.99,.48);
+  vec2 doorDx=dFdx(grad),doorDy=dFdy(grad);
+  bool shop=role==1. && hasEntry>0.;
+  float finishID=0.,head=1.,viewSign=1.;
+  if(shop){
+    // A glazed aluminium front or a canvas awning. Vary the opening
+    // without moving the threshold, door centre or outermost uprights.
+    finishID=fract(seed*5.4);
+    float q=2.*st.x-1.;
+    float widthID=fract(seed*8.3);
+    float spread=finishID<.43?.28+.13*widthID:.34*widthID-.16;
+    // Reverse only these generic, unlettered sets. Keep the original
+    // wall orientation for projecting the display behind the glass.
+    viewSign=sign(doorDx.x*doorDy.y-doorDx.y*doorDy.x);
+    float kit=mod(floor(packedFace*.25),4.);
+    float order=1.-2.*step(2.,kit);
+    doorUV.x=.5+.495*order*q*(1.-spread*(1.-q*q));
+    float slopeU=order*(1.-spread*(1.-3.*q*q));
+    doorDx.x*=slopeU;
+    doorDy.x*=slopeU;
+    // Ease above the fanlights. Apply the analytic derivative to the
+    // continuous gradients to exclude atlas jumps from mip selection.
+    head=.83+.15*finishID;
+    float inv=1./(head-.62);
+    float reach=clamp((doorY-.62)*inv,0.,1.);
+    float lift=(1.-head)*reach;
+    // The two door sets fit between the same opaque posts
+    // at x=435..819, beneath the valance at y=66 in the 1254 atlas.
+    // Exchange whole sets, including lamps, glass and opaque notices.
+    float row=.005+.24*min(1.,doorY+lift*reach);
+    bool clearDoor=finishID<.43;
+    if(abs(doorUV.x-.5)<.153 && row<.197 && mod(kit,2.)>.5)
+      clearDoor=!clearDoor;
+    doorUV.y=row+(clearDoor?0.:.75);
+    float slopeV=1.+2.*lift*inv;
+    doorDx.y*=slopeV;
+    doorDy.y*=slopeV;
+  }
+  vec4 entrySample=textureGrad(entries,doorUV,doorDx,doorDy);
+  float displayPower=1.;
+  if(shop){
+    float aa=.006+.46*pixel.y;
+    float lip=smoothstep(head-aa,head+aa,doorY);
+    vec3 trim=mix(vec3(.105,.132,.137),plaster*.72,fract(seed*4.73));
+    if(doorUV.y<.25){
+      // Powder-coated uprights and sill. Compensate the narrower
+      // glazed area only in transmission, never on plaster or lamps.
+      vec3 coat=mix(vec3(.63,.68,.71),vec3(1.,.94,.84),fract(seed*5.61));
+      entrySample.rgb*=mix(vec3(1.),coat,smoothstep(.84,.99,entrySample.a));
+      displayPower=1.24;
+    }else{
+      // Shift only excess cyan. Preserve white folds even at lower mips.
+      vec3 dye=entrySample.rgb;
+      float cloth=max(0.,min(dye.g,dye.b)-dye.r)*smoothstep(.943,.952,doorUV.y);
+      vec3 shift=mix(vec3(.985,-.53,-.82),vec3(.08,-.19,-.04),smoothstep(.46,.89,finishID));
+      entrySample.rgb+=shift*cloth;
+    }
+    entrySample=mix(entrySample,vec4(trim*(.62+.38*lip),1.),lip);
+  }
+  float shopGlass=(1.-entrySample.a)*2.*smoothstep(.245,.448,entrySample.a);
+  if(shop && shopGlass>.02 && grazing<.86 && max(pixel.x,pixel.y)<.094){
+    // Intersect a shallow display plane behind the glass. Account for
+    // reversed facades. Only the display moves, never the reflection mask.
+    vec2 into=vec2(dot(eyePos,cross(viewUp,normalWall)),dot(eyePos,viewUp));
+    into.x*=viewSign;
+    float depth=.15+.106*fract(seed*7.37);
+    vec2 back=vec2((st.x-.5)*2.7,doorY)+into*depth/max(.014,abs(dot(eyePos,normalWall)));
+    float side=fract(seed*8.65);
+    float x=side<.33?-back.x:side>.67?back.x:abs(back.x);
+    float h=(finishID<.43?.326:.23)+.088*fract(seed*6.77);
+    float aa=.006+.48*max(pixel.x,pixel.y);
+    float stand=smoothstep(.336-aa,.354+aa,x)*(1.-smoothstep(1.083-aa,1.105+aa,x));
+    float reveal=smoothstep(.022-aa,.071+aa,back.y)*(1.-smoothstep(h-aa,h+aa,back.y));
+    float fade=(1.-smoothstep(.026,.051,aa))*(1.-smoothstep(.54,.86,grazing));
+    float shade=stand*reveal*fade*min(shopGlass,1.);
+    vec3 wood=mix(vec3(.048,.061,.065),vec3(.175,.091,.031),fract(seed*3.87));
+    float rim=smoothstep(h-.028-aa,h-.015+aa,back.y);
+    entrySample.rgb=mix(entrySample.rgb,wood+vec3(.22,.15,.09)*rim,.73*shade);
+    displayPower*=1.-(.74-.27*rim)*shade;
+  }
+  wall=mix(wall,entrySample.rgb,hasEntry);
+`;
+
 // Estimated light, never an observation of who is home. Give both leaves
 // of a sliding window the same circuit, including at a texture flip.
 // Modulate emission inside the room; the metal, RC or screen stays in front.
@@ -34,7 +123,7 @@ export const interiorLighting = `
       float down=bounce/(1.+u*u+v*v);
       float work=clamp((1.-entrySample.a)*2.,0.,1.);
       float luminaire=max(0.,(1.-entrySample.a)*2.-1.);
-      float transom=work*(.69+.43*fadeRC*min(1.,wall.g*2.1));
+      float transom=work*(.69+.43*fadeRC*min(1.,wall.g*2.1))*displayPower;
       vec3 entryLight=led*(transom*(lobby?.36:office?.47:.74)*falloff+luminaire*5.35);
       vec3 jamb=(wall*1.19+vec3(.023))*down*(lobby?2.8:1.1)+wall*.091*bounce;
       light=mix(light,dim*(entryLight+led*jamb),hasEntry);

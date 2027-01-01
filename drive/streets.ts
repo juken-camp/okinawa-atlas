@@ -33,7 +33,7 @@ import { bounds, overlaps, supplement } from "./infill";
 import { landColour, groundSources, streetPhoto, updateStreetPhoto, coverAt, colourAt } from "./relief";
 import { streetImage, preparing } from "./drive-assets";
 import { light as natural, night, wet, evening } from "./light";
-import { interiorLighting, roomShading } from "./room-light";
+import { groundEntry, interiorLighting, roomShading } from "./room-light";
 import { swatch, groundTexture, soilTextures, soilSamples, soilResponse, soilNormals } from "./materials";
 import * as T from "three";
 import index from "../map-index.json";
@@ -598,12 +598,7 @@ function city(
           float grazing=1.-min(1.,abs(dot(normalWall,normalize(eyePos))));
           vec3 viewUp=viewMatrix[1].xyz;
           ${windowBays}
-          float entranceId=clamp(role-1.,0.,3.);
-          vec2 doorUV=vec2(.005+.99*fract(facade.x),.755-.25*entranceId+.24*clamp(facade.y*2.,0.,1.));
-          vec2 grad=facade.xy*vec2(.99,.48);
-          vec4 entrySample=textureGrad(entries,doorUV,dFdx(grad),dFdy(grad));
-          vec3 entrance=entrySample.rgb;
-          wall=mix(wall,entrance,hasEntry);
+          ${groundEntry}
           // Paint on a service return, with joints and lower mineral staining.
           if(role>5.5) {
             // Painted cladding on the unglazed face of a shop. Resolve
@@ -675,7 +670,6 @@ function city(
           // dark glass and clear sky all occupy the same physical openings.
           // A separate range of the door channel is reserved for small lamps.
           float panes=curtain ? glazingArea : (1.-baySample.a)*2.;
-          float shopGlass=(1.-entrySample.a)*2.*smoothstep(.245,.448,entrySample.a);
           float pane=clamp(mix(panes,shopGlass,hasEntry),0.,1.)
                      *smoothstep(-.002,.018,facade.y);
           if(role>4.5)pane=0.;
