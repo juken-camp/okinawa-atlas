@@ -18,7 +18,15 @@ export const windowBays = `
           bool gallery=galleryRC;
           ${bayAddress}
           vec2 slope=vec2(slopeX,.484);
-          vec4 baySample=textureGrad(atlas,coord,dFdx(facade.xy)*slope,dFdy(facade.xy)*slope);
+          vec2 du=dFdx(facade.xy)*slope, dv=dFdy(facade.xy)*slope;
+          // Anisotropic lookups across an atlas jump can return the
+          // neighbouring storey's average alpha in 2x2 blocks. Derive the
+          // mip from the continuous wall at this sliver of frame only.
+          float span2=1024.*1024.*max(dot(du,du),dot(dv,dv));
+          bool frameEdge=frameDistance>=0. && frameDistance*frameDistance<6.76*span2;
+          vec4 baySample=frameEdge
+            ? textureLod(atlas,coord,.5*log2(max(1.,.70*span2)))
+            : textureGrad(atlas,coord,du,dv);
           vec3 wall=baySample.rgb;
           float showDoor=step(.5,role)*(1.-step(4.5,role))*step(abs(floor(facade.x)-floor(style/8.)),.1);
           float hasEntry=showDoor*(1.-smoothstep(.48,.5,facade.y));

@@ -13,6 +13,7 @@ export const bayAddress = /* glsl */ `
     float slopeX;
     vec2 coord;
     float household=-1.;
+    float frameDistance=-1.;
     if(panel>1.5 && layoutId<1.5 && role<4.5 && indexRC.y>=0.){
       bool tile=panel>2.5;
       float col=floor(3.*st.x);
@@ -65,11 +66,24 @@ export const bayAddress = /* glsl */ `
         vec2 delta=xy-vec2(centre,903.5-253.*high);
         float radius=59.-3.*step(.5,band)+step(1.5,band);
         slopeX=.484*(1.-2.*flip);
-        if(abs(delta.x)<radius+1.75 && abs(delta.y)<53.25){
-          float pick=mod(floor(serial*.25)+band*(1.+4.*mod(serial,2.)),6.);
-          float j=mod(pick,3.);
+        // Distance in source texels from the change of photograph, or
+        // from the narrow mullion inside it. Unused in the skyline pass.
+        float edge=max(abs(delta.x)-radius-1.75,abs(delta.y)-53.25);
+        frameDistance=abs(edge);
+        if(edge<0.){
+          frameDistance=min(frameDistance,abs(delta.x));
+          // Advance by one or two columns per storey. Every opening
+          // gets a different source column from the one above it.
+          float sweep=indexRC.y+floor((159.*indexRC.y+79.*core)/256.);
+          float j=mod(sweep+band*(1.+mod(floor(core*.25),2.)),3.);
+          // Across a shared vertical joint use opposite source rows.
+          // The outside plaster, equipment and pipes retain their UVs.
+          float rightLeaf=max(0.,(band-1.)*(1.-2.*flip));
+          float joint=indexRC.x+rightLeaf;
+          float side=floor((363.*joint+187.*floor(seed*256.)+indexRC.y*(173.+53.*joint))/256.);
+          float sheetRow=mod(band==1.?serial:side+rightLeaf,2.);
           float scale=(59.-3.*step(.5,j)+step(1.5,j))/radius;
-          vec2 aim=vec2(99.+162.*j-3.*step(1.5,j),903.5-253.*step(3.,pick));
+          vec2 aim=vec2(99.+162.*j-3.*step(1.5,j),903.5-253.*sheetRow);
           xy=aim+delta*vec2(scale,1.);
           slopeX*=scale;
         }
