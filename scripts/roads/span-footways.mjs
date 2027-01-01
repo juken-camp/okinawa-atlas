@@ -59,7 +59,10 @@ const walks = [];
 // Terminal trips also need the verified, dry approach of this walking
 // edge. Stop at the first junction. These knots identify a route and
 // never extend the deck, the legal footway or the road graph.
-function approach(pair, origin, m) {
+function approach(pair, origin, m, paired) {
+  // Follow the same unbranched arm far enough for the divider to
+  // reach the existing causeway bank. Landing matches stay at 24 m.
+  const reach = paired ? 48 : 30;
   let a = -1;
   for (let i = 0; i < net.n; i++) {
     if (net.xy[2 * i] !== pair[0] || net.xy[2 * i + 1] !== pair[1]) continue;
@@ -72,7 +75,7 @@ function approach(pair, origin, m) {
   const p = project(net.coord(a));
   chain.push([fixed(p.x * 128), fixed(p.z * 128), fixed(m)]);
   let prev = -1;
-  for (let j = 0; j < 5 && m < 30; j++) {
+  for (let j = 0; j < (paired ? 8 : 5) && m < reach; j++) {
     if (net.offsets[a + 1] - net.offsets[a] !== 2) break;
     let k = net.offsets[a];
     const behind = (i) =>
@@ -87,7 +90,7 @@ function approach(pair, origin, m) {
     const from = project(net.coord(a)),
       length = q.distanceTo(from) * 69;
     if (length < 0.1) break;
-    const d = Math.min(length, 30 - m);
+    const d = Math.min(length, reach - m);
     const r = from.lerp(q, d / length);
     chain.push([fixed(r.x * 128), fixed(r.z * 128), fixed((m += d))]);
     prev = a;
@@ -180,7 +183,23 @@ for (const [road, way, area, count, first, lastPoint] of sources) {
     approach(first, line[0], low),
     approach(lastPoint, line.at(-1), high),
   ];
-  walks.push({ road, way, axis: span.line, section: span.section, line, ends });
+  // Keep the original cuts byte-for-byte. Using a longer last
+  // segment for a landing would change its interpolated grade.
+  const wings = span.pair
+    ? [
+        approach(first, line[0], low, true),
+        approach(lastPoint, line.at(-1), high, true),
+      ]
+    : undefined;
+  walks.push({
+    road,
+    way,
+    axis: span.line,
+    section: span.section,
+    line,
+    ends,
+    wings,
+  });
 }
 assert.equal(walks.length, sources.length);
 console.log(JSON.stringify(walks));

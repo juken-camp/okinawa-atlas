@@ -5,6 +5,7 @@ import { levelAt, type Span } from "./spans.ts";
 import { raisedArch } from "./steel.ts";
 import { fan } from "./stays.ts";
 import { approachTurns } from "./span-footways.ts";
+import { walkBank } from "./bank-wing.ts";
 import { bearing } from "./grades.ts";
 import type { BufferGeometry } from "three";
 import type { Segment } from "./network.ts";
@@ -846,10 +847,17 @@ export function bridges(
     r.to = Math.max(r.to, start, end);
     off.set(span.way, r);
   }
+  const initialWalks = b.walkEnds.length;
   if (geo?.userData.landings && off.size)
     for (const s of samples)
       if (s.m >= station - 470 && s.m <= station + 620)
         joint(b, geo, s, off, height);
+  if (
+    height &&
+    geo?.userData.walk &&
+    (geo.userData.bridgeCount || geo.userData.landings)
+  )
+    walkBank(b, geo, samples, near, initialWalks, height);
   let count = 0;
   const all = new Map([...off, ...ranges]);
   for (const { span, from, to } of all.values()) {
