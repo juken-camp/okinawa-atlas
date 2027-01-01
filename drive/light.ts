@@ -5,6 +5,7 @@ import { nightLights } from "./emitters";
 import { nextGust } from "./breeze";
 import * as T from "three";
 import {
+  fillDirection,
   reflectedSky,
   skyOffset,
   skyUv,
@@ -117,8 +118,7 @@ export function sky(
    // The wet preset already contains a radiance-compressed overcast
    // panorama. A pale band softens the horizon into the rain haze.
    outgoingLight=mix(outgoingLight,vec3(.72,.78,.81),wet*(.53+.13*glare)*exp(-abs(r.y)*8.));
-   float duskBank=solarRay.w<0.?1.:0.;
-   outgoingLight=mix(outgoingLight,vec3(.91,.33,.123)*(.51+cloud),band*dusk*.45*duskBank);
+   float duskPlate=solarRay.w<0.?dusk:0.;
    // Soft tropical haze, with a silver lining around bright cloud edges.
    float sun=length(r-key);
    float radiance=.091*glare+.79*exp(-sun*10.)+1.75*exp(-sun*42.);
@@ -126,10 +126,10 @@ export function sky(
       : mix(vec3(1.),vec3(1.,lowSun.xy),.91);
    outgoingLight+=sunColour
         *disc*(midday*.84+dusk)*(radiance*(.8+.47*cloud)+2.4*(1.-smoothstep(.009,.015,sun)));
-   // Preserve gradation where the halo meets bright clouds. Retain the
-   // solar disc and all three other weather presets at their own exposure.
+   // Preserve gradation where the halo meets bright clouds without
+   // taking the white core out of the sun itself.
    vec3 over=max(outgoingLight-.76,vec3(0.));
-   outgoingLight-=midday*smoothstep(.012,.036,sun)*(over*over/(.24+over));
+   outgoingLight-=(midday+duskPlate)*smoothstep(.012,.036,sun)*(over*over/(.24+over));
    outgoingLight+=night*band*vec3(.014,.024,.055);
    // Urban sky glow is strongest in the humid layer at the horizon.
    outgoingLight+=urban*exp(-abs(r.y)*5.8)*(.47+cloud)*vec3(.114,.078,.033);
@@ -171,13 +171,21 @@ export function sky(
     deepAir = new T.Color();
   function apply(w: string) {
     previous = undefined;
-    solarRay.value.w = -1;
     dusk.value = +(w === "sunset");
     wet.value = +(w === "rain");
     night.value = +(w === "night");
     evening.value = night.value + 0.23 * dusk.value;
-    sunlight.value.copy(sunDirection(street, !!dusk.value));
-    const meridian = -Math.atan2(sunlight.value.z, sunlight.value.x);
+    sunlight.value.copy(
+      night.value || wet.value
+        ? fillDirection(street)
+        : sunDirection(street, !!dusk.value),
+    );
+    const { x, y, z } = sunlight.value;
+    solarRay.value.set(x, y, z, -1);
+    // Illustrative maritime evening. Use the same low-sun transmission
+    // ratios on the clouds as on the disc, including after clock mode.
+    if (dusk.value) lowSun.value.set(0.56, 0.245, 1, 1);
+    const meridian = -Math.atan2(z, x);
     skyOffset.value.set(meridian / (2 * Math.PI), dusk.value ? 0 : 0.5);
     scene.environmentRotation.y =
       meridian + (wet.value ? 0 : 2 * Math.PI * 0.0952);
@@ -201,10 +209,10 @@ export function sky(
     sun.color.set(sunset ? 0xffa65d : dark ? 0xbcd9ff : 0xfffaea);
     sun.intensity = dark ? 0.28 : r ? 0.32 : sunset ? 2.3 : 1.55;
     dome.material.color.set(
-      dark ? 0x112245 : sunset ? 0xffaf87 : r ? 0xeff5ff : 0xffffff,
+      dark ? 0x112245 : r ? 0xeff5ff : 0xffffff,
     );
     scene.fog = new T.FogExp2(
-      dark ? 0x162642 : r ? 0xbecbd5 : sunset ? 0xf6c395 : 0xc4dbeb,
+      dark ? 0x162642 : r ? 0xbecbd5 : sunset ? 0xd1bba8 : 0xc4dbeb,
       street
         ? r
           ? 0.55
@@ -260,7 +268,7 @@ export function sky(
     // Never place the night fill underneath the mesh. Fade the actual
     // directional light to zero before changing to diffuse blue moonlight.
     if (key > 0) sunlight.value.set(x, y, z);
-    else sunlight.value.copy(sunDirection(street, false));
+    else sunlight.value.copy(fillDirection(street));
     sun.castShadow = key > 0;
     sun.color
       .setRGB(1, 0.956 * green, 0.88 * blue)

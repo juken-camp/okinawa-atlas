@@ -1275,3 +1275,5 @@ import "./tests/stopover.test.mjs";
 import "./tests/adjacent-comparison.test.mjs";
 import "./tests/stopover-map.test.mjs";
 import "./tests/parking-station.test.mjs";
+import "./tests/sunset-air.test.mjs";
+import "./tests/day-direction.test.mjs";

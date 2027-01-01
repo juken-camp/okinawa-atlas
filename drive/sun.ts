@@ -1,5 +1,8 @@
 import { Vector2, Vector3, Vector4, type Texture } from "three";
 
+// Elevation of the sun in the daylight panorama.
+const highSun = 47.85645;
+
 // Assigned by the active scene. Do not capture the daytime texture in a
 // material closure: changing weather also changes every reflected sky.
 export const reflectedSky = { value: null as Texture | null };
@@ -8,12 +11,26 @@ export const sunlight = { value: sunDirection(false, false) };
 // The daylight preset is illustrative, not an astronomical ephemeris.
 // Keep the visible sun, forward scatter and cast shadows in agreement.
 export function sunDirection(pilot: boolean, sunset: boolean) {
-  const angle = ((sunset ? 6.06445 : 47.85645) * Math.PI) / 180;
   const v = sunset
-    ? new Vector3(2.4, 0, -0.8)
+    ? new Vector3(-2.4, 0, 0.8) // WSW in the Okinawan evening (+x east, -z north).
     : pilot
       ? new Vector3(-1.42, 0, 1.53)
-      : new Vector3(-1.6, 0, -1.2);
+      : new Vector3(-12, 0, -1);
+  // At this elevation, 274.76° is near the northernmost afternoon bearing
+  // attainable across the islands in summer. Preserve the pilot's lighting.
+  return elevated(v, sunset ? 6.06445 : highSun);
+}
+
+// Overcast and nocturnal fill have no visible solar disc. Retain the
+// calibrated orientation of their environment and their soft shadows.
+export function fillDirection(pilot: boolean) {
+  return pilot
+    ? sunDirection(true, false)
+    : elevated(new Vector3(-1.6, 0, -1.2), highSun);
+}
+
+function elevated(v: Vector3, degrees: number) {
+  const angle = (degrees * Math.PI) / 180;
   return v.normalize().multiplyScalar(Math.cos(angle)).setY(Math.sin(angle));
 }
 
@@ -35,7 +52,16 @@ export const skyUv = `
   vec4 streetSky(sampler2D atlas,vec3 dir,float lod) {
     vec2 uv=domeUV(dir);
     vec4 base=textureLod(atlas,uv,lod);
-    if(solarRay.w<0.)return base;
+    bool eveningPlate=solarRay.w<0.;
+    if(eveningPlate&&skyOffset.y>.25)return base;
+    // The sunset panorama records the low haze and solar aureole. Use
+    // the daylight half of the same atlas for the cloud structure, in
+    // the same world bearings as clock mode. No sampler or extra pass.
+    vec3 mist=base.rgb;
+    if(eveningPlate){
+      uv+=vec2(-skyOffset.x,.5);
+      base=textureLod(atlas,uv,lod);
+    }
 
     // The radiance-compressed daylight plate has a fixed sun at 47.86°.
     // Use the opposite cloud field to cover it, keeping cloud bearings
@@ -67,6 +93,10 @@ export const skyUv = `
     cloudBody+=rim*mantle*(.27+.87*facing)*(.28+1.03*path)*(.45+.74*base.r);
     vec3 air=mix(clear,cloudBody,cloud);
     air+=vec3(.056,.067,.072)*(base.rgb-vec3(.45));
+    if(eveningPlate){
+      vec3 tint=mix(vec3(.79,.69,.81),vec3(1.2,.69,.42),facing);
+      air=mix(air,mist*tint,(.13+.42*path)*(1.-.65*cloud));
+    }
     return vec4(mix(base.rgb,air,lowSun.w),base.a);
   }
   vec3 glassClouds(sampler2D atlas,vec3 dir,float lod) {
