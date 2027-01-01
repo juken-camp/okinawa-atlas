@@ -9,7 +9,7 @@ import { addressCaption } from "../address-search.ts";
 import { areaOf } from "../map-state.ts";
 import { request, savedPlaces } from "../session.ts";
 import { bookmarked, findSaved } from "../place-book.ts";
-import { attachPlaces } from "../place-library.ts";
+import { attachPlaces, searchGuide } from "../place-library.ts";
 import { external, icon, options } from "../ui.ts";
 import { nahaAirport, nahaRoadGuide } from "../airport-car.ts";
 import { meters, separation } from "../commute.ts";
@@ -416,7 +416,7 @@ export function launch(input: Launch) {
    <div class="ride-tools">${input.pin ? `<button class="light" data-ride="pin">${icon("pick", 17)}地図で指定</button>` : ""}
    <button class="light" data-ride="gps">${icon("gps", 17)}現在地</button>
    ${input.home ? `<button class="light" data-ride="home">${icon("home", 17)}自宅</button>` : ""}</div>
-   <p class="hint">例　那覇市泉崎1-1-1 ／ 1-1-1 Izumizaki, Naha<br>郵便番号・緯度経度も検索できます。番地は一部地域のみ。</p>
+   ${searchGuide}
    <p id="rideStatus" role="status"></p><div id="rideMatches"></div></div>`,
       true,
     );

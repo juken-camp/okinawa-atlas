@@ -14,6 +14,7 @@ import {
 } from "./parking-search.ts";
 import { coordinateSearch } from "./coordinates.ts";
 import { afterPress } from "./place-activation.ts";
+import { aroundQuery, findAround } from "./around-search.ts";
 import { addressInput, parseAddress } from "./address-search.ts";
 import {
   exactDestination,
@@ -63,9 +64,34 @@ export function searchAt(
       display(places, note);
     });
   }
+  function getAmenities() {
+    if (!requested) {
+      requested = true;
+      void loadAmenities()
+        .then(
+          (data) => {
+            catalog = data;
+          },
+          () => {
+            catalog = { items: [], missing: true };
+          },
+        )
+        .then(() => {
+          if (input.isConnected) redraw();
+        });
+    }
+  }
+  let around: ReturnType<typeof aroundQuery>;
   const redraw = addressInput(input, (result) => {
     const { points, message, fallback, exclusive } = result;
     const q = input.value.trim();
+    if (around) {
+      if (around.service) getAmenities();
+      if (loading || message?.endsWith("確認中…") || (around.service && !catalog))
+        return deliver(q, [], "周辺を確認中…");
+      const nearby = findAround(around, origin, result, catalog, missing);
+      return deliver(q, nearby.places, nearby.note);
+    }
     // A coordinate is already a point. Do not promote an unrelated POI
     // while slow local address and district files finish loading.
     const pin = coordinateSearch(q);
@@ -162,21 +188,7 @@ export function searchAt(
     // Only the two fixed files are requested, never a location or a query.
     const service = amenityQuery(q);
     if (service && !points.length && !message) {
-      if (!requested) {
-        requested = true;
-        void loadAmenities()
-          .then(
-            (data) => {
-              catalog = data;
-            },
-            () => {
-              catalog = { items: [], missing: true };
-            },
-          )
-          .then(() => {
-            if (input.isConnected) redraw();
-          });
-      }
+      getAmenities();
       if (!catalog) return deliver(q, [], "周辺の設備を読み込み中…");
       const result = findAmenities(catalog, service, origin, placeDistrict);
       if (!result.places.length && service.terms.length && loading)
@@ -225,6 +237,9 @@ export function searchAt(
             ? "一部の施設情報を取得できませんでした。"
             : "");
     deliver(q, places, note);
+  }, (text) => {
+    around = aroundQuery(text);
+    return around?.name ?? text;
   });
   input.oninput = () => {
     // Retry only after another intentional input, never as part of the

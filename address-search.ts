@@ -381,6 +381,9 @@ export const addressCaption = (kind: string) =>
 export function addressInput(
   input: HTMLInputElement,
   render: (m: AddressMatches) => void,
+  // An explicit proximity query may contain a numbered address. Keep
+  // cancellation and freshness tied to the *whole* field, not the address.
+  address = (query: string) => query,
 ) {
   let last = "",
     generation = 0,
@@ -394,12 +397,13 @@ export function addressInput(
       const token = ++generation;
       window.clearTimeout(timer);
       state = { points: [] };
-      const q = parseAddress(key);
+      const text = address(key);
+      const q = parseAddress(text);
       if (q) {
-        const facility = publishedFacility(key, q);
+        const facility = publishedFacility(text, q);
         const exclusive = !!(q.zip || (q.city && q.tail.length) || facility);
         // Separated digits are not independent POI search terms.
-        const spaced = !!q.tail.length && /\d\s+\d/.test(tidyAddress(key));
+        const spaced = !!q.tail.length && /\d\s+\d/.test(tidyAddress(text));
         state.exclusive = exclusive || spaced;
         state.message = q.tail.length ? "番地を確認中…" : "町名を確認中…";
         timer = window.setTimeout(async () => {

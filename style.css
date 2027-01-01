@@ -1453,7 +1453,9 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 .near-time small{color:#456070;font-variant-numeric:tabular-nums}
 .near-time+.i-right{margin-left:0}
 .near-missing{color:#576f7c;font-weight:550}
-.place-row .near-warning{color:#8a520b;font-size:12px;line-height:1.48}
+.near-ranked .place-row>span:nth-child(2){text-wrap:balance}
+.place-row .near-warning{display:flex;flex-wrap:wrap;column-gap:.7em;color:#8a520b;font-size:12px;line-height:1.48}
+.place-row .near-warning>span>span{display:inline-block;white-space:nowrap}
 .place-toolbar .search input[type=search]{font-size:16px}
 @media(max-width:490px){
  .near-ranked .place-row{gap:8px;font-size:14px}
@@ -1471,7 +1473,17 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 
 /* Keep the first candidates in view in a landscape phone or above a keyboard. */
 [data-kind="places-dialog"] .dialog-body{scroll-padding-block-start:115px}
-[data-kind="places-dialog"] .dialog-body:has(#placeQuery:not(:placeholder-shown))>.hint:first-of-type{display:none}
+.search-guide{display:flex;align-items:center;flex-wrap:wrap;column-gap:7px;row-gap:5px}
+.search-guide>span{font-size:12px;font-weight:700}
+.search-guide button{font-size:13px;min-height:36px;color:var(--deep);background:#f5fafb;box-shadow:inset 0 0 0 1px #d1e3e8;padding:6px 9px;border-radius:10px;white-space:nowrap}
+.search-guide button:hover{background:#e0f4f3}
+.search-guide small{flex-basis:100%;line-height:1.6;font-size:12px;text-wrap:pretty}
+.search-guide small span{white-space:nowrap}
+.dialog-body:has(:is(#placeQuery,#rideSearch):not(:placeholder-shown))>.search-guide{display:none}
+@media (max-width:375px){
+ .search-guide>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .search-guide button{font-size:12px;flex:auto;padding-inline:4px}
+}
 #nearTools:not([hidden]){margin-top:5px}
 .near-order .near-sort[aria-pressed=true]{background:white;color:#075e67;box-shadow:inset 0 0 0 1px #c5e2e1}
 .near-order .near-sort[aria-pressed=true]:hover{background:#e1f4f3}

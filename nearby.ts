@@ -1,5 +1,6 @@
 import type { Coord, Network, Route } from "./foot.ts";
 import { areaOf } from "./map-state.ts";
+import { accessCheck } from "./route-access.ts";
 import { meters, separation, walkEstimate } from "./commute.ts";
 
 export type NearbyRequest = {
@@ -70,9 +71,10 @@ export function byRoad(values: NearbyValue[], motor: boolean, speed: number) {
         metres: v?.length ?? Infinity,
         time: time ? mode + " " + time : "",
         distance: v ? meters(v.length) : "",
-        // A long omitted segment can invert the order of two close results.
-        // Keep the original candidate but flag the displacement prominently.
-        warning: start > 100 || end > 100,
+        // On a short trip even modest gaps can dominate the measured leg.
+        // Use the same unrounded test as route review and parking. Preserve
+        // the actual road time and keep the candidate ahead of missing legs.
+        warning: !!v && (start > 100 || end > 100 || accessCheck(v).dominant),
         displacement: v ? [start, end].map((d) => Math.round(d)) : null,
       };
     })

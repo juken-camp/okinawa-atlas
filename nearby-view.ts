@@ -74,7 +74,7 @@ export function placeTimes(
       return;
     }
     list.classList.add("near-ranked");
-    const warning = measured.some((r) => r.warning);
+    const flagged = measured.filter((r) => r.warning).length;
     for (const r of sorted) {
       const row = rows[r.i];
       const badge = document.createElement("span");
@@ -86,7 +86,15 @@ export function placeTimes(
         if (r.warning) {
           const gap = document.createElement("small");
           gap.className = "near-warning";
-          gap.textContent = `計算点とのずれ　出発側${a} m・到着側${b} m`;
+          gap.append("道路までのずれ");
+          const offsets = document.createElement("span");
+          for (const word of [`出発側${a} m`, `到着側${b} m`]) {
+            const side = document.createElement("span");
+            side.textContent = word;
+            if (offsets.childElementCount) offsets.append("・");
+            offsets.append(side);
+          }
+          gap.append(offsets);
           content.append(gap);
         }
       } else {
@@ -104,8 +112,13 @@ export function placeTimes(
     const basis = motor
       ? `平均${speed} km/h`
       : `分速${speed} m${planner.noSteps ? "・階段を避ける" : ""}`;
+    const order = !flagged
+      ? "道路距離順に表示。"
+      : flagged === measured.length
+        ? "全件で道路までのずれが大きいため、参考値です。"
+        : `ずれが大きい${flagged}件を後に分け、それぞれ道路距離順に表示。`;
     status(
-      `${mode} ${basis}で、候補のうち${measured.length}件を道路距離順に表示。道路までの移動は含みません。${warning ? "計算点とのずれが100 mを超える候補は後に表示します。" : ""}`,
+      `${mode} ${basis}で${measured.length}件を比較。${order}道路までの移動は含みません。`,
     );
   }
   async function compare() {

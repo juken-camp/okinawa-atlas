@@ -12,6 +12,15 @@ import {
   type SavedPlace,
 } from "./place-book.ts";
 
+// Both search dialogs share the examples and the same input event path.
+// Explicit place names work without a current location or saved origin.
+export const searchGuide = `<p class="hint search-guide">
+  <span>検索例</span>
+  <button type="button">那覇市泉崎1-1-1</button>
+  <button type="button">首里城周辺 カフェ</button>
+  <small>英字住所・郵便番号・緯度経度にも対応。<span>番地は一部地域のみ。</span></small>
+</p>`;
+
 const label = ({ point, alias }: SavedPlace) => alias || point.name;
 
 function location(p: Point) {
@@ -36,6 +45,17 @@ export function attachPlaces(
   book: SavedPlace[],
   ride = false,
 ) {
+  const guide = input.closest(".dialog-body")?.querySelector(".search-guide");
+  guide?.querySelectorAll("button").forEach((example) => {
+    example.onclick = () => {
+      const keyboard = example.matches(":focus-visible");
+      input.value = example.textContent!.trim();
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      // Do not summon a soft keyboard over the results on a touch device.
+      if (keyboard || matchMedia("(pointer: fine)").matches) input.focus();
+      else input.blur();
+    };
+  });
   if (!book.length) return;
   const holder = document.createElement("div");
   holder.className = "my-places";

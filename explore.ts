@@ -494,6 +494,58 @@ export function prepareSearch(onPartial:()=>void) {
   return preparing.finally(()=>listeners.delete(onPartial))
 }
 
+// Proximity uses the same merged records, shore hints and passenger
+// categories as ordinary search, without fuzzy name or district matches.
+export function placeCategory(label: string) {
+  const key = simple(label.trim()).replace(/é/g, "e");
+  const term = key.replace(/^([a-z ]+)s$/, "$1");
+  if (/^(bus|stops?|cars?|rentals?|conveniences?|stores?)$/.test(key)) return;
+  return byKind.get(key) ?? byKind.get(term);
+}
+export function categoryPlaces(kind: string, inside: (p: Point) => boolean) {
+  const matches: Point[] = [];
+  for (const { p, shoreKind } of searchable ?? basicNames()) {
+    if (p.kind !== kind && shoreKind !== kind &&
+        !(kind === "観光" && (p.kind === "展望台" || p.kind === "史跡"))) continue;
+    if (kind === "空港" && passengerRank(p) === undefined) continue;
+    if (inside(p)) matches.push(p);
+  }
+  return matches;
+}
+
+// Never use just the first fuzzy match as a centre. A repeated name can
+// refer to a different branch, municipality or island, even after row 24.
+export function uniquePlace(query: string) {
+  const preferred = namedDestination(query);
+  if (preferred) {
+    const p = findPlaces(query)[0];
+    return p && p.name === preferred.name && p.kind === preferred.kind &&
+      p.lon === preferred.lon && p.lat === preferred.lat ? p : undefined;
+  }
+  const station = stationQuery(query);
+  if (station?.explicit)
+    return landmarkPoints.find(p => p.kind === "駅" && p.name === station.name);
+  const airport = airportForCode(query);
+  if (airport) return landmarkPoints.find(p => p.kind === "空港" && p.name === airport);
+  const spelling = simple(query.trim());
+  const terminal = terminalNames.get(spelling);
+  const key = (terminal ? simple(terminal) : spelling).replaceAll(" ", "");
+  // Keep literal venue names first. A *complete* municipal prefix can
+  // then disambiguate e.g. 豊見城市 / 久米島町 ふれあい公園.
+  const zone = /^(?:沖縄県)?(.+?[市町村])(.+)$/.exec(key);
+  const scoped = zone && !placeCategory(zone[2]) ? zone : undefined;
+  const full: Point[] = [], local: Point[] = [];
+  for (const { p, name, city } of searchable ?? basicNames()) {
+    const label = name.includes(" ") ? name.replaceAll(" ", "") : name;
+    if (label === key) full.push(p);
+    else if (scoped && city === scoped[1] && label === scoped[2]) local.push(p);
+  }
+  const matches = full.length ? full : local;
+  if (matches.length !== 1) return;
+  const [p] = matches;
+  if (p.kind !== "地名" && p.kind !== "道路") return p;
+}
+
 export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):Point[]{
  const q=simple(query.trim()).replace(/(\S)ばす停$/,"$1 ばす停")
  const compact=q.replaceAll(" ","")
