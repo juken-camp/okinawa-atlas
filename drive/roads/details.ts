@@ -14,6 +14,7 @@ import { guardFaces } from "./guards.ts";
 import { bridges } from "./bridges.ts";
 import { throughArches } from "./through-arch.ts";
 import { reservoir } from "./reservoir.ts";
+import { bankShoulder } from "./bank-shoulder.ts";
 import { recut } from "../verge.ts";
 import { extradosed } from "./extradosed.ts";
 import { channelSoffits } from "./viaduct.ts";
@@ -531,6 +532,8 @@ export function roadDetails(
       );
       if (branches?.userData.leads) drawLeads(batch, branches.userData.leads);
       geo.userData.underfill = underfill(batch, branches, height, cuts, shore);
+      if (branches?.userData.bankArms)
+        bankShoulder(batch, geo, branches, samples, height);
       geo.userData.accessGround = accessGround(batch, branches, height, shore);
       geo.userData.branchWalks =
         branches && margins

@@ -105,7 +105,7 @@ export function outwardGrade({ span, m }: Landing, height = levelAt(span, m)) {
 export function approachSeats(
   graph: Graph,
   tip: Landing,
-  seats: Map<Link, number>,
+  collect: (e: Link, signed: number) => void,
 ) {
   if (!tip.setback) return;
   for (const bridge of graph.links.values()) {
@@ -117,7 +117,7 @@ export function approachSeats(
     for (const { e, p, along } of approachLinks(root, bridge)) {
       const distance = tip.setback - along;
       if (distance <= 0) break;
-      seats.set(e, p === e.a ? distance : -distance);
+      collect(e, p === e.a ? distance : -distance);
     }
     return;
   }

@@ -144,6 +144,17 @@ export function roadJoin(ctx, { at, ref, side, m, d, sign }, reverse = false) {
   return { n, y, missing, loose, soil, above, step };
 }
 
+export function roadApproaches() {
+  const list = process.env.COURSES ? process.env.COURSES.split(",") : null;
+  return bridgeRoutes().filter(
+    (c) =>
+      !c.reverse &&
+      c.mode === "car" &&
+      approaches[c.way] &&
+      (!list || list.includes(c.id)),
+  );
+}
+
 if (
   process.argv[1] &&
   import.meta.url === pathToFileURL(process.argv[1]).href
@@ -152,14 +163,7 @@ if (
     .split(",")
     .map(Number);
   assert.ok(setbacks.length && setbacks.every((m) => m > 0 && m < 45));
-  const list = process.env.COURSES ? process.env.COURSES.split(",") : null;
-  const routes = bridgeRoutes().filter(
-    (c) =>
-      !c.reverse &&
-      c.mode === "car" &&
-      approaches[c.way] &&
-      (!list || list.includes(c.id)),
-  );
+  const routes = roadApproaches();
   assert.ok(routes.length);
 
   const reverse = process.env.REVERSE_TRIP === "1";

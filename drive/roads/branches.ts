@@ -17,6 +17,7 @@ import { approachBanks } from "./approach-banks.ts";
 import { landward } from "./landward.ts";
 import { continuation } from "./continuation.ts";
 import { pavedMedians } from "./infill.ts";
+import { fitMargins, type BankArm } from "./bank-shoulder.ts";
 import { approachSeats } from "./landings.ts";
 import { bearing } from "./grades.ts";
 import { walkBanks } from "./walk-bank.ts";
@@ -446,11 +447,15 @@ export function buildBranches(
       : undefined;
   let dryLinks: Set<number> | undefined;
   let bearingFaces: Set<number> | undefined;
-  let dryEnds: Map<Link, number> | undefined;
+  let dryEnds: Map<Link, { seat: number; index: number }> | undefined;
+  let bankArms: BankArm[] | undefined;
   if (geo.userData.landings && samples.length)
     for (const s of [samples[0], samples[samples.length - 1]]) {
       const joint = bearing(geo, s.index);
-      if (joint?.setback) approachSeats(graph, joint, (dryEnds ??= new Map()));
+      if (joint?.setback)
+        approachSeats(graph, joint, (link, seat) => {
+          (dryEnds ??= new Map()).set(link, { seat, index: s.index });
+        });
     }
   let arches: ArchRows[] | undefined;
   const channels = new Map<Link, ChannelReach>();
@@ -468,7 +473,8 @@ export function buildBranches(
     const design = bits & BRIDGE ? archDesign(e) : undefined;
     const seats = design ? ([] as number[]) : undefined;
     const rim = walkSupports?.rims.get(e);
-    const seat = dryEnds?.get(e);
+    const mark = dryEnds?.get(e);
+    const seat = mark?.seat;
     let priorM = 0;
     // Paired roads have separate bank profiles and a shallower recess.
     const foot =
@@ -665,6 +671,21 @@ export function buildBranches(
     } else if (!e.detail?.layer && !e.structure) {
       mouth(a, a0, start.extend, first, leadEnd);
       mouth(b, previous, end.extend, tailStart, idx.length);
+    }
+    if (mark && !e.structure && !e.fill) {
+      (bankArms ??= []).push({
+        ...mark,
+        x: a.x,
+        z: a.z,
+        dx,
+        dz,
+        metres,
+        phase,
+        first: a0,
+        last: vertices.length / 3,
+        head: a.links.length > 2,
+        tail: b.links.length > 2,
+      });
     }
     const leadIn = leads?.get(e);
     if (leadIn) {
@@ -880,5 +901,7 @@ export function buildBranches(
   g.setIndex(idx);
   if (leads) fitLeads(g, leads, graph, paths, walls, height, terrain, shore);
   if (landings) approachBanks(g, landings, height, graph, walls, paths, shore);
+  if (dryEnds && bankArms)
+    fitMargins(g, geo, graph, samples, bankArms, dryEnds);
   return g;
 }
