@@ -3,6 +3,71 @@ import { sections, traceLimits, sweepBasis } from "./sections.ts";
 import { deck } from "../profile.ts";
 import { roadSpan } from "../street-profile.ts";
 
+// Walking on a distant island, rounding one world coordinate to a
+// float can remove the last centimetre of guide. Round just the two
+// end vertices on each end. Keep the exact path and distance function.
+function coverEnd(
+  position: T.BufferAttribute,
+  raw: number[],
+  i: number,
+  p: T.Vector3,
+  other: T.Vector3,
+  half: number,
+) {
+  const sign = i ? 1 : -1;
+  const dx = p.x - other.x,
+    dz = p.z - other.z;
+  const length = Math.hypot(dx, dz);
+  if (!length || !half) return;
+  // Narrow paths allow a 32 cm offset, 27 cm half-width and head sway.
+  const radius = Math.min(half, 0.65) / (69 * length);
+  const covers = (a: number, b: number, u: number, v: number) => {
+    const nx = sign * (b - v),
+      nz = sign * (u - a);
+    // The two body edges must both be on the inside of the end plane.
+    return (
+      (a + u - 2 * p.x) * nx + (b + v - 2 * p.z) * nz >=
+      2 * radius * Math.abs(nx * dz - nz * dx)
+    );
+  };
+  const j = 2 * i;
+  const x = position.getX(j),
+    z = position.getZ(j),
+    l = position.getX(j + 1),
+    r = position.getZ(j + 1);
+  if (covers(x, z, l, r)) return;
+  // Each edge coordinate has two bracketing floats. Search their
+  // sixteen combinations in total. Never stretch through a tight turn.
+  const options = (value: number, nearest: number) => {
+    if (value === nearest) return [nearest];
+    const step = 2 ** (Math.floor(Math.log2(Math.abs(value))) - 23);
+    return [nearest, nearest + Math.sign(value - nearest) * step];
+  };
+  const k = 3 * j;
+  const A = options(raw[k], x),
+    B = options(raw[k + 2], z);
+  const U = options(raw[k + 3], l),
+    V = options(raw[k + 5], r);
+  let best = Infinity;
+  for (const a of A)
+    for (const b of B)
+      for (const u of U)
+        for (const v of V) {
+          if (!covers(a, b, u, v)) continue;
+          // Prefer the original centre, then the least change to the pair.
+          const cost =
+            (a + u - 2 * p.x) ** 2 +
+            (b + v - 2 * p.z) ** 2 +
+            0.25 * ((a - x) ** 2 + (u - l) ** 2 + (b - z) ** 2 + (v - r) ** 2);
+          if (cost >= best) continue;
+          best = cost;
+          position.setX(j, a);
+          position.setZ(j, b);
+          position.setX(j + 1, u);
+          position.setZ(j + 1, v);
+        }
+}
+
 // The road renderer owns this geometry. The player supplies the existing
 // route, height field and travel mode, then binds material, scene and clock.
 // Stations are left/right vertex pairs. Keep positions, deck and station
@@ -100,6 +165,18 @@ export function roadGeometry(
   g.userData.relief = relief;
   const initial = deck(vertices, length);
   const position = new T.Float32BufferAttribute(vertices, 3);
+  if (walking) {
+    const look = g.userData.look;
+    coverEnd(position, vertices, 0, at(0), at(Math.min(1, look)), half[0]);
+    coverEnd(
+      position,
+      vertices,
+      count,
+      at(1),
+      at(Math.max(0, 1 - 0.55 * look)),
+      half[count],
+    );
+  }
   g.setAttribute("position", position);
   g.userData.initialDeck = initial;
   // The player keeps a reference to this callback across refreshes.
