@@ -2,6 +2,7 @@
 // roads from the main build. The adapter is applied to scene.ts in memory.
 // node scripts/rehearse-terrain.mjs /tmp/okinawa-terrain-build
 import { build } from "vite";
+import { attachReserve } from "./rehearse-island.mjs";
 import { readFileSync, existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
@@ -67,8 +68,6 @@ async function unified(base,area,path) {
   }catch{return base;}
 }
 `;
-const sampler = "function height(x: number, z: number)";
-const start = "const terrain = await makeIsland(ride.area, scene, samples);";
 let count = 0;
 await build({
   base: "./",
@@ -79,24 +78,8 @@ await build({
       enforce: "pre",
       transform(code, id) {
         if (id !== scene) return;
-        if ([sampler, start].some((s) => code.split(s).length !== 2))
-          throw Error("host changed");
         count++;
-        return (
-          shim +
-          code
-            .replace(sampler, "function rawHeight(x: number, z: number)")
-            .replace(
-              start,
-              start +
-                `
-      if(ended)return;
-      const height=ride.pilot?rawHeight:await unified(rawHeight,ride.area,ride.route.path.map(({lon,lat})=>project(lon,lat)));
-      console.info("road-lab height",height===rawHeight?"fallback":"active");
-      if(ended)return;
-    `,
-            )
-        );
+        return shim + attachReserve(code);
       },
       buildEnd(error) {
         if (!error && count !== 1) throw Error("Missing adapter");

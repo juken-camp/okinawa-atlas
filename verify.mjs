@@ -1237,3 +1237,4 @@ import "./tests/airport-car.test.mjs";
 import "./tests/open-roofs.test.mjs";
 import "./tests/retail-branches.test.mjs";
 import "./tests/named-parking.test.mjs";
+import "./tests/terrain-rehearsal.test.mjs";
