@@ -949,3 +949,15 @@ ENGINE=chromium node scripts/check-window-address.mjs
 
 - `node scripts/lamp-facing.mjs --write` で元データから再生成。`node scripts/lamp-facing.mjs` で一致を検査。派生表は `drive/lamp-facing.json`（ODbL 1.0）。
 - `node --test tests/lamp-bearing.test.mjs` で灯具モデル、方位の符号、近さと欠損時の処理を検査。`SURVEY_LIGHTS=required` で向きを復号して配置したことをブラウザで確認。`TILT=3` で視線を上に3段階変えられる。
+
+### 靴底と歩行者の反射像
+
+歩行は演出。4人のメッシュと2種の骨格から踵と前足部の支持点を拾う。歩行距離1.14mの間に踵を降ろす、荷重する、つま先で蹴り出す動作を連続させる。平らに着く3姿勢では踵側のすきまが10.50～22.20mmから1.52～1.75mmに変化し、前足部のすきまは0mmから1.05～1.92mmになった。傾いた地面や任意の中間姿勢で足全体が常に接地するという意味ではない。
+
+接地の変更に合わせて局所遮蔽と反射像も更新。追加の実行時モデルは使用しない。Node 24とBlender 4.3.2で下記を実行した。
+
+```sh
+node --test tests/walk-pose.test.mjs tests/footing.test.mjs tests/actor-posture.test.mjs
+node scripts/actor-occlusion.mjs
+blender --background --factory-startup --disable-autoexec --offline-mode --threads 1 --python-exit-code 1 --python scripts/reflected-life.py -- public/street/reflection-views.webp
+```

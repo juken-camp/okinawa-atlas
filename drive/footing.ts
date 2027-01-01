@@ -67,52 +67,69 @@ export function stand(actor: Matrix4, slopeX: number, slopeZ: number) {
 
 export type Sole = { x: number; z: number; lift: number };
 export function stridePose(q: number) {
-  const step = 2 * Math.PI * (q - 0.5);
-  const swing = q < 0.5 ? 0 : Math.sin(step);
-  const z = 0.285 * (q < 0.5 ? 1 - q * 4 : -Math.cos(step));
-  // Contact begins at the heel. The heel rises just before the toes
-  // release, then the toe clears the ground on the return stroke.
-  const wave = (t: number, span: number) => Math.max(0, 1 - Math.abs(t) / span);
   const ease = (t: number) => t * t * (3 - 2 * t);
+  // Advance the free shoe a full stride in world space. The old cosine
+  // in body space still travelled at body speed on impact. Match zero
+  // ground speed at both ends, then subtract the pelvis's translation.
+  const u = Math.max(0, 2 * q - 1);
+  const arch = u * (1 - u);
+  const progress = ease(u) + 5 * arch ** 3 * (2 * u - 1);
+  const z = 0.285 + 1.14 * (progress - q);
+  // Clear the trailing toe early, then ease the leading heel down.
+  const swing = Math.sin(Math.PI * u);
+  const lead = Math.sin(2 * Math.PI * u);
+  const lift = (0.056 + 0.02 * lead) * swing * swing + 0.01 * lead * lead;
+  const wave = (t: number, span: number) => Math.max(0, 1 - Math.abs(t) / span);
   const roll =
-    0.14 * ease(wave(Math.min(q, 1 - q), 0.125)) -
-    0.38 * ease(wave(q - 0.58, 0.205));
-  return { z, lift: 0.069 * swing * swing, roll };
+    0.14 * ease(q < 0.5 ? wave(q, 0.125) : wave(1 - q, 0.2)) -
+    0.465 * ease(wave(q - 0.58, 0.205));
+  return { z, lift, roll };
 }
 
-// Find the actual sole in the exported mesh. The four shoes have different
-// heel shapes. This is done once per pose, never in the frame loop.
+// Find the actual sole in the exported mesh. This is done once per pose,
+// never in the frame loop.
 export function plant(
   base: Float32Array,
   pose: Float32Array,
   side: number,
   roll: number,
   lift: number,
+  flat: number,
 ): Sole {
-  const pivot = roll > 0 ? -0.025 : 0.2;
   const sin = Math.sin(roll),
-    cos = Math.cos(roll);
-  let floor = Infinity;
+    cos = Math.cos(roll),
+    flatS = Math.sin(flat),
+    flatC = Math.cos(flat),
+    midS = Math.sin((flat + roll) / 2),
+    midC = Math.cos((flat + roll) / 2);
+  let floor = Infinity,
+    flatFloor = Infinity,
+    midFloor = Infinity;
   for (let j = 0; j < pose.length; j += 3) {
     const y = base[j + 1];
-    if (base[j] * side <= 0 || y >= 0.43) continue;
-    const z = base[j + 2] - pivot;
-    const f = Math.min(1, (0.43 - y) / 0.31);
-    const bend = f * f * (3 - 2 * f);
-    pose[j + 1] += bend * ((cos - 1) * y + sin * z);
-    pose[j + 2] += bend * ((cos - 1) * z - sin * y);
-    if (y < 0.055) floor = Math.min(floor, pose[j + 1]);
+    if (base[j] * side <= 0 || y >= 0.055) continue;
+    const z = base[j + 2];
+    floor = Math.min(floor, cos * y + sin * z);
+    flatFloor = Math.min(flatFloor, flatC * y + flatS * z);
+    midFloor = Math.min(midFloor, midC * y + midS * z);
   }
   if (!Number.isFinite(floor)) return { x: side * 0.095, z: 0.078, lift };
+  // At the lowest point dz/d(roll) = -y. Integrate its opposite over
+  // the arc, so the pivot follows the sole from heel to toe without
+  // switching abruptly between two fixed pivots.
+  const drift = ((roll - flat) * (flatFloor + 4 * midFloor + floor)) / 6;
   let x = 0,
     z = 0,
     weight = 0;
   for (let j = 0; j < pose.length; j += 3) {
     const y = base[j + 1];
     if (base[j] * side <= 0 || y >= 0.43) continue;
+    const depth = base[j + 2];
     const f = Math.min(1, (0.43 - y) / 0.31);
-    pose[j + 1] += (lift - floor) * f * f * (3 - 2 * f);
-    if (y > 0.055) continue;
+    const bend = f * f * (3 - 2 * f);
+    pose[j + 1] += bend * ((cos - 1) * y + sin * depth + lift - floor);
+    pose[j + 2] += bend * ((cos - 1) * depth - sin * y + drift);
+    if (y >= 0.055) continue;
     const w = 1 / (1 + ((pose[j + 1] - lift) / 0.012) ** 2);
     x += pose[j] * w;
     z += pose[j + 2] * w;

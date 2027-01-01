@@ -25,18 +25,24 @@ export function walkPose(
   const turn = Math.cos(angle + 0.204),
     sway = 0.027 * Math.sin(angle),
     nod = Math.sin(2 * angle + 0.37);
-  // Lower the pelvis during load transfer. The shorter legs need a little
-  // more clearance at heel strike to leave the leading knee flexed.
-  const bob = -0.004 - (compact ? 0.06 : 0.046) * Math.cos(angle) ** 2;
+  // In the two standing exports the heel sits higher than the ball.
+  // These pitches balance the heel and ball gaps on the rounded soles.
+  // Lower the pelvis with the ankle and anticipate the leading heel,
+  // keeping both knees flexed even at the end of the return swing.
+  const flat = compact ? 0.156 : 0.07;
+  const bob =
+    -(compact ? 0.024 : 0.011) -
+    (compact ? 0.046 : 0.04) * Math.cos(angle + 0.13) ** 2;
   const pose = base.slice();
   const contact: Sole[] = [];
   for (const side of [-1, 1]) {
     const q = (phase + (side < 0 ? 0.5 : 0)) % 1;
-    const { z: stride, roll, lift } = stridePose(q);
+    const { z: stride, roll: tilt, lift } = stridePose(q);
+    const roll = flat + tilt;
     // Plant the exported shoe first. The returned centre also drives the
     // contact shadow. Its rigid transform at the sole gives the actual
     // ankle target, including the height of this model's heel.
-    const sole = plant(base, pose, side, roll, lift);
+    const sole = plant(base, pose, side, roll, lift, flat);
     sole.z += stride;
     contact.push(sole);
     const footC = Math.cos(roll),
@@ -139,23 +145,33 @@ export function walkPose(
       const leg =
         (1 - arm) * (1 - seam) * (1 - smooth(y, hip - 0.2, hip + 0.025));
       if (leg > 0) {
-        const atAnkle = y < 0.21;
-        // At a knee, round the bend with a quadratic Bézier whose
-        // tangents meet both leg segments. Normalising its transverse
-        // direction keeps the cloth from collapsing into the joint.
+        // The shoe is rigid through the laces. Round the cuff into
+        // the shin on a cubic Hermite curve with matching end tangents.
+        // Simply blending the two rotations here stretches long seams
+        // and lets the short triangles of the sock poke through them.
+        const cuff = 0.16;
+        const atAnkle = y < 0.1 + cuff;
+        // The knee follows a quadratic Bézier about the joint.
         const radius = 0.164;
-        const t = atAnkle
-          ? smooth(y, 0.095, 0.198)
-          : MathUtils.clamp(0.5 + (y - knee) / (2 * radius), 0, 1);
-        const c = atAnkle ? lerp(footC, shinC, t) : lerp(shinC, thighC, t),
-          s = atAnkle ? lerp(footS, shinS, t) : lerp(shinS, thighS, t);
+        const u = MathUtils.clamp(
+          atAnkle ? (y - 0.1) / cuff : 0.5 + (y - knee) / (2 * radius),
+          0,
+          1,
+        );
+        const t = atAnkle ? u * u * (3 - 2 * u) : u;
+        const arc = u * (1 - u);
+        const curve = atAnkle ? 2 * cuff * arc * arc : radius * arc;
+        const c0 = atAnkle ? footC : shinC,
+          s0 = atAnkle ? footS : shinS,
+          dc = (atAnkle ? shinC : thighC) - c0,
+          ds = (atAnkle ? shinS : thighS) - s0;
+        const c = c0 + dc * t,
+          s = s0 + ds * t;
+        // Keep the transverse direction unit length around either bend.
         const relY = y - (atAnkle ? ankle : knee);
-        const curve = atAnkle ? 0 : radius * t * (1 - t);
         const relZ = (z - axis) / Math.sqrt(c * c + s * s);
-        const ty =
-          (atAnkle ? ay : ky) + c * relY + s * relZ + curve * (thighC - shinC);
-        const tz =
-          (atAnkle ? az : kz) - s * relY + c * relZ - curve * (thighS - shinS);
+        const ty = (atAnkle ? ay : ky) + c * relY + s * relZ + curve * dc;
+        const tz = (atAnkle ? az : kz) - s * relY + c * relZ - curve * ds;
         upperY = lerp(upperY, ty, leg);
         upperZ = lerp(upperZ, tz, leg);
       }

@@ -45,11 +45,12 @@ test("４体の衣服の縫い目と手首・靴が歩行で伸び過ぎない",
   // Ignore duplicated UV seam positions and edges shorter than 8 mm.
   // Count each undirected edge once per pose, including the longest stride.
   const bands = {
-    shoe: { limit: 0.03, n: 0, over: 0 },
+    shoe: { limit: 0.01, n: 0, over: 0 },
     wrist: { limit: 0.03, n: 0, over: 0 },
     sleeve: { limit: 0.12, n: 0, over: 0 },
     lower: { limit: 0.2, n: 0, over: 0 },
   };
+  const cuff = { limit: 0.21, n: 0, over: 0 };
   function record(b, strain) {
     b.n++;
     if (strain > b.limit) b.over++;
@@ -86,13 +87,58 @@ test("４体の衣服の縫い目と手首・靴が歩行で伸び過ぎない",
       for (const pose of poses) {
         const ratio = length(pose, a, b) / rest;
         assert.ok(ratio > 0 && ratio < 2);
-        record(band, Math.abs(ratio - 1));
+        const strain = Math.abs(ratio - 1);
+        record(band, strain);
+        if (band === bands.lower && y < 0.22) record(cuff, strain);
       }
     }
   }
+  assert.ok(cuff.n > 4000 && cuff.over / cuff.n < 0.05);
   for (const band of Object.values(bands)) {
     assert.ok(band.n > 10000);
     assert.ok(band.over / band.n < 0.05);
+  }
+});
+
+test("４体両足で踵からつま先に体重が移り、接地中に靴が滑らない", () => {
+  for (const { base, poses, tag } of people) {
+    const n = poses.length;
+    for (const side of [-1, 1]) {
+      const shoe = [];
+      for (let i = 0; i < base.count; i++)
+        if (tag[i] === 3 && side * base.getX(i) > 0 && base.getY(i) < 0.055)
+          shoe.push(i);
+      const heel = shoe.filter((i) => base.getZ(i) < 0);
+      const ball = shoe.filter((i) => base.getZ(i) > 0.115);
+      const frame = (f) => poses[(f + (side < 0 ? n / 2 : 0)) % n];
+      const gap = (part, f) => Math.min(...part.map((i) => frame(f).getY(i)));
+      assert.ok(gap(heel, 0) < 0.001 && gap(ball, 0) > 0.012);
+      for (const f of [2, 3, 4])
+        assert.ok(gap(heel, f) < 0.003 && gap(ball, f) < 0.003);
+      assert.ok(gap(ball, n / 2) < 0.001 && gap(heel, n / 2) > 0.03);
+
+      for (let f = 0; f < n; f++) {
+        const a = frame(f),
+          b = frame(f + 1);
+        for (const i of shoe) {
+          // Add the actor's forward translation, including the wrap.
+          const dz = b.getZ(i) - a.getZ(i) + 1.14 / n;
+          if (f >= n / 2) {
+            // Bound the last approach without moving the jerk to toe-off.
+            const limit = f === n - 1 ? 0.08 : f === n / 2 ? 0.1 : 0.31;
+            assert.ok(dz > 0 && dz < limit);
+            continue;
+          }
+          // Only the portion of a linear morph within 3 mm of the ground
+          // counts. A rising heel is allowed to travel over a planted toe.
+          const low = Math.min(a.getY(i), b.getY(i));
+          const high = Math.max(a.getY(i), b.getY(i));
+          if (low >= 0.003) continue;
+          const contact = high <= 0.003 ? 1 : (0.003 - low) / (high - low);
+          assert.ok(Math.abs(dz) * contact < 0.0007);
+        }
+      }
+    }
   }
 });
 
@@ -195,7 +241,7 @@ test("体格の違う４体で速歩きの補間中も膝は前、肘は後ろ�
         maxShoulder = Math.max(maxShoulder, s.y);
         const knee = direction(h, k) - direction(k, a);
         const elbow = direction(e, w) - direction(s, e);
-        assert.ok(knee > 0.03 && knee < 1.15);
+        assert.ok(knee > 0.1 && knee < 1.15);
         assert.ok(elbow > 0.04 && elbow < 0.75);
         flex = Math.max(flex, elbow);
         extended = Math.min(extended, elbow);
@@ -287,19 +333,19 @@ test("手の内側が腰の衣服を突き抜けない", () => {
 });
 
 test("２体目の長い前髪が目を隠さず、靴下が裾から突き出さない", () => {
-  const { base, tag, cloth, index } = people[1];
+  const { base, poses, tag, cloth, index } = people[1];
   const ray = new T.Ray(),
     a = new T.Vector3(),
     b = a.clone(),
     c = a.clone(),
     hit = a.clone();
-  function distance(select) {
+  function distance(select, pose = base) {
     let d = Infinity;
     for (let k = 0; k < index.length; k += 3) {
       if (!select(index[k])) continue;
-      a.fromBufferAttribute(base, index[k]);
-      b.fromBufferAttribute(base, index[k + 1]);
-      c.fromBufferAttribute(base, index[k + 2]);
+      a.fromBufferAttribute(pose, index[k]);
+      b.fromBufferAttribute(pose, index[k + 1]);
+      c.fromBufferAttribute(pose, index[k + 2]);
       if (ray.intersectTriangle(a, b, c, false, hit))
         d = Math.min(d, hit.distanceTo(ray.origin));
     }
@@ -315,22 +361,33 @@ test("２体目の長い前髪が目を隠さず、靴下が裾から突き出�
       ray.direction.set(0, 0, -1);
       assert.ok(distance((i) => tag[i] === 4) < distance((i) => tag[i] === 2));
     }
-    // Cast outwards from the ankle through the sock. Its outer surface
-    // must be inside the trouser cuff on each covered radial line.
-    let covered = 0;
-    for (let i = 0; i < base.count; i++) {
-      if (tag[i] !== 3 || base.getY(i) < 0.135 || base.getX(i) * side <= 0)
-        continue;
-      ray.origin.set(0.096 * side, base.getY(i), 0.005);
-      ray.direction.fromBufferAttribute(base, i).sub(ray.origin);
-      const r = ray.direction.length();
-      ray.direction.normalize();
-      const d = distance((k) => cloth[k] === -1);
-      if (Number.isFinite(d)) {
-        covered++;
-        assert.ok(d > r + 0.001);
+    // Cast outwards from inside the sock. Track the centre of each
+    // ring through the bend instead of casting from a stationary ankle.
+    const sock = [];
+    for (let i = 0; i < base.count; i++)
+      if (tag[i] === 3 && base.getY(i) >= 0.135 && base.getX(i) * side > 0)
+        sock.push(i);
+    assert.ok(sock.length >= 35);
+    const shift = new T.Vector3();
+    for (const i of sock) {
+      const ring = sock.filter(
+        (j) => Math.abs(base.getY(i) - base.getY(j)) < 0.03,
+      );
+      for (const pose of [base, ...poses]) {
+        shift.set(0, 0, 0);
+        for (const j of ring)
+          shift
+            .add(a.fromBufferAttribute(pose, j))
+            .sub(b.fromBufferAttribute(base, j));
+        ray.origin
+          .set(0.096 * side, base.getY(i), 0.005)
+          .addScaledVector(shift, 1 / ring.length);
+        ray.direction.fromBufferAttribute(pose, i).sub(ray.origin);
+        const r = ray.direction.length();
+        ray.direction.normalize();
+        const d = distance((k) => cloth[k] === -1 && base.getY(k) < 0.35, pose);
+        assert.ok(Number.isFinite(d) && d > r + 0.001);
       }
     }
-    assert.ok(covered >= 35);
   }
 });
