@@ -1021,3 +1021,10 @@ blender --background --factory-startup --disable-autoexec --offline-mode --threa
 
 - 名護は `PAN=8 TILT=3 WEATHER=sun,night SKY_JOBS=profile SETTLED=required node scripts/scene-gallery.mjs 5w:1850` で比較する。那覇の庇は `PAN=6 TILT=5` と `2w:7720`。見上げる方向、時刻、端末幅を合わせる。
 - `ENGINE=webkit node scripts/check-window-frame.mjs` と `ENGINE=chromium node scripts/check-window-frame.mjs` で斜めの枠を確認する。配布するシェーダーと窓画像を使う。調整前にWebKitで起きた濃度の逆転は、8条件で合計211箇所。変更後は両エンジンとも確認した808の切り替わりで0箇所だった。検査対象は限定された射影と画像で、実機のすべてのGPUを検査したものではない。
+
+### 歩行者を近くから見る
+
+- 素体と服は既存の MakeHuman HM08 4体。顔写真の貼り付けや通行人の個人識別は行わない。肌、角膜、毛先、服の反射を分けた。肌では日陰の縁がわずかに暖色になる。これらの色や姿勢、歩行位置は演出。
+- 高密度の頭部から滑らかな法線を移す。Blender 4.3.2で `scripts/actor-normals.py` の冒頭を参照。元の素体、男女のターゲットのハッシュと `walkers.bin` を確認して実行する。三角形の内側と辺上をUVと立体位置で照合し、最小二乗法で近似して頂点差分のみを保存する。`walker-skin.bin` は13,019バイト、2,599点。追加のテクスチャ読み出しや描画パスは不要。旧キャッシュ、不一致、読込失敗時は元の法線を使う。
+- 計算に使わなかった各面内の別の3点で元の高密度モデルと比較。17,316標本で4体ごとの角度誤差の中央値は4.10～4.80度から2.78～3.40度、90パーセンタイルは16.14～19.73度から12.17～14.95度になった。この値は形状を基にした陰影の近似度。人の写真との一致率は測っていない。輪郭、髪型、遠距離の簡略化は従来どおり。
+- 地上の確認は `PAN=0 WEATHER=sun SETTLED=required node scripts/scene-gallery.mjs 4w:2870,1080`。人物は固定した時刻で見比べる。カメラに対して足の高さが変わる場所では、視点座標も記録して位置の変化を分けて評価する。

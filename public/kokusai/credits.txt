@@ -42,6 +42,7 @@ street/cabins.bin は上記の2体を着座姿勢に再編集。右ハンドル�
 乗員の姿勢・操舵、窓の着色は演出で、実在の車両や運転者の記録ではありません。
 Copyright holders at release include Data Collection AB, Joel Palmius and Jonas Hauquier.
 歩行者は架空の人物です。歩行の動き、人数、衣服の色や配置は演出です。
+walker-skin.bin は上記の HM08 原形を Blender で照合し、歩行者の顔の面の向きだけを補うデータです。肌や目の光は演出です。
 
 実証区間の補完と演出
 屋根と一部の上階壁面にPLATEAU配信の写真を使用。近景では窓・外壁素材を重ねています。

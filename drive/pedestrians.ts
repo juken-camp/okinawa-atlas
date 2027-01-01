@@ -1,4 +1,11 @@
 import {
+  headDetail,
+  poseDetail,
+  readHeadDetail,
+  putHeadDetail,
+} from "./head-finish.ts";
+import { actorDaylight, actorSheen, eyeReflection } from "./skin-light.ts";
+import {
   actorSurface,
   putActorShade,
   readActorShade,
@@ -21,6 +28,8 @@ type Actors = {
   shadows: Uint16Array[];
   shade?: Uint8Array[];
   lighting?: Promise<Uint8Array[]>;
+  heads?: Int8Array[];
+  detail?: Promise<Int8Array[]>;
 };
 
 let source: Promise<Actors> | undefined;
@@ -41,22 +50,28 @@ export function loadActors() {
     // Load in parallel. A missing or stalled optional bake must not hold
     // the people back once their meshes and shadow indices are ready.
     const request = new AbortController();
-    const bake = fetch("./kokusai/walker-occlusion.bin", {
-      signal: request.signal,
-    })
-      .then((r) => (r.ok ? r.arrayBuffer() : undefined))
-      .catch(() => undefined);
+    const extra = (file: string) =>
+      fetch("./kokusai/" + file, {
+        signal: request.signal,
+      })
+        .then((r) => (r.ok ? r.arrayBuffer() : undefined))
+        .catch(() => undefined);
+    const bake = extra("walker-occlusion.bin"),
+      relief = extra("walker-skin.bin");
     source = Promise.all([body, depth])
       .then(([body, shadows]) => {
         // Start walking with a valid roughness map even if the extra
-        // 10 KiB are still in flight. Avoid a permanent loss of detail
+        // light and normal records are still in flight. Avoid a permanent loss of detail
         // on a busy phone, and don't gate the first frame on the bake.
-        const result: Actors = { body, shadows, shade: [] };
+        const result: Actors = { body, shadows, shade: [], heads: [] };
         const limit = setTimeout(() => request.abort(), 8000);
         result.lighting = bake.then((data) => {
-          clearTimeout(limit);
           return (result.shade = readActorShade(body, data));
         });
+        result.detail = relief.then(
+          (data) => (result.heads = readHeadDetail(body, data)),
+        );
+        void Promise.all([bake, relief]).then(() => clearTimeout(limit));
         return result;
       })
       .catch((e) => {
@@ -96,6 +111,7 @@ function mesh(
   group: T.Group,
   shadow?: Uint16Array,
   shade?: Uint8Array,
+  relief?: Int8Array,
 ) {
   const n = bytes.getUint32(start, true),
     count = bytes.getUint32(start + 4, true);
@@ -128,6 +144,10 @@ function mesh(
     g.setDrawRange(0, count);
   }
   g.setIndex(new T.BufferAttribute(original, 1));
+  g.setAttribute(
+    "headFinish",
+    new T.BufferAttribute(headDetail(kinds, relief), 4),
+  );
   g.setAttribute("uv", new T.BufferAttribute(uv, 2));
   g.setAttribute("garment", new T.BufferAttribute(clothes, 1));
   g.setAttribute("position", new T.BufferAttribute(base, 3));
@@ -167,13 +187,15 @@ function mesh(
     // Normalise their albedo, retaining the weave, buttons and folds.
     s.uniforms.fabricY = { value: [0.626, 0.087, 0.024, 0.087][style] };
     s.vertexShader =
-      "attribute float garment; attribute vec2 finish; varying vec3 surface; varying vec3 cut;\n" +
-      s.vertexShader.replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\nsurface=vec3(garment,finish);cut=position;",
-      );
+      "attribute float garment; attribute vec2 finish; attribute vec4 headFinish; varying vec3 surface; varying vec4 cut;\n" +
+      s.vertexShader
+        .replace("#include <morphnormal_vertex>", poseDetail)
+        .replace(
+          "#include <begin_vertex>",
+          "#include <begin_vertex>\nsurface=vec3(garment,finish);cut=vec4(position,headFinish.w);",
+        );
     s.fragmentShader =
-      "uniform float fabricY; varying vec3 surface; varying vec3 cut;\n" +
+      "uniform float fabricY; varying vec3 surface; varying vec4 cut;\n" +
       s.fragmentShader
         .replace(
           "#include <color_fragment>",
@@ -208,16 +230,15 @@ function mesh(
       #endif
       `,
         )
-        .replace(
-          "#include <roughnessmap_fragment>",
-          "#include <roughnessmap_fragment>\nroughnessFactor*=surface.z;",
-        )
+        .replace("#include <lights_physical_pars_fragment>", actorDaylight)
+        .replace("#include <roughnessmap_fragment>", actorSheen)
         // Only the indirect fill receives the baked contact term. The
         // existing sun, cast shadows and local window lighting stay live.
         .replace(
           "#include <aomap_fragment>",
           `
         #include <aomap_fragment>
+        ${eyeReflection}
         reflectedLight.indirectDiffuse*=1.-surface.y;
         reflectedLight.indirectSpecular*=1.-surface.y;
         `,
@@ -243,7 +264,7 @@ export function pedestrians(
   ground: (s: number) => number,
   clear: (s: number, d: number) => boolean,
   shadow: T.MeshBasicMaterial,
-  { body: data, shadows, shade: contactShade, lighting }: Actors,
+  { body: data, shadows, shade: contactShade, lighting, heads, detail }: Actors,
   maps: T.Texture[],
   placed?: (
     style: number,
@@ -264,12 +285,18 @@ export function pedestrians(
       group,
       shadows[i],
       contactShade?.[i],
+      heads?.[i],
     );
     start = model.end;
     return model;
   });
   if (start !== data.byteLength) throw Error("Unexpected character data");
-  if (lighting && !contactShade?.length && actors.length) {
+  function onUpload<TValue extends Int8Array | Uint8Array>(
+    promise: Promise<TValue[]>,
+    attributeName: string,
+    apply: (array: ArrayLike<number>, values: TValue) => boolean,
+  ) {
+    if (!actors.length) return;
     // One rig is disposed as a unit. A late result must never upload
     // into a closed session or change a different journey's mesh.
     const owner = actors[0].inst.geometry;
@@ -278,16 +305,13 @@ export function pedestrians(
       closed = true;
     };
     owner.addEventListener("dispose", dispose);
-    void lighting.then((shades) => {
+    void promise.then((values) => {
       owner.removeEventListener("dispose", dispose);
-      if (closed || shades.length !== actors.length) return;
+      if (closed || values.length !== actors.length) return;
       let touched = false;
       actors.forEach(({ inst }, i) => {
-        const attribute = inst.geometry.getAttribute("finish");
-        if (
-          attribute.array instanceof Uint8Array &&
-          putActorShade(attribute.array, shades[i])
-        ) {
+        const attribute = inst.geometry.getAttribute(attributeName);
+        if (apply(attribute.array, values[i])) {
           attribute.needsUpdate = true;
           touched = true;
         }
@@ -295,6 +319,18 @@ export function pedestrians(
       if (touched) invalidate?.();
     });
   }
+  if (lighting && !contactShade?.length)
+    onUpload(
+      lighting,
+      "finish",
+      (a, values) => a instanceof Uint8Array && putActorShade(a, values),
+    );
+  if (detail && !heads?.length)
+    onUpload(
+      detail,
+      "headFinish",
+      (a, values) => a instanceof Int8Array && putHeadDetail(a, values),
+    );
   const shade = shadow.clone();
   // The sun can project the head and shoulders past the narrow ankle
   // shadows. Add a broad, soft ambient lobe immediately below the body,
