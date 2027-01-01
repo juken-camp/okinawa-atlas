@@ -22,6 +22,23 @@ import { Network } from "../foot.ts";
 import { loadDistricts } from "../locality.ts";
 import { areaOf } from "../map-state.ts";
 import { routeEstimates } from "../nearby.ts";
+import { focusOptions } from "../near-control.ts";
+
+test("周辺検索の初期位置は編集しない側。名称の重複や座標の一致を区別する", () => {
+  const from = { name: "受付", kind: "待ち合わせ", lon: 127.641, lat: 26.206 };
+  const to = { ...from, lon: 127.681 };
+  assert.deepEqual(focusOptions([undefined, undefined], 1).choices, []);
+  const ends = [from, to];
+  for (const changing of [0, 1]) {
+    const options = focusOptions(ends, changing);
+    assert.equal(options.selected.point, ends[1-changing]);
+    assert.equal(options.choices.length, 2);
+    assert.deepEqual(options.choices.map(o=>o.label), ["出発地「受付」","目的地「受付」"]);
+    assert.equal(focusOptions([from,undefined], changing).selected.point, from);
+    assert.equal(focusOptions([undefined,to], changing).selected.point, to);
+    assert.equal(focusOptions([from,{...from, name:"自宅"}], changing).choices.length, 1);
+  }
+});
 
 test("明示した周辺の分類と設備条件のみ解釈。地域・駐車場・住所とは別", () => {
   for (const [q, name, kind] of [

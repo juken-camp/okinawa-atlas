@@ -19,7 +19,7 @@ export type Ride = {
   parkingAhead?: boolean;
 };
 export type Signal =
-  "ready" | "error" | "ended" | "parked" | "terrain" | "rendering" | "painted";
+  "ready" | "error" | "ended" | "parked" | "terrain" | "inset" | "rendering" | "painted";
 export type Request = {
   area: number;
   from: Coord;

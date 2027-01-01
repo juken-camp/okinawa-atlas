@@ -1112,14 +1112,59 @@ function sandLayer() {
   );
 }
 
+function wallTextures(redraw: () => void) {
+  if (!facadeMap) {
+    loadSheets(redraw);
+    concrete = streetImage(
+      "kokusai/concrete_wall_004Diffuse.webp",
+      "#817766",
+      redraw,
+    );
+    plasterNormals = streetImage(
+      "kokusai/concrete_wall_004nor_gl.webp",
+      "#8080ff",
+      redraw,
+      false,
+    );
+    mineral = streetImage(
+      "kokusai/concrete_wall_004arm.webp",
+      "#ffe300",
+      redraw,
+      false,
+    );
+    for (const tile of [concrete, plasterNormals, mineral])
+      tile.wrapS = tile.wrapT = T.RepeatWrapping;
+    // The map's aerial building layer runs without a drive or dome.
+    reflectedSky.value ??= streetImage("trip-sky.webp", "#87d9fc", redraw);
+    doors = streetImage("entrances.webp", "#acafa9", redraw);
+    doors.colorSpace = T.SRGBColorSpace;
+    doors.anisotropy = 4;
+    facadeMap = streetImage("facades.webp", "#e6dfd1", redraw);
+    facadeMap.colorSpace = T.SRGBColorSpace;
+    facadeMap.anisotropy = 4;
+  }
+}
+
 // The starting district is known before the first camera is created.
 // Reuse the vector, measured buildings, frontage and coastal fill that
 // the first street view already requests. Never prefetch an entire route.
-export function prepareArrival({ x, z }: { x: number; z: number }) {
+export function prepareArrival(
+  { x, z }: { x: number; z: number },
+  redraw: () => void,
+) {
   const key = coverKey(Math.floor(x / 128), Math.floor(z / 128));
   if (!index.includes(key)) return;
   void mapFeatures(key);
-  return { key, sand: sandLayer(), pair: primaryFacades(key) };
+  const sand = sandLayer(), pair = primaryFacades(key);
+  // Start the very same departure cell and shared material requests while
+  // the island is decoding. This map is consumed in place: no extra tile
+  // retention, even if the first path point is on a district boundary.
+  const left = Math.floor(x / 128) * 128, top = Math.floor(z / 128) * 128;
+  const ground = new Map([[key, groundSources(left, top)]]);
+  wallTextures(redraw);
+  groundTexture(redraw);
+  soilTextures(redraw);
+  return { key, sand, pair, ground };
 }
 
 export function streets(
@@ -1232,36 +1277,7 @@ export function streets(
     let outstanding = false;
     const keep = new Set<string>();
     if (active) {
-      if (!facadeMap) {
-        loadSheets(redraw);
-        concrete = streetImage(
-          "kokusai/concrete_wall_004Diffuse.webp",
-          "#817766",
-          redraw,
-        );
-        plasterNormals = streetImage(
-          "kokusai/concrete_wall_004nor_gl.webp",
-          "#8080ff",
-          redraw,
-          false,
-        );
-        mineral = streetImage(
-          "kokusai/concrete_wall_004arm.webp",
-          "#ffe300",
-          redraw,
-          false,
-        );
-        for (const tile of [concrete, plasterNormals, mineral])
-          tile.wrapS = tile.wrapT = T.RepeatWrapping;
-        // The map's aerial building layer runs without a drive or dome.
-        reflectedSky.value ??= streetImage("trip-sky.webp", "#87d9fc", redraw);
-        doors = streetImage("entrances.webp", "#acafa9", redraw);
-        doors.colorSpace = T.SRGBColorSpace;
-        doors.anisotropy = 4;
-        facadeMap = streetImage("facades.webp", "#e6dfd1", redraw);
-        facadeMap.colorSpace = T.SRGBColorSpace;
-        facadeMap.anisotropy = 4;
-      }
+      wallTextures(redraw);
       for (let i = x - 1; i <= x + 1; i++)
         for (let j = z - 1; j <= z + 1; j++) {
           const id = i + ":" + j;
@@ -1373,7 +1389,8 @@ export function streets(
       }
     }
   }
-  const loadingGround = new Map<string, ReturnType<typeof groundSources>>();
+  const loadingGround = arrival?.ground ??
+    new Map<string, ReturnType<typeof groundSources>>();
   let lastTour = "";
   let beaches = arrival?.sand;
   const draw = (

@@ -126,3 +126,48 @@ export function frameQueue(
     release,
   };
 }
+
+// The fixed fallback may expire mid-decode on a busy device. Extend only
+// when actual resources or new map tiles finish. Idle requests still get
+// the old twelve seconds, and neither redraws nor retries can trap a user.
+export function departureWait() {
+  let first = -1, until = 0, revision = -1, count = 0, ground = false;
+  let hidden = -1, released = false;
+  return {
+    reset() {
+      hidden = first = -1;
+      released = false;
+    },
+    hide(now: number) {
+      if (first >= 0 && hidden < 0) hidden = now;
+    },
+    wait(now: number, settled: boolean, completed: number, tiles: number, ready: boolean) {
+      if (settled || released) {
+        released = true;
+        return 0;
+      }
+      if (hidden >= 0) {
+        const away = Math.max(0, now - hidden);
+        first += away;
+        until += away;
+        hidden = -1;
+      }
+      if (first < 0) {
+        first = now;
+        until = first + 12_000;
+        revision = completed;
+        count = tiles;
+        ground = ready;
+      } else if (completed > revision || tiles > count || (ready && !ground)) {
+        // Allow slow assembly but leave margin under the visible-time
+        // watchdog for the next animation frame and shader compilation.
+        until = Math.max(until, Math.min(first + 74_000, now + 6400));
+        revision = Math.max(revision, completed);
+        count = Math.max(count, tiles);
+        ground ||= ready;
+      }
+      if (now >= until) released = true;
+      return Math.max(0, until - now);
+    },
+  };
+}

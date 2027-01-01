@@ -11,8 +11,8 @@ import { tripMap } from "./trip-map";
 import { openingRate, rateLabel, routeDistance, tripArrival, approachingEnd, seekGesture } from "./route-playback";
 import { stroll } from "./roam";
 import { eyeCorrection, localFloor } from "./walk-height.ts";
-import { seekPreview } from "./frame-budget.ts";
-import { assetsPending, dashboard } from "./drive-assets";
+import { departureWait, seekPreview } from "./frame-budget.ts";
+import { assetRevision, assetsPending, dashboard } from "./drive-assets";
 import type { districtScene } from "./kokusai";
 type District = Awaited<ReturnType<typeof districtScene>>;
 import { cueGraphic, maneuvers, guidance } from "./guidance";
@@ -291,15 +291,15 @@ export function tour(
     () => !high && lift === 0,
   );
   const preview = seekPreview();
+  const departure = departureWait();
   let warming = false,
-    deadline = 0,
     wake = 0;
   function readyForPaint(canvas: HTMLCanvasElement, repaintQueued: boolean) {
     updateSound();
     const mapReady = !!city || canvas.dataset.mapReady === "true";
     // The final ground tile starts the matching habitat and aerial loads.
     // Once these are ready the refreshed street furniture can invalidate
-    // the same frame again. Coalesce both steps within the original deadline.
+    // the same frame again. Coalesce both steps before revealing the street.
     const settled = mapReady && !assetsPending() && !repaintQueued;
     // mapReady covers the terrain queue. GLBs, aerial textures and their
     // follow-up rebuilds can finish later, especially after a long seek.
@@ -318,16 +318,18 @@ export function tour(
       }, Math.ceil(ms));
       return false;
     }
-    if (settled) return true;
-    // Only start the network fallback once the first camera update has
-    // selected and requested the visible map tiles. Slow synchronous GPU
-    // setup must not spend this window before there is anything to await.
-    if (!deadline) {
-      deadline = performance.now() + 12000;
-      wake = window.setTimeout(schedule, 12050);
-      return false;
-    }
-    return performance.now() >= deadline;
+    const ms = departure.wait(
+      performance.now(), settled, assetRevision(),
+      Number(canvas.dataset.tiles) || 0, mapReady,
+    );
+    if (!ms) return true;
+    // The deadline may have moved since the previous wakeup. Only arm
+    // one timer. New assets already request their own redraw.
+    wake ||= window.setTimeout(() => {
+      wake = 0;
+      schedule();
+    }, Math.ceil(ms));
+    return false;
   }
   function painted() {
     preview.reset();
@@ -599,7 +601,7 @@ export function tour(
     timeline.reset();
     previousProgress = 0;
     warming = true;
-    deadline = 0;
+    departure.reset();
     panel.classList.add("warming");
     el("waitingName").textContent = name;
     el("panorama").hidden = false;
@@ -786,6 +788,7 @@ export function tour(
   };
   document.addEventListener("visibilitychange", () => {
     if (active && document.hidden) {
+      if (warming) departure.hide(performance.now());
       scrub.reset();
       pause();
     }

@@ -1511,3 +1511,22 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
  .place-toolbar{position:static;padding-top:8px}
  [data-kind="places-dialog"] .dialog-body{scroll-padding-block-start:8px}
 }
+.search-focus:not([hidden]){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;
+  margin:10px 0 8px;padding:4px;background:#eef6f7;border-radius:16px;
+}
+.search-focus button{
+  display:grid;align-content:start;text-align:left;gap:2px;min-width:0;
+  background:transparent;color:#34536a;border-radius:12px;
+  padding:7px 10px;line-height:1.35;min-height:50px;
+}
+.search-focus button[aria-pressed=true]{background:var(--deep);color:#fff}
+.search-focus button span{font-size:11px;font-weight:600;letter-spacing:.025em}
+/* A four-match list and a full list must not move the same switch. */
+dialog:has(.search-focus) {height:100dvh}
+.search-focus button strong{
+  color:inherit;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;
+  overflow:hidden;overflow-wrap:anywhere;line-break:strict;font-size:14px;font-weight:760;
+}
+#rideStatus,#placeCount{overflow-wrap:anywhere}

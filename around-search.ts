@@ -110,6 +110,7 @@ export function findAround(
   address: AddressMatches,
   catalog: Amenities | undefined,
   missing: boolean,
+  reference?: string,
 ) {
   const { at, label } = centre(query.name, origin, address, missing);
   if (at && areaOf(at) < 0)
@@ -123,7 +124,8 @@ export function findAround(
     };
   const inside = (p: Point) =>
     areaOf(p) === areaOf(at) && distance(at, p) <= radius;
-  const scope = label + "から半径" + radius + "m（直線）";
+  const anchor = !query.name && reference ? reference : label;
+  const scope = anchor + "から半径" + radius + "m（直線）";
   if (query.service) {
     if (!catalog)
       return { places: [], note: "設備情報を取得できませんでした。" };

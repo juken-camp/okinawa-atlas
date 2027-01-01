@@ -428,7 +428,7 @@ export function launch(input: Launch) {
     );
     const q = box("rideSearch") as HTMLInputElement;
     attachPlaces(q, savedPlaces(), true);
-    const ref = ends[n] ?? ends[n ? 0 : 1];
+    const ref = ends[n ? 0 : 1] ?? ends[n];
     searchAt(q,ref,true,(ps,note,hints) => {
       if (token !== task) return;
       const key = q.value.trim();
@@ -450,7 +450,7 @@ export function launch(input: Launch) {
             `<button class="place-row" data-ride="select" data-i="${i}"><span class="kind">${safe(p.kind)}</span><span>${pointName(p)}<small>${addressCaption(p.kind) || safe(officeCaption(p) || placeDistrict(p) || "沖縄県")}${p.ref ? "・2022年度資料" : ""}</small>${placeHint(hints[i])}${p.amenity?`<small class="amenity-info">${safe(p.amenity)}</small>`:""}</span>${icon("right", 16)}</button>`,
         )
         .join("");
-    });
+    }, { ends, changing: n, status: box("rideStatus") });
   }
   function select(n: End, p?: Point) {
     if (p) ends[n] = p;
@@ -520,6 +520,7 @@ export function launch(input: Launch) {
        <strong>地図を読み込んでいます</strong>
        <div class="ride-stages"><span aria-current="step">地図</span><span>街並み</span><span>描画</span></div>
       </div>
+      <p class="ride-hint">景色をドラッグすると、周囲を見渡せます</p>
       <small>試験版 ・ 運転案内には使えません${gaps ? "<br>" + safe(gaps) + "<br>計算できた区間のみを再生します" : ""}</small>
       <div class="ride-courtesy" hidden>出発地点付近　© OpenStreetMap contributors</div>
      </div>
@@ -556,9 +557,9 @@ export function launch(input: Launch) {
         .querySelector<HTMLButtonElement>("[data-ride=start]")
         ?.focus({ preventScroll: true });
     };
-    // Copy the actual departure inset once. It already has the neighbourhood
-    // streets, north arrow and course. No extra tile request or GPU context.
-    // Keep the ticket usable with an older or unavailable embedded player.
+    // Copy the real inset before the street is complete, then refresh it
+    // once as the detailed tiles arrive. No extra map or GPU context.
+    // The rendering message alone still works with a cached player.
     function departure() {
       try {
         const host = screen.querySelector<HTMLCanvasElement>(".ride-glance canvas");
@@ -574,7 +575,7 @@ export function launch(input: Launch) {
       }
     }
     const stage = watchPaint(session.signal, () => exit(true));
-    let phase = 0;
+    let phase = 0, glanced = false;
     cancelPlayback = () => exit();
     box("rideCancel").onclick = cancelPlayback;
     screen.addEventListener("cancel", (e) => {
@@ -603,6 +604,12 @@ export function launch(input: Launch) {
               phase = 1;
               stage(2);
               advance(1);
+            }
+            break;
+          case "inset":
+            if (sent && phase === 1 && !glanced) {
+              glanced = true;
+              departure();
             }
             break;
           case "rendering":

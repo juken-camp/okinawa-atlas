@@ -53,6 +53,7 @@ async function run(ride: Ride) {
     ended = false,
     painted = false,
     announced = false,
+    sharedInset = false,
     playing = false,
     awaitingStart = false;
   function stop(signal: Signal) {
@@ -98,7 +99,7 @@ async function run(ride: Ride) {
   const first = ride.route.path[0];
   const arrival = ride.pilot
     ? undefined
-    : prepareArrival(project(first.lon, first.lat));
+    : prepareArrival(project(first.lon, first.lat), schedule);
   const terrain = await island;
   if (ended) return;
   inform("terrain");
@@ -156,6 +157,12 @@ async function run(ride: Ride) {
       const texels=shadows(now,painted,moving,budget.level);
       if (sun.castShadow) shadowResolution(sun,texels);
       const eye = player.frame(now, W, H, canvas);
+      // The island overview and the real route are already on the 2D
+      // inset. Give the parent this first look while street work continues.
+      if (!sharedInset) {
+        sharedInset = true;
+        inform("inset");
+      }
       if (moving && (software || budget.level > 0)) skipLampShadow(scene);
       distant?.(eye, canvas);
       if (!player.city) drawStreets(eye, 0.01, false, false, canvas, true);

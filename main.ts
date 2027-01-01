@@ -707,7 +707,7 @@ function choosePoint(end:TripEnd,category=""){
    el("placeCount").textContent=note||(q?"候補 "+(ps.length>=24?"上位":"")+ps.length+"件":other?"もう一方の地点の近く":current?"指定地点の近く":"地図の中心付近")
    el("places").innerHTML=placeNames(ps,hints)||'<div class="blank"><p>町名や短い施設名でお試しください。</p><button class="light" data-act="pick">地図で指定する</button></div>'
    compareRoads?.(ps)
- })
+ },{ends:end==="from"?[current,other]:[other,current],changing:end==="from"?0:1,status:el("placeCount")})
  if(category)input.blur()
 }
 function originDialog(context:typeof onOrigin="plan"){

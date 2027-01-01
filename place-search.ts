@@ -15,6 +15,7 @@ import {
 import { coordinateSearch } from "./coordinates.ts";
 import { afterPress } from "./place-activation.ts";
 import { aroundQuery, findAround } from "./around-search.ts";
+import { aroundFocus, type TripScope } from "./near-control.ts";
 import { placeHints } from "./place-hints.ts";
 import type { Coord } from "./foot.ts";
 import { addressInput, parseAddress } from "./address-search.ts";
@@ -35,6 +36,7 @@ export function searchAt(
   ref: Point | undefined,
   campuses: boolean,
   display: (places: Point[], note: string, hints: readonly string[]) => void,
+  scope?: TripScope,
 ) {
   let missing = false,
     loading = true;
@@ -88,14 +90,18 @@ export function searchAt(
     }
   }
   let around: ReturnType<typeof aroundQuery>;
+  const focus = scope && aroundFocus(scope, () => redraw());
   const redraw = addressInput(input, (result) => {
     const { points, message, fallback, exclusive } = result;
     const q = input.value.trim();
+    const choice = focus?.(!!around && !around.name);
     if (around) {
       if (around.service) getAmenities();
       if (loading || message?.endsWith("確認中…") || (around.service && !catalog))
         return deliver(q, [], "周辺を確認中…");
-      const nearby = findAround(around, origin, result, catalog, missing);
+      const nearby = findAround(
+        around, choice?.point ?? origin, result, catalog, missing, choice?.label,
+      );
       return deliver(q, nearby.places, nearby.note, nearby.at);
     }
     // A coordinate is already a point. Do not promote an unrelated POI

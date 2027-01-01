@@ -4,7 +4,7 @@ import * as T from "three";
 import { instanceView } from "../drive/instance-view.ts";
 import { indexLevel } from "../drive/index-level.ts";
 import { buildingView, shellRange } from "../drive/building-view.ts";
-import { frameBudget, frameQueue, seekPreview } from "../drive/frame-budget.ts";
+import { departureWait, frameBudget, frameQueue, seekPreview } from "../drive/frame-budget.ts";
 
 test("端末別の上限、待ち時間、静止時の精細さ、動き出しと回復を分ける", () => {
   const budget = frameBudget(false, true);
@@ -416,4 +416,48 @@ test("一時停止後も処理中のフレームを積み増さない。描画�
   fallback.submitted(1, true);
   assert.ok(fallback.available(2));
   fallback.release();
+});
+
+test("出発時の低速な読み込みでは素材・地形の完了だけで猶予を更新し、揃い次第表示", () => {
+  const gate = departureWait();
+  // WebKit trace, relative to the first terrain request.
+  assert.equal(gate.wait(0, false, 1, 0, false), 12000);
+  assert.equal(gate.wait(6800, false, 27, 0, false), 6400);
+  assert.equal(gate.wait(8898, false, 29, 1, false), 6400);
+  assert.equal(gate.wait(10711, false, 29, 1, false), 4587);
+  assert.equal(gate.wait(12446, false, 32, 1, false), 6400);
+  assert.equal(gate.wait(13800, false, 32, 2, false), 6400);
+  assert.equal(gate.wait(14000, false, 32, 2, true), 6400);
+  assert.equal(gate.wait(14021, true, 33, 2, true), 0);
+});
+
+test("欠損・中断・地図の再描画により覆いが残らない。徒歩と車の切替では別の待ち時間", () => {
+  const gate = departureWait();
+  for (let t = 120; t < 13000; t += 50) {
+    assert.equal(gate.wait(t, false, 9, 1, false), Math.max(0, 12120-t));
+  }
+  assert.equal(gate.wait(13500, false, 10, 2, true), 0);
+  gate.reset();
+  assert.equal(gate.wait(16000, true, 20, 1, true), 0);
+  assert.equal(gate.wait(16100, false, 20, 1, true), 0);
+  gate.reset();
+  assert.equal(gate.wait(17000, false, 20, 1, true), 12000);
+  assert.equal(gate.wait(27000, false, 20, 0, false), 2000);
+  assert.equal(gate.wait(27600, false, 20, 1, true), 1400);
+  for (let n = 1; n <= 45; n++) {
+    const now = 28000 + n * 1600;
+    assert.equal(gate.wait(now, false, 20+n, 2, true), Math.max(0, Math.min(6400, 91000-now)));
+  }
+});
+test("ほかのアプリに移動した時間は出発準備の猶予に含めない", () => {
+  const gate = departureWait();
+  assert.equal(gate.wait(450, false, 1, 0, false), 12000);
+  gate.hide(4450);
+  gate.hide(24450);
+  assert.equal(gate.wait(104450, false, 1, 0, false), 8000);
+  assert.equal(gate.wait(105450, false, 1, 0, false), 7000);
+  assert.equal(gate.wait(112450, false, 1, 0, false), 0);
+  gate.reset();
+  assert.equal(gate.wait(112500, false, 2, 1, true), 12000);
+  assert.equal(gate.wait(112501, true, 2, 1, true), 0);
 });

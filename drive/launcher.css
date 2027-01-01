@@ -314,9 +314,12 @@ body:has(#app.direct-drive) .drive-dialog::backdrop {
   padding: var(--safe-top) max(12px, env(safe-area-inset-right))
     max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   gap: 10px;
+  /* The upper half of the existing equirectangular sky. The opaque
+     gradient underneath also covers the iframe if textures are missing. */
   background:
-    radial-gradient(ellipse at 95% 78%, #a5eade70, transparent 54%),
-    linear-gradient(174deg,#d2f2ff, #f8fffe 56%,#cbf3ee);
+    linear-gradient(180deg, #70d9ff0a 4%,#c9f2ff44 22%,#dcf7ffed 43%,#e6faff 49%,#f4feff 72%,#c6f0e9 100%),
+    url("/trip-sky.webp") center top / cover,
+    linear-gradient(184deg,#90d6f9,#effcff);
 }
 .ride-starting button {
   grid-row: 1;
@@ -325,7 +328,10 @@ body:has(#app.direct-drive) .drive-dialog::backdrop {
   min-width: 68px;
   background: white;
   box-shadow: var(--drop);
+  color:var(--navy);
 }
+#rideCancel:focus-visible {outline: 2px solid var(--deep);outline-offset: 2px}
+.ride-hint {font-size:13px;margin:1px 0 11px;color:#345b6f;font-weight:550}
 .ride-loading {
   grid-row: 2;
   display:grid;
@@ -444,6 +450,7 @@ body:has(#app.direct-drive) .drive-dialog::backdrop {
 }
 @media (max-width:360px),(max-height:480px){
   .ride-loading {padding:12px; margin-bottom:0}
+  .ride-hint {display:none}
   .ride-card {margin-bottom:13px;gap:10px;padding:7px 9px 7px 7px}
   .ride-itinerary b {font-size:16px}
   .ride-origin {font-size:12px}

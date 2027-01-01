@@ -1000,6 +1000,68 @@ async function branchChoice(p,mobile,urls) {
  assert.ok(!urls.some(u=>/24[.]79674|那覇空港の近く|宮古マクラム/.test(decodeURI(u))))
 }
 
+async function driveScope(p,mobile,urls) {
+ p.setDefaultTimeout(95000)
+ await p.goto(base+"#route")
+ const edit=k=>p.locator(".every-end."+k+" button").first().click()
+ const rows=p.locator("#places .place-row")
+ for(const [k,q] of [["from","那覇空港"],["to","那覇市役所"]]){
+   await edit(k)
+   await p.fill("#placeQuery",q)
+   await rows.first().filter({hasText:q}).click()
+ }
+ await ready(p)
+ await p.click('[data-act=transport][data-key=car]')
+ await ready(p)
+ const check=async(drive)=>{
+   const modal=drive?"#driveDialog":"#modal"
+   const status=p.locator(drive?"#rideStatus":"#placeCount")
+   const field=p.locator(drive?"#rideSearch":"#placeQuery")
+   const picks=drive?p.locator("#rideMatches .place-row"):rows
+   const group=p.locator(modal+" .search-focus")
+   const sides=group.locator("button")
+   const branch=()=>picks.filter({hasText:"国内線1F店"}).first()
+   await field.fill("近くのコンビニ")
+   await status.filter({hasText:"出発地「那覇空港」から半径800m"}).waitFor()
+   await branch().waitFor()
+   assert.equal(await sides.first().getAttribute("aria-pressed"),"true")
+   const activeName=group.locator("button[aria-pressed=true] strong")
+   const checkInk=async()=>assert.ok(await activeName.evaluate(e=>
+     getComputedStyle(e).color==="rgb(255, 255, 255)"&&e.getBoundingClientRect().width>20))
+   await checkInk()
+   const y=(await group.boundingBox()).y
+   await snap(p,drive?"drive-from-area":"route-from-area")
+   await sides.last().click()
+   await status.filter({hasText:"目的地「那覇市役所」から半径800m"}).waitFor()
+   assert.equal(await branch().count(),0)
+   assert.ok(await picks.count()>0)
+   await checkInk()
+   assert.ok(Math.abs((await group.boundingBox()).y-y)<1.5,"the scope switch remains in place")
+   await snap(p,drive?"drive-to-area":"route-to-area")
+   assert.ok(await p.locator(modal).evaluate(e=>e.scrollWidth<=e.clientWidth+1))
+   // An explicitly named centre always wins, including after a switch.
+   await field.fill("那覇空港の近くのコンビニ")
+   await branch().waitFor()
+   assert.equal(await group.isVisible(),false)
+   await field.fill("近くのコンビニ")
+   await status.filter({hasText:"目的地「那覇市役所」"}).waitFor()
+   await sides.first().click()
+   await branch().waitFor()
+ }
+ await edit("to")
+ await check(false)
+ await p.keyboard.press("Escape")
+ await p.waitForSelector("#placeQuery",{state:"hidden"})
+ await ready(p)
+ await act(p,"drive","#travelResult")
+ await rideComputed(p)
+ await ride(p,"point").last().click()
+ await check(true)
+ await ride(p,"back").click()
+ await rideComputed(p)
+ assert.match(await read(p,".ride-points"),/那覇空港[\s\S]*那覇市役所/)
+ assert.ok(!urls.some(u=>/drive[.]html|近くのコンビニ|那覇市役所/.test(decodeURI(u))))
+}
 async function driveCivic(p,mobile,urls) {
  p.setDefaultTimeout(95000)
  await p.goto(base+"#route")
@@ -2841,9 +2903,26 @@ async function driveCover(p){
  await snap(p,"ticket-start")
  await send("terrain")
  await state("街並み")
+ const inset=p.locator(".ride-glance canvas")
+ assert.equal(await inset.isVisible(),false)
+ await send("inset")
+ await inset.waitFor()
+ await state("街並み")
+ await snap(p,"ticket-inset")
+ // The street map has finished in the meantime. Repeated messages
+ // must not replace the card, but the rendering stage should refresh it.
+ await frame.locator("canvas").evaluate(c=>{
+   const ctx=c.getContext("2d")
+   ctx.fillStyle="#ff7700"
+   ctx.fillRect(0,0,40,40)
+ })
+ await send("inset")
+ await frames(p)
+ const pixel=()=>inset.evaluate(c=>[...c.getContext("2d").getImageData(10,10,1,1).data])
+ assert.deepEqual(await pixel(),[32,167,174,255])
  await send("rendering")
  await state("描画")
- const inset=p.locator(".ride-glance canvas")
+ assert.deepEqual(await pixel(),[255,119,0,255])
  await snap(p,"ticket-draw")
  assert.equal(await inset.isVisible(),true)
  assert.deepEqual(await inset.evaluate(c=>[...c.getContext("2d").getImageData(70,40,1,1).data]),[32,167,174,255])
@@ -3166,6 +3245,7 @@ try{
    await run("driveAround",w,driveAround)
    await run("branchChoice",w,branchChoice)
    await run("driveCivic",w,driveCivic)
+   await run("driveScope",w,driveScope)
    await run("driveNamedDestinations",w,driveNamedDestinations)
    await run("driveAddresses",w,driveAddresses)
    await run("driveCoordinates",w,driveCoordinates)
