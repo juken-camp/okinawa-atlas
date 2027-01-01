@@ -3,6 +3,7 @@ import { bearing } from "./grades.ts";
 import { levelAt } from "./spans.ts";
 import {
   approachCurve,
+  runningStation,
   bridgeCut,
   outwardGrade,
   type Landing,
@@ -13,6 +14,10 @@ import { BRIDGE, SIDEWALK, UNPAVED } from "../street-profile.ts";
 
 const { clamp, smoothstep, lerp } = T.MathUtils;
 type Height = (x: number, z: number) => number;
+export type TurnLinks = Map<
+  Link,
+  { index: number; seat: number; pivot?: Node }
+>;
 type Grade = (
   x: number,
   z: number,
@@ -30,6 +35,7 @@ function trace(
   sign: number,
   reach: number,
   seated: boolean,
+  turn?: TurnLinks,
 ) {
   const front = (s.forward ? 1 : -1) * sign;
   const to = front > 0 ? e.b : e.a;
@@ -41,6 +47,7 @@ function trace(
   const enter = new Map<Node, number>([[to, length]]);
   const segments = new Set<Link>([e]);
   const queue = [to];
+  let mouth: { pivot: Node; d: number } | undefined;
   const ax = s.dx * sign,
     az = s.dz * sign;
   // Settle the shortest distance to each incident node. Bound work
@@ -59,7 +66,13 @@ function trace(
       const q = otherEnd(edge, p);
       if (q === otherEnd(e, to)) continue;
       const ahead = ((q.x - s.x) * ax + (q.z - s.z) * az) * 69;
-      if (ahead < -1.5) continue;
+      // Through a turn, only the confirmed bridge-bound chain may
+      // inherit the grade. Keep the opposite carriageway independent.
+      if (turn) {
+        const link = turn.get(edge);
+        if (link?.index !== s.index) continue;
+        if (link.pivot === p) mouth = { pivot: p, d };
+      } else if (ahead < -1.5) continue;
       segments.add(edge);
       const m = d + edge.metres;
       if (m < (enter.get(q) ?? Infinity)) {
@@ -130,6 +143,7 @@ function trace(
   };
   return {
     segments,
+    mouth,
     along,
     distance(row: Link, x: number, z: number) {
       const d = along(row, x, z);
@@ -141,7 +155,14 @@ function trace(
         const a = (x - p.x) * 69,
           b = (z - p.z) * 69;
         const u = Math.hypot(a, b);
-        const f = clamp((u - plane.w) / (p.links.length === 2 ? 4 : 19), 0, 1);
+        let f = clamp((u - plane.w) / (p.links.length === 2 ? 4 : 19), 0, 1);
+        // Let a short arm reach its own tangent before its next
+        // mitre. The far road cannot inherit a turn it never made.
+        if (turn && p.links.length >= 3) {
+          const m = (a * row.dx + b * row.dz) * (p === row.a ? 1 : -1);
+          const lip = Math.min(4.25, row.metres * 0.4);
+          f = Math.max(f, smoothstep(m, lip, row.metres - lip));
+        }
         // Ease out. A symmetric ease accelerates the middle of the
         // branch just as it rotates off the junction's tangent plane.
         level = lerp(
@@ -219,6 +240,7 @@ function extension(
   height: Height,
   end: number,
   joint?: Landing,
+  turnLinks?: TurnLinks,
 ) {
   const e = s.link;
   if (!e || e.kind > 10 || e.structure) return;
@@ -226,9 +248,10 @@ function extension(
   const p = geo.attributes.position;
   const origin = p.getY(s.index * 2) * 69 - 0.018;
   const offset = joint?.setback;
+  const formation = offset ? runningStation(offset, joint?.turn) : 0;
   const slope =
     joint && offset
-      ? (levelAt(joint.span, joint.m) - 0.012 - origin) / offset
+      ? (levelAt(joint.span, joint.m) - 0.012 - origin) / formation
       : clamp(
           ((p.getY(s.index * 2) - p.getY(prior.index * 2)) * 69) /
             Math.abs(s.m - prior.m),
@@ -260,7 +283,14 @@ function extension(
   const reach = offset
     ? offset + 0.5
     : clamp(110 + delta * 14 + hillside * 168, 165, 450);
-  const { segments, distance, along } = trace(s, e, sign, reach, !!offset);
+  const { segments, distance, along, mouth } = trace(
+    s,
+    e,
+    sign,
+    reach,
+    !!offset,
+    joint?.turn ? turnLinks : undefined,
+  );
   // Integrate the outgoing grade for a short transition, then merge
   // progressively onto the local terrain. The same curve reaches all
   // arms at a junction, independent of the way they are digitised.
@@ -269,22 +299,24 @@ function extension(
   const curve =
     joint && offset && offset > 8
       ? approachCurve(
-          offset,
-          -slope * offset,
+          formation,
+          -slope * formation,
           outwardGrade(joint),
           !!joint.path,
         )
       : undefined;
   const target = (d: number, ground: number) => {
     if (offset) {
-      const u = Math.min(d, offset);
+      const u = joint?.turn
+        ? formation - runningStation(Math.max(0, offset - d), joint.turn)
+        : Math.min(d, offset);
       if (!curve) return (origin + u * slope) / 69;
       const { tangent, run } = curve;
-      const bend = Math.max(0, u + run - offset);
+      const bend = Math.max(0, u + run - formation);
       return (
         (origin -
           u * tangent +
-          (tangent + slope) * offset * (bend / run) ** 2) /
+          (tangent + slope) * formation * (bend / run) ** 2) /
         69
       );
     }
@@ -308,7 +340,18 @@ function extension(
     );
   };
   const grade: Grade = (x, z, row, base) => {
-    if (!segments.has(row)) return;
+    if (!segments.has(row)) {
+      // Seat the other two lips on the same flat patch. Do not
+      // transmit this grade to another junction or cut its terrain.
+      if (
+        !mouth ||
+        (row.a !== mouth.pivot && row.b !== mouth.pivot) ||
+        Math.hypot(x - mouth.pivot.x, z - mouth.pivot.z) * 69 >
+          Math.min(row.metres - 1, row.width * 2)
+      )
+        return;
+      return target(mouth.d, base);
+    }
     const m = distance(row, x, z);
     if (m <= 0 || m >= reach) return;
     // Roll is set by the road, not by the hillside under each tyre.
@@ -388,6 +431,7 @@ export function continuation(
   geo: T.BufferGeometry,
   height: Height,
   terrain: number[][],
+  turnLinks?: TurnLinks,
 ) {
   const paths: Grade[] = [];
   const n = geo.attributes.position.count / 2 - 1;
@@ -409,7 +453,22 @@ export function continuation(
       const cuts = terrain[end];
       for (const road of [s, opposite(s)]) {
         if (!road || (joint && road !== s)) continue;
-        const path = extension(road, prior, geo, height, end, joint);
+        // A rounded endpoint may match the crossing arm in plan.
+        // Only trace a turn from the last confirmed link on its route.
+        let source = road;
+        if (joint?.turn && turnLinks)
+          for (const [link, { index, seat }] of turnLinks)
+            if (index === s.index && Math.abs(seat) <= link.metres + 0.05)
+              source = { ...s, link, forward: end ? seat < 0 : seat > 0 };
+        const path = extension(
+          source,
+          prior,
+          geo,
+          height,
+          end,
+          joint,
+          turnLinks,
+        );
         if (!path) continue;
         paths.push(path.grade);
         for (const v of path.cuts) cuts.push(v);

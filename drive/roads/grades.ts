@@ -11,6 +11,7 @@ import type { Graph } from "./network.ts";
 import { sameBank, type Formation } from "./formations.ts";
 import {
   approachCurve,
+  runningStation,
   landingAt,
   landingGrade,
   outwardGrade,
@@ -367,11 +368,10 @@ export function fitGrades(
     // The shared sidewalk is 17 mm above the span datum, including
     // its raised curb relative to the recessed background asphalt.
     const landing = field.ends.get(i);
-    const delta = landing
-      ? (landing.walkDistance ?? landing.setback ?? 0) * riseAt(landing)
-      : 0;
+    const raw = landing?.walkDistance ?? landing?.setback;
+    const d = runningStation(raw ?? 0, landing?.turn);
+    const delta = landing ? d * riseAt(landing) : 0;
     let y = levelAt(s.span, s.m) + (span?.path ? 0.029 : 0) + delta;
-    const d = landing?.walkDistance ?? landing?.setback;
     if (landing && d && d > 8) {
       // An independent sidewalk may have its own mapped embankment.
       if (
@@ -553,7 +553,10 @@ export function fitGrades(
       // A trip ending in the first 1.5 m has no next station
       // on the measured span. Use the abutment tangent instead.
       const tip = marks.get(end);
-      const d = joint?.walkDistance ?? joint?.setback;
+      const d = runningStation(
+        joint?.walkDistance ?? joint?.setback ?? 0,
+        joint?.turn,
+      );
       const rise =
         joint && d && d > 8
           ? step *
@@ -572,7 +575,12 @@ export function fitGrades(
               : y - p.getY(2 * (end - sign)) * 69;
       if (joint) {
         if (sign !== (end ? -1 : 1)) continue;
-        if (landingGrade(g, end, step, y, rise, initial, marks, write))
+        // A confirmed turning road has a flat junction in its path.
+        // Keep the same station transform on both sides of the pin.
+        if (
+          !joint.turn &&
+          landingGrade(g, end, step, y, rise, initial, marks, write)
+        )
           continue;
       }
       const count = Math.ceil(
@@ -580,11 +588,22 @@ export function fitGrades(
       );
       const target = end + sign * count;
       const targetY = initial(target);
+      const turn = joint?.turn;
+      const offset = joint?.setback ?? 0;
+      const start = d;
+      const run = turn
+        ? runningStation(offset + count * step, turn) - start
+        : count * step;
       const slope = (initial(target + sign) - initial(target - sign)) * 0.5;
       for (let k = 1; ; k++) {
         const i = end + sign * k;
         if (i < 0 || i > n || held(i)) break;
-        const t = Math.min(k / count, 1),
+        const t = Math.min(
+            turn
+              ? (runningStation(offset + k * step, turn) - start) / run
+              : k / count,
+            1,
+          ),
           u = 1 - t;
         const base = initial(i);
         const estimate =
@@ -592,7 +611,7 @@ export function fitGrades(
             ? base
             : startY +
               (targetY - startY) * t * t * (3 - 2 * t) +
-              count * t * u * (rise * u - slope * t);
+              (turn ? run / step : count) * t * u * (rise * u - slope * t);
         // Do not cut a new trench in the hill on the landward side.
         const goal =
           startY >= initial(end) ? Math.max(base, estimate) : estimate;

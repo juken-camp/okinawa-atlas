@@ -16,7 +16,7 @@ import type { Levels } from "./overpasses.ts";
 import { leadEdges, fitLeads } from "./bridge-lead.ts";
 import { approachBanks } from "./approach-banks.ts";
 import { landward } from "./landward.ts";
-import { continuation } from "./continuation.ts";
+import { continuation, type TurnLinks } from "./continuation.ts";
 import { pavedMedians } from "./infill.ts";
 import { fitMargins, type BankArm } from "./bank-shoulder.ts";
 import { approachSeats } from "./landings.ts";
@@ -62,12 +62,13 @@ function surface(
   terrain: number[][],
   paths?: Graph,
   levels?: Levels,
+  turnLinks?: TurnLinks,
 ) {
   const bankSide =
     geo.userData.formations || graph.approaches
       ? entries(graph, !!geo.userData.formations)
       : undefined;
-  const beyond = continuation(samples, geo, height, terrain);
+  const beyond = continuation(samples, geo, height, terrain, turnLinks);
   if (beyond)
     landward(
       graph,
@@ -84,6 +85,12 @@ function surface(
   const hit = { index: -1, mix: 0, dist: 0 };
   const pos = geo.attributes.position;
   const swept = roadbed(geo, samples);
+  let pivots: Set<Node> | undefined;
+  if (turnLinks)
+    for (const { pivot } of turnLinks.values())
+      if (pivot) (pivots ??= new Set()).add(pivot);
+  const lipOfTurn = (p: Node, x: number, z: number, w: number) =>
+    pivots?.has(p) && Math.hypot(p.x - x, p.z - z) * 69 <= w;
   return (x: number, z: number, e: Link, supported = carry) => {
     if (e.fill) {
       const { bank, start, end } = e.fill;
@@ -119,9 +126,15 @@ function surface(
         p.links.some(
           (q) => q !== e && q.metres <= 7.2 && close(q.a === p ? q.b : q.a),
         ));
+    // Keep the first row on each incident arm level under the
+    // overlap. The far end of the median can still grade freely.
+    const joint =
+      pivots &&
+      next !== undefined &&
+      (lipOfTurn(e.a, x, z, e.width) || lipOfTurn(e.b, x, z, e.width));
     const far = guard
       ? STRUCTURE
-      : next !== undefined && !atMouth(e.a) && !atMouth(e.b)
+      : joint || (next !== undefined && !atMouth(e.a) && !atMouth(e.b))
         ? FIXED
         : FREE;
     if (!closest(x, z, hit)) return { y: next ?? ground, gap: 2, pin: far };
@@ -162,7 +175,7 @@ function surface(
     const apron = Math.min(8.4, edge + Math.max(1, lip));
     const terminal =
       (index === 0 && mix === 0) || (index === samples.length - 2 && mix === 1);
-    if (next !== undefined && terminal)
+    if (next !== undefined && (terminal || turnLinks?.has(e) || joint))
       return { y: next, gap: Math.min(2, d - edge - 1), pin: FIXED };
     if (s.opposite?.link === e)
       return { y: h - 0.018 / 69, gap: 2, pin: FIXED };
@@ -279,6 +292,28 @@ export function buildBranches(
     fillRanges: number[] = [],
     groundRanges: number[] = [];
   let roof: { spans: number[]; cap: Set<number> } | undefined;
+  let medians: Set<Link> | undefined;
+  let landingMouths: Map<Node, Link> | undefined;
+  let dryEnds: Map<Link, { seat: number; index: number }> | undefined;
+  let bankArms: BankArm[] | undefined;
+  let turnLinks: TurnLinks | undefined;
+  if (geo.userData.landings && samples.length)
+    for (const s of [samples[0], samples[samples.length - 1]]) {
+      const joint = bearing(geo, s.index);
+      if (joint?.setback)
+        approachSeats(graph, joint, (link, seat, mouth, median) => {
+          const pivot = median
+            ? link.a === median.a || link.a === median.b
+              ? link.a
+              : link.b
+            : undefined;
+          const end = { seat, index: s.index, pivot };
+          if (joint.turn) (turnLinks ??= new Map()).set(link, end);
+          if (median) (medians ??= new Set()).add(median);
+          if (mouth) (landingMouths ??= new Map()).set(mouth, link);
+          (dryEnds ??= new Map()).set(link, end);
+        });
+    }
   const baseProject = surface(
     graph,
     carry,
@@ -288,6 +323,7 @@ export function buildBranches(
     terrain,
     paths,
     levels,
+    turnLinks,
   );
   // On a separate sidewalk, also seat the neighbouring carriageway
   // to its own abutment. Only connected links qualify, never crossings.
@@ -461,18 +497,6 @@ export function buildBranches(
       : undefined;
   let dryLinks: Set<number> | undefined;
   let bearingFaces: Set<number> | undefined;
-  let landingMouths: Map<Node, Link> | undefined;
-  let dryEnds: Map<Link, { seat: number; index: number }> | undefined;
-  let bankArms: BankArm[] | undefined;
-  if (geo.userData.landings && samples.length)
-    for (const s of [samples[0], samples[samples.length - 1]]) {
-      const joint = bearing(geo, s.index);
-      if (joint?.setback)
-        approachSeats(graph, joint, (link, seat, mouth) => {
-          if (mouth) (landingMouths ??= new Map()).set(mouth, link);
-          (dryEnds ??= new Map()).set(link, { seat, index: s.index });
-        });
-    }
   // Two neighbouring T junctions can be only a lane-width apart.
   // Keep the lip of a minor branch on the through tangent instead of
   // relaxing the whole approach towards the next street's elevation.
@@ -552,9 +576,13 @@ export function buildBranches(
       detail && geo.userData.graded && !fit && !widths.has(e)
         ? shortTurn(e, driven, project, height, graph, paths, shore)
         : undefined;
+    // Refine the near mouth of a confirmed median separately so
+    // its slope towards the other carriageway cannot cut the turn.
     const parts = arm
       ? arm.marks.length - 1
-      : Math.ceil(metres / (slab ? 3.5 : fit ? 2.35 : 7.2));
+      : Math.ceil(
+          metres / (slab ? 3.5 : fit ? 2.35 : medians?.has(e) ? 4 : 7.2),
+        );
     // Sample the actual trip end on its ground link. A coarse cell
     // straddling this point can cut across the change of grade even
     // when both underlying profiles meet to within millimetres.

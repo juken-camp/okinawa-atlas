@@ -2,7 +2,13 @@ import { MathUtils, type BufferGeometry } from "three";
 import { maxGradeStep, easeCrests } from "./corner-grades.ts";
 import { otherEnd, type Graph, type Link, type Node } from "./network.ts";
 import { levelAt, type Span, type Located } from "./spans.ts";
-import { BRIDGE, UNPAVED, ONE_WAY, laneCount } from "../street-profile.ts";
+import {
+  BRIDGE,
+  UNPAVED,
+  ONE_WAY,
+  laneCount,
+  NO_WALK,
+} from "../street-profile.ts";
 
 // The routed line can terminate exactly on the approach side of the
 // bearing. Requiring a *second* sample on the structure would leave
@@ -33,6 +39,9 @@ function incident(p: Node, span: Span, m: number, x: number, z: number) {
 }
 export type Landing = Located & {
   setback?: number;
+  // Signed distance from the abutment to the corner. Positive
+  // when the confirmed one-way arm leads away from the bridge.
+  turn?: number;
   path?: Pick<Span, "line">;
   walkDistance?: number;
   axis?: { nx: number; nz: number };
@@ -90,34 +99,132 @@ function ahead(p: Node, edge: Link, along: number): Link | undefined {
   return through;
 }
 
-function* approachLinks(root: Node, deck: Link) {
+function atGrade(q: Link) {
+  return (
+    q.kind <= 10 &&
+    !q.structure &&
+    !q.fill &&
+    !(q.bits & (BRIDGE | UNPAVED)) &&
+    !q.detail?.foot &&
+    !q.detail?.layer &&
+    !q.detail?.dm
+  );
+}
+function leaves(q: Link, p: Node) {
+  return (q.a === p) !== !!q.detail?.reverse;
+}
+
+// A divided highway can meet the bridge at a pair of junctions.
+// Require one straight, non-walkable connector between the two
+// opposite one-way carriageways. A painted X alone is not evidence.
+function dualTurn(p: Node, road: Link, turn: number) {
+  if (p.links.length !== 4 || road.bits & ONE_WAY || laneCount(road.bits) < 2)
+    return;
+
+  const median = p.links.find(
+    (q) =>
+      q !== road &&
+      q.kind === road.kind &&
+      q.width === road.width &&
+      q.bits & NO_WALK &&
+      !(q.bits & ONE_WAY),
+  );
+  if (
+    !median ||
+    !atGrade(median) ||
+    laneCount(median.bits) !== laneCount(road.bits) ||
+    median.metres < road.width ||
+    median.metres > road.width * 3 ||
+    (road.dx * median.dx + road.dz * median.dz) *
+      ((road.a === p) === (median.a === p) ? -1 : 1) <
+      0.98
+  )
+    return;
+  const other = otherEnd(median, p);
+  if (other.links.length !== 3) return;
+  const outward = turn > 0;
+  let active: Link | undefined;
+  for (const node of [p, other]) {
+    let enters = 0;
+    for (const e of node.links) {
+      if (e === median || e === road) continue;
+      if (
+        !atGrade(e) ||
+        !(e.bits & ONE_WAY) ||
+        laneCount(e.bits) < 2 ||
+        e.kind <= road.kind ||
+        Math.abs(road.dx * e.dx + road.dz * e.dz) > 0.4
+      )
+        return;
+      if (
+        active &&
+        (e.kind !== active.kind ||
+          e.width !== active.width ||
+          laneCount(e.bits) !== laneCount(active.bits) ||
+          (active.dx * e.dx + active.dz * e.dz) *
+            (!!e.detail?.reverse === !!active.detail?.reverse ? 1 : -1) *
+            (node === p ? 1 : -1) <
+            0.97)
+      )
+        return;
+      const outgoing = leaves(e, node);
+      if (!outgoing) enters++;
+      if (node === p && (!active || outgoing === outward)) active = e;
+    }
+    if (enters !== 1) return;
+  }
+  if (active) return { arm: active, median };
+}
+
+function* approachLinks(root: Node, deck: Link, turn?: number) {
+  let turned = false;
+  const outward = (turn ?? 0) > 0;
   let p = root,
     edge = deck,
     along = 0;
   for (let j = 0; j < 18; j++) {
-    const e = ahead(p, edge, along);
+    const corner =
+      turn && !turned && along >= 18 ? dualTurn(p, edge, turn) : undefined;
+    const e = corner?.arm ?? ahead(p, edge, along);
     if (!e) break;
     // Measure the bearing against its real first approach segment.
     // The trip endpoint can already be on the far side of a bend.
     const direction = (edge.a === p) === (e.a === p) ? -1 : 1;
     const bend = along >= 18 && p.links.length === 2 && e.width === edge.width;
     if (
-      (edge.dx * e.dx + edge.dz * e.dz) * direction <= (bend ? 0.8 : 0.88) ||
-      e.kind > 10 ||
-      e.kind !== deck.kind ||
-      e.structure ||
-      e.fill ||
-      e.bits & (BRIDGE | UNPAVED) ||
-      e.detail?.foot ||
-      e.detail?.layer ||
-      e.detail?.dm
+      (!corner &&
+        (edge.dx * e.dx + edge.dz * e.dz) * direction <= (bend ? 0.8 : 0.88)) ||
+      !atGrade(e) ||
+      (!corner && e.kind !== (turned ? edge.kind : deck.kind)) ||
+      (turned &&
+        (!(e.bits & ONE_WAY) ||
+          e.width !== edge.width ||
+          laneCount(e.bits) !== laneCount(edge.bits) ||
+          leaves(e, p) !== outward))
     )
       break;
-    yield { e, p, along };
+    if (corner) turned = true;
+    yield { e, p, along, turned, median: corner?.median };
     along += e.metres;
     p = otherEnd(e, p);
     edge = e;
   }
+}
+
+// A right-angle turn cannot carry the longitudinal grades of
+// both roads across the same junction. Hold the mouth of each road
+// level and ease back to the true distance and tangent. Reuse this
+// station for the live trip and its continuation across the joint.
+export function runningStation(station: number, turn?: number) {
+  if (!turn) return station;
+  const c = Math.abs(turn),
+    x = station - c;
+  const reach = Math.min(c, 22),
+    margin = 5,
+    run = reach - margin;
+  if (Math.abs(x) >= reach) return station;
+  const t = Math.max(0, (Math.abs(x) - margin) / run);
+  return c + Math.sign(x) * t * t * (reach * (3 - 2 * t) - run * (1 - t));
 }
 
 // Blend from the bridge tangent into a bounded ground grade. A
@@ -154,7 +261,7 @@ export function outwardGrade({ span, m }: Landing, height = levelAt(span, m)) {
 export function approachSeats(
   graph: Graph,
   tip: Landing,
-  collect: (e: Link, signed: number, mouth?: Node) => void,
+  collect: (e: Link, signed: number, mouth?: Node, median?: Link) => void,
 ) {
   if (!tip.setback) return;
   for (const bridge of graph.links.values()) {
@@ -163,7 +270,11 @@ export function approachSeats(
     const root =
       tip.m === start ? bridge.a : tip.m === end ? bridge.b : undefined;
     if (!root) continue;
-    for (const { e, p, along } of approachLinks(root, bridge)) {
+    for (const { e, p, along } of approachLinks(
+      root,
+      bridge,
+      Math.sign(tip.turn ?? 0),
+    )) {
       const distance = tip.setback - along;
       if (distance <= 0) break;
       // A terminal section may still overlap the next junction.
@@ -182,7 +293,11 @@ export function approachSeats(
         )
           ? q
           : undefined;
-      collect(e, p === e.a ? distance : -distance, mouth);
+      const median =
+        tip.turn && Math.abs(along + e.metres - Math.abs(tip.turn)) < 0.01
+          ? dualTurn(q, e, tip.turn)?.median
+          : undefined;
+      collect(e, p === e.a ? distance : -distance, mouth, median);
     }
     return;
   }
@@ -234,6 +349,109 @@ function shortRoad(
   }
 }
 
+// The routing polyline rounds a corner, and its first tangent can
+// match either arm. Check every actual sample against this directed
+// chain and its arclength, including a point beyond the junction.
+function turnSeat(
+  root: Node,
+  deck: Link,
+  end: number,
+  k: number,
+  step: number,
+  active: Link | undefined,
+  x: (i: number) => number,
+  z: (i: number) => number,
+  turn: number,
+  n: number,
+) {
+  if (!active || k < 2) return;
+  const links = [...approachLinks(root, deck, turn)];
+  const j = links.findIndex((t) => t.turned);
+  if (j < 1) return;
+  const front = links[j - 1].e;
+  const limit = Math.min(n, Math.max(k, Math.ceil(8 / step)));
+  const { p: pivot, median } = links[j];
+  if (median && (active === front || active === median)) {
+    // The routed trip can continue through the median to the other
+    // carriageway. Verify the entire near part of the crossing and
+    // stop at the connector. Do not infer what happens beyond it.
+    const i = end ? end - limit : limit;
+    const a = (x(i) - pivot.x) * 69,
+      b = (z(i) - pivot.z) * 69;
+    const m = (a * median.dx + b * median.dz) * (median.a === pivot ? 1 : -1);
+    if (
+      m > 0.45 &&
+      m < median.metres &&
+      Math.abs(a * median.dz - b * median.dx) <= 0.46
+    ) {
+      links[j].e = median;
+      links.length = j + 1;
+    }
+  }
+  const { e: arm, along: corner } = links[j];
+  const u = front.b === pivot ? 1 : -1,
+    v = arm.a === pivot ? 1 : -1;
+  const dx = front.dx * u + arm.dx * v,
+    dz = front.dz * u + arm.dz * v;
+  const scale = (dx * dx + dz * dz) / 2;
+  let first = 0,
+    observed = false;
+  for (let sample = 0; sample <= limit; sample++) {
+    const index = end ? end - sample : sample;
+    let best = 0.46,
+      at: number | undefined,
+      hit: Link | undefined;
+    for (let i = j - 1; i < links.length; i++) {
+      const { e, p, along } = links[i];
+      const a = (x(index) - p.x) * 69,
+        b = (z(index) - p.z) * 69;
+      const sign = e.a === p ? 1 : -1;
+      const d = MathUtils.clamp((a * e.dx + b * e.dz) * sign, 0, e.metres);
+      const gap = Math.hypot(a - d * e.dx * sign, b - d * e.dz * sign);
+      if (gap > best) continue;
+      // Project the chord onto the sum of the two unit directions.
+      // Its dot with either is 1 + cos(angle), so dividing by this
+      // factor recovers the two segment lengths added together.
+      const distance =
+        first < corner && i === j
+          ? (((x(index) - x(end)) * dx + (z(index) - z(end)) * dz) * 69) / scale
+          : along + d - first;
+      if (sample && Math.abs(distance - step * sample) > 0.35) continue;
+      best = gap;
+      at = along + d;
+      hit = e;
+    }
+    if (at === undefined) return;
+    if (!sample) {
+      // Leave longer, straight trips to the normal matcher.
+      if (corner - at > arm.width) return;
+      if (arm === median && at > corner) {
+        // Allow the existing 35 cm vertex tolerance but end the
+        // background seat on the inbound link, never a side arm.
+        if (at > corner + 0.35) return;
+        at = corner;
+      }
+      first = at;
+    }
+    if (sample <= 1 && hit === active) observed = true;
+    if (
+      sample >= (arm === median ? limit : k) &&
+      at > corner + 0.45 &&
+      (observed ||
+        (pivot.links.includes(active) &&
+          !!(active.bits & ONE_WAY) &&
+          hit === arm &&
+          Math.abs(first - corner) < 1))
+    )
+      // Centre the level patch between the two junction mouths
+      // when the route actually crosses the median.
+      return {
+        first,
+        corner: (corner + (arm === median ? arm.metres / 2 : 0)) * turn,
+      };
+  }
+}
+
 export function landingAt(
   g: BufferGeometry,
   span: Span,
@@ -275,16 +493,37 @@ export function landingAt(
         continue;
       }
       if (span.pair || g.userData.under?.[index]) continue;
-      const setback = shortRoad(
-        p,
-        e,
-        index,
-        k,
-        step,
-        graph.match({ x: at, z: az }, dx / d, dz / d),
-        x,
-        z,
-      );
+      const active = graph.match({ x: at, z: az }, dx / d, dz / d);
+      const direct = shortRoad(p, e, index, k, step, active, x, z);
+      const turn =
+        !g.userData.walk && reach > 18 && (direct === undefined || direct > 18)
+          ? index
+            ? -1
+            : 1
+          : undefined;
+      let candidate;
+      if (turn) {
+        const near = index ? index - 1 : 1;
+        const a = x(near) - at,
+          b = z(near) - az,
+          len = Math.hypot(a, b);
+        const local = len
+          ? graph.match({ x: at, z: az }, a / len, b / len)
+          : undefined;
+        candidate = turnSeat(
+          p,
+          e,
+          index,
+          k,
+          step,
+          local ?? active,
+          x,
+          z,
+          turn,
+          n,
+        );
+      }
+      const setback = candidate?.first ?? direct;
       if (setback !== undefined && setback > 0 && setback <= reach) {
         const road = p.links[0] === e ? p.links[1] : p.links[0];
         const sign = (p === road.a ? 1 : -1) * (m > 0 ? 1 : -1);
@@ -293,6 +532,7 @@ export function landingAt(
           m,
           along,
           setback,
+          turn: candidate?.corner,
           axis: { nx: sign * road.dz, nz: -sign * road.dx },
         };
       }
