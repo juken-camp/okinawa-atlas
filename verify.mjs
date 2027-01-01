@@ -1261,3 +1261,4 @@ import "./tests/camera-track.test.mjs";
 import "./tests/drive-comparison.test.mjs";
 import "./tests/head-finish.test.mjs";
 import "./tests/campus-address.test.mjs";
+import "./tests/walk-focus.test.mjs";

@@ -132,6 +132,7 @@ export function bearings(
       limit(lo - margin, -1.2, 1.2),
       limit(hi + margin, -1.2, 1.2),
     );
+    const level = offset;
     if (lift > 0) {
       // More of the route is visible from above, including the approach.
       const upper = path.meanYaw(
@@ -140,13 +141,13 @@ export function bearings(
       );
       offset = mix(offset, limit(wrap(upper - local), -1.4, 1.4), lift);
     }
-    return { lane, yaw: local + offset, turn };
+    return { lane, yaw: local + offset, turn, liftTurn: offset - level };
   }
   const gaze = azimuth + turn * (car ? 0.49 : 0.41);
   const upper = tangent(7, 15);
   const yaw =
     gaze + lift * wrap((upper.lengthSq() > 0.1 ? yawOf(upper) : gaze) - gaze);
-  return { lane, yaw, turn };
+  return { lane, yaw, turn, liftTurn: yaw - gaze };
 }
 
 // Keep a point on the outgoing street within the narrow phone view.

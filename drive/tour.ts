@@ -7,6 +7,7 @@ import { streetClock } from "./street-clock.ts";
 import { advanceLift, bearings, cameraPath, steadyCamera, smoothReturn } from "./journey-camera";
 import { canLook, eyeFov, lookDrag, lookTilt } from "./camera-look";
 import { viewerPoint } from "./camera-track.ts";
+import { walkFocus } from "./walk-focus.ts";
 import { roadGeometry } from "./roads/ribbon.ts";
 import { tripMap } from "./trip-map";
 import { openingRate, rateLabel, routeDistance, tripArrival, approachingEnd, seekGesture } from "./route-playback";
@@ -334,6 +335,7 @@ export function tour(
   }
   function painted() {
     preview.reset();
+    currentRoute?.focus?.painted();
     if (wake) clearTimeout(wake);
     wake = 0;
     if (!warming) return;
@@ -425,6 +427,9 @@ export function tour(
       ribbon,
       road,
       length: route.length,
+      focus: walking && !city
+        ? walkFocus({ at, points, lengths, length: route.length })
+        : undefined,
       turns: maneuvers(at, route.length),
       blocked: sightline(at, route.length, walking, g, lengths),
     };
@@ -840,6 +845,7 @@ export function tour(
       swayRate,
       lane: dir,
       yaw: gaze,
+      liftTurn,
       turn,
     } = stabilize.follow(l, progress, {
       car,
@@ -945,13 +951,16 @@ export function tour(
       T.MathUtils.clamp(rise, -0.045, 0.045) - eye - 0.009,
       0.23,
     );
-    const { heading, grade } = stabilize.advance(
+    const { heading: nominal, grade } = stabilize.advance(
       gaze,
       wantedGrade,
       fraction * l.length,
       dt,
       reduced.matches,
     );
+    const heading = l.focus?.heading(
+      l.ribbon.geometry.getAttribute("offsetM"), fraction, nominal, blend, liftTurn,
+    ) ?? nominal;
     const bank =
       reduced.matches || roam.active
         ? 0
