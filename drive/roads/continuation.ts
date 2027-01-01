@@ -1,7 +1,7 @@
 import * as T from "three";
 import { bearing } from "./grades.ts";
 import { levelAt } from "./spans.ts";
-import { bridgeCut, type Landing } from "./landings.ts";
+import { bridgeCut, outwardGrade, type Landing } from "./landings.ts";
 import type { Station } from "./openings.ts";
 import { otherEnd, type Link, type Node } from "./network.ts";
 import { BRIDGE, SIDEWALK, UNPAVED } from "../street-profile.ts";
@@ -230,8 +230,15 @@ function extension(
   // Integrate the outgoing grade for a short transition, then merge
   // progressively onto the local terrain. The same curve reaches all
   // arms at a junction, independent of the way they are digitised.
+  // The approach interpolates the level and tangent at the bearing.
+  // At a short end it reduces to the old almost-linear profile.
+  const approach =
+    joint && offset && offset > 8 ? slope + outwardGrade(joint) : 0;
   const target = (d: number, ground: number) => {
-    if (offset) return (origin + slope * Math.min(d, offset)) / 69;
+    if (offset) {
+      const u = Math.min(d, offset);
+      return (origin + u * (slope + approach * (1 - u / offset))) / 69;
+    }
     const tangent = Math.min(9, d);
     const distance = tangent * (1 - tangent / 18);
     const base = origin + slope * distance;

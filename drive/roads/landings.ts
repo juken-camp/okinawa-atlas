@@ -38,14 +38,41 @@ export type Landing = Located & {
   axis?: { nx: number; nz: number };
 };
 
-// Trace from a mapped bearing only, along its sole paved continuation.
-// A junction, crossing, level change or independent sidewalk ends it.
+// Past the first clear length, permit only a unique through arm
+// across a level T junction. Do not infer a turn from proximity.
+function ahead(p: Node, edge: Link, along: number): Link | undefined {
+  if (p.links.length === 2)
+    return p.links[0] === edge ? p.links[1] : p.links[0];
+  if (along < 18 || p.links.length !== 3) return;
+  let through: Link | undefined;
+  for (const e of p.links) {
+    if (e === edge) continue;
+    if (
+      e.kind > 10 ||
+      e.structure ||
+      e.fill ||
+      e.bits & (BRIDGE | UNPAVED) ||
+      e.detail?.layer ||
+      e.detail?.foot ||
+      e.detail?.dm
+    )
+      return;
+    const d =
+      (e.dx * edge.dx + e.dz * edge.dz) *
+      ((edge.a === p) === (e.a === p) ? -1 : 1);
+    if (!through && d > 0.96 && e.kind === edge.kind) through = e;
+    else if (Math.abs(d) > 0.4) return;
+  }
+  return through;
+}
+
 function* approachLinks(root: Node, deck: Link) {
   let p = root,
     edge = deck,
     along = 0;
-  for (let j = 0; j < 4 && p.links.length === 2; j++) {
-    const e: Link = p.links[0] === edge ? p.links[1] : p.links[0];
+  for (let j = 0; j < 8; j++) {
+    const e = ahead(p, edge, along);
+    if (!e) break;
     // Measure the bearing against its real first approach segment.
     // The trip endpoint can already be on the far side of a bend.
     const direction = (edge.a === p) === (e.a === p) ? -1 : 1;
@@ -66,6 +93,11 @@ function* approachLinks(root: Node, deck: Link) {
     p = otherEnd(e, p);
     edge = e;
   }
+}
+
+// Outward tangent of the last three surveyed metres.
+export function outwardGrade({ span, m }: Landing, height = levelAt(span, m)) {
+  return (height - levelAt(span, m + (m === 0 ? 3 : -3))) / 3;
 }
 
 // Rebuild the short seat from the current graph. An earlier tile's
@@ -136,12 +168,18 @@ export function landingAt(
   if (n < 2 || (index !== 0 && index !== n)) return;
   const x = (i: number) => (v.getX(i * 2) + v.getX(i * 2 + 1)) * 0.5;
   const z = (i: number) => (v.getZ(i * 2) + v.getZ(i * 2 + 1)) * 0.5;
+  // Beyond the immediate joint, require both the survey grade and
+  // the raw ground profile. A fragment without either is ambiguous.
+  const reach =
+    Number.isFinite(g.userData.relief?.[index]) && span.grade?.length >= 2
+      ? 42
+      : 18;
   const at = x(index),
     az = z(index);
   for (const tip of [span.line[0], span.line[span.line.length - 1]]) {
     const [u, w, m] = tip;
     const distance = Math.hypot(at - u / 128, az - w / 128) * 69;
-    if (distance > 18) continue;
+    if (distance > reach) continue;
     const k = Math.min(n, Math.max(1, Math.round(4.5 / step)));
     const j = index ? index - k : k;
     const dx = x(j) - at,
@@ -169,7 +207,7 @@ export function landingAt(
         x,
         z,
       );
-      if (setback !== undefined && setback > 0 && setback <= 18) {
+      if (setback !== undefined && setback > 0 && setback <= reach) {
         const road = p.links[0] === e ? p.links[1] : p.links[0];
         const sign = (p === road.a ? 1 : -1) * (m > 0 ? 1 : -1);
         return {

@@ -9,7 +9,12 @@ import { recut } from "../verge.ts";
 import { BRIDGE } from "../street-profile.ts";
 import type { Graph } from "./network.ts";
 import { sameBank, type Formation } from "./formations.ts";
-import { landingAt, landingGrade, type Landing } from "./landings.ts";
+import {
+  landingAt,
+  landingGrade,
+  outwardGrade,
+  type Landing,
+} from "./landings.ts";
 
 type PointOn<T> = {
   span: T;
@@ -333,9 +338,7 @@ export function fitGrades(
         levelAt(joint.span, joint.m) -
         levelAt(joint.span, joint.m + (joint.m ? -1 : 1))
       );
-    const top =
-      joint.setback || y === undefined ? levelAt(joint.span, joint.m) : y;
-    return (top - levelAt(joint.span, joint.m + (joint.m === 0 ? 3 : -3))) / 3;
+    return outwardGrade(joint, joint.setback ? undefined : y);
   };
   const active: number[] = [];
   for (let i = first; i <= last; i++) {
@@ -361,9 +364,9 @@ export function fitGrades(
       ? (landing.walkDistance ?? landing.setback ?? 0) * riseAt(landing)
       : 0;
     let y = levelAt(s.span, s.m) + (span?.path ? 0.029 : 0) + delta;
-    const d = landing?.walkDistance;
+    const d = landing?.walkDistance ?? landing?.setback;
     if (landing && d && d > 8) {
-      // The sidewalk may already be on its own mapped embankment.
+      // An independent sidewalk may have its own mapped embankment.
       if (
         bank?.path &&
         !!bank.span.end === !!landing.m &&
@@ -373,7 +376,8 @@ export function fitGrades(
       else if (!fills.size) {
         // Through trips already start the approach taper at the
         // bearing. Avoid extrapolating the bridge slope all the way
-        // across an ordinary, unsurveyed landing.
+        // across an ordinary, unsurveyed landing. Keep the direct road
+        // tangent for the first few metres of a short bend.
         const base = y - delta;
         const dir = i ? -1 : 1;
         const run = T.MathUtils.clamp(
@@ -395,7 +399,9 @@ export function fitGrades(
         const adjusted = T.MathUtils.lerp(
           y,
           estimate,
-          T.MathUtils.smoothstep(d, 8, 14),
+          landing.path
+            ? T.MathUtils.smoothstep(d, 8, 14)
+            : T.MathUtils.smoothstep(d, 12, 21),
         );
         const tangent = T.MathUtils.clamp(
           (2 * (adjusted - base)) / d - slope,
@@ -528,11 +534,13 @@ export function fitGrades(
       // A trip ending in the first 1.5 m has no next station
       // on the measured span. Use the abutment tangent instead.
       const tip = marks.get(end);
-      const d = joint?.walkDistance;
+      const d = joint?.walkDistance ?? joint?.setback;
       const rise =
         joint && d && d > 8
           ? step *
-            ((2 * (y - levelAt(joint.span, joint.m) - 0.029)) / d -
+            ((2 *
+              (y - levelAt(joint.span, joint.m) - (joint.path ? 0.029 : 0))) /
+              d -
               riseAt(joint))
           : tip?.path && !held(end - sign)
             ? walkRise(tip)
