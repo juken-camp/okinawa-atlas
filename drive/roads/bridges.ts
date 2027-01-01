@@ -1,5 +1,5 @@
 import type { Details, SectionPoint } from "./details.ts";
-import { deckTail, tailAxis } from "./deck-tail.ts";
+import { deckTail, tailAxis, tailShift } from "./deck-tail.ts";
 import type { Pickets } from "./pickets.ts";
 import type { Station } from "./openings.ts";
 import { alignment, levelAt, type Span } from "./spans.ts";
@@ -535,15 +535,19 @@ function pairedDeck(
   if (atA && (atA.before || atA.after)) completeDeck(atA, b, slats, a, knots);
   if (atB && (atB.before || atB.after))
     completeDeck(atB, b, slats, z, knots.map((m) => total - m).reverse());
+  const left = medianEdge(atA, a),
+    right = medianEdge(atB, z);
   loft(b, mid, knots, (s) => {
     const w = room(s) * 0.5;
+    const near = Math.max(0.24, w + (left?.(s.m) ?? 0));
+    const far = Math.max(0.24, w + (right?.(total - s.m) ?? 0));
     return [
-      [-w - 0.16, -0.51, 0x757b76],
-      [-w - 0.12, 0.136, 0x999b8e],
-      [-w + 0.11, 0.172, 0xb4b5a6],
-      [w - 0.11, 0.172, 0xb4b5a6],
-      [w + 0.12, 0.136, 0x999b8e],
-      [w + 0.16, -0.51, 0x757b76],
+      [-far - 0.16, -0.51, 0x757b76],
+      [-far - 0.12, 0.136, 0x999b8e],
+      [-far + 0.11, 0.172, 0xb4b5a6],
+      [near - 0.11, 0.172, 0xb4b5a6],
+      [near + 0.12, 0.136, 0x999b8e],
+      [near + 0.16, -0.51, 0x757b76],
     ];
   });
   const base = pair.tower ? 8.4 : 9.1;
@@ -616,7 +620,43 @@ function pairedDeck(
   return seats.length - 1;
 }
 
+// The two routed centrelines and the grid for the paired support
+// structure are independently quantised. Use only the lateral residual
+// of the active side to fit its median kerb, in its own stationing.
+function medianEdge(interval: Interval | undefined, at: Alignment) {
+  if (!interval?.lane) return;
+  const rows = interval.lane
+    .map((s) => {
+      const m = s.span!.m,
+        p = at(m);
+      const delta = 69 * ((s.x - p.x) * p.nx + (s.z - p.z) * p.nz);
+      return { m, delta };
+    })
+    .sort((a, b) => a.m - b.m);
+  const before = interval.before && tailShift(interval.before.tip);
+  const after = interval.after && tailShift(interval.after.tip);
+  const first = rows[0],
+    last = rows[rows.length - 1];
+  return (m: number) => {
+    if (m < first.m) return first.delta * (before?.weight(m) ?? 0);
+    if (m > last.m) return last.delta * (after?.weight(m) ?? 0);
+    let i = 0,
+      j = rows.length - 1;
+    while (i + 1 < j) {
+      const k = (i + j) >>> 1;
+      if (rows[k].m < m) i = k;
+      else j = k;
+    }
+    const a = rows[i],
+      b = rows[j];
+    return b.m === a.m
+      ? a.delta
+      : a.delta + (b.delta - a.delta) * ((m - a.m) / (b.m - a.m));
+  };
+}
+
 type Interval = {
+  lane?: Station[];
   span: Span;
   from: number;
   to: number;
@@ -860,6 +900,7 @@ export function bridges(
       range.from = Math.min(range.from, m);
       range.to = Math.max(range.to, m);
     } else ranges.set(span.way, { span, from: m, to: m });
+    if (span.pair) (ranges.get(span.way)!.lane ??= []).push(s);
   }
   // If the trip begins or ends on a span, the street mesh beyond
   // that endpoint remains visible. Carry the girder, pavement support

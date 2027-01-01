@@ -28,7 +28,7 @@ async function crosses(t, reverse, reach) {
         const v = x.stripe;
         assert.equal(v.n, 6);
         assert.equal(v.bad + v.missing + v.unmarked, 0, JSON.stringify(v));
-        if (!t.key) assert.equal(v.close, 0, JSON.stringify(v));
+        assert.equal(v.close, 0, JSON.stringify(v));
         if (last) assert.deepEqual(x, last);
         last = x;
       }
