@@ -3,9 +3,18 @@ import { plant, stridePose, type Sole } from "./footing.ts";
 
 const { smoothstep: smooth, lerp } = MathUtils;
 
-// The four clothed exports use two skeletons. Coordinates are metres in
-// their standing pose, with +Z forward. Rotate a limb in its YZ plane
-// about its joint to avoid stretching the limb.
+// The four fitted outfits share two standing skeletons. Give each a
+// posture. Width and rise offset a shoulder in metres. Angles are radians.
+// The waist, sleeves, collar and hair follow the same movement as the body.
+const postures = [
+  { width: -0.007, rise: 0.012, lean: 0.025, roll: 0.016, gaze: 0.063, arc: 0.2, bend: 0.146, lag: 0.23 },
+  { width: -0.013, rise: -0.009, lean: 0.009, roll: 0.022, gaze: -0.093, arc: 0.221, bend: 0.238, lag: 0.29 },
+  { width: 0.015, rise: -0.008, lean: 0.095, roll: 0.013, gaze: -0.044, arc: 0.245, bend: 0.282, lag: 0.32 },
+  { width: 0.009, rise: 0.008, lean: 0.072, roll: 0.018, gaze: 0.103, arc: 0.19, bend: 0.132, lag: 0.19 },
+];
+
+// Coordinates are metres in the standing pose with +Z forward. Rotate
+// each limb about its joint in the YZ plane to keep its length.
 export function walkPose(
   base: Float32Array,
   arms: Float32Array,
@@ -33,6 +42,15 @@ export function walkPose(
   const bob =
     -(compact ? 0.024 : 0.011) -
     (compact ? 0.046 : 0.04) * Math.cos(angle + 0.13) ** 2;
+  const gait = postures[style];
+  const pitch = gait.lean + 0.006 * Math.sin(2 * angle + gait.lag);
+  const rollTorso = gait.roll * Math.sin(angle - gait.lag);
+  const glance = gait.gaze - 0.011 * turn;
+  const chin = 0.023 + 0.68 * gait.lean - pitch + 0.011 * nod;
+  const cPitch = Math.cos(pitch), sPitch = Math.sin(pitch);
+  const cRoll = Math.cos(rollTorso), sRoll = Math.sin(rollTorso);
+  const cHead = Math.cos(glance), sHead = Math.sin(glance);
+  const cChin = Math.cos(chin), sChin = Math.sin(chin);
   const pose = base.slice();
   const contact: Sole[] = [];
   for (const side of [-1, 1]) {
@@ -74,15 +92,20 @@ export function walkPose(
 
     // The arm swings opposite the leg. The forearm comes forward about
     // the elbow before the whole arm turns about the shoulder.
-    const swing = -side * Math.cos(angle + 0.09);
-    const reach = (style < 2 ? 0.235 : 0.211) * swing;
-    // Let the forearm finish its swing slightly after the shoulder.
-    const flex = 0.116 - side * 0.097 * Math.cos(angle - 0.15);
+    const beat = angle + 0.09 + side * 0.031;
+    const swing = -side * Math.cos(beat);
+    const reach = pitch + gait.arc * (1 - side * 0.034) * swing;
+    // Let one forearm carry slightly higher. The elbow still leads
+    // the hand and the hand hangs from the shoulder as the torso leans.
+    const flex =
+      gait.bend + side * 0.024 - side * 0.097 * Math.cos(beat - gait.lag);
     // The exported hands lie close to the trouser seams. Open the arm
     // slightly at the shoulder as it passes the hip, then let the hand
-    // return inwards during the forward swing.
+    // return inwards during the forward swing. Compensate for shoulder
+    // width using the approximate inverse length of a relaxed arm.
     const spread =
-      (compact ? 0.111 : 0.05) * (1 - 0.48 * smooth(swing, 0.15, 0.85));
+      ((compact ? 0.111 : 0.05) - 1.45 * gait.width) *
+      (1 - 0.48 * smooth(swing, 0.15, 0.85));
     // Ease the wrist inward at each end of the swing. Keep the original
     // arc through the hips and the original sleeve at the shoulder.
     const tuck = (compact ? 0.048 : 0.085) * swing ** 4;
@@ -174,6 +197,37 @@ export function walkPose(
         const tz = (atAnkle ? az : kz) - s * relY + c * relZ - curve * ds;
         upperY = lerp(upperY, ty, leg);
         upperZ = lerp(upperZ, tz, leg);
+      }
+      // Pitch from the waist, roll into the supporting side and let the
+      // head counter the pitch about the neck. The shoes and the entire
+      // planted-leg solve stay in the world-aligned pelvis frame.
+      const weight = lerp(smooth(y, hip, hip + 0.22), 1, arm);
+      if (weight > 0) {
+        // Taper the fit into the neck and waist. Move both arms from
+        // their shoulder sockets, keeping hands clear of the trouser seam.
+        const shirt =
+          smooth(y, hip, shoulder - 0.16) *
+          (1 - smooth(y, shoulder - 0.03, shoulder + 0.1));
+        pose[j] += gait.width * lerp(shirt * x / 0.2, side, arm);
+        upperY += gait.rise * lerp(smooth(y, hip, shoulder), 1, arm);
+        upperZ += 3.5 * gait.width * (z - axis) * shirt * (1 - arm);
+        const neck = smooth(y, shoulder + 0.045, shoulder + 0.135);
+        if (neck > 0) {
+          const hx = pose[j] - 0.6 * sway;
+          const hy = upperY - shoulder - 0.09 - bob - gait.rise;
+          const hz = upperZ - axis - 0.025;
+          const f = hz * cChin + hy * sChin;
+          pose[j] += neck * (hx * (cHead - 1) + f * sHead);
+          upperY += neck * (hy * (cChin - 1) - hz * sChin);
+          upperZ += neck * (f * cHead - hx * sHead - hz);
+        }
+        const rx = pose[j] - sway,
+          ry = upperY - hip - bob,
+          rz = upperZ - axis;
+        const up = cPitch * ry - sPitch * rz;
+        pose[j] += weight * ((cRoll - 1) * rx - sRoll * up);
+        upperY += weight * (sRoll * rx + cRoll * up - ry);
+        upperZ += weight * (sPitch * ry + (cPitch - 1) * rz);
       }
       pose[j + 1] = upperY;
       pose[j + 2] = upperZ;

@@ -391,3 +391,60 @@ test("２体目の長い前髪が目を隠さず、靴下が裾から突き出�
     }
   }
 });
+
+test("同じ骨格の服装違いでも肩幅と前傾が異なり、視線が動いても顔の幅は一定", () => {
+  const average = (values) => values.reduce((sum, n) => sum + n, 0) / values.length;
+  const shape = people.map(({ style, arm, tag, base, poses }) => {
+    const shoulder = style % 2 ? 1.29 : 1.37;
+    const hip = style % 2 ? 0.85 : 0.92;
+    const ids = Array.from({ length: base.count }, (_, i) => i);
+    const ring = (y, x, joint) => [-1, 1].map((side) => {
+      const points = ids.filter((i) =>
+        Math.abs(base.getY(i) - y) < 0.055 &&
+        Math.abs(side * base.getX(i) - x) < 0.055 &&
+        (joint ? arm[i] > 91 : arm[i] < 55),
+      );
+      assert.ok(points.length > 2);
+      return poses.map((pose) => {
+        const target = new T.Vector3();
+        for (const i of points) {
+          target.add(new T.Vector3().fromBufferAttribute(pose, i));
+          target.sub(new T.Vector3().fromBufferAttribute(base, i));
+        }
+        return target.divideScalar(points.length).add(new T.Vector3(side * x, y, 0));
+      });
+    });
+    const [left, right] = ring(shoulder, 0.204, true);
+    const [a, b] = ring(hip, 0.096, false);
+    const widths = left.map((s, f) => s.distanceTo(right[f]));
+    const pitch = left.map((s, f) => Math.atan2(
+      s.z + right[f].z - a[f].z - b[f].z,
+      s.y + right[f].y - a[f].y - b[f].y,
+    ));
+    const eyes = [-1, 1].map((side) => ids.filter((i) =>
+      tag[i] === 4 && side * base.getX(i) > 0,
+    ));
+    const gaze = poses.map((pose) => {
+      const [near, far] = eyes.map((part) => {
+        const center = new T.Vector3();
+        for (const i of part) center.add(new T.Vector3().fromBufferAttribute(pose, i));
+        return center.divideScalar(part.length);
+      });
+      return far.sub(near);
+    });
+    const span = gaze.map((axis) => axis.length());
+    assert.ok(Math.min(...widths) > 0.35 && Math.max(...widths) < 0.47);
+    assert.ok(Math.max(...widths) - Math.min(...widths) < 0.013);
+    assert.ok(Math.min(...span) > 0.056 && Math.max(...span) < 0.07);
+    assert.ok(Math.max(...span) - Math.min(...span) < 0.0003);
+    // Smooth side-to-side head movement, including the loop boundary.
+    assert.ok(gaze.some((axis) => Math.abs(axis.y) > 0.0006));
+    for (let i = 0; i < gaze.length; i++)
+      assert.ok(gaze[i].angleTo(gaze[(i + 1) % gaze.length]) < 0.035);
+    return { width: average(widths), lean: average(pitch) };
+  });
+  for (const [i, j] of [[0, 2], [1, 3]]) {
+    assert.ok(Math.abs(shape[i].width - shape[j].width) > 0.018);
+    assert.ok(Math.abs(shape[i].lean - shape[j].lean) > 0.035);
+  }
+});
