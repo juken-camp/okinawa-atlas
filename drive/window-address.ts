@@ -42,6 +42,53 @@ export const bayAddress = /* glsl */ `
       coord.x=(centre+pitch*(fract(st.x*3.)-.5)*sense)/1024.;
       coord.y=.508+.242*(innerY+step(3.,cell));
       slopeX=3.*sense*pitch/1024.;
+    }else if(panel<1.5 && layoutId<1.5 && role<4.5 && indexRC.y>=0.){
+      // The office elevations have three openings per strip. Change the
+      // contents without moving a riser, spandrel or air conditioner to
+      // another column. RGB and the glazing mask share one atlas read.
+      float core=mod(indexRC.x*113.+floor(seed*256.)*47.,256.);
+      float level=mod(core+indexRC.y*83.,256.);
+      float serial=mod(level*(2.*level+37.)+core*indexRC.y*9.,256.);
+      float col=floor(3.*st.x);
+      if(panel<.5){
+        // Concrete. The only outside unit and its pipe occupy the left
+        // part of the upper photograph. Keep its full run below the sill.
+        float flip=step(128.,core);
+        float high=step(169.,serial);
+        vec2 sheet=vec2(.008+.484*mix(st.x,1.-st.x,flip),.008+.242*(innerY+high));
+        vec2 xy=1024.*vec2(sheet.x,1.-sheet.y);
+        float band=step(190.,xy.x)+step(340.,xy.x);
+        float centre=99.+162.*band-3.*step(1.5,band);
+        // The glass masks span [40,158), [205,317), [363,477).
+        // Keep the seam in the narrow metal strip around the panes.
+        // Never move the plaster above or below an opening, even in shadow.
+        vec2 delta=xy-vec2(centre,903.5-253.*high);
+        float radius=59.-3.*step(.5,band)+step(1.5,band);
+        slopeX=.484*(1.-2.*flip);
+        if(abs(delta.x)<radius+1.75 && abs(delta.y)<53.25){
+          float pick=mod(floor(serial*.25)+band*(1.+4.*mod(serial,2.)),6.);
+          float j=mod(pick,3.);
+          float scale=(59.-3.*step(.5,j)+step(1.5,j))/radius;
+          vec2 aim=vec2(99.+162.*j-3.*step(1.5,j),903.5-253.*step(3.,pick));
+          xy=aim+delta*vec2(scale,1.);
+          slopeX*=scale;
+        }
+        coord=vec2(xy.x,1024.-xy.y)/1024.;
+      }else{
+        // Stone. Interleave outer bays from both floors. Allow a single
+        // planter to occupy a different bay, or none at all.
+        float pick=mod(floor(serial/4.)+col*(1.+2.*mod(serial,2.)),4.);
+        float j=2.*mod(pick,2.);
+        float high=step(2.,pick);
+        if(serial<122. && mod(floor(serial/2.),3.)==col){
+          j=1.;
+          high=mod(serial,2.);
+        }
+        float sense=1.-2.*mod(floor(serial/16.)+col,2.);
+        coord.x=(602.+168.5*j+152.*(fract(3.*st.x)-.5)*sense)/1024.;
+        coord.y=.008+.242*(innerY+high);
+        slopeX=3.*152.*sense/1024.;
+      }
     }else{
       float mixID=fract(dot(indexRC,vec2(.618033,.41356))+seed*4.53+indexRC.x*indexRC.y*.173);
       float flip=step(.5,mixID);

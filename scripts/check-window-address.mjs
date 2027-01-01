@@ -30,7 +30,7 @@ try {
       canvas.height = img.height;
       const photo = canvas.getContext("2d");
       photo.drawImage(img, 0, 0);
-      const alpha = photo.getImageData(0, 0, 1024, 512).data;
+      const alpha = photo.getImageData(0, 0, 1024, 1024).data;
       const a = (x, y) => alpha[4 * (Math.floor(x) + 1024 * Math.floor(y)) + 3];
       const require = (c, msg) => {
         if (!c) throw Error(msg);
@@ -41,12 +41,14 @@ try {
         [454, 71],
         [612, 136],
         [263, 147],
+        [101, 747],
+        [180, 737],
       ])
         require(a(x, y) === 255, "transmission on opaque fitting " + [x, y]);
       // 127 seeds x 3 households x 3 edge/centre samples.
       // 2 materials x two projection types x 6 strips x 12 floors.
       const w = 127 * 9,
-        h = 4 * 6 * 12;
+        h = 9 * 6 * 12;
       const surface = document.createElement("canvas");
       surface.width = w;
       surface.height = h;
@@ -83,6 +85,23 @@ try {
         vec2 indexRC=vec2(mod(floor(xy.y/12.),6.),mod(xy.y,12.));
         float seed=fract(floor(xy.x/9.)*.618034);
         vec2 st=vec2((mod(floor(xy.x/3.),3.)+.5+(mod(xy.x,3.)-1.)*.49)/3.,.5);
+        if(xy.y>=288.){
+          panel=mod(floor(xy.y/72.),2.);
+          layoutId=0.;
+          gallery=false;
+          float slot=mod(floor(xy.x/3.),3.);
+          st.x=(slot+.5+(mod(xy.x,3.)-1.)*.18)/3.;
+          if(xy.y>=432.){
+            float at=slot<.5?101.:slot<1.5?180.:330.;
+            st=vec2((at/1024.-.008)/.484,.088);
+            if(xy.y>=504.){
+              panel=0.;
+              // Probe the plaster either side of the sill and lintel.
+              float u=slot<.5?99.:slot<1.5?261.:420.;
+              st=vec2(((u+(mod(xy.x,3.)-1.)*28.)/1024.-.008)/.484,xy.y<576.?.21:.70);
+            }
+          }
+        }
         ${source}
         vec2 code=floor(vec2(coord.x,1.-coord.y)*32768.+.5);
         pixel=vec4(mod(code,256.),floor(code/256.))/255.;
@@ -172,6 +191,101 @@ try {
           bays: used.size,
         });
       }
+      // The bottom half uses commercial concrete and stone. Confirm
+      // in actual shader samples that office windows turn as a whole,
+      // and the condenser and the downpipe below the sill stay together.
+      for (const stone of [false, true]) {
+        const start = stone ? 360 : 288,
+          combinations = new Set(),
+          bays = new Set();
+        let twins = 0,
+          fittings = 0;
+        const orientations = [];
+        for (let row = start; row < start + 72; row++) {
+          for (let seed = 0; seed < 127; seed++) {
+            const strip = [];
+            for (let col = 0; col < 3; col++) {
+              const ix = (w * row + seed * 9 + col * 3) * 4;
+              const at = (k, offset = 0) =>
+                (raw[ix + k + w * 4 * offset] +
+                  256 * raw[ix + k + w * 4 * offset + 2]) /
+                32;
+              const x = at(4),
+                y = at(5);
+              const left = at(0),
+                right = at(8);
+              const unit = stone
+                ? Math.round((x - 602) / 168.5)
+                : Math.round((x - 99) / 161);
+              const opening = stone ? 602 + 168.5 * unit : [99, 261, 420][unit];
+              const id = unit + (y < 776 ? 3 : 0);
+              require(Math.abs(opening - x) < 10, "moved office opening " + x);
+              require(Math.abs((left + right) / 2 - x) < 0.07, "split frame " +
+                x);
+              require(Math.abs(at(1) - y) + Math.abs(at(9) - y) <
+                0.07, "changed floor " + y);
+              require(y > 624 && y < 925, "wrong office floor");
+              const radii = [59, 56, 57];
+              const sourceWidth = radii[left > right ? 2 - col : col];
+              const span = stone
+                ? 54.72
+                : (59.47392 * radii[unit]) / sourceWidth;
+              require(Math.abs(Math.abs(left - right) - span) <
+                0.08, "distorted window");
+              require(a(left, y) < 255 && a(right, y) < 255, "opaque glazing " +
+                [left, y, right]);
+              strip.push((left > right ? -1 : 1) * (id + 1));
+              bays.add(id);
+              if (!stone) {
+                const anchor = at(4, 144),
+                  fy = at(5, 144);
+                const target = [101, 180, 330][col];
+                const flip = left > right;
+                require(Math.abs(anchor - (flip ? 512 - target : target)) <
+                  0.04, "shifted fitting " + anchor);
+                require(a(anchor, fy) === 255, "fitting is transparent");
+                if (row % 12)
+                  require(orientations[seed] === flip, "misaligned pipe");
+                for (const [offset, v] of [
+                  [216, 0.21],
+                  [288, 0.7],
+                ]) {
+                  const t = [99, 261, 420][col];
+                  for (let n = -1; n <= 1; n++) {
+                    const rawX = t + 28 * n;
+                    const rawY =
+                      1024 * (1 - 0.008 - 0.242 * (v + (fy < 776 ? 1 : 0)));
+                    require(Math.abs(
+                      at(4 + 4 * n, offset) - (flip ? 512 - rawX : rawX),
+                    ) < 0.04 &&
+                      Math.abs(at(5 + 4 * n, offset) - rawY) <
+                        0.04, "moved plaster");
+                  }
+                }
+                orientations[seed] = flip;
+                if (col === 0 && fy < 776) fittings++;
+              }
+            }
+            require(new Set(strip.map(Math.abs)).size ===
+              3, "adjacent copies " + strip);
+            if (stone)
+              require(strip.filter((v) => Math.abs(v) % 3 === 2).length <=
+                1, "planter row");
+            const id = String(strip);
+            if (row % 12 && resultsBySeed[seed] === id) twins++;
+            combinations.add(id);
+            resultsBySeed[seed] = id;
+          }
+        }
+        results.push({
+          office: stone ? "stone" : "concrete",
+          bays: bays.size,
+          combinations: combinations.size,
+          twins,
+          floors: 66 * 127,
+          fittings,
+        });
+      }
       return results;
     },
     { source: bayAddress, image: bytes.toString("base64") },
@@ -180,6 +294,11 @@ try {
   for (const row of report) {
     assert.equal(row.bays, 6);
     assert.ok(row.twins < row.floors * 0.1 && row.combinations >= 12);
+    if (row.office) {
+      if (row.office === "concrete")
+        assert.ok(row.fittings > 1250 && row.fittings < 4250);
+      continue;
+    }
     if (!row.tile) assert.ok(row.paired > 100);
     assert.ok(row.flips > row.count * 0.38 && row.flips < row.count * 0.62);
   }
