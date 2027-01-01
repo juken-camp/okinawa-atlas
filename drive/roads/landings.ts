@@ -2,7 +2,7 @@ import { MathUtils, type BufferGeometry } from "three";
 import { maxGradeStep, easeCrests } from "./corner-grades.ts";
 import { otherEnd, type Graph, type Link, type Node } from "./network.ts";
 import { levelAt, type Span, type Located } from "./spans.ts";
-import { BRIDGE, UNPAVED } from "../street-profile.ts";
+import { BRIDGE, UNPAVED, ONE_WAY, laneCount } from "../street-profile.ts";
 
 // The routed line can terminate exactly on the approach side of the
 // bearing. Requiring a *second* sample on the structure would leave
@@ -39,11 +39,15 @@ export type Landing = Located & {
 };
 
 // Past the first clear length, permit only a unique through arm
-// across a level T junction. Do not infer a turn from proximity.
+// at a level junction. At a crossroads, require an explicit lane
+// count both ways plus one narrower minor road on either side.
 function ahead(p: Node, edge: Link, along: number): Link | undefined {
   if (p.links.length === 2)
     return p.links[0] === edge ? p.links[1] : p.links[0];
-  if (along < 18 || p.links.length !== 3) return;
+  const cross = p.links.length === 4;
+  if (along < 18 || (!cross && p.links.length !== 3)) return;
+  if (cross && (edge.bits & ONE_WAY || laneCount(edge.bits) < 2)) return;
+  let side = 0;
   let through: Link | undefined;
   for (const e of p.links) {
     if (e === edge) continue;
@@ -60,8 +64,28 @@ function ahead(p: Node, edge: Link, along: number): Link | undefined {
     const d =
       (e.dx * edge.dx + e.dz * edge.dz) *
       ((edge.a === p) === (e.a === p) ? -1 : 1);
-    if (!through && d > 0.96 && e.kind === edge.kind) through = e;
-    else if (Math.abs(d) > 0.4) return;
+    if (!through && d > 0.96 && e.kind === edge.kind) {
+      if (
+        cross &&
+        (d <= 0.99 ||
+          e.width !== edge.width ||
+          e.bits & ONE_WAY ||
+          laneCount(edge.bits) !== laneCount(e.bits))
+      )
+        return;
+      through = e;
+    } else if (Math.abs(d) > 0.4) return;
+    else if (cross) {
+      const next = (edge.dx * e.dz - edge.dz * e.dx) * (e.a === p ? 1 : -1);
+      if (
+        e.kind >= edge.kind ||
+        e.width >= edge.width ||
+        e.bits & ONE_WAY ||
+        side * next > 0
+      )
+        return;
+      side = next;
+    }
   }
   return through;
 }
@@ -130,7 +154,7 @@ export function outwardGrade({ span, m }: Landing, height = levelAt(span, m)) {
 export function approachSeats(
   graph: Graph,
   tip: Landing,
-  collect: (e: Link, signed: number) => void,
+  collect: (e: Link, signed: number, mouth?: Node) => void,
 ) {
   if (!tip.setback) return;
   for (const bridge of graph.links.values()) {
@@ -142,7 +166,23 @@ export function approachSeats(
     for (const { e, p, along } of approachLinks(root, bridge)) {
       const distance = tip.setback - along;
       if (distance <= 0) break;
-      collect(e, p === e.a ? distance : -distance);
+      // A terminal section may still overlap the next junction.
+      // Bound its tangent plane to the same confirmed through axis.
+      const q = otherEnd(e, p);
+      const next =
+        q.links.length >= 3 && e.metres - distance <= e.width / 2
+          ? ahead(q, e, along + e.metres)
+          : undefined;
+      const mouth =
+        next &&
+        next.width === e.width &&
+        q.links.every(
+          (a) =>
+            a === e || a === next || (a.kind < e.kind && a.width < e.width),
+        )
+          ? q
+          : undefined;
+      collect(e, p === e.a ? distance : -distance, mouth);
     }
     return;
   }

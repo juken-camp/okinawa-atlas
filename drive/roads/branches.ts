@@ -461,16 +461,40 @@ export function buildBranches(
       : undefined;
   let dryLinks: Set<number> | undefined;
   let bearingFaces: Set<number> | undefined;
+  let landingMouths: Map<Node, Link> | undefined;
   let dryEnds: Map<Link, { seat: number; index: number }> | undefined;
   let bankArms: BankArm[] | undefined;
   if (geo.userData.landings && samples.length)
     for (const s of [samples[0], samples[samples.length - 1]]) {
       const joint = bearing(geo, s.index);
       if (joint?.setback)
-        approachSeats(graph, joint, (link, seat) => {
+        approachSeats(graph, joint, (link, seat, mouth) => {
+          if (mouth) (landingMouths ??= new Map()).set(mouth, link);
           (dryEnds ??= new Map()).set(link, { seat, index: s.index });
         });
     }
+  // Two neighbouring T junctions can be only a lane-width apart.
+  // Keep the lip of a minor branch on the through tangent instead of
+  // relaxing the whole approach towards the next street's elevation.
+  const anchored: typeof project = landingMouths
+    ? (x, z, e, supported) => {
+        const plane = project(x, z, e, supported);
+        if (plane.pin === STRUCTURE) return plane;
+        const seated = dryEnds?.has(e);
+        if (!seated && driven.has(e)) return plane;
+        for (const p of [e.a, e.b]) {
+          const main = landingMouths!.get(p);
+          if (
+            !main ||
+            (x - p.x) ** 2 + (z - p.z) ** 2 > ((main.width / 2 + 0.6) / 69) ** 2
+          )
+            continue;
+          const y = seated ? plane.y : project(x, z, main, supported).y;
+          return { ...plane, y, pin: FIXED };
+        }
+        return plane;
+      }
+    : project;
   let arches: ArchRows[] | undefined;
   const channels = new Map<Link, ChannelReach>();
   const drawn = new Set<Link>();
@@ -608,7 +632,7 @@ export function buildBranches(
         const outer = lip ? side * (1 + lip / w) : side;
         const x = px + outer * ox,
           z = pz + outer * oz;
-        const plane = project(x, z, e);
+        const plane = anchored(x, z, e);
         if (walkEntry && "seat" in plane) onSeat = true;
         const { y, gap, pin } = plane;
         state.push(pin);
@@ -666,7 +690,7 @@ export function buildBranches(
         if (state[k] !== STRUCTURE) pairs.push(previous, k);
         if (detail && (!arm || arm.cut || i === (arm.start ? 1 : count))) {
           const old = idx.length;
-          fittedPair(e, previous, k, project, {
+          fittedPair(e, previous, k, anchored, {
             vertices,
             state,
             strips,

@@ -2,6 +2,30 @@
 // endpoints for a fresh route search, never precomputed paths.
 const pins = [
   [
+    "edge-out-bridge-aka-car--115-rev",
+    "阿嘉大橋",
+    0,
+    123891404,
+    33,
+    127.28389194379412,
+    26.192082782478796,
+    127.28393191656772,
+    26.191742300030587,
+    "car",
+  ],
+  [
+    "edge-out-bridge-sesoko-car--95-rev",
+    "瀬底大橋",
+    0,
+    416330687,
+    47,
+    127.87183760934909,
+    26.648105033261448,
+    127.87221456410373,
+    26.648429689432362,
+    "car",
+  ],
+  [
     "span-tip-out-bridge-kouri-car--28-rev",
     "古宇利大橋",
     0,

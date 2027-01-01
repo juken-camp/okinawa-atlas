@@ -150,7 +150,12 @@ export function underfill(
     const a = ids.getX(k),
       b = ids.getX(k + 1),
       c = ids.getX(k + 2);
-    if ((pos.getX(a) - cx) ** 2 + (pos.getZ(a) - cz) ** 2 > (153 / 69) ** 2)
+    // The batch origin snaps by 69 m. Keep a confirmed dry seat
+    // intact when that snap would cull just its last triangle.
+    if (
+      (pos.getX(a) - cx) ** 2 + (pos.getZ(a) - cz) ** 2 > (153 / 69) ** 2 &&
+      !mesh.userData.bearingFaces?.has(k)
+    )
       continue;
     const lo = Math.min(drop(a), drop(b), drop(c));
     const hi = Math.max(drop(a), drop(b), drop(c));
