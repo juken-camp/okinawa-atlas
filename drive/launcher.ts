@@ -5,6 +5,9 @@ import {legMinutes, type ParkMap} from "../parking-map.ts";
 import "./launcher.css";
 import { placeDistrict, type Point, routeLocation as coordinate } from "../explore.ts";
 import { searchAt } from "../place-search.ts";
+import { placeHint } from "../place-hints.ts";
+import { endpointNote } from "../selected-place.ts";
+import { officeCaption } from "../office-caption.ts";
 import { addressCaption } from "../address-search.ts";
 import { areaOf } from "../map-state.ts";
 import { request, savedPlaces } from "../session.ts";
@@ -168,8 +171,8 @@ export function launch(input: Launch) {
       <div class="ride-modes">${modes.map((m,n) => `<button data-ride="${m}" aria-pressed="${m === mode}">${icon(m, 18)}${label[m]} 約${minutes[n]}分</button>`).join("")}</div>
       <div id="rideSummary" role="status">
         <div class="ride-stops">
-          <div><small>${i===0?'出発地':'駐車場'}</small><b>${pointName(from)}</b></div>
-          <div><small>${i===0?'駐車場':'目的地'}</small><b>${pointName(to)}</b></div>
+          <div><small>${i===0?'出発地':'駐車場'}</small><b>${pointName(from)}${endpointNote(from).html}</b></div>
+          <div><small>${i===0?'駐車場':'目的地'}</small><b>${pointName(to)}${endpointNote(to).html}</b></div>
         </div>
         <div class="ride-route-distance"><strong>${label[mode]}　${meters(route.length)}</strong><b>${pace}で約${minutes[i]}分</b></div>
         ${gapNotice(route)}
@@ -191,6 +194,7 @@ export function launch(input: Launch) {
     choosing = undefined;
     if (input.parking) return parkingPreview(input.parking);
     const { from, to } = points();
+    const notes = [endpointNote(from, "ride-from"), endpointNote(to, "ride-to")];
     level(
       "３Ｄドライブ",
       `<div class="dialog-body">
@@ -205,7 +209,7 @@ export function launch(input: Launch) {
       .join("")}</div>
     ${
       custom
-        ? `<div class="ride-points"><div>${[from, to].map((p, i) => `<button data-ride="point" data-i="${i}"><span>${title[i]}${rideRepresentative(p) ? "<br>代表点" : ""}</span><b${p && /\s/u.test(p.name) ? ' class="ride-phrases"' : ""}>${p ? pointName(p) : "地名・施設・高校を選ぶ"}</b>${icon("right", 17)}</button>`).join("")}</div><button class="icon-button" data-ride="swap" aria-label="出発地と目的地を入れ替える">${icon("swap")}</button></div>
+        ? `<div class="ride-points"><div>${[from, to].map((p, i) => `<button data-ride="point" data-i="${i}"${notes[i].describe}><span>${title[i]}${rideRepresentative(p) ? "<br>代表点" : ""}</span><b${p && /\s/u.test(p.name) ? ' class="ride-phrases"' : ""}>${p ? pointName(p) : "地名・施設・高校を選ぶ"}${notes[i].html}</b>${icon("right", 17)}</button>`).join("")}</div><button class="icon-button" data-ride="swap" aria-label="出発地と目的地を入れ替える">${icon("swap")}</button></div>
     <div class="ride-modes">${modes.map((m) => `<button data-ride="${m}" aria-pressed="${m === mode}">${icon(m, 18)}${label[m]}</button>`).join("")}</div>
     <div id="rideSummary" role="status"></div>`
         : `<div class="ride-banner"><span>那覇市　約500 m</span><strong>国際通りを走ろう</strong><span>建物の形・壁面写真を一部使用した３Ｄ映像</span></div>`
@@ -425,7 +429,7 @@ export function launch(input: Launch) {
     const q = box("rideSearch") as HTMLInputElement;
     attachPlaces(q, savedPlaces(), true);
     const ref = ends[n] ?? ends[n ? 0 : 1];
-    searchAt(q,ref,true,(ps,note) => {
+    searchAt(q,ref,true,(ps,note,hints) => {
       if (token !== task) return;
       const key = q.value.trim();
       choices = ps;
@@ -443,7 +447,7 @@ export function launch(input: Launch) {
       box("rideMatches").innerHTML = choices
         .map(
           (p, i) =>
-            `<button class="place-row" data-ride="select" data-i="${i}"><span class="kind">${safe(p.kind)}</span><span>${pointName(p)}<small>${addressCaption(p.kind) || safe(placeDistrict(p) || "沖縄県")}${p.ref ? "・2022年度資料" : ""}</small>${p.amenity?`<small class="amenity-info">${safe(p.amenity)}</small>`:""}</span>${icon("right", 16)}</button>`,
+            `<button class="place-row" data-ride="select" data-i="${i}"><span class="kind">${safe(p.kind)}</span><span>${pointName(p)}<small>${addressCaption(p.kind) || safe(officeCaption(p) || placeDistrict(p) || "沖縄県")}${p.ref ? "・2022年度資料" : ""}</small>${placeHint(hints[i])}${p.amenity?`<small class="amenity-info">${safe(p.amenity)}</small>`:""}</span>${icon("right", 16)}</button>`,
         )
         .join("");
     });

@@ -1,4 +1,4 @@
-import { extraDestinations, formerHospital, namedDestination, reviewedDestination, sameDestination } from "./destination-names.ts";
+import { extraDestinations, formerHospital, formerOffice, namedDestination, reviewedDestination, sameDestination } from "./destination-names.ts";
 import { districtName } from "./district-name.ts";
 import {loadShoreMarks,type ShoreMark} from "./shore-marks.ts";
 import type {StopRecord,PlaceRecord} from "./school-access.ts"
@@ -357,7 +357,7 @@ function nameBuilder() {
   const index: PlaceName[] = [], seen = new Map<string,PlaceName[]>()
   const areas=new Map<string,{key:string,terms:string}>()
   function add(p:Point,extra="",primary=false,shore=false){
-    if(formerHospital(p))return
+    if(formerHospital(p) || formerOffice(p))return
     const name=simple(p.name), identity=name.replaceAll(" ","")
     // OSM labels the same 19 stations without 駅, 2–11 m from the
     // timetable stops. Match station to station only. Keep the rail point.

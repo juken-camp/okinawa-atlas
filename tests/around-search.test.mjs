@@ -11,8 +11,10 @@ import {
   routeLocation,
   setCenter,
   sourceLandmark,
+  uniquePlace,
   walkingPoint,
 } from "../explore.ts";
+import { formerOffice, reviewedDestination } from "../destination-names.ts";
 import { aroundQuery, findAround } from "../around-search.ts";
 import { searchAt } from "../place-search.ts";
 import { meetingPlace } from "../meeting.ts";
@@ -54,6 +56,26 @@ test("明示した周辺の分類と設備条件のみ解釈。地域・駐車�
     "首里城の近くのカフェテリアA",
   ])
     assert.equal(aroundQuery(q), undefined, q);
+});
+
+test("宮古島市の旧庁舎に一致する2件だけを検索から除外する", () => {
+  const p = {
+    name: "宮古島市役所",
+    kind: "公共施設",
+    lon: 125.28115,
+    lat: 24.80549,
+  };
+  assert.ok(formerOffice(p));
+  assert.ok(formerOffice({ ...p, lat: 24.805486 }));
+  for (const change of [
+    { name: "宮古島市役所下地支所" },
+    { kind: "バス停" },
+    { kind: "レンタサイクル" },
+    { lon: p.lon + 0.00001 },
+    { lat: p.lat - 0.00001 },
+  ])
+    assert.ok(!formerOffice({ ...p, ...change }));
+  assert.equal(reviewedDestination(p), undefined);
 });
 
 test("学校・経路・ドライブの共通検索で近くの施設を絞り、そのまま実経路で比較", async (t) => {
@@ -188,7 +210,7 @@ test("学校・経路・ドライブの共通検索で近くの施設を絞り�
   }
   for (const q of [
     "ふれあい公園近くの薬局",
-    "宮古島市役所の近くのトイレ",
+    "旧宮古島市役所の近くのトイレ",
     "ファミリーマート付近のATM",
     "未収録の施設 周辺 トイレ",
     "私立那覇高校 周辺 カフェ",
@@ -199,6 +221,74 @@ test("学校・経路・ドライブの共通検索で近くの施設を絞り�
     assert.deepEqual(answer.places, [], q);
     assert.match(answer.note, /特定できません/, q);
   }
+  await t.test(
+    "同名の停留所・自転車を残して市町村の庁舎を検索と周辺の基準にする",
+    async () => {
+      for (const [name, lon, lat, kind] of [
+        ["宮古島市役所", 125.29471, 24.78999, "バス停"],
+        ["浦添市役所", 127.72178, 26.24577, "レンタサイクル"],
+        ["糸満市役所", 127.66581, 26.12354, "バス停"],
+        ["豊見城市役所", 127.68123, 26.17713, "レンタサイクル"],
+        ["南城市役所", 127.77066, 26.16319, "レンタサイクル"],
+        ["今帰仁村役場", 127.97292, 26.68279, "バス停"],
+        ["読谷村役場", 127.74457, 26.3962, "バス停"],
+        ["北谷町役場", 127.76382, 26.32012, "バス停"],
+        ["西原町役場", 127.75881, 26.22276, "レンタサイクル"],
+      ]) {
+        const matches = findPlaces(name, ishigaki);
+        const other = matches.find((p) => p.kind === kind && p.name === name);
+        assert.ok(other, name);
+        const [office] = findPlaces(name, other);
+        assert.equal(office.kind, "公共施設", name);
+        assert.deepEqual([office.lon, office.lat], [lon, lat], name);
+        assert.equal(uniquePlace(name), office);
+        assert.equal(reviewedDestination(other), undefined);
+        assert.equal(
+          findPlaces(name + " " + kind, office)[0]?.kind,
+          kind,
+          name,
+        );
+      }
+      const old = {
+        name: "保存地点",
+        kind: "地点",
+        lon: 125.28115,
+        lat: 24.80549,
+      };
+      const atOld = open(old);
+      const office = uniquePlace("宮古島市役所");
+      for (const name of [
+        "宮古島市役所",
+        "宮古島市役所 総合庁舎",
+        "宮古島市総合庁舎",
+        "みやこじましやくしょ",
+        "Miyakojima City Office",
+        "Miyakojima City Hall",
+      ]) {
+        const { places } = await atOld.query(name);
+        assert.equal(places[0], office, name);
+        assert.ok(!places.some(formerOffice), name);
+      }
+      assert.ok(routeLocation(office).approximateArrival);
+      assert.equal(
+        (await query("宮古島市役所 レンタサイクル")).places[0]?.kind,
+        "レンタサイクル",
+      );
+      assert.equal(
+        (await query("宮古島市役所上野支所")).places[0]?.name,
+        "宮古島市役所上野支所",
+      );
+      const parcel = (await query("宮古島市平良字西里186")).places[0];
+      assert.equal(parcel.kind, "地番");
+      assert.ok(distance(parcel, old) < 15);
+      const stops = await atOld.query("宮古島市総合庁舎 周辺 バス停");
+      within(stops, office, "バス停");
+      const wc = await atOld.query("宮古島市役所の近くのトイレ");
+      assert.match(wc.note, /宮古島市役所.*代表点.*半径800m/);
+      if (wc.places.length) within(wc, office, "トイレ");
+      else assert.match(wc.note, /該当する登録地点はありません/);
+    },
+  );
   const empty = await query("近くの自販機");
   assert.deepEqual(empty.places, []);
   assert.match(empty.note, /半径800m/);

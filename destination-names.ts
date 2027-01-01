@@ -75,6 +75,17 @@ const entries: [name: string, kind: string, lon: number, lat: number, ...aliases
   ["DMMかりゆし水族館", "水族館", 127.650706, 26.156325, "ディーエムエムかりゆし水族館", "ディーエムエムかりゆしすいぞくかん", "DMMかりゆしすいぞくかん", "DMM Kariyushi Aquarium"],
   ["古宇利大橋", "観光", 128.016945, 26.685982, "こうり大橋", "こうりおおはし", "Kouri Bridge"],
   ["道の駅許田", "商店", 127.96995, 26.55204, "道の駅きょだ", "みちのえききょだ"],
+  // Municipal offices with identically named bus stops / bicycle stations.
+  // Match the catalogue record, not a nearby stop or an official map pin.
+  ["宮古島市役所", "公共施設", 125.29471, 24.78999, "宮古島市総合庁舎", "宮古島市役所総合庁舎", "宮古島市役所本庁舎", "みやこじましやくしょ", "みやこじま市役所", "Miyakojima City Hall", "Miyakojima City Office"],
+  ["浦添市役所", "公共施設", 127.72178, 26.24577],
+  ["糸満市役所", "公共施設", 127.66581, 26.12354],
+  ["豊見城市役所", "公共施設", 127.68123, 26.17713],
+  ["南城市役所", "公共施設", 127.77066, 26.16319],
+  ["今帰仁村役場", "公共施設", 127.97292, 26.68279],
+  ["読谷村役場", "公共施設", 127.74457, 26.3962],
+  ["北谷町役場", "公共施設", 127.76382, 26.32012],
+  ["西原町役場", "公共施設", 127.75881, 26.22276],
   ["石垣市役所", "公共施設", 124.1852, 24.34436, "いしがき市役所", "いしがきしやくしょ", "Ishigaki City Hall"],
   ["プラザハウス", "商店", 127.79375, 26.31936, "Plaza House"],
   ["天久りうぼう楽市", "商店", 127.68962, 26.23066, "あめくりうぼう楽市", "Ameku Ryubo Rakuichi", "Ameku Riubou Rakuichi"],
@@ -174,4 +185,12 @@ export function formerHospital(p: Site) {
   return p.name === "琉球大学医学部附属病院" && p.kind === "病院" &&
     ((p.lon === 127.75986 && p.lat === 26.24189) ||
      (p.lon === 127.759857 && p.lat === 26.241892));
+}
+
+// Only suppress the two exact public-office records near the former address.
+// The parcel, similarly named branches, saved pins and transport are separate.
+export function formerOffice(p: Site) {
+  return p.name === "宮古島市役所" && p.kind === "公共施設" &&
+    ((p.lon === 125.28115 && p.lat === 24.80549) ||
+     (p.lon === 125.28115 && p.lat === 24.805486));
 }

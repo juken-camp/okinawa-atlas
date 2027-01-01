@@ -1294,6 +1294,10 @@ dialog::backdrop{background:#072c4270;backdrop-filter:blur(4px)}
 .every-end>button:first-child{display:flex;align-items:center;text-align:left;justify-content:flex-start;gap:10px;min-width:0;flex:1;padding:9px 4px 9px 1px;min-height:53px}
 .every-end button>span:nth-child(2){flex:1;min-width:0;line-height:1.5;font-size:14px;overflow-wrap:anywhere}
 .every-end button small{display:block;font-size:11px;letter-spacing:.04em;font-weight:600}
+:is(.every-end,.endpoints,.ride-points,.ride-stops,.poi-card) small.selected-site{
+ display:block;margin-top:2px;font-size:12px;line-height:1.45;font-weight:600;letter-spacing:0;color:var(--deep);
+ white-space:normal;word-break:normal;line-break:strict;overflow-wrap:anywhere;text-wrap:balance;
+}
 .every-end>button:first-child svg{color:#597684}
 .every-end>button:last-child{flex:none;width:40px;min-height:44px;color:var(--teal)}
 .every-dot{height:11px;width:11px;border-radius:50%;border:3px solid #1470c9;flex:none}

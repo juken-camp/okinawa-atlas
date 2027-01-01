@@ -140,7 +140,7 @@ export function findAround(
       const target = query.service.flags ? "条件を満たす設備の記載" : "該当する登録地点";
       return { places: [], note: scope + "以内に" + target + "はありません。" };
     }
-    return { places: found.places, note: scope + "。" + found.note };
+    return { places: found.places, note: scope + "。" + found.note, at };
   }
   // Keep the original records. In particular, automatic station access
   // and road-time comparisons use the identity of the selected point.
@@ -149,6 +149,7 @@ export function findAround(
     .slice(0, 24);
   return {
     places,
+    at,
     note:
       scope +
       (missing

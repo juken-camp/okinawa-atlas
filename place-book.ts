@@ -66,10 +66,17 @@ export function decodeBook(raw: unknown): SavedPlace[] {
   return places;
 }
 
+// An alias can exactly match a different venue at the same coordinate.
+// Remember display-only aliases on the returned objects, never on disk.
+const renamed = new WeakSet<Point>();
+export const renamedBookmark = (p: Point) => renamed.has(p);
+
 // Keep the original facility or address name for editing and searching.
 // Display labels never decide whether a point is a facility or a stop.
 export function bookmarked({ point, alias }: SavedPlace): Point {
-  return { ...fields(point), name: alias || point.name };
+  const displayed = { ...fields(point), name: alias || point.name };
+  if (displayed.name !== point.name) renamed.add(displayed);
+  return displayed;
 }
 export function findSaved(places: SavedPlace[], key: string) {
   return places.find(({ point }) => placeKey(point) === key);

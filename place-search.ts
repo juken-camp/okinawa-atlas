@@ -15,6 +15,8 @@ import {
 import { coordinateSearch } from "./coordinates.ts";
 import { afterPress } from "./place-activation.ts";
 import { aroundQuery, findAround } from "./around-search.ts";
+import { placeHints } from "./place-hints.ts";
+import type { Coord } from "./foot.ts";
 import { addressInput, parseAddress } from "./address-search.ts";
 import {
   exactDestination,
@@ -32,7 +34,7 @@ export function searchAt(
   input: HTMLInputElement,
   ref: Point | undefined,
   campuses: boolean,
-  display: (places: Point[], note: string) => void,
+  display: (places: Point[], note: string, hints: readonly string[]) => void,
 ) {
   let missing = false,
     loading = true;
@@ -44,7 +46,7 @@ export function searchAt(
   const showAfterPress = afterPress(input);
   let revision = 0,
     shown = "";
-  function deliver(q: string, places: Point[], note: string) {
+  function deliver(q: string, places: Point[], note: string, at?: Coord) {
     const current = ++revision;
     showAfterPress(() => {
       if (
@@ -53,15 +55,19 @@ export function searchAt(
         q !== input.value.trim()
       )
         return;
-      const state = JSON.stringify([
-        q,
-        note,
+      const districts = places.map(placeDistrict);
+      // The named centre of a surrounding search can be on a different
+      // island from the selected trip endpoint. Its label is in the note.
+      const hints = placeHints(
         places,
-        places.map(placeDistrict),
-      ]);
+        districts,
+        at ?? origin,
+        at ? "" : ref ? "選択地点" : "地図の中心",
+      );
+      const state = JSON.stringify([q, note, places, districts, hints]);
       if (state === shown) return;
       shown = state;
-      display(places, note);
+      display(places, note, hints);
     });
   }
   function getAmenities() {
@@ -90,7 +96,7 @@ export function searchAt(
       if (loading || message?.endsWith("確認中…") || (around.service && !catalog))
         return deliver(q, [], "周辺を確認中…");
       const nearby = findAround(around, origin, result, catalog, missing);
-      return deliver(q, nearby.places, nearby.note);
+      return deliver(q, nearby.places, nearby.note, nearby.at);
     }
     // A coordinate is already a point. Do not promote an unrelated POI
     // while slow local address and district files finish loading.

@@ -1245,3 +1245,6 @@ import "./tests/lamp-bearing.test.mjs";
 import "./tests/garden-source.test.mjs";
 import "./tests/garden-placement.test.mjs";
 import "./tests/podium.test.mjs";
+import "./tests/office-caption.test.mjs";
+import "./tests/place-hints.test.mjs";
+import "./tests/selected-place.test.mjs";
