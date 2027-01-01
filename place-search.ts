@@ -1,3 +1,5 @@
+import { branchCaption, branchQuery } from "./branch-search.ts";
+import { pairedFacility } from "./paired-facility.ts";
 import {
   amenityQuery,
   findAmenities,
@@ -25,6 +27,7 @@ import {
   mapCentre,
   placeDistrict,
   prepareSearch,
+  uniquePlace,
   type Point,
 } from "./explore.ts";
 import { includeCampuses } from "./drive/places.ts";
@@ -42,6 +45,7 @@ export function searchAt(
     loading = true;
   let catalog: Amenities | undefined,
     requested = false;
+  let pair: ReturnType<typeof pairedFacility>;
   let parks: ParkIndex | undefined,
     loadingParks = false;
   const origin = ref ?? mapCentre();
@@ -65,6 +69,7 @@ export function searchAt(
         districts,
         at ?? origin,
         at ? "" : ref ? "選択地点" : "地図の中心",
+        q,
       );
       const state = JSON.stringify([q, note, places, districts, hints]);
       if (state === shown) return;
@@ -108,6 +113,20 @@ export function searchAt(
     // while slow local address and district files finish loading.
     const pin = coordinateSearch(q);
     if (pin) return deliver(q, pin.points, pin.note);
+    if (pair !== undefined) {
+      if (!pair)
+        return deliver(q, [],
+          "施設名と住所の組み合わせを確認できません。施設名か住所だけでお試しください。");
+      // Resolve the actual record, not the coordinates in the alias table.
+      // A pasted address never acquires a public sharing identity.
+      const p = findPlaces(pair.name, ref, 1)[0];
+      if (!p || p.name !== pair.name || p.kind !== pair.kind ||
+          p.lon !== pair.lon || p.lat !== pair.lat)
+        return deliver(q, [], loading ? "施設を確認中…" :
+          "施設の位置を確認できません。地図で位置を指定できます。");
+      return deliver(q, [{ ...p, byAddress: true as const }],
+        "施設名と公表住所が一致しました。施設の代表点です。入口は地図でご確認ください。");
+    }
     if (result.facility) {
       const { name, kind, city } = result.facility;
       const matches = findPlaces(name, ref).filter(
@@ -172,9 +191,20 @@ export function searchAt(
         (parking.around || !exact.places.length)
       ) {
         const search = parking.terms.join(" ");
-        const anchor = parkAnchor(parking, findPlaces(search, ref, 12));
+        // Use an exact, unambiguous branch only for an explicit vicinity.
+        // An unqualified parking name keeps the existing lot search.
+        const branch = parking.around && branchQuery(search);
+        if (branch && loading) return deliver(q, [], "周辺を確認中…");
+        const anchor = branch
+          ? (missing ? undefined : uniquePlace(search))
+          : parkAnchor(parking, findPlaces(search, ref, 12));
+        if (branch && !anchor)
+          return deliver(q, [], missing ? "一部の施設情報を取得できませんでした。" :
+            "店舗を特定できません。店名と支店名を入力するか、別の目印を指定してください。");
         if (anchor) {
-          const nearby = findParks(parks, parking, origin, anchor);
+          const label = branch && branchCaption(anchor);
+          const centre = label ? { ...anchor, name: anchor.name + " " + label } : anchor;
+          const nearby = findParks(parks, parking, origin, centre);
           // “X駐車場” can itself be a registered name. A new result
           // for X must not replace that lot with an unrelated one nearby.
           if (nearby.places.length && !parking.around && !filtered) {
@@ -251,7 +281,8 @@ export function searchAt(
     deliver(q, places, note);
   }, (text) => {
     around = aroundQuery(text);
-    return around?.name ?? text;
+    pair = around ? undefined : pairedFacility(text);
+    return pair !== undefined ? "" : around?.name ?? text;
   });
   input.oninput = () => {
     // Retry only after another intentional input, never as part of the

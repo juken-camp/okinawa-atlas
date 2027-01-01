@@ -1,22 +1,8 @@
 import { venueGroups } from "./place-venues.ts";
 import { distance, safe, type Point } from "./explore.ts";
 import type { Coord } from "./foot.ts";
-import branches from "./place-branches.json" with { type: "json" };
-
-// The source extract is keyed by a venue's *exact* name, role and position.
-// A matching chain elsewhere must never inherit another store's floor.
-const labels = new Map(
-  branches.map(([name, kind, lon, lat, text]) => [
-    [name, kind, lon, lat].join("\t"),
-    String(text),
-  ]),
-);
-
-// Only an exact source match can follow an endpoint into a trip.
-// Relative positions belong to a single search result list.
-export function branchCaption(p: Point) {
-  return labels.get([p.name, p.kind, p.lon, p.lat].join("\t"));
-}
+import { branchCaption, branchHit, branchQuery } from "./branch-search.ts";
+export { branchCaption } from "./branch-search.ts";
 
 const directions = [
   "北",
@@ -92,6 +78,7 @@ export function placeHints(
   districts: string[],
   from: Coord,
   reference: string,
+  query = "",
 ) {
   const hints = points.map(() => "");
   for (const ids of venueGroups(points, districts)) {
@@ -118,6 +105,15 @@ export function placeHints(
     for (const same of ties.values())
       if (same.length > 1) distinguish(points, same, hints);
   }
+  // An exact branch can be the only result. Show its verified caption
+  // while keeping the original point, selection and bookmark identity.
+  const requested = branchQuery(query);
+  if (requested) points.forEach((p, i) => {
+    if (!branchHit(requested, p, districts[i].split(" ")[0])) return;
+    const label = branchCaption(p);
+    if (label && !hints[i].startsWith(label))
+      hints[i] = hints[i] ? label + "・" + hints[i] : label;
+  });
   return hints;
 }
 

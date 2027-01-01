@@ -52,6 +52,8 @@ const addresses: Published[] = [
   },
 ];
 
+export const publishedNames = addresses.map(site => site.name);
+
 export function publishedFacility(input: string, q: Query) {
   if (!q.tail.length) return;
   const numbers = (q.chome ? [q.chome, ...q.tail] : q.tail).join("-");

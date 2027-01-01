@@ -1,3 +1,4 @@
+import { branchCaption, branchHit, branchQuery } from "./branch-search.ts";
 import { extraDestinations, formerHospital, formerOffice, namedDestination, reviewedDestination, sameDestination } from "./destination-names.ts";
 import { districtName } from "./district-name.ts";
 import {loadShoreMarks,type ShoreMark} from "./shore-marks.ts";
@@ -522,6 +523,13 @@ export function uniquePlace(query: string) {
     return p && p.name === preferred.name && p.kind === preferred.kind &&
       p.lon === preferred.lon && p.lat === preferred.lat ? p : undefined;
   }
+  const branch = branchQuery(query);
+  // A tenant's branch label can itself name the whole shopping centre.
+  // Only a complete brand + branch takes precedence over literal names.
+  if (branch?.complete) {
+    if (branch.records.length !== 1) return;
+    return findPlaces(query, undefined, 1)[0];
+  }
   const station = stationQuery(query);
   if (station?.explicit)
     return landmarkPoints.find(p => p.kind === "駅" && p.name === station.name);
@@ -561,6 +569,8 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
  const station=stationQuery(q)
  const terminal=terminalNames.get(q)
  const preferred=namedDestination(q)
+ const branch=preferred ? undefined : branchQuery(query)
+ const outlets: Point[] = []
  let found=false
  // An explicit filter can still retrieve a stop signed with the full
  // facility name, e.g. イオンライカム バス停, without giving it that alias.
@@ -606,6 +616,10 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
    if(preferred?.name===p.name && preferred===reviewedDestination(p)){
      result.push({p,rank:-.15,d:distance(origin,p)})
      found=true
+     continue
+   }
+   if(branch && branchHit(branch,p,item.city)){
+     outlets.push(p)
      continue
    }
    const parent=parentPlace(p)
@@ -672,7 +686,20 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
  }
  // During a slow or failed optional download, do not suggest a different
  // island, tenant or branch for a known, unambiguous destination spelling.
- if(preferred && !found)return []
+ if((preferred && !found) || (branch?.complete && !outlets.length))return []
+ for(const p of outlets){
+   // Two shops already have a co-located full spelling in the second
+   // index. Keep that point at its original position. A bike rack with
+   // an identical name is a separate destination and stays in the list.
+   const label=simple(p.name+branchCaption(p)).replaceAll(" ","")
+   const same=result.find(r=>r.p.kind===p.kind &&
+     simple(r.p.name).replaceAll(" ","")===label && distance(p,r.p)<2)
+   if(same){
+     if(branch?.complete)same.rank=-.12
+     continue
+   }
+   result.push({p,rank:branch?.complete?-.12:.05,d:distance(origin,p)})
+ }
  result.sort((a,b)=>a.rank-b.rank||a.d-b.d)
  // An exact place (e.g. おもろまち station) is a better first result
  // than the first one of several districts for the unnumbered query.

@@ -1249,3 +1249,4 @@ import "./tests/office-caption.test.mjs";
 import "./tests/place-hints.test.mjs";
 import "./tests/selected-place.test.mjs";
 import "./tests/walk-course.test.mjs";
+import "./tests/venue-search.test.mjs";

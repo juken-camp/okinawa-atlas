@@ -1,3 +1,4 @@
+import { branchCaption } from "./branch-search.ts";
 import { parseAddress, type AddressMatches } from "./address-search.ts";
 import {
   amenityQuery,
@@ -100,7 +101,8 @@ function centre(
   if (!at) return { at, label: "" };
   const city = placeDistrict(at).split(" ")[0];
   const prefix = city && name.includes(city) && !at.name.includes(city) ? city + " " : "";
-  return { at, label: "「" + prefix + at.name + "」の代表点" };
+  const label = [at.name, branchCaption(at)].filter(Boolean).join(" ");
+  return { at, label: "「" + prefix + label + "」の代表点" };
 }
 
 const radius = 800;
