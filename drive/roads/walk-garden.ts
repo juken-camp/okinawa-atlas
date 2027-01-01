@@ -5,6 +5,26 @@ const cell = (x: number, z: number) =>
   Math.floor(x / 6) * 65536 + Math.floor(z / 6);
 type Step = { x: number; z: number; y: number };
 
+// A decorative service pole has a base radius of at most 19 cm.
+// Match the mapped-support clearance (27 cm body, 13 cm spare),
+// accounting for the half-step between the existing samples.
+function blocksPost(body: Map<number, Step[]>, x: number, z: number, y: number) {
+  const id = cell(x, z);
+  for (let a = -1; a <= 1; a++)
+    for (let b = -1; b <= 1; b++) {
+      const near = body.get(id + a * 65536 + b);
+      if (!near) continue;
+      for (const s of near)
+        if (
+          s.y + 1.81 >= y - 0.29 &&
+          s.y <= y + 9.91 &&
+          (x - s.x) ** 2 + (z - s.z) ** 2 < 0.59 ** 2 + 0.25 ** 2
+        )
+          return true;
+    }
+  return false;
+}
+
 // The scenery exclusion set is read on a separate two-metre lattice.
 // In a walking trip the host already leaves the left side free, but the
 // mapped pavement can be on the right. Reserve only slots a pedestrian
@@ -82,6 +102,7 @@ export function reserveFootpath(
       }
     return false;
   }
+  const posts: [number, number][] = [];
   const first = Math.ceil(Math.max(0, focus - 260) / 2);
   const last = Math.floor(Math.min(length, focus + 360) / 2);
   for (let i = first; i <= last; i++) {
@@ -97,8 +118,17 @@ export function reserveFootpath(
         : w < 4.5 && !(bits & (LIT | SIDEWALK))
     )
       continue;
-    const p = at(t),
-      d = at((i * 2 + 2) / length).sub(p);
+    const p = at(t);
+    // Match the 32 m lattice and tangent in service-lines.ts exactly.
+    // Keep only conflicting coordinates, never the whole body grid.
+    if (i % 16 === 0 && w >= 4.5 && w <= 7 && !(bits & BRIDGE)) {
+      const f = at(t + 1 / length).sub(at(t - 1 / length)).normalize();
+      const off = w * 0.5 + 1.21;
+      const x = p.x * 69 - f.z * off,
+        z = p.z * 69 + f.x * off;
+      if (blocksPost(body, x, z, deck(t) * 69)) posts.push([x, z]);
+    }
+    const d = at((i * 2 + 2) / length).sub(p);
     if (d.lengthSq() < 1e-9) continue;
     d.normalize();
     const radius = path
@@ -124,4 +154,5 @@ export function reserveFootpath(
         excluded.add(slot);
     }
   }
+  return posts;
 }

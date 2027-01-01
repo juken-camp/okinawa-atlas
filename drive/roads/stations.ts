@@ -427,13 +427,16 @@ export function describe(
     }
     a.needsUpdate = true;
   }
-  if (data.walk) reserveFootpath(geo, at, length, t * length, mouths);
+  const posts = data.walk
+    ? reserveFootpath(geo, at, length, t * length, mouths)
+    : undefined;
   data.nearLane = clearance(
     samples,
     data.walk,
     graph.nearLane,
     earthworkCut(data.deck, height),
     { ground: height, deck: (s) => position.getY(s.index * 2) },
+    posts,
   );
   return samples;
 }

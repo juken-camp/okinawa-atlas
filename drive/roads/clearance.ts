@@ -50,6 +50,7 @@ export function clearance(
     ground: (x: number, z: number) => number;
     deck: (s: Station) => number;
   },
+  posts?: [number, number][],
 ) {
   const cells = new Map<number, Space[]>();
   let tunnel = false;
@@ -75,6 +76,12 @@ export function clearance(
   }
   return (a: number, b: number, r: number) => {
     if (near(a, b, r)) return true;
+    // Plot walls use this radius too. Match only a reserved pole base,
+    // with tolerance for the host's origin shift and unit conversion.
+    if (r === 0.4 && posts?.length)
+      for (const [x, z] of posts)
+        if (Math.abs(a * 69 - x) < 1e-6 && Math.abs(b * 69 - z) < 1e-6)
+          return true;
     const vegetation = r >= 1 && r < 2;
     if (!vegetation && !tunnel) return false;
     if (vegetation && bank?.(a, b)) return true;
