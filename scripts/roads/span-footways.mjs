@@ -72,7 +72,7 @@ function approach(pair, origin, m) {
   const p = project(net.coord(a));
   chain.push([fixed(p.x * 128), fixed(p.z * 128), fixed(m)]);
   let prev = -1;
-  for (let j = 0; j < 5 && m < 15; j++) {
+  for (let j = 0; j < 5 && m < 30; j++) {
     if (net.offsets[a + 1] - net.offsets[a] !== 2) break;
     let k = net.offsets[a];
     const behind = (i) =>
@@ -87,7 +87,7 @@ function approach(pair, origin, m) {
     const from = project(net.coord(a)),
       length = q.distanceTo(from) * 69;
     if (length < 0.1) break;
-    const d = Math.min(length, 15 - m);
+    const d = Math.min(length, 30 - m);
     const r = from.lerp(q, d / length);
     chain.push([fixed(r.x * 128), fixed(r.z * 128), fixed((m += d))]);
     prev = a;

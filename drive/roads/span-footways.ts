@@ -21,6 +21,31 @@ export function footway(span: Span): Pick<Span, "line"> | undefined {
   return { line: walk.line as Span["line"] };
 }
 
+// Keep the dry link on the same mapped pavement as a through trip.
+// The open path comes from walkLanding, bounded by the first fork.
+export function approachTurns(span: Span, end: number, d: number) {
+  const line = links.find((w) => w.road === span.way)?.ends[end ? 1 : 0];
+  if (!line || d <= 8) return [];
+  const out = end ? 1 : -1;
+  const points = [];
+  for (let j = line.length - 2; j > 0; j--) {
+    const [x, z, m] = line[j];
+    // Extremely short returns near either end can fold the apron.
+    if (m < 2 || m > d - 1.2) continue;
+    const [a, b] = line[j - 1],
+      [u, v] = line[j + 1];
+    const before = Math.hypot(x - a, z - b),
+      after = Math.hypot(u - x, v - z);
+    const dx = (x - a) / before + (u - x) / after,
+      dz = (z - b) / before + (v - z) / after;
+    const norm = Math.hypot(dx, dz);
+    if (!norm) continue;
+    const scale = out / norm;
+    points.push({ x: x / 128, z: z / 128, nx: dz * scale, nz: -dx * scale, m });
+  }
+  return points;
+}
+
 // Recognise the unique mapped approach to the verified sidewalk.
 // A trip ending before it needs the profile, not fictitious deck
 // stations or a bridge section across the landward street.
@@ -73,7 +98,7 @@ export function walkLanding(
       if (low <= limit) return distance;
     };
     const d = station(index);
-    if (d === undefined || d > 10) continue;
+    if (d === undefined || d > 24) continue;
     const run = line[line.length - 1][2] - d;
     // Stay beyond the 5 cm endpoint tolerance on this side of
     // the fork. Never extend the surface through the next junction.

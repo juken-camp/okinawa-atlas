@@ -4,6 +4,7 @@ import type { Station } from "./openings.ts";
 import { levelAt, type Span } from "./spans.ts";
 import { raisedArch } from "./steel.ts";
 import { fan } from "./stays.ts";
+import { approachTurns } from "./span-footways.ts";
 import { bearing } from "./grades.ts";
 import type { BufferGeometry } from "three";
 import type { Segment } from "./network.ts";
@@ -206,6 +207,7 @@ function walkApron(
   span: Span,
   along: boolean,
   d: number,
+  top: number,
   height: (x: number, z: number) => number,
 ) {
   const [width, l, r, L, R] = span.section;
@@ -231,8 +233,11 @@ function walkApron(
     if (run + Math.min(first * turn, last * turn) <= 0) return;
   }
   const slope = f.top - levelAt(span, f.m - outward);
+  // Finish the measured grade with a quadratic that meets the
+  // actual trip height and is tangent to the deck at the joint.
+  const bow = d > 8 ? (top - 0.029 - f.top - slope * d) / (d * d) : 0;
   const row = (p: SectionPoint, m: number, low: number, high: number) => {
-    const y = f.top + 0.017 + slope * m;
+    const y = f.top + 0.017 + slope * m + bow * m * m;
     const edge = (u: number) =>
       Math.min(
         -1.32,
@@ -247,15 +252,48 @@ function walkApron(
       [high, edge(high), 0x615649],
     ]);
     b.walkEnds.push(k + 2, m, 0, k + 3, m, high - low);
-    b.cap(k, 6);
     return k;
   };
   // Return beneath the last ribbon triangles; the float world
   // coordinates can leave an exposed hairline at a skew cap.
   land.x -= (land.nz * outward * 0.075) / 69;
   land.z += (land.nx * outward * 0.075) / 69;
-  const a = row(land, d + 0.075, -half, half),
-    z = row(f, 0, first, last);
+  let a = row(land, d + 0.075, -half, half);
+  b.cap(a, 6);
+  let back = { ...land, m: d + 0.075 };
+  const turns = approachTurns(span, f.m, d);
+  // Include the centre of the measured sidewalk. The very
+  // last cross-section still uses its two exact curb limits.
+  if (d > 8)
+    turns.push({
+      ...f,
+      m: 0,
+      x: f.x + (f.nx * (first + last)) / (2 * 69),
+      z: f.z + (f.nz * (first + last)) / (2 * 69),
+    });
+  for (const turn of turns) {
+    const gap = back.m - turn.m;
+    const count = Math.ceil(gap / 6);
+    for (let i = 1; i <= count; i++) {
+      if (i === count && !turn.m) break;
+      const t = i / count;
+      const dx = back.nx + (turn.nx - back.nx) * t,
+        dz = back.nz + (turn.nz - back.nz) * t;
+      const len = Math.hypot(dx, dz);
+      const point = {
+        x: back.x + (turn.x - back.x) * t,
+        z: back.z + (turn.z - back.z) * t,
+        nx: dx / len,
+        nz: dz / len,
+      };
+      const z = row(point, back.m - gap * t, -half, half);
+      b.strip(a, z, 6);
+      a = z;
+    }
+    back = turn;
+  }
+  const z = row(f, 0, first, last);
+  b.cap(z, 6);
   b.strip(a, z, 6);
 }
 
@@ -280,7 +318,16 @@ function joint(
   if (point.path) {
     const d = point.walkDistance;
     if (height && d !== undefined && d > 0)
-      walkApron(b, s, f, span, along, d, height);
+      walkApron(
+        b,
+        s,
+        f,
+        span,
+        along,
+        d,
+        69 * g.attributes.position.getY(2 * s.index),
+        height,
+      );
     return;
   }
   // A trip may end before the joint. Keep the short expansion

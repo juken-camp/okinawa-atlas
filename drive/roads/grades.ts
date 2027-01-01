@@ -360,7 +360,52 @@ export function fitGrades(
     const delta = landing
       ? (landing.walkDistance ?? landing.setback ?? 0) * riseAt(landing)
       : 0;
-    write(i, levelAt(s.span, s.m) + (span?.path ? 0.029 : 0) + delta);
+    let y = levelAt(s.span, s.m) + (span?.path ? 0.029 : 0) + delta;
+    const d = landing?.walkDistance;
+    if (landing && d && d > 8) {
+      // The sidewalk may already be on its own mapped embankment.
+      if (
+        bank?.path &&
+        !!bank.span.end === !!landing.m &&
+        landing.span.banks?.includes(bank.span)
+      )
+        y = levelAt(bank.span, bank.m);
+      else if (!fills.size) {
+        // Through trips already start the approach taper at the
+        // bearing. Avoid extrapolating the bridge slope all the way
+        // across an ordinary, unsurveyed landing.
+        const base = y - delta;
+        const dir = i ? -1 : 1;
+        const run = T.MathUtils.clamp(
+          15 * Math.abs(base - initial(i)),
+          78,
+          435,
+        );
+        const to = i + dir * Math.round((run - d) / step);
+        const t = d / run,
+          u = 1 - t;
+        const slope = delta / d;
+        const endSlope = (initial(to + dir) - initial(to - dir)) / (2 * step);
+        const estimate =
+          base +
+          (initial(to) - base) * t * t * (3 - 2 * t) +
+          run * t * u * (slope * u - endSlope * t);
+        // Start gently, and cap the far tangent of the quadratic
+        // surface so a steep DEM sample cannot oversteepen a bend.
+        const adjusted = T.MathUtils.lerp(
+          y,
+          estimate,
+          T.MathUtils.smoothstep(d, 8, 14),
+        );
+        const tangent = T.MathUtils.clamp(
+          (2 * (adjusted - base)) / d - slope,
+          -0.11,
+          0.11,
+        );
+        y = base + (d * (slope + tangent)) / 2;
+      }
+    }
+    write(i, y);
     if (!held(i - 1) || !held(i + 1)) active.push(i);
   }
   // A real route may cross the median on a separate link, then go
@@ -483,12 +528,17 @@ export function fitGrades(
       // A trip ending in the first 1.5 m has no next station
       // on the measured span. Use the abutment tangent instead.
       const tip = marks.get(end);
+      const d = joint?.walkDistance;
       const rise =
-        tip?.path && !held(end - sign)
-          ? walkRise(tip)
-          : joint
-            ? step * riseAt(joint, y)
-            : y - p.getY(2 * (end - sign)) * 69;
+        joint && d && d > 8
+          ? step *
+            ((2 * (y - levelAt(joint.span, joint.m) - 0.029)) / d -
+              riseAt(joint))
+          : tip?.path && !held(end - sign)
+            ? walkRise(tip)
+            : joint
+              ? step * riseAt(joint, y)
+              : y - p.getY(2 * (end - sign)) * 69;
       if (joint) {
         if (sign !== (end ? -1 : 1)) continue;
         if (landingGrade(g, end, step, y, rise, initial, marks, write))
