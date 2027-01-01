@@ -159,7 +159,7 @@ async function capture(course) {
   if (env.RAYS) await p.addInitScript(installRays);
   if (env.TRACE_IO || env.SEEK_TRACE)
     await p.addInitScript(
-      ({ road, profile }) => {
+      ({ road, profile, lane }) => {
         if (window === parent) return;
         const native = window.fetch.bind(window);
         const io = (window.roadIO = []);
@@ -217,7 +217,9 @@ async function capture(course) {
               ? road
               : /^\.\/roads\/(b2|t1)\//.test(url)
                 ? profile
-                : 0;
+                : url.startsWith("./lanes/")
+                  ? lane
+                  : 0;
             if (defer > 0) {
               await new Promise((resolve) =>
                 nativeTimer(
@@ -237,6 +239,7 @@ async function capture(course) {
       {
         road: Number(env.DEFER_ROAD_HEADERS || 0),
         profile: Number(env.DEFER_PROFILE_HEADERS || 0),
+        lane: Number(env.DEFER_LANE_HEADERS || 0),
       },
     );
   let seeking = false;

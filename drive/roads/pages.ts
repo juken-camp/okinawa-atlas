@@ -18,14 +18,15 @@ import {
 import { sideSegments, type SideSegment } from "./sidewalks.ts";
 
 type Cells = Map<number, Segment[]>;
+type Profile = () => ReturnType<typeof optionalPage>;
 type Tile = {
   roads: Cells;
   lights?: number[][];
   spans?: Span[];
   bores?: Bore[];
-  borePacket?: ReturnType<typeof optionalPage>;
+  borePacket?: Profile;
   boreBase?: { data: ArrayBuffer; rows: number[][] };
-  packet?: ReturnType<typeof optionalPage>;
+  packet?: Profile;
   bridge?: { data: ArrayBuffer; rows: number[][]; links: Segment[] };
   paths?: Cells;
   rails: Segment[];
@@ -77,6 +78,24 @@ export function roadPages(
   }
   const localProfile = (type: "b2" | "t1", id: string) =>
     (type === "b2" ? profiles : passProfiles)?.get(id);
+  function request(type: "b2" | "t1", id: string, signal: AbortSignal) {
+    const packet = {
+      used: false,
+      ready: false,
+      late: false,
+      data: optionalPage(type, id, signal, undefined, {
+        defer(): boolean {
+          if (packet.used) return false;
+          packet.late = true;
+          return true;
+        },
+      }),
+    };
+    void packet.data.then(() => {
+      packet.ready = true;
+    });
+    return packet;
+  }
   const known = new Set(index);
   const limits: Record<string, number[][]> = paths.spanLimits;
   const tunnels: Record<string, number[][]> = paths.boreLimits;
@@ -90,7 +109,7 @@ export function roadPages(
   // only small profiles whose bounds meet this route. No lane pages,
   // no extra wait on first paint, no change until the actual street page
   // is available for the digest and row/coordinate checks below.
-  const warmed = new Map<string, ReturnType<typeof optionalPage>>();
+  const warmed = new Map<string, ReturnType<typeof request>>();
   const life = new AbortController();
   let planned: BufferGeometry | undefined;
   function prime(g: BufferGeometry, length: number) {
@@ -137,9 +156,9 @@ export function roadPages(
         )
       )
         return;
-      const job = optionalPage(type, id, life.signal);
+      const job = request(type, id, life.signal);
       warmed.set(key, job);
-      void job.then((data) => {
+      void job.data.then((data) => {
         if (!data && warmed.get(key) === job) warmed.delete(key);
       });
     };
@@ -172,10 +191,21 @@ export function roadPages(
     // Bundled profiles take the same validation path. Neither coverage
     // nor the terrain digest can stand in for lane data validation.
     const local = localProfile(type, id);
-    if (local) return Promise.resolve(local);
+    if (local) return () => Promise.resolve(local);
     const job = warmed.get(type + "/" + id);
-    if (!job) return optionalPage(type, id, signal);
-    return job.then((packet) => packet ?? optionalPage(type, id, signal));
+    const packet = job ?? request(type, id, signal);
+    const data = job
+      ? job.data.then((bytes) =>
+          bytes || job.late ? bytes : optionalPage(type, id, signal),
+        )
+      : packet.data;
+    // Consume at the original join with validated lane rows. If a
+    // notification is still missing past the deadline, skip it exactly
+    // as before. Never hold paint or revise an already published tile.
+    return () => {
+      packet.used = true;
+      return packet.late && !packet.ready ? Promise.resolve(undefined) : data;
+    };
   }
   type SidePage = {
     life: AbortController;
@@ -258,7 +288,7 @@ export function roadPages(
     delete page.packet;
     const { data, rows, links } = bridge;
     void preparing(
-      packet
+      packet()
         .then((message) => readSpans(data, rows, u, v, message))
         .then((spans) => {
           if (!spans || cache.get(id) !== page) return;
@@ -298,7 +328,7 @@ export function roadPages(
     delete page.boreBase;
     delete page.borePacket;
     void preparing(
-      borePacket
+      borePacket()
         .then((data) => readBores(boreBase.data, boreBase.rows, u, v, data))
         .then((result) => {
           if (result?.length && cache.get(id) === page) {

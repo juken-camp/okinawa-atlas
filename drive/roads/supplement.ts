@@ -36,6 +36,7 @@ export function delivered(
   id: string,
   requested: number,
   limit: number,
+  maxBytes = Infinity,
 ) {
   if (typeof document === "undefined" || !performance.getEntriesByName)
     return false;
@@ -49,7 +50,8 @@ export function delivered(
     hit.responseEnd > 0 &&
     hit.responseEnd >= hit.startTime &&
     hit.responseEnd - requested <= limit &&
-    hit.encodedBodySize > 0
+    hit.encodedBodySize > 0 &&
+    hit.encodedBodySize <= maxBytes
   );
 }
 
@@ -58,7 +60,7 @@ export async function optionalPage(
   id: string,
   life: AbortSignal,
   received?: () => void,
-  hints?: { speculative?: boolean },
+  hints?: { speculative?: boolean; defer?: () => boolean },
 ) {
   if (life.aborted || !files[type].includes(id)) return;
   // A blocking render may postpone delivery of a completed fetch. The
@@ -73,13 +75,30 @@ export async function optionalPage(
   const requested = performance.now();
   const limit = grade ? 4500 : 15000;
   const complete = () => delivered(type, id, requested, limit);
+  // A long first frame can delay the fetch notification even after
+  // transfer. Only an unread grade may survive the original deadline.
+  // It must be ready before the lane data needs it (see pages.ts).
+  let until = 0;
+  const finish = () => {
+    if (task.signal.aborted) return;
+    if (
+      grade &&
+      !until &&
+      hints?.defer &&
+      delivered(type, id, requested, limit, 16384) &&
+      hints.defer()
+    ) {
+      until = performance.now() + 15000;
+      timer = setTimeout(stop, 15000);
+    } else stop();
+  };
   const expire = () => {
     if (task.signal.aborted) return;
     // A busy draw can also delay decoding of s1 or p1 on foot. Give it one
     // turn only for bytes already transferred within the original
     // deadline. Never extend an unfinished network request.
     if ((grade || type === "s1" || type === "p1") && complete())
-      timer = setTimeout(stop, 1800);
+      timer = setTimeout(finish, 1800);
     else stop();
   };
   let timer = setTimeout(() => {
@@ -108,13 +127,20 @@ export async function optionalPage(
       // header timer and the body read on successive tasks. Never let
       // the old timer abort a completed response between the two. A
       // stalled body still has its own deadline and tile lifetime.
-      clearTimeout(timer);
-      const elapsed = performance.now() - requested;
-      // Never bring the initial deadline forward on a fast response.
-      timer = setTimeout(stop, Math.max(2900, 4500 - elapsed));
+      if (!until) {
+        clearTimeout(timer);
+        const elapsed = performance.now() - requested;
+        // Never bring the initial deadline forward on a fast response.
+        timer = setTimeout(finish, Math.max(2900, 4500 - elapsed));
+      }
       const bytes = await r.arrayBuffer();
       clearTimeout(timer);
-      if (task.signal.aborted || bytes.byteLength > 16384) return;
+      if (
+        task.signal.aborted ||
+        bytes.byteLength > 16384 ||
+        (until && performance.now() > until)
+      )
+        return;
       body = new Blob([bytes]).stream();
     }
     const data = await new Response(
