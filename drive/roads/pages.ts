@@ -82,6 +82,9 @@ export function roadPages(
   const tunnels: Record<string, number[][]> = paths.boreLimits;
   const lampLimits: Record<string, number[]> = paths.lightBounds;
   const cache = new Map<string, Tile>();
+  // A seek keeps old neighbourhoods warm. Apply their late responses
+  // to the cached data, but rebuild only for the currently used tiles.
+  const active = new Set<Tile>();
   // A full-screen software draw can delay JavaScript long enough for a
   // distant seek's grade request to time out even on localhost. Warm
   // only small profiles whose bounds meet this route. No lane pages,
@@ -94,6 +97,18 @@ export function roadPages(
     if (g === planned) return;
     planned = g;
     if (length < 850) return;
+    // Do not spend data on distant pavements when the device
+    // requests a reduced transfer or reports a slow connection.
+    const link = (
+      globalThis.navigator as
+        | { connection?: { saveData?: boolean; effectiveType?: string } }
+        | undefined
+    )?.connection;
+    const warmWalk =
+      g.userData.walk &&
+      !link?.saveData &&
+      link?.effectiveType !== "2g" &&
+      link?.effectiveType !== "slow-2g";
     const p = g.attributes.position,
       n = p.count / 2 - 1;
     const stride = Math.max(1, Math.floor((20 * n) / length));
@@ -146,6 +161,10 @@ export function roadPages(
           want("t1", id, tunnels[id], x, z);
           want("b2", id, limits[id], x, z);
         }
+      // A seek can expose the default verge before s1 arrives, moving
+      // a stationary walker several metres. Use only spare slots, near
+      // the walking route, without extending the first-frame deadline.
+      if (warmWalk && sides.size < 6) sidewalks(x, z, true);
       if (i === n) break;
     }
   }
@@ -158,36 +177,59 @@ export function roadPages(
     if (!job) return optionalPage(type, id, signal);
     return job.then((packet) => packet ?? optionalPage(type, id, signal));
   }
-  const sides = new Map<
-    string,
-    { life: AbortController; segments: SideSegment[] }
-  >();
+  type SidePage = {
+    life: AbortController;
+    view: number;
+    rows?: number[][];
+    segments: SideSegment[];
+  };
+  const sides = new Map<string, SidePage>();
   const hasSides = new Set(paths.s1);
-  function sidewalks(x: number, z: number) {
+  let sideView = 0;
+  function sidewalks(x: number, z: number, warm = false) {
+    const view = warm ? -1 : ++sideView;
+    const reach = warm ? 1 : 5;
     const lines: SideSegment[] = [];
     // One quarter of a lanes tile per axis. 345 m covers the active
     // neighbourhood plus a 65 m update step and the maximum 61 m
     // midpoint displacement of an s1 piece. No walk graph needed.
-    for (let u = Math.floor((x - 5) / 32); u <= Math.floor((x + 5) / 32); u++)
+    for (
+      let u = Math.floor((x - reach) / 32);
+      u <= Math.floor((x + reach) / 32);
+      u++
+    )
       for (
-        let v = Math.floor((z - 5) / 32);
-        v <= Math.floor((z + 5) / 32);
+        let v = Math.floor((z - reach) / 32);
+        v <= Math.floor((z + reach) / 32);
         v++
       ) {
         const id = 14016 + u + "-" + (6944 + v);
         if (!hasSides.has(id)) continue;
         const hit = sides.get(id);
+        if (warm && (hit || sides.size >= 6)) continue;
         if (!hit) {
           const life = new AbortController();
-          const page = { life, segments: [] as SideSegment[] };
+          const page: SidePage = { life, view, segments: [] };
           sides.set(id, page);
-          const job = optionalPage("s1", id, life.signal).then((packet) => {
+          const job = optionalPage("s1", id, life.signal, undefined, {
+            speculative: warm,
+          }).then((packet) => {
             if (life.signal.aborted || sides.get(id) !== page) return;
-            page.segments = sideSegments(readSides(id, packet), u * 32, v * 32);
-            if (page.segments.length) refresh();
+            page.rows = readSides(id, packet);
+            if (page.rows.length) {
+              if (page.view === sideView) refresh();
+            } else if (warm) sides.delete(id);
           });
-          void preparing(preview(job, 150));
+          if (warm) observe?.(job);
+          else void preparing(preview(job, 150));
         } else {
+          hit.view = view;
+          // A future page may never be visited. Expand the validated
+          // coordinate rows only when the first query actually uses it.
+          if (hit.rows) {
+            hit.segments = sideSegments(hit.rows, u * 32, v * 32);
+            delete hit.rows;
+          }
           sides.delete(id);
           sides.set(id, hit);
           for (const e of hit.segments)
@@ -199,7 +241,10 @@ export function roadPages(
         }
       }
     while (sides.size > 6) {
-      const [k, old] = sides.entries().next().value!;
+      // Discard a speculative page before any page already visited.
+      const [k, old] =
+        [...sides].find(([, page]) => page.view < 0) ??
+        sides.entries().next().value!;
       sides.delete(k);
       old.life.abort();
     }
@@ -241,7 +286,7 @@ export function roadPages(
                 };
               });
           page.spans = spans;
-          refresh();
+          if (active.has(page)) refresh();
         })
         .catch(() => {}),
     );
@@ -258,7 +303,7 @@ export function roadPages(
         .then((result) => {
           if (result?.length && cache.get(id) === page) {
             page.bores = result;
-            refresh();
+            if (active.has(page)) refresh();
           }
         })
         .catch(() => {}),
@@ -332,14 +377,14 @@ export function roadPages(
               v * 128 + Z / 1024,
               0,
             ]);
-          if (published) refresh();
+          if (published && active.has(page)) refresh();
         })
         .catch(() => {
           /* Keep original rows after a failed check. */
         });
       await preview(enrich, 50);
       published = true;
-      if (cache.get(id) === page) refresh();
+      if (active.has(page)) refresh();
     } catch {
       // No retry loop on a missing source tile. Keep the route fallback.
     }
@@ -360,16 +405,17 @@ export function roadPages(
         { foot: bits & 7 },
       ]);
     }
-    refresh();
+    if (active.has(page)) refresh();
   }
   async function lamps(id: string, page: Tile) {
     const rows = readLights(id, await optionalPage("p1", id, page.life.signal));
     if (!rows.length || page.life.signal.aborted || cache.get(id) !== page)
       return;
     page.lights = rows;
-    refresh();
+    if (active.has(page)) refresh();
   }
   function around(x: number, z: number, walking: boolean) {
+    active.clear();
     const near = new Set<Segment>(),
       withinReach = new Set<Segment>(),
       foot = new Set<Segment>(),
@@ -399,6 +445,7 @@ export function roadPages(
           cache.delete(id);
           cache.set(id, page);
         }
+        active.add(page);
         if (
           !page.spans &&
           !page.packet &&
@@ -493,6 +540,7 @@ export function roadPages(
       warmed.clear();
       planned = undefined;
       for (const page of cache.values()) page.life.abort();
+      active.clear();
       cache.clear();
       for (const page of sides.values()) page.life.abort();
       sides.clear();

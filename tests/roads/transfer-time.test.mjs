@@ -148,3 +148,68 @@ for (const [elapsed, first, retry] of [
       assert.equal(calls, 1);
     },
   );
+
+for (const [type, side, label] of [
+  ["s1", "14003-6954", "歩道"],
+  ["p1", "3500-1738", "街灯"],
+]) {
+  const pavement = "./roads/" + type + "/" + side + ".bin";
+  test(
+    "期限内に受信した" + label + "だけ遅れた通知後も利用できる",
+    async (t) => {
+      const p = delayed(t, pavement, 33962, valid);
+      const waiting = optionalPage(type, side, new AbortController().signal);
+      p.run(15000);
+      p.run(1799);
+      assert.equal(p.stopped(), false);
+      p.deliver();
+      const rows = await waiting;
+      assert.equal(rows?.[1], side);
+      assert.ok(rows[2].length);
+    },
+  );
+
+  test(
+    "未完了か古い" + label + "の読み込みは15秒の期限で直ちに打ち切る",
+    async (t) => {
+      for (const entry of [
+        undefined,
+        { ...valid, startTime: 4999 },
+        { ...valid, responseEnd: 0 },
+        { ...valid, responseEnd: 5149 },
+        { ...valid, encodedBodySize: 0 },
+        { ...valid, responseEnd: 20001 },
+      ]) {
+        await t.test(JSON.stringify(entry) ?? "未取得", async (s) => {
+          const p = delayed(s, pavement, 33962, entry);
+          const waiting = optionalPage(
+            type,
+            side,
+            new AbortController().signal,
+          );
+          p.run(14999);
+          assert.equal(p.stopped(), false);
+          p.run(1);
+          assert.equal(p.stopped(), true);
+          assert.equal(await waiting, undefined);
+        });
+      }
+    },
+  );
+
+  for (const dispose of [false, true])
+    test(
+      "受信済みの" + label + "にも破棄と復号の上限がある " + dispose,
+      async (t) => {
+        const p = delayed(t, pavement, 33962, valid);
+        const life = new AbortController();
+        const waiting = optionalPage(type, side, life.signal);
+        p.run(15000);
+        assert.equal(p.stopped(), false);
+        if (dispose) life.abort();
+        else p.run(1800);
+        assert.equal(p.stopped(), true);
+        assert.equal(await waiting, undefined);
+      },
+    );
+}

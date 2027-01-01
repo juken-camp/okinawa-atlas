@@ -13,6 +13,7 @@ import { installAtlasAudit } from "./atlas-audit.mjs";
 import { installMovingShapes } from "./moving-shapes.mjs";
 import { installTactile } from "./tactile-probe.mjs";
 import { installProbe } from "./probe.mjs";
+import { watchSeek, visitAgain } from "./seek-watch.mjs";
 
 const env = process.env;
 const base = new URL(env.BASE || "http://127.0.0.1:4273/");
@@ -156,7 +157,7 @@ async function capture(course) {
   if (env.SPACE) await p.addInitScript(installSpace);
   if (env.ROOTS) await p.addInitScript(installRoots);
   if (env.RAYS) await p.addInitScript(installRays);
-  if (env.TRACE_IO)
+  if (env.TRACE_IO || env.SEEK_TRACE)
     await p.addInitScript(
       ({ road, profile }) => {
         if (window === parent) return;
@@ -177,7 +178,7 @@ async function capture(course) {
               timer.fired = performance.now();
               timer.known = performance
                 .getEntriesByType("resource")
-                .filter((e) => /\/roads\/(a1|h1|b2|t1)\//.test(e.name))
+                .filter((e) => /\/roads\/(a1|h1|b2|t1|s1|p1)\//.test(e.name))
                 .map((e) => [
                   new URL(e.name).pathname,
                   e.responseEnd,
@@ -193,7 +194,11 @@ async function capture(course) {
           const url = String(resource);
           if (!/^\.\/(roads|lanes|tran)\//.test(url))
             return native(resource, init);
-          const entry = { url, start: performance.now() };
+          const entry = {
+            url,
+            start: performance.now(),
+            priority: init?.priority,
+          };
           io.push(entry);
           init?.signal?.addEventListener(
             "abort",
@@ -310,6 +315,10 @@ async function capture(course) {
     assert.ok(f);
     const { seek } = point;
     seeking = true;
+    if (env.SEEK_TRACE) {
+      assert.ok(!pin && !stroll);
+      await f.evaluate(watchSeek);
+    }
     await f.evaluate((seek) => {
       document.getElementById("play").click();
       const s = document.getElementById("seek");
@@ -340,6 +349,31 @@ async function capture(course) {
       seek,
     );
     await settle();
+    if (env.SEEK_TRACE) {
+      const trace = await visitAgain(
+        f,
+        settle,
+        dir,
+        env.SEEK_TRACE,
+        trip.route.length,
+      );
+      assert.deepEqual(errors, []);
+      save(dir + "/stats.json", {
+        experiment: "seek",
+        course,
+        point,
+        seed,
+        viewport,
+        length: trip.route.length,
+        signals,
+        engine: wk ? "webkit" : "chromium",
+        version: browser.version(),
+        errors,
+        rows: [],
+        ...trace,
+      });
+      return;
+    }
     // Absolute world coordinates are useful for material comparisons.
     // When the road itself moved vertically retain the height above it.
     if (pin && env.PIN_DECK === "1")

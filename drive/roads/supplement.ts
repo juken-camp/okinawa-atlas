@@ -58,6 +58,7 @@ export async function optionalPage(
   id: string,
   life: AbortSignal,
   received?: () => void,
+  hints?: { speculative?: boolean },
 ) {
   if (life.aborted || !files[type].includes(id)) return;
   // A blocking render may postpone delivery of a completed fetch. The
@@ -74,7 +75,11 @@ export async function optionalPage(
   const complete = () => delivered(type, id, requested, limit);
   const expire = () => {
     if (task.signal.aborted) return;
-    if (grade && complete()) timer = setTimeout(stop, 1800);
+    // A busy draw can also delay decoding of s1 or p1 on foot. Give it one
+    // turn only for bytes already transferred within the original
+    // deadline. Never extend an unfinished network request.
+    if ((grade || type === "s1" || type === "p1") && complete())
+      timer = setTimeout(stop, 1800);
     else stop();
   };
   let timer = setTimeout(() => {
@@ -86,7 +91,12 @@ export async function optionalPage(
   try {
     const r = await fetch("./roads/" + type + "/" + id + ".bin", {
       signal: task.signal,
-      priority: type === "a1" || type === "h1" || grade ? "high" : "auto",
+      priority:
+        type === "a1" || type === "h1" || grade
+          ? "high"
+          : hints?.speculative
+            ? "low"
+            : "auto",
     });
     if (!r.ok || !r.body) return;
     received?.();

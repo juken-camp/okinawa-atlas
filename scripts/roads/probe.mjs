@@ -126,6 +126,7 @@ export function installProbe(seed) {
           message: document.querySelector("#onFoot small").textContent,
         }),
       });
+      state.observeSeek?.(row,c,renderer.info.memory);
       if (pin) {
         camera.position.copy(current[0]);
         camera.quaternion.copy(current[1]);
