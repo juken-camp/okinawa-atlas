@@ -12,7 +12,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 // Only the public pair midpoints and widths are inputs. No triangles,
 // materials, edge ordering or private road metadata are needed here.
-function strip({ turn = false, swap = false, change = false } = {}) {
+function strip({ turn = false, swap = false, change = false, fixed = 6 } = {}) {
   const g = new BufferGeometry();
   const vertices = [], widths = [];
   const room = walkingRoom();
@@ -21,7 +21,7 @@ function strip({ turn = false, swap = false, change = false } = {}) {
     const [x, z] = at(d), [x0, z0] = at(d - 1), [x1, z1] = at(d + 1);
     const r = Math.hypot(x1 - x0, z1 - z0);
     const m = length / 2 + d;
-    const w = change ? (Math.round(m / step) <= n / 2 ? 5 : 8) : 6;
+    const w = change ? (Math.round(m / step) <= n / 2 ? 5 : 8) : fixed;
     return { m, w, x, z, dx: (x1 - x0) / r, dz: (z1 - z0) / r };
   }
   for (let j = 0; j <= n; j++) {
@@ -109,4 +109,83 @@ test("別方式の歩道や欠落した地物では以前の配置を正確に�
   assert.deepEqual(value(), original);
   g.deleteAttribute("position");
   assert.deepEqual(value(), original);
+});
+
+test("徒歩の出発・途中停止で同じ列の人が進路の真ん中に重ならず、対向者を消さない", () => {
+  const { follow, g } = strip();
+  g.userData.walk = true;
+  for (const side of [-1, 1]) {
+    const ex = 0, ez = -side * 3.83;
+    const pose = (d, dir = 1) => follow(d, side, dir, ex, ez);
+    const paused = pose(4.67);
+    let previous;
+    for (let i = 500; i >= -30; i--) {
+      const d = i * 0.025;
+      const q = pose(d), other = pose(d, -1);
+      const margin = Math.abs(q.z) - 3;
+      assert.ok(margin >= 0.25 - 1e-6 && margin < 1.51);
+      if (Math.abs(d) < 8) assert.ok(Math.abs(q.z - ez) >= 0.38);
+      assert.ok(distance(q, { x: ex, z: ez }) >= 0.55);
+      assert.ok(distance(q, other) >= 0.62);
+      if (previous) assert.ok(distance(q, previous) < 0.04);
+      previous = q;
+    }
+    assert.deepEqual(pose(4.67), paused);
+    // Returning to an earlier camera position does not pull the same
+    // walker abruptly through the viewer's line.
+    for (let i = -100; i <= 100; i++) {
+      const z = ez + i / 100;
+      const q = follow(1, side, 1, ex, z);
+      if (i > -100) assert.ok(distance(q, previous) < 0.04);
+      previous = q;
+    }
+  }
+});
+
+test("譲る側を変えるときも柱を通り抜けず、車や細道の配置には作用しない", () => {
+  const { follow, room, g } = strip();
+  const pose = (gap = 4) => follow(0, 1, 1, -gap, -3.83);
+  const unchanged = pose();
+  const path = strip({ fixed: 2 });
+  const narrow = path.follow(4, -1, 1, 0, 0);
+  path.g.userData.walk = true;
+  assert.deepEqual(path.follow(4, -1, 1, 0, 0), narrow);
+  g.userData.walk = false;
+  assert.deepEqual(pose(), unchanged);
+  g.userData.walk = true;
+  assert.notDeepEqual(pose(), unchanged);
+  g.userData.footLift = () => 0.12;
+  const lifted = pose();
+  g.userData.walk = false;
+  assert.deepEqual(pose(), lifted);
+  delete g.userData.footLift;
+  g.userData.walk = true;
+  room.reset([], [0, -3.90]);
+  let last;
+  for (let i = 0; i <= 300; i++) {
+    const next = pose(12 - i * 0.04);
+    assert.ok(Math.abs(next.z + 3.9) >= 0.51);
+    if (last) assert.ok(distance(next, last) < 0.06);
+    last = next;
+  }
+});
+
+test("幅が変わる直角の曲がり角では通常の列と同じ場所ですれ違う", () => {
+  const { follow, g, sample } = strip({ turn: true, change: true });
+  const eye = sample(-4);
+  const pose = (d, side) => follow(
+    d, side, 1, eye.x + side * eye.dz * 3.33, eye.z - side * eye.dx * 3.33,
+  );
+  for (const side of [-1, 1]) {
+    g.userData.walk = false;
+    const old = pose(0, side);
+    g.userData.walk = true;
+    assert.deepEqual(pose(0, side), old);
+    let last;
+    for (let i = -400; i <= 400; i++) {
+      const q = pose(i / 80, side);
+      if (last) assert.ok(distance(q, last) < 0.08, `${side} ${i}`);
+      last = q;
+    }
+  }
 });

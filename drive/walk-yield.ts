@@ -41,9 +41,11 @@ export function walkingRoom() {
     for (let i = 0; i < obstacles.length; i += 2)
       bins(obstacles[i], obstacles[i + 1], obstacles[i], obstacles[i + 1], ~i);
   }
-  function nudge(p: Footing, side: number, requested: number) {
-    const start = inner(p.w), end = outer(p.w);
-    const centre = 0.5 * (start + end);
+  function nudge(p: Footing, side: number, requested: number, inset = 0) {
+    const normal = inner(p.w), end = outer(p.w);
+    // Keep the same side of a post even as eye clearance changes.
+    const centre = 0.5 * (normal + end);
+    const start = normal - inset;
     const x = p.x + p.dz * side * centre,
       z = p.z - p.dx * side * centre;
     const list = buckets.get(key(bin(x), bin(z)));
@@ -102,7 +104,12 @@ export function walkingRoom() {
     const preferred = lane
       ? passAlong(q.w, gap, observer, line)
       : passOffset(q.w, gap, observer, line);
-    const u = side * nudge(q, side, preferred);
+    const lead = lane && g.userData.walk === true && dir > 0
+      ? frontClearance(p, q, observer, gap)
+      : 0;
+    const inset = 0.10 * lead;
+    const target = preferred + lead * (inner(q.w) - preferred) - inset;
+    const u = side * nudge(q, side, target, inset);
     return {
       x: q.x + q.dz * u,
       z: q.z - q.dx * u,
@@ -127,4 +134,32 @@ function passAlong(w: number, gap: number, eye: number, line: number) {
   const front = Math.min(max, eye + 0.96);
   const other = front + (Math.max(min, eye - 0.96) - front) * u;
   return line + (other - line) * smooth((6.5 - gap) / 4.8) * smooth((0.94 - near) / 0.46);
+}
+
+// A walker travelling with the viewer can stay a few metres ahead for
+// many seconds. Keep their existing curb-side stream instead of steering
+// them through the centre of the view towards oncoming pedestrians.
+// A full response still leaves 25 cm between the body's centre and the
+// lane edge. Defer to ordinary passing on paths, turns and off-axis views.
+function frontClearance(p: Footing, q: Footing, eye: number, gap: number) {
+  const across = eye - q.w * 0.5;
+  if (gap >= 11 || q.w <= 2.6 || across <= -0.46 || across >= 2.4) return 0;
+  // The tangent of a distant person's street can differ from the
+  // viewer's. Allow more room for that uncertainty at a distance,
+  // narrowing the response as the two pass shoulder to shoulder.
+  const far = smooth((gap - 0.46) / 0.9);
+  const close = smooth((across - 0.565) / 0.25);
+  const aligned = close + far * (smooth((across + 0.43) / 1.1) - close);
+  // A large separation of the walking course and the route indicates
+  // a bend or a change of width. Keep ordinary yielding there, with
+  // a slightly longer hold on the chosen side when passing.
+  const turn = Math.hypot(q.x - p.x, q.z - p.z);
+  const passing = 0.27 * smooth((4.5 - gap) / 2.5);
+  return (
+    smooth((11 - gap) / 6) *
+    smooth((q.w - 2.6) / 0.95) *
+    aligned *
+    smooth((2.4 - across) / 0.8) *
+    smooth((0.5 + passing - turn) / 0.5)
+  );
 }
