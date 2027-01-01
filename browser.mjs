@@ -2547,6 +2547,43 @@ async function visibleMapControls(p){
  })
  assert.deepEqual(blocked,[],"Map buttons must respond across their width: "+blocked.join(" / "))
 }
+async function driveEntry(p,mobile,urls){
+ // A direct link should not create a second GPU context just to blur it.
+ await p.goto(base+"#drive")
+ await rideComputed(p)
+ const earlyMap=u=>/\/(?:assets\/map-[\w-]+\.js|base\.webp|0\.png)$/.test(new URL(u).pathname)
+ assert.deepEqual(urls.filter(earlyMap),[])
+ assert.equal(await p.locator("#world canvas").count(),0)
+ assert.equal(await p.locator("#app.direct-drive").count(),1)
+ await snap(p,"drive-entry")
+ await ride(p,"custom").click()
+ await ride(p,"point").first().click()
+ await ride(p,"pin").click()
+ await waitMap(p)
+ await p.waitForSelector("#pickDone:enabled")
+ assert.equal(await p.locator(".direct-drive").count(),0)
+ assert.ok(urls.some(earlyMap))
+ await snap(p,"drive-pin")
+ await p.click("#pickDone")
+ await ride(p,"close").click()
+ await waitMap(p)
+ assert.equal(await p.evaluate(()=>location.hash),"")
+ assert.equal(await p.locator("#world canvas[data-moving=false]").count(),1)
+ await p.goto(base+"#drive")
+ // A same-document navigation reuses an existing map.
+ await p.waitForSelector("#driveDialog[open]")
+ await ride(p,"close").click()
+ await waitMap(p)
+ await p.goto(base+"#route")
+ if(mobile) {
+   // Reload the planner directly with no existing map.
+   const offset=urls.length
+   await p.reload()
+   await p.waitForSelector(".every-end.from")
+   await frames(p)
+   assert.deepEqual(urls.slice(offset).filter(earlyMap),[])
+ }
+}
 async function driveMenu(p,mobile,urls){
  await p.goto(base)
  await waitMap(p)
@@ -3046,6 +3083,7 @@ try{
    await run("driveSameAccess",w,sameAccess)
    await run("outingEnds",w,outingEnds)
    await run("driveReview",w,driveReview)
+   await run("driveEntry",w,driveEntry)
    await run("driveMenu",w,driveMenu)
    await run("driveCover",w,driveCover)
    await run("driveRecovery",w,driveRecovery)

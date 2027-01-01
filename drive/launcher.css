@@ -5,6 +5,13 @@
   background: #fff;
   margin: auto;
 }
+/* Keep the same bundled street photo even without a GL context. */
+body:has(#app.direct-drive) .drive-dialog::backdrop {
+  background:
+    radial-gradient(ellipse at 70% 9%, #77cdd24f, #072d42b0),
+    url("./poster-small.webp") 50% 50% / cover #256375;
+  backdrop-filter: none;
+}
 .drive-dialog[open] {
   display: flex;
   flex-direction: column;

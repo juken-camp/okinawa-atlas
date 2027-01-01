@@ -204,6 +204,16 @@ function failMap(){
  // A background WebGL failure must not cover the shared-place choices.
  if(modal.dataset.kind!=="meeting-dialog")toast("地図を表示できません。高校一覧とルート検索は利用できます。")
 }
+// A fresh #drive link fills the viewport with the trip selector. Do not
+// compete for a second GL context or decode the whole island behind it.
+// A previously opened school map stays mounted, including its camera.
+function showMapAfterDrive(){
+ if(!app.classList.contains("direct-drive"))return
+ app.classList.remove("direct-drive")
+ // Suspended documents resume on the first frame after pageshow.
+ if(document.hidden)requestAnimationFrame(()=>draw())
+ else draw()
+}
 function draw(action:Action="keep"){
  adjustPage()
  el("legendBox").innerHTML=legend(metric)
@@ -219,7 +229,7 @@ function draw(action:Action="keep"){
    }
    else{delete b.dataset.count;b.title=""}
  })
- if(mapFailed)return
+ if(mapFailed||app.classList.contains("direct-drive"))return
  const mapVisible=el("world").clientWidth>0
  if(world){world.update(view(),action);return}
  if(starting||!mapVisible)return
@@ -719,11 +729,13 @@ let driveLoading=false
 async function drive(fromResult=false,leg?:"car"|"walk"){
  const parking=leg?parkMap:undefined
  if(driveLoading||document.getElementById("driveDialog")||picking)return
+ const direct=app.classList.contains("direct-drive")
  const bar=document.querySelector<HTMLButtonElement>(".ride-open")!
  driveLoading=true
  bar.setAttribute("aria-busy","true")
  try{
    const {launch}=await import("./drive/launcher.ts")
+   if(direct&&!app.classList.contains("direct-drive"))return
    if(leg&&(!parking||parking!==parkMap||modal.open||picking||!isOuting()))return
    const current=page==="commute"?routePoints():undefined
    const school=selected>=0?schoolEndpoint(selected):undefined
@@ -733,13 +745,15 @@ async function drive(fromResult=false,leg?:"car"|"walk"){
    const mode=leg??(fromResult&&!trip.motor&&trip.mode==="walk"?"walk":"car")
    const pin:Launch["pin"]=(end,at,done,review)=>{
      if(mapFailed){done();toast("地図が使えません。検索や現在地からお選びください。");return}
+     app.classList.remove("direct-drive")
      mapPick={end,at,done,leave,review}
      pick()
    }
-   const leave=launch({from,to,home:plan.home,mode,walk:current?trip.walk:undefined,car:current?trip.car:undefined,
+   const leave=launch({from,to,home:plan.home,mode,onDismiss:showMapAfterDrive,walk:current?trip.walk:undefined,car:current?trip.car:undefined,
      parking,carKph:trip.kph,noSteps:trip.noSteps,pace:trip.pace,pin:mapFailed?undefined:pin})
  }catch(e){
    console.warn(e)
+   showMapAfterDrive()
    toast("ドライブの準備ができません。通信状態を確認してください。")
  }finally{driveLoading=false;bar.removeAttribute("aria-busy")}
 }
@@ -1905,14 +1919,26 @@ function resolveLocation(traversal=false){
  page=view==="list"||view==="saved"?view:mapFailed?"list":"map"
  if(s){page="school";selected=s.index;region=s.region}
  syncMetadata(s)
- paint(s?"school":"region")
- if(traversal&&!s&&listTarget())listTarget().scrollTop=prevScroll
+ app.classList.toggle("direct-drive",!traversal&&!s&&!mapFailed&&!world&&!starting&&location.hash==="#drive")
+ // On small displays startOuting hides the map. Paint that layout before
+ // measuring its width, including shared location routes.
  if(location.hash==="#route"&&!s){
    startOuting(meeting?outing.via:undefined)
    if(meeting)void meetingDialog(meeting)
    return
  }
- if(location.hash==="#drive"){void drive();return}
+ paint(s?"school":"region")
+ if(traversal&&!s&&listTarget())listTarget().scrollTop=prevScroll
+ if(location.hash==="#drive"){
+   // The launcher's popstate handler closes an active trip. A cached
+   // import may resolve during the capture phase of this very event.
+   // Let the current history change finish before adding a new handler.
+   if(traversal)window.setTimeout(()=>{
+     if(location.hash==="#drive")void drive()
+   },0)
+   else void drive()
+   return
+ }
  if(location.hash.startsWith("#compare/")){
     const ids=filterCompare(location.hash.slice(9).split(","))
     if(ids.length){shared=ids;compare()}

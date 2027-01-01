@@ -42,6 +42,7 @@ export type Launch = {
   parking?: ParkMap;
   pace: number;
   noSteps: boolean;
+  onDismiss?: () => void;
   pin?: (
     end: End, at: Point | undefined,
     done: (p?: Point, end?: End) => void,
@@ -110,6 +111,7 @@ export function launch(input: Launch) {
         "",
         location.pathname + location.search,
       );
+    input.onDismiss?.();
   }
   function back() {
     if (cancelPlayback) {
