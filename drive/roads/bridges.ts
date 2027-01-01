@@ -213,17 +213,19 @@ function joint(
   const dir = m === 0 ? 1 : -1;
   const f = at(m),
     bridge = at(m + dir * 0.22);
+  // A trip may end before the joint. Keep the short expansion
+  // joint at the bearing, never stretch it over the approach asphalt.
   const land = {
-    x: s.x,
-    z: s.z,
-    nx: along ? s.nx : -s.nx,
-    nz: along ? s.nz : -s.nz,
+    x: point.setback ? f.x : s.x,
+    z: point.setback ? f.z : s.z,
+    nx: point.axis?.nx ?? (along ? s.nx : -s.nx),
+    nz: point.axis?.nz ?? (along ? s.nz : -s.nz),
   };
   const [width, l, r, p, q] = span.section;
   const left = width / 2 + l,
     right = width / 2 + r;
   const skew = Math.abs(f.nx * land.nz - f.nz * land.nx);
-  const distance = Math.hypot(f.x - s.x, f.z - s.z) * 69;
+  const distance = Math.hypot(f.x - land.x, f.z - land.z) * 69;
   const length = 0.17 + distance + skew * Math.max(left + p, right + q);
   const gradient = (at(m + dir * 2).top - f.top) * 0.5;
   function shoe(
@@ -233,17 +235,21 @@ function joint(
     y1: number,
     colour: number,
   ) {
+    // The approach may meet the narrow shoe on a skew. Close its
+    // underside at the same level as the adjoining approach slab.
+    const bottom = point?.setback ? -0.16 : -0.174;
     function cross(h: number): Profile {
       return [
-        [start, -0.174, 0x686e70],
+        [start, bottom, 0x686e70],
         [start, h, colour],
         [end, h, colour],
-        [end, -0.174, 0x686e70],
+        [end, bottom, 0x686e70],
       ];
     }
     const a = b.row(land, f.top - gradient * length, cross(y0), -dir * length);
     const v = b.row(bridge, bridge.top, cross(y1));
     b.strip(a, v, 4);
+    if (point?.setback) b.faces.push(a + 3, v + 3, a, a, v + 3, v);
     b.cap(a, 4);
     b.cap(v, 4);
   }

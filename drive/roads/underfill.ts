@@ -162,6 +162,9 @@ export function underfill(
       // a coarsened coastal cell can miss the whole approach. The faces
       // still have to lie completely above dry land, never over water.
       (hi > 4.5 &&
+        // Only the terminal, ground-level continuation between a
+        // verified bearing and the trip end may exceed the DEM guard.
+        !mesh.userData.bearingFaces?.has(k) &&
         !(
           hi < 11 &&
           lo > 0.45 &&

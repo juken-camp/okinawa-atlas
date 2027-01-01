@@ -1,8 +1,8 @@
 import { MathUtils, type BufferGeometry } from "three";
 import { maxGradeStep, easeCrests } from "./corner-grades.ts";
-import type { Graph, Link, Node } from "./network.ts";
+import { otherEnd, type Graph, type Link, type Node } from "./network.ts";
 import { levelAt, type Span, type Located } from "./spans.ts";
-import { BRIDGE } from "../street-profile.ts";
+import { BRIDGE, UNPAVED } from "../street-profile.ts";
 
 // The routed line can terminate exactly on the approach side of the
 // bearing. Requiring a *second* sample on the structure would leave
@@ -31,13 +31,104 @@ function incident(p: Node, span: Span, m: number, x: number, z: number) {
       matches(e, 1),
   );
 }
+export type Landing = Located & {
+  setback?: number;
+  axis?: { nx: number; nz: number };
+};
+
+// Trace from a mapped bearing only, along its sole paved continuation.
+// A junction, crossing, level change or independent sidewalk ends it.
+function* approachLinks(root: Node, deck: Link) {
+  let p = root,
+    edge = deck,
+    along = 0;
+  for (let j = 0; j < 4 && p.links.length === 2; j++) {
+    const e: Link = p.links[0] === edge ? p.links[1] : p.links[0];
+    // Measure the bearing against its real first approach segment.
+    // The trip endpoint can already be on the far side of a bend.
+    const direction = (edge.a === p) === (e.a === p) ? -1 : 1;
+    if (
+      (edge.dx * e.dx + edge.dz * e.dz) * direction <= 0.88 ||
+      e.kind > 10 ||
+      e.kind !== deck.kind ||
+      e.structure ||
+      e.fill ||
+      e.bits & (BRIDGE | UNPAVED) ||
+      e.detail?.foot ||
+      e.detail?.layer ||
+      e.detail?.dm
+    )
+      break;
+    yield { e, p, along };
+    along += e.metres;
+    p = otherEnd(e, p);
+    edge = e;
+  }
+}
+
+// Rebuild the short seat from the current graph. An earlier tile's
+// nodes and edges must not be retained while the draw window moves.
+export function approachSeats(
+  graph: Graph,
+  tip: Landing,
+  seats: Map<Link, number>,
+) {
+  if (!tip.setback) return;
+  for (const bridge of graph.links.values()) {
+    if (bridge.structure?.span.way !== tip.span.way) continue;
+    const { start, end } = bridge.structure;
+    const root =
+      tip.m === start ? bridge.a : tip.m === end ? bridge.b : undefined;
+    if (!root) continue;
+    for (const { e, p, along } of approachLinks(root, bridge)) {
+      const distance = tip.setback - along;
+      if (distance <= 0) break;
+      seats.set(e, p === e.a ? distance : -distance);
+    }
+    return;
+  }
+}
+
+// A trip stopping just short of the bearing must still climb the same
+// approach. Require several consecutive samples on the same narrow axis.
+function shortRoad(
+  root: Node,
+  deck: Link,
+  end: number,
+  k: number,
+  step: number,
+  active: Link | undefined,
+  x: (i: number) => number,
+  z: (i: number) => number,
+) {
+  if (k < 2) return;
+  let sample = 0,
+    first = 0;
+  for (const { e, p, along } of approachLinks(root, deck)) {
+    const sign = p === e.a ? 1 : -1;
+    for (; sample <= k; sample++) {
+      const i = end ? end - sample : sample;
+      const u = (x(i) - p.x) * 69,
+        v = (z(i) - p.z) * 69;
+      const d = sign * (u * e.dx + v * e.dz);
+      if (d > e.metres + 0.05) break;
+      if (d < -0.05 || Math.abs(u * e.dz - v * e.dx) > 0.46) return;
+      if (!sample) {
+        if (e !== active) return;
+        first = d + along;
+      } else if (Math.abs(d + along - first - step * sample) > 0.35) return;
+      if (sample === k) return first;
+    }
+  }
+}
+
 export function landingAt(
   g: BufferGeometry,
   span: Span,
   graph: Graph,
   index: number,
   step: number,
-): Located | undefined {
+): Landing | undefined {
   const v = g.attributes.position,
     n = v.count / 2 - 1;
   if (n < 2 || (index !== 0 && index !== n)) return;
@@ -47,7 +138,8 @@ export function landingAt(
     az = z(index);
   for (const tip of [span.line[0], span.line[span.line.length - 1]]) {
     const [u, w, m] = tip;
-    if (Math.hypot(at - u / 128, az - w / 128) * 69 > 0.68) continue;
+    const distance = Math.hypot(at - u / 128, az - w / 128) * 69;
+    if (distance > 18) continue;
     const k = Math.min(n, Math.max(1, Math.round(4.5 / step)));
     const j = index ? index - k : k;
     const dx = x(j) - at,
@@ -59,8 +151,33 @@ export function landingAt(
       const p =
         e.structure.start === m ? e.a : e.structure.end === m ? e.b : undefined;
       if (!p || p.x !== u / 128 || p.z !== w / 128) continue;
-      if (incident(p, span, m, dx / d, dz / d))
-        return { span, m, along: (m === 0) === (index === n) };
+      const along = (m === 0) === (index === n);
+      if (distance <= 0.68) {
+        if (incident(p, span, m, dx / d, dz / d)) return { span, m, along };
+        continue;
+      }
+      if (span.pair || g.userData.under?.[index]) continue;
+      const setback = shortRoad(
+        p,
+        e,
+        index,
+        k,
+        step,
+        graph.match({ x: at, z: az }, dx / d, dz / d),
+        x,
+        z,
+      );
+      if (setback !== undefined && setback > 0 && setback <= 18) {
+        const road = p.links[0] === e ? p.links[1] : p.links[0];
+        const sign = (p === road.a ? 1 : -1) * (m > 0 ? 1 : -1);
+        return {
+          span,
+          m,
+          along,
+          setback,
+          axis: { nx: sign * road.dz, nz: -sign * road.dx },
+        };
+      }
     }
   }
 }

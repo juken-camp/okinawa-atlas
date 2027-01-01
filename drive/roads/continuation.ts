@@ -1,6 +1,7 @@
 import * as T from "three";
 import { bearing } from "./grades.ts";
-import { bridgeCut } from "./landings.ts";
+import { levelAt } from "./spans.ts";
+import { bridgeCut, type Landing } from "./landings.ts";
 import type { Station } from "./openings.ts";
 import { otherEnd, type Link, type Node } from "./network.ts";
 import { BRIDGE, SIDEWALK, UNPAVED } from "../street-profile.ts";
@@ -183,18 +184,23 @@ function extension(
   geo: T.BufferGeometry,
   height: Height,
   end: number,
+  joint?: Landing,
 ) {
   const e = s.link;
   if (!e || e.kind > 10 || e.structure) return;
   const sign = end === 1 ? 1 : -1;
   const p = geo.attributes.position;
   const origin = p.getY(s.index * 2) * 69 - 0.018;
-  const slope = clamp(
-    ((p.getY(s.index * 2) - p.getY(prior.index * 2)) * 69) /
-      Math.abs(s.m - prior.m),
-    -0.096,
-    0.096,
-  );
+  const offset = joint?.setback;
+  const slope =
+    joint && offset
+      ? (levelAt(joint.span, joint.m) - 0.012 - origin) / offset
+      : clamp(
+          ((p.getY(s.index * 2) - p.getY(prior.index * 2)) * 69) /
+            Math.abs(s.m - prior.m),
+          -0.096,
+          0.096,
+        );
   const raw = height(s.x, s.z) * 69 + 0.06555;
   const delta = Math.abs(raw - origin);
   const ax = s.dx * sign,
@@ -209,6 +215,7 @@ function extension(
     s.z + (az * 19 + ax * 3) / 69,
   );
   if (
+    !offset &&
     delta < 0.16 &&
     Math.abs(far - origin) < 1 &&
     Math.abs(left - right) * 69 < 0.39 &&
@@ -216,12 +223,15 @@ function extension(
   )
     return;
   const hillside = smoothstep(Math.abs(far - raw), 1.25, 2.05);
-  const reach = clamp(110 + delta * 14 + hillside * 168, 165, 450);
+  const reach = offset
+    ? offset + 0.5
+    : clamp(110 + delta * 14 + hillside * 168, 165, 450);
   const { segments, distance, along } = trace(s, e, sign, reach);
   // Integrate the outgoing grade for a short transition, then merge
   // progressively onto the local terrain. The same curve reaches all
   // arms at a junction, independent of the way they are digitised.
   const target = (d: number, ground: number) => {
+    if (offset) return (origin + slope * Math.min(d, offset)) / 69;
     const tangent = Math.min(9, d);
     const distance = tangent * (1 - tangent / 18);
     const base = origin + slope * distance;
@@ -332,14 +342,14 @@ export function continuation(
       const joint = bearing(geo, s.index);
       if (joint) {
         bridgeCut(terrain[end], joint);
-        continue;
+        if (!joint.setback) continue;
       }
       if (!s.link) continue;
       const prior = end ? samples[samples.length - 2] : samples[1];
       const cuts = terrain[end];
       for (const road of [s, opposite(s)]) {
-        if (!road) continue;
-        const path = extension(road, prior, geo, height, end);
+        if (!road || (joint && road !== s)) continue;
+        const path = extension(road, prior, geo, height, end, joint);
         if (!path) continue;
         paths.push(path.grade);
         for (const v of path.cuts) cuts.push(v);

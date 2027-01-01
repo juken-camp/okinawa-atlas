@@ -9,7 +9,7 @@ import { recut } from "../verge.ts";
 import { BRIDGE } from "../street-profile.ts";
 import type { Graph } from "./network.ts";
 import { sameBank, type Formation } from "./formations.ts";
-import { landingAt, landingGrade } from "./landings.ts";
+import { landingAt, landingGrade, type Landing } from "./landings.ts";
 
 type PointOn<T> = {
   span: T;
@@ -22,7 +22,7 @@ type Field = {
   ramps: Map<number, PointOn<Formation>>;
   seen: Set<number>;
   stations: Map<number, PointOn<Span>>;
-  ends: Map<number, Located>;
+  ends: Map<number, Landing>;
 };
 const fields = new WeakMap<T.BufferGeometry, Field>();
 
@@ -304,6 +304,11 @@ export function fitGrades(
     first = Math.min(first, i);
     last = Math.max(last, i);
   };
+  const riseAt = (joint: Landing, y?: number) => {
+    const top =
+      joint.setback || y === undefined ? levelAt(joint.span, joint.m) : y;
+    return (top - levelAt(joint.span, joint.m + (joint.m === 0 ? 3 : -3))) / 3;
+  };
   const active: number[] = [];
   for (let i = first; i <= last; i++) {
     // locate() is tolerant at a joint. A sample a metre before a
@@ -323,7 +328,9 @@ export function fitGrades(
     if (!s) continue;
     // The shared sidewalk is 17 mm above the span datum, including
     // its raised curb relative to the recessed background asphalt.
-    write(i, levelAt(s.span, s.m) + (span?.path ? 0.029 : 0));
+    const landing = field.ends.get(i);
+    const delta = landing?.setback ? landing.setback * riseAt(landing) : 0;
+    write(i, levelAt(s.span, s.m) + (span?.path ? 0.029 : delta));
     if (!held(i - 1) || !held(i + 1)) active.push(i);
   }
   // A real route may cross the median on a separate link, then go
@@ -417,9 +424,7 @@ export function fitGrades(
     const far = active[end ? active.length - 2 : 1];
     if (far === end || !fills.has(far) || !held(far + dir)) continue;
     const y = p.getY(2 * end) * 69;
-    const rise =
-      ((y - levelAt(joint.span, joint.m + (joint.m === 0 ? 3 : -3))) * step) /
-      3;
+    const rise = step * riseAt(joint, y);
     if (landingGrade(g, end, step, y, rise, initial, marks, write, far)) {
       joined.add(end + dir);
       joined.add(far - dir);
@@ -449,9 +454,7 @@ export function fitGrades(
             (levelAt(tip.span, edge) -
               levelAt(tip.span, edge + (edge ? -1 : 1)))
           : joint
-            ? ((y - levelAt(joint.span, joint.m + (joint.m === 0 ? 3 : -3))) *
-                step) /
-              3
+            ? step * riseAt(joint, y)
             : y - p.getY(2 * (end - sign)) * 69;
       if (joint) {
         if (sign !== (end ? -1 : 1)) continue;

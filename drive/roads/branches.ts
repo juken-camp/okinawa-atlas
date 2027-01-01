@@ -17,6 +17,8 @@ import { approachBanks } from "./approach-banks.ts";
 import { landward } from "./landward.ts";
 import { continuation } from "./continuation.ts";
 import { pavedMedians } from "./infill.ts";
+import { approachSeats } from "./landings.ts";
+import { bearing } from "./grades.ts";
 import { walkBanks } from "./walk-bank.ts";
 import { entries } from "./bank-sides.ts";
 import { levelAt } from "./spans.ts";
@@ -438,6 +440,13 @@ export function buildBranches(
         )
       : undefined;
   let dryLinks: Set<number> | undefined;
+  let bearingFaces: Set<number> | undefined;
+  let dryEnds: Map<Link, number> | undefined;
+  if (geo.userData.landings && samples.length)
+    for (const s of [samples[0], samples[samples.length - 1]]) {
+      const joint = bearing(geo, s.index);
+      if (joint?.setback) approachSeats(graph, joint, (dryEnds ??= new Map()));
+    }
   let arches: ArchRows[] | undefined;
   const channels = new Map<Link, ChannelReach>();
   const drawn = new Set<Link>();
@@ -454,6 +463,8 @@ export function buildBranches(
     const design = bits & BRIDGE ? archDesign(e) : undefined;
     const seats = design ? ([] as number[]) : undefined;
     const rim = walkSupports?.rims.get(e);
+    const seat = dryEnds?.get(e);
+    let priorM = 0;
     // Paired roads have separate bank profiles and a shallower recess.
     const foot =
       ways &&
@@ -586,6 +597,7 @@ export function buildBranches(
       }
       priorSeat = onSeat;
       if (i) {
+        const face = idx.length;
         if (i === count - tailCount + 1) tailStart = idx.length;
         if (state[k] !== STRUCTURE) pairs.push(previous, k);
         if (detail && (!arm || arm.cut || i === (arm.start ? 1 : count))) {
@@ -600,7 +612,12 @@ export function buildBranches(
           });
           extraTriangles += (idx.length - old) / 3 - 2;
         } else idx.push(previous, previous + 1, k, k, previous + 1, k + 1);
+        if (seat && (seat > 0 ? priorM : metres - m) < Math.abs(seat) + 0.12) {
+          bearingFaces ??= new Set();
+          for (let j = face; j < idx.length; j += 3) bearingFaces.add(j);
+        }
       }
+      priorM = m;
       if (i === leadCount) leadEnd = idx.length;
       previous = k;
     }
@@ -766,6 +783,7 @@ export function buildBranches(
   const g = new T.BufferGeometry();
   if (arches) g.userData.throughArches = arches;
   if (dryLinks) g.userData.dryLinks = dryLinks;
+  if (bearingFaces) g.userData.bearingFaces = bearingFaces;
   if (walkSupports?.rims.size)
     g.userData.walkBeds = walkSupports.finish(vertices);
   if (arms) {
@@ -782,6 +800,12 @@ export function buildBranches(
       const a = state[idx[k]],
         b = state[idx[k + 1]],
         c = state[idx[k + 2]];
+      // A trip ending short of the bearing leaves the last dry
+      // triangles outside the ribbon. Seat only that link fragment.
+      if (bearingFaces?.has(k)) {
+        groundFaces.push(k);
+        continue;
+      }
       // The active ribbon owns its slab. A whole link may extend
       // beyond either trip end. Exclude only fully seated triangles,
       // keeping a 60 cm overlap at the tapered gutter and shoulder.
