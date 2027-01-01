@@ -556,6 +556,15 @@ body:has(#app.direct-drive) .drive-dialog::backdrop {
   justify-content: space-between;
   flex-wrap: wrap;
 }
+#rideSummary .ride-measure span {
+  font-size: 12px;
+  color: #345766;
+  font-variant-numeric: tabular-nums;
+}
+.ride-measure b {
+  color: var(--deep);
+  font-size: 14px;
+}
 .ride-route-distance button,
 .ride-relocate button {
   background: #fff;

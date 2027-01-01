@@ -5,6 +5,7 @@ import {legMinutes, type ParkMap} from "../parking-map.ts";
 import "./launcher.css";
 import { placeDistrict, type Point, routeLocation as coordinate } from "../explore.ts";
 import { searchAt } from "../place-search.ts";
+import { placeTimes } from "../nearby-view.ts";
 import { placeHint } from "../place-hints.ts";
 import { endpointNote } from "../selected-place.ts";
 import { officeCaption } from "../office-caption.ts";
@@ -15,7 +16,8 @@ import { bookmarked, findSaved } from "../place-book.ts";
 import { attachPlaces, searchGuide } from "../place-library.ts";
 import { external, icon, options } from "../ui.ts";
 import { nahaAirport, nahaRoadGuide } from "../airport-car.ts";
-import { meters, separation } from "../commute.ts";
+import { meters, separation, walkEstimate } from "../commute.ts";
+import { motorTime } from "../nearby.ts";
 import { safe } from "../catalog.ts";
 import { sameAccess } from "../route-access.ts";
 import { gapNotice, routeCheck, sharedAccessView, type RouteCheck } from "../route-check.ts";
@@ -26,12 +28,21 @@ import { busJourney } from "../bus-journey.ts";
 import type { Mode, Ride } from "./state.ts";
 
 type End = 0 | 1;
-function checkSummary(route: Route, mode: Mode, canView: boolean) {
-  const map = canView
+function checkSummary(route: Route, mode: Mode, input: Launch) {
+  // Use the same access points and speed as the list. Playback acceleration
+  // never changes an estimate, and a shared road point has no travel time.
+  const kph = input.carKph ?? 30;
+  const car = mode === "car";
+  const duration = car ? motorTime(route.length, kph) : walkEstimate(route.length, input.pace);
+  const basis = car ? "平均" + kph + " km/h" : "分速" + input.pace + " m";
+  const map = input.pin
     ? `<button data-ride="review">${icon("map", 17)}地図で確認</button>`
     : "";
   const note=gapNotice(route);
-  return `<div class="ride-route-distance"><strong>${mode === "car" ? "車" : "徒歩"}　約${meters(route.length)}</strong>${map}</div>${note}`;
+  return `<div class="ride-route-distance"><div class="ride-measure">
+    <strong>${car ? "車" : "徒歩"}　約${meters(route.length)}</strong>
+    <span><b>${duration}</b>　${basis}の目安</span>
+  </div>${map}</div>${note}`;
 }
 
 export type Launch = {
@@ -390,7 +401,7 @@ export function launch(input: Launch) {
            ${input.pin ? `<div class="ride-relocate">${title.map((t,i) => `<button data-ride="adjust" data-i="${i}">${icon("pin", 16)}${t}を調整</button>`).join("")}</div>` : ""}`;
         return;
       }
-      summary.innerHTML = checkSummary(route, mode, !!input.pin) + note +
+      summary.innerHTML = checkSummary(route, mode, input) + note +
         (input.noSteps && mode === "walk" ? "<span>階段の回避を適用（記録のある範囲）</span>" : "");
       prepared = {
         area,
@@ -423,12 +434,20 @@ export function launch(input: Launch) {
    <button class="light" data-ride="gps">${icon("gps", 17)}現在地</button>
    ${input.home ? `<button class="light" data-ride="home">${icon("home", 17)}自宅</button>` : ""}</div>
    ${searchGuide}
-   <p id="rideStatus" role="status"></p><div id="rideMatches"></div></div>`,
+   <p id="rideStatus" role="status"></p>
+   <div id="rideNearTools" hidden></div><div id="rideMatches"></div></div>`,
       true,
     );
     const q = box("rideSearch") as HTMLInputElement;
     attachPlaces(q, savedPlaces(), true);
-    const ref = ends[n ? 0 : 1] ?? ends[n];
+    const other = ends[n ? 0 : 1];
+    const ref = other ?? ends[n];
+    const list = box("rideMatches");
+    // Edits always compare against the opposite endpoint. A different
+    // search centre (e.g. a hotel) filters places, not the route itself.
+    const compare = placeTimes(q, list, box("rideNearTools"), other, n === 0, {
+      mode, kph: input.carKph, pace: input.pace, noSteps: input.noSteps,
+    });
     searchAt(q,ref,true,(ps,note,hints) => {
       if (token !== task) return;
       const key = q.value.trim();
@@ -444,12 +463,13 @@ export function launch(input: Launch) {
             : ref
               ? ref.name + "の周辺"
               : "地図の中心付近");
-      box("rideMatches").innerHTML = choices
+      list.innerHTML = choices
         .map(
           (p, i) =>
             `<button class="place-row" data-ride="select" data-i="${i}"><span class="kind">${safe(p.kind)}</span><span>${pointName(p)}<small>${addressCaption(p.kind) || safe(officeCaption(p) || placeDistrict(p) || "沖縄県")}${p.ref ? "・2022年度資料" : ""}</small>${placeHint(hints[i])}${p.amenity?`<small class="amenity-info">${safe(p.amenity)}</small>`:""}</span>${icon("right", 16)}</button>`,
         )
         .join("");
+      compare?.(ps);
     }, { ends, changing: n, status: box("rideStatus") });
   }
   function select(n: End, p?: Point) {

@@ -17,11 +17,13 @@ export function placeTimes(
   panel: HTMLElement,
   anchor: Point | undefined,
   reverse: boolean,
-  planner: Planner,
+  planner: Pick<Planner, "motor" | "kph" | "pace" | "noSteps"> & {
+    mode: Planner["mode"] | "car";
+  },
 ) {
-  if (!anchor || (!planner.motor && planner.mode !== "walk")) return;
+  const motor = planner.mode === "car" || !!planner.motor;
+  if (!anchor || (!motor && planner.mode !== "walk")) return;
   const after = afterPress(field);
-  const motor = !!planner.motor;
   const endpoint = (p: Point, start: boolean) =>
     routeLocation(!motor ? walkingPoint(p) : start ? carDeparture(p) : p);
   const ref = endpoint(anchor, !reverse);
@@ -42,7 +44,7 @@ export function placeTimes(
     requested = false,
     failed = false,
     rows: HTMLElement[] = [],
-    results: Point[] = [];
+    targets: ReturnType<typeof routeLocation>[] = [];
   let sorted: ReturnType<typeof byRoad> | undefined;
   const valid = () =>
     panel.isConnected &&
@@ -99,9 +101,9 @@ export function placeTimes(
         }
       } else {
         badge.textContent =
-          areaOf(ref) !== areaOf(results[r.i])
+          areaOf(ref) !== areaOf(targets[r.i])
             ? "地域外"
-            : !eligible(ref, results[r.i])
+            : !eligible(ref, targets[r.i])
               ? "同じ地点"
               : "経路なし";
         badge.classList.add("near-missing");
@@ -134,7 +136,7 @@ export function placeTimes(
       mode: "nearby",
       from: ref,
       area: areaOf(ref),
-      targets: results.map((p) => endpoint(p, reverse)),
+      targets,
       noSteps: planner.noSteps,
       pace: planner.pace,
       motor,
@@ -174,11 +176,13 @@ export function placeTimes(
       failed = false;
     }
     lastQuery = field.value.trim();
-    results = ps;
+    // Check availability at the same gates the trip will use. A station
+    // and its reviewed walking entrance can denote the same road point.
+    targets = ps.map((p) => endpoint(p, reverse));
     rows = Array.from(list.querySelectorAll(".place-row"));
     sorted = undefined;
     list.classList.remove("near-ranked");
-    panel.hidden = !ps.some((p) => eligible(ref, p));
+    panel.hidden = !targets.some((p) => eligible(ref, p));
     if (panel.hidden) requested = false;
     if (requested) void compare();
     else status(failed ? unavailable : "");

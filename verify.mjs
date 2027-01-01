@@ -1258,3 +1258,4 @@ import "./tests/lodging-centre.test.mjs";
 import "./tests/facade-rain.test.mjs";
 import "./tests/facade-soffit.test.mjs";
 import "./tests/camera-track.test.mjs";
+import "./tests/drive-comparison.test.mjs";
