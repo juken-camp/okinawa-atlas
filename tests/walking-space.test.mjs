@@ -148,3 +148,66 @@ test("身体の半径に対する繰り返し判定が角で加速やすり抜�
     }
   }
 });
+
+test("歩道が重なる坂の内角でも、視線は交差する別区間へ跳ねない", () => {
+  // A right-angle bend rising at 2%. The inside edges overlap in plan,
+  // so the highest triangle under the eye can belong to the next block.
+  const n = 28, step = 1.5, length = n * step;
+  function corner(reverse = false) {
+    const g = new BufferGeometry(), positions = [], indices = [];
+    for (let j = 0; j <= n; j++) {
+      const d = (j - n / 2) * step;
+      const heading = d < 0 ? 0 : d > 0 ? Math.PI / 2 : Math.PI / 4;
+      for (const side of reverse ? [8.4, -8.4] : [-8.4, 8.4]) {
+        positions.push(
+          (Math.max(0, d) + side * Math.cos(heading)) / metre,
+          (1.1 + d * 0.02) / metre,
+          (Math.min(0, d) - side * Math.sin(heading)) / metre,
+        );
+      }
+      const k = 2 * j;
+      if (j) indices.push(k - 2, k - 1, k, k, k - 1, k + 1);
+    }
+    g.setAttribute("position", new Float32BufferAttribute(positions, 3));
+    g.setIndex(indices);
+    g.userData.walk = true;
+    return g;
+  }
+  for (const g of [corner(), corner(true)]) {
+    const height = (d) => {
+      const y = 1.1 + 0.02 * d;
+      return y + eyeCorrection(
+        g, length, 0.5 + d / length, 3.83, 3.83 / metre, d / metre, y / metre,
+      );
+    };
+    const first = height(-2.25);
+    let previous = height(-10);
+    for (let j = 1; j <= 160; j++) {
+      const h = height(-10 + j * 0.05);
+      assert.ok(Math.abs(h - previous) < 0.008);
+      previous = h;
+    }
+    assert.equal(height(-2.25), first);
+    // Legacy geometry and explicit sidewalk heights keep their own level.
+    g.userData.walk = false;
+    const legacy = height(-2.25);
+    g.userData.walk = true;
+    g.userData.footLift = () => 0.08;
+    close(height(-2.25), legacy + 0.08);
+  }
+});
+
+test("徒歩の目線は直線の勾配と端部を保ち、道路外の高さを変更しない", () => {
+  const g = ramp();
+  g.userData.walk = true;
+  for (const x of [-3.83, 3.83]) {
+    for (const z of [0, 5, 15, 20, 30]) {
+      const deck = (3 + z * 0.1) / metre;
+      close(eyeCorrection(g, 30, z / 30, x, x / metre, z / metre, deck), 0);
+      close(metre * localFloor(g, 30, z / 30, x / metre, z / metre, deck, 0), deck * metre);
+    }
+    // A small forward offset on a regular grade still samples the surface.
+    close(eyeCorrection(g, 30, 0.5, x, x / metre, 15.12 / metre, 4.5 / metre), 0.012);
+  }
+  close(metre * localFloor(g, 30, 0.5, 35 / metre, 15 / metre, 4.5 / metre, 1 / metre), 1);
+});

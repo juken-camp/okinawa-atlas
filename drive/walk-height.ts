@@ -34,6 +34,52 @@ function eyeLift(
   return sum / 16;
 }
 
+// At a tight bend, two different sections can cover the same XZ. The
+// highest triangle can change by several centimetres in a single step.
+// Estimate the local rise from the nearest pair of cross sections, using
+// the signed distance to each line measured along the route. No frame
+// history: jumping to a station always yields the same eye height.
+function localRise(
+  g: BufferGeometry, length: number, fraction: number, x: number, z: number,
+) {
+  if (g.userData.walk !== true || typeof g.userData.footLift === "function")
+    return;
+  const pos = g.getAttribute("position");
+  const n = (pos?.count ?? 0) / 2 - 1;
+  const step = length / n;
+  if (pos?.itemSize !== 3 || n < 3 || !Number.isInteger(n) ||
+      g.index?.count !== n * 6 || !(step >= 0.8 && step <= 2.5) ||
+      !(fraction >= 0 && fraction <= 1)) return;
+  const row = (j: number) => {
+    const a = j * 2, b = a + 1;
+    const ex = pos.getX(b) - pos.getX(a), ez = pos.getZ(b) - pos.getZ(a);
+    const width = Math.hypot(ex, ez);
+    if (width * metres < 0.5 || pos.getY(a) !== pos.getY(b)) return NaN;
+    // Orient the normal using the nearby centre line, independently
+    // of which end of a cross section comes first.
+    const l = Math.max(a - 2, 0), r = Math.min(a + 2, 2 * n);
+    const dx = pos.getX(r) + pos.getX(r + 1) - pos.getX(l) - pos.getX(l + 1);
+    const dz = pos.getZ(r) + pos.getZ(r + 1) - pos.getZ(l) - pos.getZ(l + 1);
+    const along = (x - pos.getX(a)) * ez - (z - pos.getZ(a)) * ex;
+    const forward = dx * ez - dz * ex;
+    if (Math.abs(forward) * metres < 0.01 * width) return NaN;
+    return metres * along * Math.sign(forward) / width;
+  };
+  const i = Math.min(n - 1, Math.floor(fraction * n)), t = fraction * n - i;
+  const left = Math.max(i - 1, 0), right = Math.min(i + 2, n);
+  const a = row(left), b = row(i), c = row(i + 1), d = row(right);
+  const y = (j: number) => pos.getY(j * 2) * metres;
+  // A foreshortened or folded section cannot establish a steep grade.
+  // Regularise the slope estimate before blending over row boundaries.
+  const slope = (run: number, rise: number) =>
+    run * rise / (run * run + (step * 0.235) ** 2);
+  const before = slope(a - b, y(i) - y(left));
+  const current = slope(b - c, y(i + 1) - y(i));
+  const after = slope(c - d, y(right) - y(i + 1));
+  const delta = 0.5 * (b + t * (c - b)) * (current + before + t * (after - before));
+  return Number.isFinite(delta) ? delta : undefined;
+}
+
 export function eyeCorrection(
   g: BufferGeometry,
   length: number,
@@ -51,8 +97,14 @@ export function eyeCorrection(
     deck * metres,
     metres,
   );
-  // Reject a folded/adjacent section that would cause a sudden large jump.
-  const delta = (level?.y ?? deck * metres) - deck * metres;
+  if (!level) return eyeLift(g, fraction * length, left, length);
+  const exact = level.y - deck * metres;
+  const estimate = localRise(g, length, fraction, x, z);
+  // Keep the actual surface where it agrees. Fade to the local grade
+  // when the highest triangle belongs to a different part of a bend.
+  const delta = estimate === undefined
+    ? exact
+    : exact + (estimate - exact) * eased((Math.abs(estimate - exact) - 0.002) / 0.009);
   return (
     delta * (1 - eased((Math.abs(delta) - 0.08) / 0.14)) +
     eyeLift(g, fraction * length, left, length)
