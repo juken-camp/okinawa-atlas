@@ -253,6 +253,12 @@ export function fitGrades(
               continue;
             const anchor = walkLanding(p, s, path, end, step);
             if (!anchor) continue;
+            // Do not cut a long approach into an existing hillside.
+            if (
+              (anchor.walkDistance ?? 0) > 24 &&
+              g.userData.initialDeck(end / n) * 69 >= levelAt(s, anchor.m)
+            )
+              continue;
             // The OSM walk and the actual abutment can differ by
             // centimetres. A clamped point outside the mapped path
             // is a grade anchor only, never an active bridge sample.
@@ -380,8 +386,16 @@ export function fitGrades(
         // tangent for the first few metres of a short bend.
         const base = y - delta;
         const dir = i ? -1 : 1;
+        // The through grade starts at the bearing, which may be on
+        // a very different part of the slope from the current tip.
+        const line = landing.path?.line;
+        const start = line?.[landing.m ? line.length - 1 : 0];
+        const baseTerrain =
+          d > 24 && start && height
+            ? (height(start[0] / 128, start[1] / 128) + 0.002) * 69
+            : initial(i);
         const run = T.MathUtils.clamp(
-          15 * Math.abs(base - initial(i)),
+          15 * Math.abs(base - baseTerrain),
           78,
           435,
         );

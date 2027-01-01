@@ -24,7 +24,8 @@ export function footway(span: Span): Pick<Span, "line"> | undefined {
 // Keep the dry link on the same mapped pavement as a through trip.
 // The open path comes from walkLanding, bounded by the first fork.
 export function approachTurns(span: Span, end: number, d: number) {
-  const line = links.find((w) => w.road === span.way)?.ends[end ? 1 : 0];
+  const link = links.find((w) => w.road === span.way);
+  const line = (d > 24 ? link?.wings : link?.ends)?.[end ? 1 : 0];
   if (!line || d <= 8) return [];
   const out = end ? 1 : -1;
   const points = [];
@@ -56,11 +57,12 @@ export function walkLanding(
   index: number,
   step: number,
 ): Landing | undefined {
-  const ends = links.find((w) => w.road === span.way)?.ends;
-  if (!ends || p.count < 6) return;
+  const link = links.find((w) => w.road === span.way);
+  if (!link || p.count < 6) return;
   const x = (i: number) => (p.getX(i * 2) + p.getX(i * 2 + 1)) * 64;
   const z = (i: number) => (p.getZ(i * 2) + p.getZ(i * 2 + 1)) * 64;
-  for (const [side, line] of ends.entries()) {
+  for (const [side, arm] of link.ends.entries()) {
+    let line = arm;
     if (line.length < 2) continue;
     const station = (i: number, fraction = 1) => {
       const a0 = x(index),
@@ -97,8 +99,22 @@ export function walkLanding(
             : 0.18;
       if (low <= limit) return distance;
     };
-    const d = station(index);
-    if (d === undefined || d > 24) continue;
+    let d = station(index);
+    if (d === undefined || d > 24) {
+      // Preserve short matches. A second 24 m of approach needs a
+      // full observation beyond the tip on the very same dry arm.
+      // Leave the remaining landward rows for the bank return.
+      line = link.wings?.[side];
+      if (!line || line.length < 2) continue;
+      d = station(index);
+      if (
+        d === undefined ||
+        d <= 24 ||
+        d > 48.05 ||
+        line[line.length - 1][2] - d < step
+      )
+        continue;
+    }
     const run = line[line.length - 1][2] - d;
     // Stay beyond the 5 cm endpoint tolerance on this side of
     // the fork. Never extend the surface through the next junction.

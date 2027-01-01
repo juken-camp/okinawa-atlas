@@ -63,8 +63,17 @@ function bed(
 ) {
   const far = bank.to === span.way;
   const side = far ? 1 - bank.end : bank.end;
-  const line = links.find((x) => x.road === span.way)?.wings?.[side];
-  if (!line) return;
+  const arm = links.find((x) => x.road === span.way)?.wings?.[side];
+  if (!arm) return;
+  // Keep short and through trips on the original observations.
+  // The extra 16 m only carry the slope of a long local approach.
+  const long = points.some(
+    (p) =>
+      (p.apron ?? 0) > 32 &&
+      Math.hypot(p.x - arm[0][0] / 128, p.z - arm[0][1] / 128) < 1,
+  );
+  const reach = long ? 64 : 48;
+  const line = long ? arm : arm.filter((q) => q[2] <= 48);
   // An intervening bank can be stored on the neighbouring bridge.
   // Work outwards from this bearing and never cover an existing path bed.
   const total = bank.line[bank.line.length - 1][2];
@@ -83,7 +92,7 @@ function bed(
   };
   const all = [first, ...points];
   const target =
-    stop && limit <= 48
+    stop && limit <= reach
       ? {
           x: stop[0] / 128,
           z: stop[1] / 128,
@@ -92,8 +101,7 @@ function bed(
       : undefined;
   if (target) all.push(target);
   for (const p of all) {
-    if (Math.abs(p.x - x / 128) > 0.77 || Math.abs(p.z - z / 128) > 0.77)
-      continue;
+    if (Math.abs(p.x - x / 128) > 1 || Math.abs(p.z - z / 128) > 1) continue;
     const path = project(line, p);
     if (
       p.apron === undefined
@@ -106,7 +114,7 @@ function bed(
     // A widened stopping bay bends away from the road, then comes
     // back. Both stations must still place us at the same bay.
     if (
-      m > Math.min(48, limit + 0.06) ||
+      m > Math.min(reach, limit + 0.06) ||
       q.d < span.section[0] * 0.5 + 1.55 ||
       q.d > 9.2 ||
       Math.abs(m - path.m) > 1
@@ -121,7 +129,10 @@ function bed(
     )
       continue;
     const y = levelAt(bank, q.m);
-    if (Math.abs(y - p.y) > (m <= 36 ? 2.1 : 3.2)) continue;
+    // The return can descend faster than the raised roadway, but
+    // still follows the same unbranched path and its actual samples.
+    if (Math.abs(y - p.y) > (m <= 36 ? 2.1 : 3.2 + Math.max(0, m - 48) * 0.12))
+      continue;
     rows.push({ p, q, m, y });
   }
   if (rows.length < 2 || rows[0].p !== first) return;
@@ -160,6 +171,13 @@ function bed(
       69 -
       0.32,
   );
+  // Include the last apron row even where the ribbon tip has
+  // displaced it in the chain. Pass the joint by three walking
+  // samples before returning the landward end to the ground.
+  let shoulder = 37;
+  for (const row of rows)
+    if (row.p.apron !== undefined && row.m <= endM + 0.32)
+      shoulder = Math.max(shoulder, row.m + 4.5);
   let last = -1;
   for (const { p, q, m, y } of chain) {
     const near = {
@@ -174,7 +192,9 @@ function bed(
     // Clear the entire flared bay and its return before descending.
     // Ground-only trips can already be well below the bank. Expose
     // the existing wall there instead of a near-vertical wedge.
-    const t = join ? 0 : Math.max(0, (m - 37) / Math.max(10, endM - 37));
+    const t = join
+      ? 0
+      : Math.max(0, (m - shoulder) / Math.max(10, endM - shoulder));
     const sink = (h: number) => h + t * Math.min(0, floor - h);
     const edge = q.d - span.section[0] * 0.5;
     const upper = Math.min(y - 0.16, p.y - 0.15 + (edge - 0.99) * 0.71);

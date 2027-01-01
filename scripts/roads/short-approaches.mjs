@@ -2,6 +2,17 @@
 // endpoints for a fresh route search, never precomputed paths.
 const pins = [
   [
+    "edge-in-path-coast1196396535--22.04",
+    "平安座海中大橋",
+    0,
+    1196396535,
+    26.9583,
+    127.91806136819588,
+    26.331543572000967,
+    127.91776399331616,
+    26.331528000000002,
+  ],
+  [
     "edge-in-bridge-kouri-car--8.8",
     "古宇利大橋",
     0,
