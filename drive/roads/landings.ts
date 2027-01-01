@@ -138,6 +138,7 @@ function shortRoad(
   if (k < 2) return;
   let sample = 0,
     first = 0;
+  let next = false;
   for (const { e, p, along } of approachLinks(root, deck)) {
     const sign = p === e.a ? 1 : -1;
     for (; sample <= k; sample++) {
@@ -145,11 +146,23 @@ function shortRoad(
       const u = (x(i) - p.x) * 69,
         v = (z(i) - p.z) * 69;
       const d = sign * (u * e.dx + v * e.dz);
+      if (next) {
+        if (e !== active || d > e.metres + 0.05) return;
+        next = false;
+      }
       if (d > e.metres + 0.05) break;
       if (d < -0.05 || Math.abs(u * e.dz - v * e.dx) > 0.46) return;
       if (!sample) {
-        if (e !== active) return;
         first = d + along;
+        // The first position can be just inside a link while the
+        // tangent already matches its successor. Keep this projection,
+        // then require the next sample on that exact through link.
+        if (e !== active) {
+          if (e.metres - d > 0.35) return;
+          next = true;
+          sample++;
+          break;
+        }
       } else if (Math.abs(d + along - first - step * sample) > 0.35) return;
       if (sample === k) return first;
     }
