@@ -28,6 +28,27 @@ const pairs: [name: string, street: string, postal: string, latin: string][] = [
   ["琉球大学病院", "宜野湾市字喜友名1076", "9012222 9012725", "kiyuna kiyuuna"],
   ["ガンガラーの谷", "南城市玉城字前川202", "9010616", "tamagusukumaekawa"],
   ["宮古空港", "宮古島市平良字下里1657-128", "9060013", "hirarashimozato"],
+  // 2027-01-01: each current hotel contact below publishes this name,
+  // street and postcode. The date is the check date, not a revision date.
+  // Japan Post confirms each locality or the dedicated organisation number.
+  // This only associates a complete name/address pair with an existing map
+  // record. It does not locate an entrance or change standalone geocoding.
+  // https://www.alivila.co.jp/
+  ["ホテル日航アリビラ", "中頭郡読谷村字儀間600", "9040393", "gima"],
+  // https://www.okinawa.halekulani.com/
+  ["ハレクラニ沖縄", "国頭郡恩納村名嘉真1967-1", "9040401", "nakama"],
+  // https://chatan.hiltonjapan.co.jp/
+  ["ヒルトン沖縄北谷リゾート", "中頭郡北谷町美浜40-1", "9040115", "mihama"],
+  // https://doubletree-chatan.hiltonjapan.co.jp/
+  ["ダブルツリーbyヒルトン沖縄北谷リゾート", "中頭郡北谷町美浜43", "9040115", "mihama"],
+  // https://sesoko.hiltonjapan.co.jp/
+  ["Hilton Okinawa Sesoko Resort", "国頭郡本部町瀬底5750", "9050227", "sesoko"],
+  // https://miyakojima.hiltonjapan.co.jp/
+  ["Hilton Okinawa Miyako Island Resort", "宮古島市平良久貝550-7", "9060015", "hirarakugai"],
+  // https://doubletree-naha.hiltonjapan.co.jp/
+  ["ダブルツリー・バイ・ヒルトン那覇", "那覇市東町3-15", "9000034", "higashimachi"],
+  // https://www.hotelmonterey.co.jp/okinawa/
+  ["ホテルモントレ沖縄 スパリゾート", "国頭郡恩納村字冨着1550-1", "9040413", "fuchaku"],
 ];
 
 const compact = (s: string) => s.normalize("NFKC").toLowerCase()
@@ -75,10 +96,29 @@ function matches(site: Site, address: string, q: Query) {
 // A known facility can be pasted at either edge of an address. Preserve
 // spaces between numbers: "1 1" must never become the number 11.
 // undefined keeps ordinary search. null rejects a conflicting pair.
-export function pairedFacility(raw: string): Site | null | undefined {
+export function pairedFacility(raw: string, showLevelCaution = false):
+  (Site & { unverifiedLevel?: true }) | null | undefined {
   if (raw.length > 200 || !/[\d０-９]|丁目|番地|[一二三四五六七八九十][番号]/u.test(raw)) return;
   const text = tidyAddress(raw);
   if (!names.size) index();
+  const direct = exactPair(text);
+  if (direct !== undefined) return direct;
+  // Only a separate, explicit floor suffix may follow a verified pair.
+  // Do not guess a tenant, room number, floor or entrance.
+  const core = showLevelCaution
+    ? text.replace(/\s+(?:B?[1-9]\d?F|(?:地下)?[1-9]\d?階)$/iu, "")
+    : text;
+  const wrapped = /^\(([^()]+)\)\s*,?\s*(.+)$/s.exec(core) ??
+    /^(.+?)\s*,?\s*\(([^()]+)\)$/s.exec(core);
+  const bare = wrapped && (names.has(compact(wrapped[1])) || names.has(compact(wrapped[2])))
+    ? wrapped[1] + " " + wrapped[2]
+    : core;
+  if (bare === text) return;
+  const site = exactPair(bare);
+  return site && core !== text ? { ...site, unverifiedLevel: true } : site;
+}
+
+function exactPair(text: string): Site | null | undefined {
   const key = compact(text);
   for (const n of lengths) {
     if (n >= key.length - 1) continue;

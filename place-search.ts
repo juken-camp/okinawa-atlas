@@ -204,7 +204,9 @@ export function searchAt(
         return deliver(q, [], loading ? "施設を確認中…" :
           "施設の位置を確認できません。地図で位置を指定できます。");
       return deliver(q, [{ ...p, byAddress: true as const }],
-        "施設名と公表住所が一致しました。施設の代表点です。入口は地図でご確認ください。");
+        pair.unverifiedLevel
+          ? "施設名と公表住所が一致しました。施設の代表点です。階や入口は確認できません。"
+          : "施設名と公表住所が一致しました。施設の代表点です。入口は地図でご確認ください。");
     }
     if (result.facility) {
       const { name, kind, city } = result.facility;
@@ -353,7 +355,7 @@ export function searchAt(
     const target = nearParking ?? around;
     fixed = target?.name ? explicitFocus(target.name, scope?.ends) : undefined;
     campus = campuses && !target ? campusAddress(text) : undefined;
-    pair = target || campus !== undefined ? undefined : pairedFacility(text);
+    pair = target || campus !== undefined ? undefined : pairedFacility(text, true);
     return pair !== undefined || campus !== undefined || fixed ? "" : target?.name ?? text;
   });
   input.oninput = () => {

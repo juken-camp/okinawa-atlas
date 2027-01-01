@@ -4,6 +4,7 @@ import { districtName } from "./district-name.ts";
 import {loadShoreMarks,type ShoreMark} from "./shore-marks.ts";
 import type {StopRecord,PlaceRecord} from "./school-access.ts"
 import {regionalCategory} from "./search-region.ts";
+import { venueArea } from "./venue-area.ts";
 import {areaOf} from "./map-state.ts"
 import education from "./education.json" with {type:"json"};
 import {neighbourhoods} from "./address-labels.ts";
@@ -561,13 +562,22 @@ export function uniquePlace(query: string) {
   // then disambiguate e.g. 豊見城市 / 久米島町 ふれあい公園.
   const zone = /^(?:沖縄県)?(.+?[市町村])(.+)$/.exec(key);
   const scoped = zone && !placeCategory(zone[2]) ? zone : undefined;
-  const full: Point[] = [], local: Point[] = [];
-  for (const { p, name, city } of searchable ?? basicNames()) {
+  const qualified = venueArea(query, simple, placeDistrict, sourceLandmark);
+  const full: Point[] = [], local: Point[] = [], nearby: Point[] = [];
+  let venue = false;
+  for (const item of searchable ?? basicNames()) {
+    const { p, name, city } = item;
+    const place = qualified?.(item);
+    if (place) {
+      nearby.push(place.p);
+      venue ||= place.match;
+    }
     const label = name.includes(" ") ? name.replaceAll(" ", "") : name;
     if (label === key) full.push(p);
     else if (scoped && city === scoped[1] && label === scoped[2]) local.push(p);
   }
-  const matches = full.length ? full : local;
+  // Check every same-name location, including alternatives after row 24.
+  const matches = full.length ? full : venue ? nearby : local;
   if (matches.length !== 1) return lodgingCentre(matches);
   const [p] = matches;
   if (p.kind !== "地名" && p.kind !== "道路") return p;
@@ -602,6 +612,8 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
  const door=numberedDoors.get(compact)
  const region=regionalCategory(q.replace(/^(?:沖縄県|おきなわけん)/,""),byKind)
  const nearKind=region?.kind??queryKind??byKind.get(joined||tail)
+ const scoped=preferred||branch||region||queryKind||station||terminal||airport
+   ? undefined : venueArea(query, simple, placeDistrict, sourceLandmark)
  for(const item of searchable??basicNames()){
    const {p,name,primary}=item
    if(!q && p.ref) continue
@@ -619,6 +631,11 @@ export function findPlaces(query:string,ref:Point|undefined=undefined,limit=24):
        const rank=passengerRank(p)
        if(rank!==undefined)result.push({p,rank,d:distance(origin,p)})
      }
+     continue
+   }
+   const place=scoped?.(item)
+   if(place?.match){
+     result.push({p:place.p,rank:-.13,d:distance(origin,p)})
      continue
    }
    // Match the entire spelling before interpreting e.g. Motobu Port as

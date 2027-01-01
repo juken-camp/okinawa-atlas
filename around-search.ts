@@ -134,6 +134,26 @@ function centre(
   return { at, label: "「" + prefix + label + "」の代表点", title: prefix + label };
 }
 
+const mismatchedPair = "施設名と住所の組み合わせを確認できません。施設名か住所だけでお試しください。";
+
+// Resolve an explicit name/address pair against the same unique facility
+// for parking and all other nearby categories, never the parcel centroid.
+function pairedCentre(
+  name: string,
+  origin: Point | Coord,
+  address: AddressMatches,
+  missing: boolean,
+) {
+  const pair = pairedFacility(name);
+  if (pair === null) return null;
+  const site = centre(pair?.name ?? name, origin, address, missing);
+  const { at } = site;
+  if (pair && at && (!("kind" in at) || at.kind !== pair.kind || at.name !== pair.name ||
+      at.lon !== pair.lon || at.lat !== pair.lat))
+    return { ...site, at: undefined };
+  return site;
+}
+
 export function findParkingAround(
   query: NonNullable<ReturnType<typeof parkingAroundQuery>> & { keyword?: string },
   origin: Point | Coord,
@@ -143,13 +163,8 @@ export function findParkingAround(
   reference?: string,
 ): { places: Point[]; note: string; at?: Coord; next?: ParkSuggestion } {
   const { name, parking } = query;
-  const pair = pairedFacility(name);
-  if (pair === null)
-    return {
-      places: [],
-      note: "施設名と住所の組み合わせを確認できません。施設名か住所だけでお試しください。",
-    };
-  const site = centre(pair?.name ?? name, origin, address, missing);
+  const site = pairedCentre(name, origin, address, missing);
+  if (!site) return { places: [], note: mismatchedPair };
   const { at } = site;
   if (
     !at ||
@@ -157,10 +172,7 @@ export function findParkingAround(
     // named bus landmarks. A manually selected stop is already a point.
     (name && "kind" in at &&
       (["地名", "住所", "駐車場"].includes(at.kind) ||
-        (at.kind === "バス停" && !at.name.endsWith("バスターミナル")))) ||
-    (pair &&
-      (!("kind" in at) || at.kind !== pair.kind || at.name !== pair.name ||
-        at.lon !== pair.lon || at.lat !== pair.lat))
+        (at.kind === "バス停" && !at.name.endsWith("バスターミナル"))))
   )
     return {
       places: [],
@@ -194,7 +206,9 @@ export function findAround(
   missing: boolean,
   reference?: string,
 ) {
-  const { at, label } = centre(query.name, origin, address, missing);
+  const site = pairedCentre(query.name, origin, address, missing);
+  if (!site) return { places: [], note: mismatchedPair };
+  const { at, label } = site;
   if (at && areaOf(at) < 0)
     return { places: [], note: "対応地域の地点を指定してください。" };
   if (!at)
