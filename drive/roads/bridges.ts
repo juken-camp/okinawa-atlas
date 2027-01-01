@@ -217,9 +217,20 @@ function walkApron(
   const sign = along ? 1 : -1;
   const land = { x: s.x, z: s.z, nx: s.nx * sign, nz: s.nz * sign };
   const outward = f.m ? 1 : -1;
-  if (land.nx * f.nx + land.nz * f.nz < 0.9) return;
-  const slope = f.top - levelAt(span, f.m - outward);
   const half = Math.min(s.width * 0.5, 1);
+  if (land.nx * f.nx + land.nz * f.nz < 0.9) {
+    // A preceding bend can rotate the smoothed ribbon cap. Keep
+    // its real corners if the mapped tangent is straight and each
+    // section lies wholly behind the other section's facing plane.
+    if (sign * (s.dz * f.nx - s.dx * f.nz) < 0.98) return;
+    const x = (land.x - f.x) * 69,
+      z = (land.z - f.z) * 69;
+    const turn = outward * (land.nz * f.nx - land.nx * f.nz);
+    if (outward * (z * f.nx - x * f.nz) <= half * Math.abs(turn)) return;
+    const run = outward * (z * land.nx - x * land.nz);
+    if (run + Math.min(first * turn, last * turn) <= 0) return;
+  }
+  const slope = f.top - levelAt(span, f.m - outward);
   const row = (p: SectionPoint, m: number, low: number, high: number) => {
     const y = f.top + 0.017 + slope * m;
     const edge = (u: number) =>

@@ -19,8 +19,8 @@ import {
 import { paintCode } from "./paint-phase.ts";
 import { openings, type Station } from "./openings.ts";
 import { distanceSquared, type Graph } from "./network.ts";
-import { fitWalk } from "./span-footways.ts";
-import { landingSections, pathAxis, spanSection } from "./grades.ts";
+import { fitWalk, landingInset } from "./span-footways.ts";
+import { bearing, landingSections, pathAxis, spanSection } from "./grades.ts";
 import { controlSupports } from "./control-supports.ts";
 import { supports, avoidSupports, pinch, turnMargins } from "./supports.ts";
 import { earthworkCut } from "../verge.ts";
@@ -252,6 +252,9 @@ export function describe(
       data.walkPlanStatus === "fallback",
     );
   if (data.walk && data.bridgeCount) fitWalk(samples);
+  if (data.walk && data.landings && samples.length)
+    for (const i of [0, samples.length - 1])
+      landingInset(samples, i, bearing(geo, samples[i].index));
   if (passes.length) pinch(samples, passes, geo);
   // A vehicle may need the extra asphalt at an acute corner. A walker
   // should follow the continuous verge, not fan out into the mouth of

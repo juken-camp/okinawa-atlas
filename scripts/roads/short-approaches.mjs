@@ -2,6 +2,29 @@
 // endpoints for a fresh route search, never precomputed paths.
 const pins = [
   [
+    "edge-out-path-kurima--0.42-rev",
+    "来間大橋",
+    2,
+    1135091056,
+    50,
+    125.256890048993,
+    24.720954860875686,
+    125.25734690192076,
+    24.72115278708629,
+  ],
+  [
+    "edge-in-path-kouri-turn",
+    "古宇利大橋",
+    0,
+    1060260551,
+    14,
+    128.012627,
+    26.678689,
+    128.01280754407145,
+    26.678696787612317,
+  ],
+
+  [
     "edge-out-path-kurima-0.55-rev",
     "来間大橋",
     2,

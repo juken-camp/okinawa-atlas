@@ -62,19 +62,33 @@ export function walkLanding(
           distance = m + t * (M - m);
         }
       }
-      if (low <= (i === index || fraction < 1 ? 0.05 : 0.18)) return distance;
+      // Scale the lateral tolerance down with the verified length
+      // beside a fork. A crossing chord cannot establish direction.
+      const limit =
+        i === index
+          ? 0.05
+          : fraction < 1
+            ? Math.min(0.05, 0.08 * step * fraction)
+            : 0.18;
+      if (low <= limit) return distance;
     };
     const d = station(index);
     if (d === undefined || d > 10) continue;
     const run = line[line.length - 1][2] - d;
-    if (run < 0.8) continue;
+    // Stay beyond the 5 cm endpoint tolerance on this side of
+    // the fork. Never extend the surface through the next junction.
+    if (run < 0.06) continue;
     const count = Math.min(run >= step * 2 ? 2 : 1, p.count / 2 - 1);
     let j = 1;
     for (; j <= count; j++) {
       // Do not use an observation beyond the first mapped fork.
       const fraction = Math.min(1, run / step);
       const m = station(index ? index - j : j, fraction);
-      if (m === undefined || Math.abs(m - d - step * j * fraction) > 0.18)
+      const distance = step * j * fraction;
+      if (
+        m === undefined ||
+        Math.abs(m - d - distance) > Math.min(0.18, 0.2 * distance)
+      )
         break;
     }
     if (j > count)
@@ -153,22 +167,52 @@ export function fitWalk(samples: Station[]) {
         s.dx * middle.dx + s.dz * middle.dz > 0.98
       )
         fitSection(next, s);
-      if (!s.offset) continue;
-      for (let k = 1; k <= 3; k++) {
-        const q = samples[i + sign * k];
-        if (
-          !q ||
-          q.width >= 2.6 ||
-          q.span ||
-          q.onWalkway ||
-          q.bankPath ||
-          q.dx * s.dx + q.dz * s.dz < 0.98
-        )
-          break;
-        q.offset = s.offset;
-      }
+      carryInset(samples, i, sign, s.offset);
     }
   }
+}
+
+function carryInset(
+  samples: Station[],
+  i: number,
+  sign: number,
+  offset: number,
+) {
+  if (!offset) return;
+  const s = samples[i];
+  for (let k = 1; k <= 3; k++) {
+    const q = samples[i + sign * k];
+    if (
+      !q ||
+      q.width >= 2.6 ||
+      q.span ||
+      q.onWalkway ||
+      q.bankPath ||
+      q.dx * s.dx + q.dz * s.dz < 0.98
+    )
+      break;
+    q.offset = offset;
+  }
+}
+
+// A dry endpoint can still lie on the registered slab when the
+// mapped footway ends a little early. Clear the same rail as a
+// through trip while retaining the actual route width and flags.
+export function landingInset(samples: Station[], i: number, tip?: Landing) {
+  const s = samples[i];
+  if (
+    !tip?.path ||
+    (tip.walkDistance ?? 0) >= 0 ||
+    s.width >= 2.6 ||
+    s.span ||
+    s.bankPath
+  )
+    return;
+  const probe = { ...s, offset: 0, onWalkway: tip };
+  fitSection(probe);
+  if (!probe.offset) return;
+  s.offset = probe.offset;
+  carryInset(samples, i, i ? -1 : 1, s.offset);
 }
 
 function fitSection(s: Station, prev?: Station, next?: Station) {
